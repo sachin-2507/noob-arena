@@ -20,6 +20,14 @@ Standard Ludo, 2 to 4 players:
 
 **Quick** mode uses 2 tokens that start already out, for games of a few minutes.
 
+## Spectators
+
+Up to 4 people play in an online room and up to 6 more can watch the game live. Anyone who joins when
+the seats are full, or while a game is running, becomes a spectator automatically; you can also pick
+**Just watch** when joining. Between games, spectators can take a free seat and players can switch to
+watching. Spectators see every roll and move as it happens and can send emotes, but can't play and
+don't earn coins.
+
 ## Controls
 
 | Action       | Touch / mouse          | Keyboard       | Controller        |
@@ -68,7 +76,8 @@ npm test          # rules and bot tests
 - **Online rooms** (`src/worker.js`): one Durable Object per room code. The server owns the game: it
   rolls the dice (`crypto.getRandomValues`), checks every move and plays the bots, so a player can't
   cheat by changing the page. Players who drop out get their seat back when they reconnect (90 s);
-  a player who misses two turns in a row is played by a bot until they act again.
+  a player who misses two turns in a row is played by a bot until they act again. Spectators get the same live updates;
+  the server ignores any roll or move they send.
 
 | File                  | What's in it                                                  |
 | --------------------- | ------------------------------------------------------------- |

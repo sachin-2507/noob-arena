@@ -182,7 +182,7 @@ function startSolo() {
   s.turn = pickR(s.seats);
   newSession('solo');
   G.level = o.level;
-  G.me = 0;
+  G.me = G.eye = 0;
   const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
   for (const c of s.seats) {
     if (c === G.me) {
@@ -208,7 +208,7 @@ function startSolo() {
 function begin(s) {
   G.s = s;
   G.players = s.seats.length + (s.forfeits || []).length;
-  view.me = G.me;
+  view.me = G.eye; // whose corner is at the bottom-left (spectators: the first player's)
   view.setTheme(save.equip.board);
   view.looks = G.looks;
   view.view = structuredClone(s);
@@ -378,7 +378,7 @@ function message(t, ms = 1200) {
 }
 
 /* ================= player panels ================= */
-const corner = (c) => (c - G.me + 4) % 4; // 0 bottom-left, 1 top-left, 2 top-right, 3 bottom-right
+const corner = (c) => (c - G.eye + 4) % 4; // 0 bottom-left, 1 top-left, 2 top-right, 3 bottom-right
 function buildPanels() {
   const s = G.s,
     box = $('panels'),
@@ -433,7 +433,9 @@ function updatePanels() {
   }
   $('barTxt').textContent =
     G.mode === 'online'
-      ? `Room ${G.code} · ${MODES[G.s.mode].name}`
+      ? G.spec
+        ? `👁 Watching · Room ${G.code}`
+        : `Room ${G.code} · ${MODES[G.s.mode].name}${G.watching ? ` · 👁 ${G.watching}` : ''}`
       : `${MODES[G.s.mode].name} · ${G.level} bots`;
 }
 
@@ -596,8 +598,11 @@ addEventListener('gamepadconnected', () => toast('Controller connected: A to rol
 $('menuBtn').onclick = openPause;
 function openPause() {
   if (!G) return;
-  $('pauseNote').textContent =
-    G.mode === 'online' ? 'The game keeps going for the others while this menu is open.' : '';
+  $('pauseNote').textContent = G.spec
+    ? "You're watching this game. Leaving takes you out of the room."
+    : G.mode === 'online'
+      ? 'The game keeps going for the others while this menu is open.'
+      : '';
   $('pause').hidden = false;
   if (G.mode === 'solo') G.driver.stop();
   $('resume').focus();
@@ -642,6 +647,43 @@ function showEmote(c, e) {
   clearTimeout(el.t);
   el.t = setTimeout(() => el.classList.remove('show'), 2400);
 }
+/** The spectator icon: an eye on a soft disc (emoji eyes are too faint on some phones). */
+function drawEye(ctx, x, y, r) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  const w = r * 0.78,
+    h = r * 0.48;
+  ctx.beginPath(); // almond-shaped eye
+  ctx.moveTo(x - w, y);
+  ctx.quadraticCurveTo(x, y - h * 2, x + w, y);
+  ctx.quadraticCurveTo(x, y + h * 2, x - w, y);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.fillStyle = '#3d8bff';
+  ctx.beginPath();
+  ctx.arc(x, y, h * 0.85, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#10203a';
+  ctx.beginPath();
+  ctx.arc(x, y, h * 0.42, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(x - h * 0.3, y - h * 0.3, h * 0.18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+function spectatorEmote(name, e) {
+  const el = document.createElement('div');
+  el.className = 'specEmo';
+  el.innerHTML = `<span>${esc(e)}</span><small>${esc(name || 'Spectator')}</small>`;
+  el.style.left = 12 + Math.random() * 60 + '%';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
 function botReact(a) {
   if (Math.random() < 0.6 && G.bots.has(a.c))
     setTimeout(() => showEmote(a.c, pickR(['😎', '😂', '🔥'])), 400);
@@ -657,8 +699,9 @@ function finish() {
     order = results(s);
   const place = order.indexOf(G.me);
   const left = (s.forfeits || []).includes(G.me);
-  $('overTitle').textContent =
-    place === 0
+  $('overTitle').textContent = G.spec
+    ? `${G.names[order[0]] || COLOR_NAMES[order[0]]} wins! 🏆`
+    : place === 0
       ? 'You win! 🏆'
       : left
         ? 'You left the game'
@@ -667,22 +710,23 @@ function finish() {
   $('ranks').innerHTML = order
     .map(
       (c, i) =>
-        `<li class="${c === G.me ? 'me' : ''}"><span class="medal">${MEDALS[i]}</span><canvas width="64" height="64" data-c="${c}"></canvas><b>${esc(G.names[c] || COLOR_NAMES[c])}${c === G.me && G.names[c] !== 'You' ? ' (you)' : ''}</b><small>${(s.forfeits || []).includes(c) ? 'left' : s.caps[c] + (s.caps[c] === 1 ? ' capture' : ' captures')}</small></li>`,
+        `<li class="${c === G.me ? 'me' : ''}"><span class="medal${i > 2 ? ' txt' : ''}">${MEDALS[i]}</span><canvas width="64" height="64" data-c="${c}"></canvas><b>${esc(G.names[c] || COLOR_NAMES[c])}${c === G.me && G.names[c] !== 'You' ? ' (you)' : ''}</b><small>${(s.forfeits || []).includes(c) ? 'left' : s.caps[c] + (s.caps[c] === 1 ? ' capture' : ' captures')}</small></li>`,
     )
     .join('');
   for (const cv of $('ranks').querySelectorAll('canvas'))
     drawToken(cv.getContext('2d'), G.looks[+cv.dataset.c].token, th.colors[+cv.dataset.c], 32, 30, 20);
-  const r = left
-    ? null
-    : reward({
-        id: s.id,
-        place,
-        players: G.players,
-        caps: s.caps[G.me],
-        online: G.mode === 'online',
-        level: G.level,
-        mode: s.mode,
-      });
+  const r =
+    left || G.spec
+      ? null // spectators and players who left earn nothing
+      : reward({
+          id: s.id,
+          place,
+          players: G.players,
+          caps: s.caps[G.me],
+          online: G.mode === 'online',
+          level: G.level,
+          mode: s.mode,
+        });
   if (r) {
     $('earn').hidden = false;
     $('earn').innerHTML =
@@ -753,6 +797,7 @@ function note(t) {
 function myHello() {
   return {
     name: save.name || 'Player',
+    watch: !!room.wantWatch,
     look: { token: save.equip.token, dice: save.equip.dice, trail: save.equip.trail },
   };
 }
@@ -774,8 +819,26 @@ function joinRoom(code) {
   net.connect(code, myHello());
   history.replaceState(null, '', location.pathname + '?room=' + code);
 }
-$('create').onclick = () => joinRoom(newCode());
-$('join').onclick = () => joinRoom($('code').value);
+$('create').onclick = () => {
+  room.wantWatch = false;
+  joinRoom(newCode());
+};
+$('join').onclick = () => {
+  room.wantWatch = false;
+  joinRoom($('code').value);
+};
+$('watchJoin').onclick = () => {
+  room.wantWatch = true;
+  joinRoom($('code').value);
+};
+$('roleBtn').onclick = () => {
+  const me = room.people.find((p) => p.pid === pid);
+  if (!me) return;
+  room.wantWatch = !me.watch;
+  net.hello.watch = room.wantWatch; // so a reconnect keeps the choice
+  net.send({ t: 'role', watch: room.wantWatch });
+  sfx.click();
+};
 $('code').addEventListener('keydown', (e) => e.key === 'Enter' && joinRoom($('code').value));
 $('onBack').onclick = () => {
   if (room.joined) {
@@ -800,10 +863,17 @@ $('startOnline').onclick = () => net.send({ t: 'start' });
 
 function onNet(m) {
   if (m.t === 'room') {
-    Object.assign(room, { people: m.people, opts: m.opts, playing: m.playing, bots: m.bots });
+    Object.assign(room, {
+      people: m.people,
+      opts: m.opts,
+      playing: m.playing,
+      bots: m.bots,
+      maxWatchers: m.maxWatchers,
+    });
     if (G?.mode === 'online') {
       G.offline = new Set(m.people.filter((p) => p.gone && p.color !== null).map((p) => p.color));
       G.isHost = m.people.find((p) => p.pid === pid)?.host;
+      G.watching = m.people.filter((p) => p.watch && !p.gone).length;
       updatePanels();
     }
     if (cur === 'online') renderRoom();
@@ -811,7 +881,9 @@ function onNet(m) {
     if (!G || G.mode !== 'online' || G.s?.id !== m.s.id) startOnline(m.s);
     else receive(m.s, m.a);
   } else if (m.t === 'emote') {
-    if (G?.mode === 'online' && m.color !== null) showEmote(m.color, m.e);
+    if (G?.mode !== 'online' && cur !== 'online') return;
+    if (m.color !== null && G?.mode === 'online') showEmote(m.color, m.e);
+    else spectatorEmote(m.name, m.e); // from someone watching (or anyone, in the room screen)
   } else if (m.t === 'err') {
     note(m.m);
     if (m.fatal) room.joined = false;
@@ -823,12 +895,16 @@ function startOnline(s) {
   newSession('online');
   G.code = room.code;
   const me = room.people.find((p) => p.pid === pid);
-  G.me = me && me.color !== null ? me.color : s.seats[0];
+  const seat = me && !me.watch && me.color !== null && s.seats.concat(s.forfeits || []).includes(me.color);
+  G.spec = !seat; // watching: no colour of your own, the board is seen from the first player's side
+  G.me = seat ? me.color : -1;
+  G.eye = seat ? me.color : s.seats[0];
+  G.watching = room.people.filter((p) => p.watch && !p.gone).length;
   G.isHost = me?.host;
   G.level = room.opts.level;
   const botNames = BOT_NAMES.slice();
   for (const c of [0, 1, 2, 3]) {
-    const p = room.people.find((x) => x.color === c);
+    const p = room.people.find((x) => x.color === c && !x.watch);
     if (p) {
       G.names[c] = p.name;
       G.looks[c] = { ...p.look };
@@ -850,27 +926,52 @@ function renderRoom() {
   const host = !!me?.host;
   const th = theme(save.equip.board);
   const seats = room.opts.players || 4;
-  let html = room.people
-    .map(
-      (p, i) =>
-        `<li><canvas width="72" height="72" data-i="${i}"></canvas><b>${esc(p.name)}${p.pid === pid ? ' (you)' : ''}</b>${p.host ? '<small>host</small>' : ''}${p.gone ? '<small>offline</small>' : ''}</li>`,
-    )
-    .join('');
-  for (let i = room.people.length; i < Math.max(seats, room.people.length); i++)
-    html += `<li class="empty">${room.opts.bots ? 'Bot will play this seat' : 'Waiting for a friend…'}</li>`;
+  const players = room.people.filter((p) => !p.watch);
+  const watchers = room.people.filter((p) => p.watch);
+  const row = (p, i, list) =>
+    `<li><canvas width="72" height="72" data-list="${list}" data-i="${i}"></canvas><b>${esc(p.name)}${p.pid === pid ? ' (you)' : ''}</b>${p.host ? '<small>host</small>' : ''}${p.gone ? '<small>offline</small>' : ''}</li>`;
+  let html = players.map((p, i) => row(p, i, 'p')).join('');
+  for (let i = players.length; i < Math.max(seats, players.length); i++)
+    html += `<li class="empty">${room.opts.bots ? 'Bot will play this seat' : 'Empty seat'}</li>`;
   $('people').innerHTML = html;
-  for (const cv of $('people').querySelectorAll('canvas')) {
-    const p = room.people[+cv.dataset.i];
-    const color = seatsFor(Math.max(seats, room.people.length))[+cv.dataset.i] ?? 0;
-    drawToken(cv.getContext('2d'), p.look.token, th.colors[color], 36, 34, 22);
+  $('pCount').textContent = `${players.length}/${seats}`;
+  $('watchers').innerHTML =
+    watchers.map((p, i) => row(p, i, 'w')).join('') ||
+    '<li class="empty">Nobody yet. Friends who join when the seats are full can watch here.</li>';
+  $('wCount').textContent = `${watchers.length}/${room.maxWatchers || 6}`;
+  const colors = seatsFor(Math.max(seats, players.length, 2));
+  for (const cv of $('roomBox').querySelectorAll('canvas')) {
+    const list = cv.dataset.list === 'p' ? players : watchers;
+    const p = list[+cv.dataset.i];
+    const color = cv.dataset.list === 'p' ? (colors[+cv.dataset.i] ?? 0) : null;
+    const ctx = cv.getContext('2d');
+    if (color === null) drawEye(ctx, 36, 36, 28);
+    else drawToken(ctx, p.look.token, th.colors[color], 36, 34, 22);
+  }
+  // play / watch switch (between games)
+  const rb = $('roleBtn');
+  rb.hidden = !me || room.playing;
+  if (me) {
+    const seatFree = players.length < seats;
+    rb.textContent = me.watch
+      ? seatFree
+        ? '🎲 Take a seat and play'
+        : 'All seats are taken'
+      : '👁 Just watch instead';
+    rb.disabled = me.watch && !seatFree;
   }
   $('hostOpts').hidden = !host;
   $('startOnline').hidden = !host;
   $('waitHost').hidden = host;
   $('waitHost').textContent = room.playing
     ? 'A game is running in this room…'
-    : 'Waiting for the host to start the game…';
-  $('startOnline').disabled = room.playing;
+    : me?.watch
+      ? "You're watching. The game shows here live when the host starts it."
+      : 'Waiting for the host to start the game…';
+  $('startOnline').disabled = room.playing || !players.length;
+  // seats can't go below the number of people who want to play
+  for (const b of $('hostOpts').querySelectorAll('[data-ropt=players] button'))
+    b.disabled = +b.dataset.v < players.length;
   segs($('hostOpts'), 'data-ropt', { ...room.opts, bots: room.opts.bots ? 1 : 0 }, (k, v) => {
     const o = { t: 'opts' };
     o[k] = k === 'players' ? +v : k === 'bots' ? v === '1' : v;

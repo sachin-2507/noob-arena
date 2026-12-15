@@ -1,11 +1,13 @@
 // Ludo online rooms. One Durable Object per room code holds the real game: it rolls the dice
 // (so nobody can cheat), checks every move, plays bots, and keeps a seat for players whose
-// phone drops the connection so they can come back.
+// phone drops the connection so they can come back. Up to 4 people play; up to 6 more can watch
+// live as spectators (anyone who joins when the seats are full, or while a game is running).
 import { DurableObject } from 'cloudflare:workers';
 import { newGame, seatsFor, active, MODES, results } from '../public/js/rules.js';
 import { Driver } from '../public/js/driver.js';
 
 const MAX_PLAYERS = 4;
+const MAX_WATCHERS = 6;
 const MAX_MSG = 4096;
 const TURN_MS = 20000; // an idle player's turn is played for them after this
 const GONE_MS = 90000; // a disconnected player loses their seat after this
@@ -31,7 +33,7 @@ const secureDie = () => {
 export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.people = []; // { pid, name, look, ws, color, gone, goneTimer, idle }
+    this.people = []; // { pid, name, look, ws, color, watch, gone, goneTimer, idle }
     this.opts = { players: 4, mode: 'classic', bots: true, level: 'normal' };
     this.game = null;
     this.driver = null;
@@ -83,9 +85,11 @@ export class Room extends DurableObject {
       clearTimeout(p.goneTimer);
       Object.assign(p, { ws, gone: false, idle: 0 });
     } else {
-      if (this.game && this.game.phase !== 'over') return this.refuse(ws, 'That game has already started.');
-      if (this.people.length >= MAX_PLAYERS) return this.refuse(ws, 'That room is full (4 players).');
-      p = { pid, ws, color: null, gone: false, idle: 0 };
+      // late or extra people watch: a game is running, the seats are full, or they asked to
+      const watch = !!m.watch || this.playing || this.players.length >= this.opts.players;
+      if (watch && this.watchers.length >= MAX_WATCHERS)
+        return this.refuse(ws, `That room is full (${MAX_PLAYERS} players and ${MAX_WATCHERS} spectators).`);
+      p = { pid, ws, color: null, watch, gone: false, idle: 0 };
       this.people.push(p);
     }
     p.name = clean(m.name, 14) || 'Player';
@@ -107,19 +111,37 @@ export class Room extends DurableObject {
     return this.people.find((p) => !p.gone) || this.people[0];
   }
 
+  get playing() {
+    return !!(this.game && this.game.phase !== 'over');
+  }
+
+  get players() {
+    return this.people.filter((p) => !p.watch);
+  }
+
+  get watchers() {
+    return this.people.filter((p) => p.watch);
+  }
+
   onMessage(p, m) {
     const g = this.game,
       playing = g && g.phase !== 'over';
     if (m.t === 'ping') p.ws?.send('{"t":"pong"}');
     else if (m.t === 'opts' && p === this.host && !playing) {
       const o = this.opts;
-      if ([2, 3, 4].includes(m.players)) o.players = m.players;
+      // never fewer seats than people who want to play
+      if ([2, 3, 4].includes(m.players) && m.players >= this.players.length) o.players = m.players;
       if (MODES[m.mode]) o.mode = m.mode;
       if (typeof m.bots === 'boolean') o.bots = m.bots;
       if (['easy', 'normal', 'hard'].includes(m.level)) o.level = m.level;
       this.sendRoom();
     } else if (m.t === 'start' && p === this.host && !playing) this.start();
-    else if (m.t === 'roll' && playing) {
+    else if (m.t === 'role' && !playing) {
+      // switch between playing and watching (between games only)
+      if (m.watch && !p.watch && this.watchers.length < MAX_WATCHERS) p.watch = true;
+      else if (!m.watch && p.watch && this.players.length < this.opts.players) p.watch = false;
+      this.sendRoom();
+    } else if (m.t === 'roll' && playing) {
       p.idle = 0;
       this.driver.roll(p.color);
     } else if (m.t === 'move' && playing) {
@@ -129,7 +151,8 @@ export class Room extends DurableObject {
       const now = Date.now();
       if (now - (this.emoteAt.get(p.pid) || 0) < 1200) return;
       this.emoteAt.set(p.pid, now);
-      this.broadcast({ t: 'emote', pid: p.pid, color: p.color, e: m.e });
+      const color = this.playing && !p.watch ? p.color : null;
+      this.broadcast({ t: 'emote', pid: p.pid, name: p.name, color, e: m.e });
     } else if (m.t === 'look') {
       p.look = look(m.look);
       this.sendRoom();
@@ -137,15 +160,18 @@ export class Room extends DurableObject {
   }
 
   start() {
-    const humans = this.people.filter((p) => !p.gone);
+    this.people = this.people.filter((p) => !p.gone); // drop anyone who left while waiting
+    const humans = this.players.slice(0, MAX_PLAYERS);
     const n = Math.max(humans.length, this.opts.bots ? this.opts.players : humans.length);
+    if (!humans.length)
+      return this.send(this.host, { t: 'err', m: 'Nobody is playing! Someone has to take a seat.' });
     if (n < 2)
       return this.send(this.host, {
         t: 'err',
         m: 'You need at least 2 players. Turn on bots or invite a friend.',
       });
     const seats = seatsFor(Math.min(n, MAX_PLAYERS));
-    this.people = humans; // drop anyone who left while waiting
+    for (const p of this.people) p.color = null; // spectators have no colour
     humans.forEach((p, i) => (p.color = seats[i]));
     this.botColors = new Set(seats.slice(humans.length));
     this.game = newGame({ players: seats.length, mode: this.opts.mode, id: crypto.randomUUID().slice(0, 8) });
@@ -202,7 +228,8 @@ export class Room extends DurableObject {
     this.broadcast({
       t: 'room',
       opts: this.opts,
-      playing: !!(this.game && this.game.phase !== 'over'),
+      playing: this.playing,
+      maxWatchers: MAX_WATCHERS,
       bots: [...this.botColors],
       results: this.game && this.game.phase === 'over' ? results(this.game) : null,
       people: this.people.map((p) => ({
@@ -210,6 +237,7 @@ export class Room extends DurableObject {
         name: p.name,
         look: p.look,
         color: p.color,
+        watch: p.watch,
         gone: p.gone,
         host: p === host,
       })),

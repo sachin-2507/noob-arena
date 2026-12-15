@@ -154,12 +154,21 @@ input {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
+/* A centred card. Flex with auto margins (not grid centring) so the card never grows wider than the
+   screen, and a card taller than the screen scrolls instead of losing its top. */
 .sheet {
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+}
+.sheet > .card,
+.overlay > .card {
+  margin: auto;
+  flex: none;
 }
 .card {
-  width: min(440px, 100%);
+  width: 100%;
+  max-width: 440px;
+  min-width: 0;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 24px;
@@ -275,15 +284,22 @@ input {
 /* options */
 .opt {
   display: flex;
+  flex-wrap: wrap; /* on very narrow screens the buttons go under the label, still on one line */
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   margin: 12px 0;
 }
 .opt > span {
   display: flex;
   flex-direction: column;
   text-align: left;
+  flex: 1 1 56px;
+  min-width: 0;
+}
+.opt > .seg {
+  flex-wrap: nowrap;
+  margin-left: auto;
 }
 small {
   font-size: 12.5px;
@@ -344,14 +360,14 @@ small {
   color: var(--sun);
   line-height: 1.1;
 }
-#people {
+.plist {
   list-style: none;
   padding: 0;
-  margin: 14px 0;
+  margin: 6px 0 12px;
   display: grid;
   gap: 8px;
 }
-#people li {
+.plist li {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -359,14 +375,14 @@ small {
   border-radius: 14px;
   padding: 8px 12px;
 }
-#people canvas {
+.plist canvas {
   width: 36px;
   height: 36px;
 }
-#people li b {
+.plist li b {
   flex: 1;
 }
-#people li.empty {
+.plist li.empty {
   opacity: 0.55;
   font-weight: 700;
 }
@@ -463,6 +479,8 @@ small {
 }
 .pp .pn small {
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pp .ring {
   position: absolute;
@@ -682,9 +700,10 @@ small {
   position: fixed;
   inset: 0;
   z-index: 20;
-  display: grid;
-  place-items: center;
-  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: calc(16px + var(--st)) calc(16px + var(--sr)) calc(16px + var(--sb)) calc(16px + var(--sl));
   background: rgba(2, 10, 20, 0.6);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
@@ -715,8 +734,9 @@ small {
 }
 #ranks .medal {
   font-size: 24px;
-  width: 32px;
+  width: 36px;
   text-align: center;
+  white-space: nowrap;
 }
 #ranks canvas {
   width: 32px;
@@ -724,6 +744,22 @@ small {
 }
 #ranks li b {
   flex: 1;
+}
+/* long names (no spaces to wrap at) shorten with … instead of pushing the row wider than the screen */
+#ranks,
+.plist {
+  grid-template-columns: minmax(0, 1fr);
+}
+#ranks li b,
+.plist li b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ranks li > :not(b),
+.plist li > :not(b) {
+  flex: none;
 }
 #earn {
   background: rgba(0, 0, 0, 0.25);
@@ -927,5 +963,62 @@ small {
   }
   .card {
     padding: 16px;
+  }
+}
+#ranks .medal.txt {
+  font-size: 15px;
+}
+
+/* spectators */
+.listHead {
+  display: flex;
+  justify-content: space-between;
+  margin: 14px 2px 0;
+  font-size: 15px;
+  opacity: 0.85;
+}
+.listHead span {
+  opacity: 0.7;
+}
+.watchJoin,
+.roleBtn {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}
+.specEmo {
+  position: fixed;
+  bottom: calc(90px + var(--sb));
+  z-index: 30;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+  animation: floatUp 2.6s ease-out forwards;
+}
+.specEmo span {
+  font-size: 40px;
+}
+.specEmo small {
+  font-size: 12px;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 2px 8px;
+  border-radius: 99px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes floatUp {
+  0% {
+    transform: translateY(20px) scale(0.6);
+    opacity: 0;
+  }
+  15% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-260px) scale(1);
+    opacity: 0;
   }
 }

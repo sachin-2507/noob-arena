@@ -103,11 +103,16 @@
             />
             <button id="join" class="big blue">Join</button>
           </div>
+          <button id="watchJoin" class="mid watchJoin">👁 Just watch</button>
         </div>
         <div id="roomBox" hidden>
           <div class="roomCode">Room <b id="roomCode"></b></div>
           <button id="share" class="mid">Invite friends</button>
-          <ul id="people"></ul>
+          <h3 class="listHead">Players <span id="pCount"></span></h3>
+          <ul id="people" class="plist"></ul>
+          <h3 class="listHead">Spectators <span id="wCount"></span></h3>
+          <ul id="watchers" class="plist"></ul>
+          <button id="roleBtn" class="mid roleBtn"></button>
           <div id="hostOpts">
             <div class="opt">
               <span>Seats</span>

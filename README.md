@@ -79,7 +79,8 @@ It needs two repository secrets (Settings → Secrets and variables → Actions)
    - add the game to `lobby/public/js/games.js` with a 16:9 picture in `lobby/public/img/`;
    - add a service binding in `lobby/wrangler.jsonc` and a line in the `GAMES` map in
      `lobby/src/worker.js`.
-4. Run `npm run check`. It fails if one of the lobby steps is missing.
+4. Run `npm install` once, so `package-lock.json` lists the new game (CI's `npm ci` fails otherwise),
+   then `npm run check`. It fails if one of the lobby steps is missing.
 
 ## Contributing
 

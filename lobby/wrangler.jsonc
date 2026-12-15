@@ -11,5 +11,8 @@
     "run_worker_first": ["/play/*"]
   },
   // One entry per game Worker (same Cloudflare account).
-  "services": [{ "binding": "G_BALLOON_SPLASH", "service": "balloon-splash" }]
+  "services": [
+    { "binding": "G_BALLOON_SPLASH", "service": "balloon-splash" },
+    { "binding": "G_LUDO", "service": "ludo" }
+  ]
 }

@@ -9,14 +9,15 @@
     "node": ">=20"
   },
   "workspaces": [
-    "lobby",
-    "games/*"
+    "games/*",
+    "lobby"
   ],
   "scripts": {
-    "dev": "wrangler dev -c lobby/wrangler.jsonc -c games/balloon-splash/wrangler.jsonc",
-    "check": "npm run format:check && node scripts/check.mjs && npm run build:dry",
+    "dev": "node scripts/dev.mjs",
+    "test": "node --test",
+    "check": "npm run format:check && npm test && node scripts/check.mjs && npm run build:dry",
     "build:dry": "npm run dry --workspaces",
-    "deploy": "npm run deploy -w games/balloon-splash && npm run deploy -w lobby",
+    "deploy": "npm run deploy --workspaces",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#062a4a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Ludo" />
+    <meta
+      name="description"
+      content="Online Ludo with friends or bots. Earn coins and upgrade your gotis, board and dice."
+    />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <title>Ludo</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <canvas id="fx"></canvas>
+
+    <!-- Home -->
+    <section id="home" class="screen">
+      <div class="topRow">
+        <a id="lobbyLink" href="https://lobby.noob-arena.workers.dev/">&larr; All games</a>
+        <button class="coins" id="coinBtn" aria-label="Coins, open shop">
+          <i class="coin"></i><b class="coinN">0</b>
+        </button>
+      </div>
+      <div class="logo" aria-label="Ludo"><span>L</span><span>U</span><span>D</span><span>O</span></div>
+      <p class="tagline">Roll, race and capture. With friends or bots.</p>
+      <canvas id="homeToks" width="320" height="80" aria-hidden="true"></canvas>
+      <label class="nameRow"
+        ><span>Your name</span><input id="name" maxlength="14" placeholder="Player" autocomplete="nickname"
+      /></label>
+      <div class="menu">
+        <button id="bSolo" class="big yellow">Play with bots</button>
+        <button id="bOnline" class="big blue">Play online</button>
+        <div class="row">
+          <button id="bShop" class="mid">Shop</button><button id="bSet" class="mid">Settings</button>
+        </div>
+      </div>
+      <p class="stats" id="stats"></p>
+    </section>
+
+    <!-- Solo setup -->
+    <section id="solo" class="screen sheet" hidden>
+      <div class="card">
+        <h2>Play with bots</h2>
+        <div class="opt">
+          <span>Players</span>
+          <div class="seg" data-opt="players">
+            <button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button>
+          </div>
+        </div>
+        <div class="opt">
+          <span>Mode<small class="modeHelp"></small></span>
+          <div class="seg" data-opt="mode">
+            <button data-v="classic">Classic</button><button data-v="quick">Quick</button>
+          </div>
+        </div>
+        <div class="opt">
+          <span>Bots</span>
+          <div class="seg" data-opt="level">
+            <button data-v="easy">Easy</button><button data-v="normal">Normal</button
+            ><button data-v="hard">Hard</button>
+          </div>
+        </div>
+        <button id="soloGo" class="big yellow">Start</button>
+        <button class="back">Back</button>
+      </div>
+    </section>
+
+    <!-- Online -->
+    <section id="online" class="screen sheet" hidden>
+      <div class="card">
+        <h2>Play online</h2>
+        <div id="joinBox">
+          <label class="nameRow"
+            ><span>Your name</span
+            ><input id="onName" maxlength="14" placeholder="Player" autocomplete="nickname"
+          /></label>
+          <button id="create" class="big yellow">Create a room</button>
+          <div class="or">or join a friend's room</div>
+          <div class="joinRow">
+            <input
+              id="code"
+              maxlength="8"
+              placeholder="CODE"
+              autocapitalize="characters"
+              autocomplete="off"
+            />
+            <button id="join" class="big blue">Join</button>
+          </div>
+        </div>
+        <div id="roomBox" hidden>
+          <div class="roomCode">Room <b id="roomCode"></b></div>
+          <button id="share" class="mid">Invite friends</button>
+          <ul id="people"></ul>
+          <div id="hostOpts">
+            <div class="opt">
+              <span>Seats</span>
+              <div class="seg" data-ropt="players">
+                <button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button>
+              </div>
+            </div>
+            <div class="opt">
+              <span>Mode<small class="modeHelp"></small></span>
+              <div class="seg" data-ropt="mode">
+                <button data-v="classic">Classic</button><button data-v="quick">Quick</button>
+              </div>
+            </div>
+            <div class="opt">
+              <span>Empty seats</span>
+              <div class="seg" data-ropt="bots">
+                <button data-v="1">Bots</button><button data-v="0">Leave empty</button>
+              </div>
+            </div>
+            <div class="opt">
+              <span>Bots</span>
+              <div class="seg" data-ropt="level">
+                <button data-v="easy">Easy</button><button data-v="normal">Normal</button
+                ><button data-v="hard">Hard</button>
+              </div>
+            </div>
+          </div>
+          <p id="waitHost" class="note">Waiting for the host to start the game…</p>
+          <button id="startOnline" class="big yellow">Start game</button>
+        </div>
+        <p class="note warn" id="onNote" hidden></p>
+        <button class="back" id="onBack">Back</button>
+      </div>
+    </section>
+
+    <!-- Game -->
+    <section id="game" class="screen" hidden>
+      <div id="bar">
+        <button id="menuBtn" aria-label="Menu">&#9776;</button><span id="barTxt"></span
+        ><button id="emoBtn" aria-label="Reactions">&#128512;</button>
+      </div>
+      <canvas id="board"></canvas>
+      <div id="panels"></div>
+      <div id="emoBar" hidden></div>
+      <div id="msg" hidden></div>
+      <div id="conn" hidden>Reconnecting…</div>
+    </section>
+
+    <!-- Shop -->
+    <section id="shop" class="screen" hidden>
+      <div class="shopTop">
+        <button class="back" aria-label="Back">&larr;</button>
+        <h2>Shop</h2>
+        <span class="coins"><i class="coin"></i><b class="coinN">0</b></span>
+      </div>
+      <div class="tabs" id="shopTabs"></div>
+      <div class="grid" id="shopGrid"></div>
+      <p class="note center">Earn coins by playing: win games, capture gotis and collect your daily bonus.</p>
+    </section>
+
+    <!-- Settings -->
+    <section id="settings" class="screen sheet" hidden>
+      <div class="card">
+        <h2>Settings</h2>
+        <label class="tog"><span>Sound</span><input type="checkbox" data-set="sound" /><i></i></label>
+        <label class="tog"><span>Vibration</span><input type="checkbox" data-set="vib" /><i></i></label>
+        <label class="tog"
+          ><span>Fast animations<small>Gotis hop quicker</small></span
+          ><input type="checkbox" data-set="fast" /><i></i
+        ></label>
+        <label class="tog"
+          ><span>Auto-move<small>Move by itself when there's only one choice</small></span
+          ><input type="checkbox" data-set="auto" /><i></i
+        ></label>
+        <p class="note">
+          <b>Touch:</b> tap your dice to roll, then tap a glowing goti.<br />
+          <b>Keyboard:</b> Space rolls and moves, &larr; &rarr; pick a goti, 1-4 move that goti, Esc for the
+          menu.<br />
+          <b>Controller:</b> A rolls and moves, D-pad picks a goti, Start for the menu.
+        </p>
+        <button class="back big yellow">Done</button>
+      </div>
+    </section>
+
+    <!-- Overlays -->
+    <div id="pause" class="overlay" hidden>
+      <div class="card">
+        <h2>Menu</h2>
+        <p class="note" id="pauseNote"></p>
+        <button id="resume" class="big yellow">Back to game</button>
+        <button id="pSettings" class="mid">Settings</button>
+        <button id="quit" class="mid danger">Leave game</button>
+      </div>
+    </div>
+    <div id="over" class="overlay" hidden>
+      <div class="card">
+        <h2 id="overTitle"></h2>
+        <ol id="ranks"></ol>
+        <div id="earn"></div>
+        <button id="again" class="big yellow">Play again</button>
+        <button id="toHome" class="mid">Home</button>
+      </div>
+    </div>
+    <div id="daily" class="overlay" hidden>
+      <div class="card center">
+        <h2>Daily bonus</h2>
+        <p class="note" id="dailyTxt"></p>
+        <div class="bigCoin"><i class="coin"></i><b id="dailyN"></b></div>
+        <button id="dailyGo" class="big yellow">Collect</button>
+      </div>
+    </div>
+    <div id="toast" hidden></div>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

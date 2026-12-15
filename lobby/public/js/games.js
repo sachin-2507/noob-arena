@@ -4,6 +4,17 @@
    added: date it went live (shows a NEW badge for 21 days). */
 const GAMES = [
   {
+    id: 'ludo',
+    name: 'Ludo',
+    url: 'https://ludo.noob-arena.workers.dev/',
+    path: '/play/ludo/',
+    img: '/img/ludo.jpg',
+    pitch:
+      'The classic board game, online. Roll, race and capture with friends or bots, earn coins and upgrade your gotis, board and dice.',
+    tags: ['online', 'players:1–4', 'phone', 'pad', 'kb'],
+    added: '2026-12-15',
+  },
+  {
     id: 'balloon-splash',
     name: 'Balloon Splash',
     url: 'https://balloon-splash.noob-arena.workers.dev/',

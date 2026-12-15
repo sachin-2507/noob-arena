@@ -1,0 +1,13 @@
+{
+  "name": "ludo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Online Ludo with coins and upgrades. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/ludo",
+    "deploy": "wrangler deploy"
+  }
+}

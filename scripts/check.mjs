@@ -31,9 +31,26 @@ for (const pageDir of [...games.map((g) => `games/${g}/public`), 'lobby/public']
   } catch (e) {
     problems.push(`${pageDir}: ${e.message}`);
   }
+  // ES module entry points: check each file they import (following imports), with node --check.
+  const seen = new Set();
+  const follow = (file) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    if (!existsSync(join(root, file))) return problems.push(`missing module ${file}`);
+    try {
+      execFileSync(process.execPath, ['--check', join(root, file)], { stdio: 'pipe' });
+    } catch (e) {
+      problems.push(`${file}: ${String(e.stderr).trim().split('\n').slice(0, 5).join(' ')}`);
+    }
+    for (const m of read(file).matchAll(/^\s*(?:import|export)[^'"]*from\s*['"](\.[^'"]+)['"]/gm))
+      follow(join(dirname(file), m[1]));
+  };
+  for (const m of html.matchAll(/<script type="module" src="(?!https?:)\/?([^"]+)"><\/script>/g))
+    follow(`${pageDir}/${m[1]}`);
+  if (seen.size) console.log(`ok  ${pageDir}: ${seen.size} module files`);
   for (const href of [...html.matchAll(/<link rel="stylesheet" href="\/?([^"]+)"/g)].map((m) => m[1]))
     if (!existsSync(join(root, pageDir, href))) problems.push(`${pageDir}/index.html links missing ${href}`);
-  console.log(`ok  ${pageDir}: ${srcs.length} scripts`);
+  if (srcs.length) console.log(`ok  ${pageDir}: ${srcs.length} scripts`);
 }
 
 // 2. Workers and other module files parse (node --check; the repo is "type": "module").
@@ -62,7 +79,7 @@ for (const m of listed.matchAll(/path:\s*'\/play\/([a-z0-9-]+)\/'/g)) {
   if (!workerName) problems.push(`lobby lists /play/${id}/ but games/${id}/wrangler.jsonc does not exist`);
   else if (!bindings.has(workerName))
     problems.push(`lobby/wrangler.jsonc has no service binding for "${workerName}"`);
-  if (!new RegExp(`["']${id}["']\\s*:`).test(lobbyWorker))
+  if (!new RegExp(`(^|[\\s{,])(["']?)${id}\\2\\s*:`, 'm').test(lobbyWorker))
     problems.push(`lobby/src/worker.js GAMES map has no entry for "${id}"`);
   console.log(`ok  lobby route /play/${id}/`);
 }

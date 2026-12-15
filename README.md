@@ -5,9 +5,10 @@ tablet, laptop or with a controller.
 
 **Play:** <https://lobby.noob-arena.workers.dev>
 
-| Game                                    | What it is                                                                        | Live                                            |
-| --------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------- |
-| [Balloon Splash](games/balloon-splash/) | Online water-balloon fight with cute otters, loot crates, airdrops and abilities. | <https://balloon-splash.noob-arena.workers.dev> |
+| Game                                    | What it is                                                                                          | Live                                            |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [Ludo](games/ludo/)                     | The classic board game online with friends or bots. Earn coins, upgrade your gotis, board and dice. | <https://ludo.noob-arena.workers.dev>           |
+| [Balloon Splash](games/balloon-splash/) | Online water-balloon fight with cute otters, loot crates, airdrops and abilities.                   | <https://balloon-splash.noob-arena.workers.dev> |
 
 The [lobby](lobby/) lists every game and can be installed as a home-screen app (iPhone: Safari → Share →
 Add to Home Screen). Games open inside it, full screen.
@@ -24,11 +25,12 @@ noob-arena/
 │   ├── src/worker.js          serves the page and runs each game under /play/<game>/
 │   └── wrangler.jsonc
 ├── games/
-│   └── balloon-splash/        one folder per game, each its own Worker
-│       ├── public/            the game: index.html, css/, js/ (plain scripts, no build step)
-│       ├── src/worker.js      online rooms (a Durable Object that relays messages)
-│       └── wrangler.jsonc
-├── scripts/check.mjs          checks run before every deploy
+│   ├── balloon-splash/        one folder per game, each its own Worker
+│   │   ├── public/            the game: index.html, css/, js/ (no build step)
+│   │   ├── src/worker.js      online rooms (a Durable Object per room)
+│   │   └── wrangler.jsonc
+│   └── ludo/                  same layout, plus test/ for the rules and bots
+├── scripts/                   dev.mjs (runs everything locally), check.mjs (checks before deploy)
 └── .github/workflows/         CI: check every push, deploy pushes to main
 ```
 
@@ -44,12 +46,13 @@ npm run dev
 Then open <http://localhost:8787>. This runs the lobby and every game together, the same way they run
 live, including online rooms (open the game in two tabs to play against yourself).
 
-To work on one game alone: `npm run dev -w games/balloon-splash`.
+To work on one game alone: `npm run dev -w games/ludo` (or `games/balloon-splash`).
 
 | Command          | What it does                                                  |
 | ---------------- | ------------------------------------------------------------- |
 | `npm run dev`    | Run the lobby and all games locally                           |
-| `npm run check`  | Formatting, script checks and a dry-run build (what CI runs)  |
+| `npm test`       | Run the unit tests (`games/*/test/*.test.mjs`)                |
+| `npm run check`  | Formatting, tests, script checks and a dry-run build (CI)     |
 | `npm run format` | Format everything with Prettier                               |
 | `npm run deploy` | Deploy all Workers by hand (needs `npx wrangler login` first) |
 
@@ -67,7 +70,9 @@ It needs two repository secrets (Settings → Secrets and variables → Actions)
 ## Adding a game
 
 1. Make a folder in `games/<your-game>/` with `public/`, `wrangler.jsonc` (a unique `name`) and a
-   `package.json` with `dev`, `dry` and `deploy` scripts (copy them from Balloon Splash).
+   `package.json` with `dev`, `dry` and `deploy` scripts (copy them from Ludo or Balloon Splash).
+   Plain `<script src>` files and ES modules (`<script type="module">`) both work; tests go in
+   `games/<your-game>/test/*.test.mjs` and run with `npm test`.
 2. Use relative URLs in the game (`css/style.css`, not `/css/style.css`), so it also works under
    `/play/<your-game>/` inside the lobby.
 3. In the lobby:

@@ -8,6 +8,7 @@
 // game id in the URL -> service binding name in wrangler.jsonc
 const GAMES = {
   'balloon-splash': 'G_BALLOON_SPLASH',
+  ludo: 'G_LUDO',
 };
 
 export default {

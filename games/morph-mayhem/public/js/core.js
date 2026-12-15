@@ -70,6 +70,14 @@ function toon(color, { unique, ...opts } = {}) {
   if (!unique) matCache[key] = m;
   return m;
 }
+// Realistic (physically based) material: rough = 0 shiny .. 1 matte, metal = 0 .. 1.
+function pbr(color, { rough = 0.7, metal = 0, unique, ...opts } = {}) {
+  const key = 'pbr' + color + rough + metal + JSON.stringify(opts);
+  if (!unique && matCache[key]) return matCache[key];
+  const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...opts });
+  if (!unique) matCache[key] = m;
+  return m;
+}
 function glow(color, intensity = 1.6) {
   return new THREE.MeshStandardMaterial({ color: '#000', emissive: color, emissiveIntensity: intensity });
 }
@@ -120,3 +128,13 @@ const store = {
     } catch {}
   },
 };
+
+/* Player settings (edited in the pause menu, read by the camera, controls and graphics). */
+const SETTINGS = Object.assign(
+  { sens: 1, invertY: false, shake: 1, quality: MOBILE ? 'low' : 'high', haptics: true },
+  store.get('settings', {}),
+);
+function saveSettings() {
+  store.set('settings', SETTINGS);
+  dispatchEvent(new Event('settings'));
+}

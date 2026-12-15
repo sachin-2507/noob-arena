@@ -8,8 +8,13 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/play/*"]
+    "run_worker_first": ["/play/*", "/api/*"]
   },
+  // Total visitors counter (see Visits in src/worker.js).
+  "durable_objects": {
+    "bindings": [{ "name": "VISITS", "class_name": "Visits" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Visits"] }],
   // One entry per game Worker (same Cloudflare account).
   "services": [
     { "binding": "G_RAIL_RUSH", "service": "rail-rush" },

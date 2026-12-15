@@ -15,9 +15,27 @@ const GAMES = {
   'morph-mayhem': 'G_MORPH_MAYHEM',
 };
 
+import { DurableObject } from 'cloudflare:workers';
+
+// Total visitors shown in the lobby's top bar. One Durable Object holds the
+// number, so every visit counts exactly once, even when many arrive together.
+export class Visits extends DurableObject {
+  async fetch(request) {
+    let n = (await this.ctx.storage.get('n')) || 0;
+    if (request.method === 'POST') await this.ctx.storage.put('n', ++n);
+    return Response.json({ visitors: n }, { headers: { 'cache-control': 'no-store' } });
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // POST /api/visit counts one visit, GET /api/visits only reads the total.
+    if (url.pathname === '/api/visit' || url.pathname === '/api/visits') {
+      const counter = env.VISITS.get(env.VISITS.idFromName('lobby'));
+      const method = url.pathname === '/api/visit' && request.method === 'POST' ? 'POST' : 'GET';
+      return counter.fetch('https://visits/', { method });
+    }
     const m = url.pathname.match(/^\/play\/([a-z0-9-]+)(\/.*)?$/);
     if (!m) return env.ASSETS.fetch(request);
 

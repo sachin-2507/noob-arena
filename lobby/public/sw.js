@@ -1,6 +1,6 @@
 // Noob Arena lobby service worker: keeps the lobby opening fast and lets it
-// open even with a bad connection. Games (/play/...) always use the network.
-const V = 'lobby-v13'; // bump when the files below change
+// open even with a bad connection. Games (/play/...) and the visitor count (/api/...) always use the network.
+const V = 'lobby-v14'; // bump when the files below change
 const SHELL = [
   '/',
   '/css/lobby.css',
@@ -36,7 +36,13 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request,
     url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/play/')) return;
+  if (
+    req.method !== 'GET' ||
+    url.origin !== location.origin ||
+    url.pathname.startsWith('/play/') ||
+    url.pathname.startsWith('/api/')
+  )
+    return;
   if (req.mode === 'navigate') {
     // newest lobby when online, saved copy when offline
     e.respondWith(

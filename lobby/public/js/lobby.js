@@ -258,6 +258,22 @@ function tick() {
   setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
 }
 tick();
+/* ---- total visitors: each visit counts once (not again when you come back from a game) ---- */
+(function visitors() {
+  let first = true;
+  try {
+    first = !sessionStorage.getItem('na-visited');
+    sessionStorage.setItem('na-visited', '1');
+  } catch (e) {}
+  fetch(first ? '/api/visit' : '/api/visits', { method: first ? 'POST' : 'GET', cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : Promise.reject()))
+    .then((d) => {
+      if (typeof d.visitors !== 'number') return;
+      $('visitsN').textContent = d.visitors.toLocaleString();
+      $('visits').hidden = false;
+    })
+    .catch(() => {});
+})();
 addEventListener('offline', () => toast("You're offline. Games need the internet."));
 addEventListener('online', () => toast('Back online!'));
 

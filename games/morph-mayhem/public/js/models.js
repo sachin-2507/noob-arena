@@ -379,17 +379,3 @@ function makeTitan() {
     hip: 3.6,
   };
 }
-
-/* A simple walk / idle animation shared by every two-legged model.
-   speed 0..1, ph = walk phase, breathe = time. */
-function walkAnim(r, speed, ph, time, swing = 0.9) {
-  const s = Math.sin(ph) * swing * speed;
-  r.legL.rotation.x = s;
-  r.legR.rotation.x = -s;
-  r.armL.rotation.x = -s * 0.8;
-  r.armR.rotation.x = s * 0.8;
-  r.armL.rotation.z = r.armR.rotation.z = 0;
-  r.body.position.y = r.hip + Math.abs(Math.cos(ph)) * 0.08 * speed + Math.sin(time * 2) * 0.02 * (1 - speed);
-  r.body.rotation.x = speed * 0.12;
-  r.body.rotation.z = 0;
-}

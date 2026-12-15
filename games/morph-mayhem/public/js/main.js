@@ -58,6 +58,7 @@ function startWave(i) {
       if (!game.boss) {
         spawnBoss();
         hudBoss();
+        musicStart('boss');
       }
     });
   } else {
@@ -130,9 +131,11 @@ function newGame(fromWave = 0) {
   hudBoss();
   startWave(fromWave);
   initAudio();
+  musicStart('fight');
 }
 function pauseGame() {
   if (game.state !== 'play' && game.state !== 'dial') return;
+  musicStop();
   if (game.state === 'dial') closeDial();
   game.state = 'paused';
   window.gameState = 'paused';
@@ -140,6 +143,7 @@ function pauseGame() {
   if (document.pointerLockElement) document.exitPointerLock();
 }
 function resumeGame() {
+  musicStart(game.boss ? 'boss' : 'fight');
   game.state = 'play';
   window.gameState = 'play';
   showScreen(null);
@@ -156,9 +160,11 @@ function toTitle() {
   resetPlayer(true);
   showBest();
   showScreen('menu');
+  musicStart('menu');
 }
 function gameOver() {
   SFX.lose();
+  musicStart('lose');
   setTimeout(() => {
     if (P.state !== 'dead') return;
     endScreen(false);
@@ -167,6 +173,7 @@ function gameOver() {
 function winGame() {
   if (game.state !== 'play' && game.state !== 'dial') return;
   SFX.win();
+  musicStart('win');
   const t = Math.round(game.clock),
     stars = starsFor(t, P.falls);
   const best = store.get('best', null);
@@ -332,7 +339,7 @@ function frame(now) {
       updateCamera(dt);
     }
   }
-  renderer.render(scene, camera);
+  renderFrame();
   endFrameInput();
 }
 

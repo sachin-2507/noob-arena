@@ -309,28 +309,7 @@ function updateBot(b, dt) {
   }
   if (turn) b.yaw = turnTo(b.yaw, face, 1 - Math.exp(-turn * dt));
 
-  // animation
-  r.root.position.copy(b.pos);
-  r.root.rotation.set(0, b.yaw, 0);
-  const sp = Math.hypot(b.vel.x, b.vel.z) / t.spd;
-  b.ph += dt * 10 * Math.min(1.2, sp);
-  walkAnim(r, Math.min(1, sp), b.ph, game.time + b.ph, 0.7);
-  r.eyeM.emissiveIntensity = b.state === 'windup' ? 4 + Math.sin(b.st * 40) * 2 : 2.2;
-  r.eyeM.emissive.set(b.flash > 0 ? '#ffffff' : b.stun > 0 ? '#7fe9ff' : '#ff2a2a');
-  if (b.state === 'windup') {
-    if (b.type === 'zapper') r.armR.rotation.x = -1.5;
-    else {
-      r.armR.rotation.x = r.armL.rotation.x = -2.4;
-      r.body.rotation.x = -0.25;
-    }
-  } else if (b.state === 'strike' && b.type !== 'zapper') {
-    r.armR.rotation.x = r.armL.rotation.x = -1.2;
-    r.body.rotation.x = 0.35;
-  } else if (b.state === 'air' || b.state === 'getup') {
-    r.body.rotation.x = b.state === 'air' ? -0.8 : -1.2 + b.st * 2;
-  } else if (b.state === 'stagger') r.body.rotation.x = -0.4;
-  if (b.stun > 0 && Math.random() < dt * 8) sparks(b.pos.clone().setY(1.6), ['#7fe9ff'], 2, 2, 0.08, 0.3);
-  r.root.scale.setScalar(b.flash > 0 ? 1.08 : 1);
+  animateBot(b, dt);
 }
 
 /* ---------- Zapper bolts ---------- */

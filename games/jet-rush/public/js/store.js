@@ -3,8 +3,11 @@ import { JETS, TRACKS, START_COINS, PAINTS, MAX_LVL, upgradeCost } from './data.
 
 const KEY = 'jet-rush-save';
 
+export const SAVE_VERSION = 2;
+export const QUALITIES = ['auto', 'low', 'high'];
 export const DEFAULT_SETTINGS = {
-  quality: 'auto', // auto | low | medium | high
+  quality: 'auto', // auto (adapts to the frame rate) | low | high
+  shake: true, // camera shake on hits and boosts
   camera: 'chase', // chase | far | cockpit
   units: 'kmh', // kmh | mph
   sound: 0.8,
@@ -27,7 +30,31 @@ const fresh = () => ({
   race: { track: 'valley', laps: 3, diff: 'normal', mode: 'race' },
   stats: { races: 0, wins: 0, podiums: 0, coins: 0 },
   settings: { ...DEFAULT_SETTINGS },
+  perf: {}, // what Auto graphics learned about this device: { level, dpr }
+  v: SAVE_VERSION,
 });
+
+/** Settings from any older or hand-edited save: unknown values fall back to the defaults. */
+function cleanSettings(s) {
+  const out = { ...DEFAULT_SETTINGS };
+  if (!s || typeof s !== 'object') return out;
+  for (const k of Object.keys(DEFAULT_SETTINGS)) {
+    let v = s[k];
+    // numbers saved as text ("0.6") by old versions still count
+    if (typeof DEFAULT_SETTINGS[k] === 'number' && typeof v === 'string' && v.trim() !== '') v = +v;
+    if (typeof v === typeof DEFAULT_SETTINGS[k] && (typeof v !== 'number' || isFinite(v))) out[k] = v;
+  }
+  // 'medium' was a choice in v1 saves; Auto now starts there on phones and adapts
+  if (!QUALITIES.includes(out.quality)) out.quality = 'auto';
+  if (!['chase', 'far', 'cockpit'].includes(out.camera)) out.camera = 'chase';
+  if (!['kmh', 'mph'].includes(out.units)) out.units = 'kmh';
+  if (!['buttons', 'tilt', 'halves'].includes(out.steer)) out.steer = 'buttons';
+  out.sound = Math.min(1, Math.max(0, out.sound));
+  out.music = Math.min(1, Math.max(0, out.music));
+  out.tiltSens = Math.min(3, Math.max(0.25, out.tiltSens));
+  if (Math.abs(out.tiltCentre) > 90) out.tiltCentre = 0;
+  return out;
+}
 
 function load() {
   const d = fresh();
@@ -43,6 +70,9 @@ function load() {
   if (!d.tracks.includes('valley')) d.tracks.unshift('valley');
   if (!TRACKS.some((t) => t.id === d.race.track)) d.race.track = 'valley';
   if (typeof d.coins !== 'number' || !isFinite(d.coins)) d.coins = START_COINS;
+  // v1 saves had no shake setting and could hold strings for numbers; v2 cleans every setting
+  d.settings = cleanSettings(d.settings);
+  d.v = SAVE_VERSION;
   return d;
 }
 
@@ -106,9 +136,11 @@ export function addCoins(n) {
 
 export function resetProgress() {
   const keepSettings = save.settings, // same object, so `S` stays valid
-    name = save.name;
+    name = save.name,
+    perf = save.perf;
   Object.assign(save, fresh());
   save.settings = keepSettings;
   save.name = name;
+  save.perf = perf;
   persist();
 }

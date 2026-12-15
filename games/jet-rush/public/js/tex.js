@@ -79,47 +79,160 @@ function paintNoise(g, w, h, palette, cell, seed, grain = 18) {
   g.putImageData(img, 0, 0);
 }
 
+// Speckles of light and dark grit (the aggregate in asphalt and concrete).
+function grit(g, w, h, n, seed, dark = 0.14, light = 0.08) {
+  const r = mulberry(seed);
+  for (let i = 0; i < n; i++) {
+    g.fillStyle =
+      r() < 0.55 ? `rgba(0,0,0,${dark * (0.5 + r())})` : `rgba(255,255,255,${light * (0.5 + r())})`;
+    const s = 1 + r() * 1.6;
+    g.fillRect(r() * w, r() * h, s, s);
+  }
+}
+
+// Where the lane centres and the jets' downwash bands sit across the road (u, 0..1).
+const LANES = [1 / 6, 1 / 2, 5 / 6];
+const BANDS = LANES.flatMap((c) => [c - 0.055, c + 0.055]);
+
+/** Road surface: asphalt grit, polished bands, repairs, cracks and worn paint. One tile = 24 m. */
 export function asphaltTex(theme) {
-  const base = theme.night ? ['#2a2c31', '#34363c', '#3d3f46'] : ['#393b40', '#43454b', '#4c4e55'];
+  const base = theme.night ? ['#26282d', '#2f3136', '#383a40'] : ['#37393e', '#414348', '#4b4d53'];
   return canvasTex(512, 1024, (g, w, h) => {
-    paintNoise(g, w, h, base, 64, 11, 26);
-    // worn darker tyre lines in each lane
-    g.fillStyle = 'rgba(0,0,0,0.10)';
-    for (const c of [1 / 6, 1 / 2, 5 / 6])
-      for (const o of [-0.05, 0.05]) g.fillRect(w * (c + o) - 10, 0, 20, h);
-    // a few patches and cracks
-    const r = mulberry(5);
-    for (let i = 0; i < 14; i++) {
-      g.fillStyle = `rgba(0,0,0,${0.05 + r() * 0.06})`;
-      g.fillRect(r() * w, r() * h, 30 + r() * 80, 20 + r() * 120);
+    paintNoise(g, w, h, base, 64, 11, 22);
+    grit(g, w, h, 14000, 5);
+    // darker, smoother bands where the jets' downwash has polished the surface
+    for (const c of BANDS) {
+      const x = w * c,
+        gr = g.createLinearGradient(x - 18, 0, x + 18, 0);
+      gr.addColorStop(0, 'rgba(0,0,0,0)');
+      gr.addColorStop(0.5, 'rgba(0,0,0,0.14)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr;
+      g.fillRect(x - 18, 0, 36, h);
     }
-    g.strokeStyle = 'rgba(20,20,22,0.35)';
-    g.lineWidth = 1.2;
-    for (let i = 0; i < 6; i++) {
+    // repair patches: a slightly different tone with crisp edges
+    const r = mulberry(6);
+    for (let i = 0; i < 7; i++) {
+      const x = r() * w * 0.9,
+        y = r() * h,
+        pw = 40 + r() * 90,
+        ph = 50 + r() * 160;
+      g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.10)' : 'rgba(255,255,255,0.035)';
+      g.fillRect(x, y, pw, ph);
+      g.strokeStyle = 'rgba(0,0,0,0.22)';
+      g.lineWidth = 1.5;
+      g.strokeRect(x, y, pw, ph);
+    }
+    // sealed cracks (black tar lines)
+    g.strokeStyle = 'rgba(12,12,14,0.45)';
+    g.lineWidth = 1.6;
+    for (let i = 0; i < 9; i++) {
       let x = r() * w,
         y = r() * h;
       g.beginPath();
       g.moveTo(x, y);
-      for (let k = 0; k < 6; k++) g.lineTo((x += (r() - 0.5) * 30), (y += r() * 25));
+      for (let k = 0; k < 7; k++) g.lineTo((x += (r() - 0.5) * 34), (y += r() * 28));
       g.stroke();
     }
-    // lines: solid edges, dashed lanes
+    // paint: solid edge lines, dashed lane lines (3 m of every 8 m in the 24 m tile)
     g.fillStyle = theme.night ? '#d8d6cf' : '#efeee8';
     g.fillRect(14, 0, 12, h);
     g.fillRect(w - 26, 0, 12, h);
-    g.fillRect(w / 3 - 5, 0, 10, h * 0.45);
-    g.fillRect((2 * w) / 3 - 5, 0, 10, h * 0.45);
+    for (let k = 0; k < 3; k++) {
+      const y = (k * h) / 3;
+      g.fillRect(w / 3 - 5, y, 10, h / 8);
+      g.fillRect((2 * w) / 3 - 5, y, 10, h / 8);
+    }
+    // worn paint: grit and scuffs over the lines
+    const r2 = mulberry(9);
+    for (let i = 0; i < 2600; i++) {
+      const x = [20, w - 20, w / 3, (2 * w) / 3][i % 4] + (r2() - 0.5) * 12;
+      g.fillStyle = `rgba(40,40,44,${0.2 + r2() * 0.45})`;
+      g.fillRect(x, r2() * h, 1 + r2() * 2.5, 1 + r2() * 3);
+    }
   });
 }
 
-export const curbTex = () =>
+/** Roughness for the road (green channel, like three.js reads it): smoother bands and paint, puddles when wet. */
+export function asphaltRoughTex(theme) {
+  return canvasTex(
+    128,
+    256,
+    (g, w, h) => {
+      const v = (x) => `rgb(0,${Math.round(x * 255)},0)`;
+      g.fillStyle = v(theme.wet ? 0.5 : 0.92);
+      g.fillRect(0, 0, w, h);
+      for (const c of BANDS) {
+        g.fillStyle = v(theme.wet ? 0.34 : 0.74);
+        g.fillRect(w * c - 4, 0, 8, h);
+      }
+      g.fillStyle = v(theme.wet ? 0.3 : 0.6);
+      g.fillRect(3, 0, 4, h);
+      g.fillRect(w - 7, 0, 4, h);
+      if (theme.wet) {
+        // puddles: mirror-smooth blobs that pick up the city lights
+        const r = mulberry(14);
+        for (let i = 0; i < 22; i++) {
+          const x = r() * w,
+            y = r() * h,
+            rx = 4 + r() * 16,
+            ry = 6 + r() * 30;
+          const gr = g.createRadialGradient(x, y, 0, x, y, 1);
+          gr.addColorStop(0, v(0.04));
+          gr.addColorStop(0.7, v(0.1));
+          gr.addColorStop(1, v(0.5));
+          g.save();
+          g.translate(x, y);
+          g.scale(rx, ry);
+          g.fillStyle = gr;
+          g.beginPath();
+          g.arc(0, 0, 1, 0, 7);
+          g.fill();
+          g.restore();
+        }
+      }
+    },
+    { srgb: false },
+  );
+}
+
+/** Dark brake marks along the lanes (transparent), laid over the road before tight corners. */
+export const skidTex = () =>
+  canvasTex(256, 512, (g, w, h) => {
+    const r = mulberry(17);
+    for (let i = 0; i < 46; i++) {
+      const c = BANDS[Math.floor(r() * BANDS.length)] + (r() - 0.5) * 0.06,
+        len = h * (0.25 + r() * 0.6),
+        y0 = r() * h,
+        wd = 2 + r() * 4,
+        a = 0.18 + r() * 0.3;
+      let x = c * w;
+      for (let y = 0; y < len; y += 4) {
+        const f = Math.sin((y / len) * Math.PI);
+        x += (r() - 0.5) * 0.8;
+        g.fillStyle = `rgba(6,6,8,${a * f})`;
+        g.fillRect(x, (y0 + y) % h, wd, 4);
+      }
+    }
+  });
+
+export const curbTex = (color = '#c8302c') =>
   canvasTex(32, 128, (g, w, h) => {
-    g.fillStyle = '#c8302c';
+    g.fillStyle = color;
     g.fillRect(0, 0, w, h / 2);
     g.fillStyle = '#f0efea';
     g.fillRect(0, h / 2, w, h / 2);
-    g.fillStyle = 'rgba(0,0,0,0.15)';
-    g.fillRect(0, 0, 3, h);
+    // rounded, raised look: shade both long edges, a thin dark joint between blocks
+    const gr = g.createLinearGradient(0, 0, w, 0);
+    gr.addColorStop(0, 'rgba(0,0,0,0.28)');
+    gr.addColorStop(0.25, 'rgba(0,0,0,0)');
+    gr.addColorStop(0.75, 'rgba(255,255,255,0.06)');
+    gr.addColorStop(1, 'rgba(0,0,0,0.22)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    g.fillRect(0, 0, w, 2);
+    g.fillRect(0, h / 2, w, 2);
   });
 
 export const groundTex = (theme, repeat) =>
@@ -170,19 +283,111 @@ export const concreteTex = () =>
     g.strokeRect(1, 1, w - 2, h - 2);
   });
 
-export const tunnelTex = () =>
+/**
+ * Tunnel lining. u runs round the arch (0 = left foot, 1 = right foot), v along the tunnel, one tile =
+ * one light spacing. `wall` is the u where the straight wall ends and the curved ceiling starts.
+ */
+export const tunnelTex = (wall = 0.1) =>
   canvasTex(512, 256, (g, w, h) => {
-    paintNoise(g, w, h, ['#9a9890', '#aeaca4', '#bdbbb3'], 48, 31, 14);
-    g.strokeStyle = 'rgba(40,40,40,0.25)';
-    g.lineWidth = 2;
-    for (let x = 0; x < w; x += 64) g.strokeRect(x, 0, 64, h);
-    // reflective safety stripe low on the walls (u runs across the arch)
-    g.fillStyle = '#e8b23a';
-    g.fillRect(w * 0.06, 0, w * 0.025, h);
-    g.fillRect(w * 0.915, 0, w * 0.025, h);
+    // painted concrete ceiling
+    paintNoise(g, w, h, ['#7c7a75', '#8b8984', '#999792'], 48, 31, 16);
+    grit(g, w, h, 2500, 32, 0.1, 0.05);
     g.fillStyle = 'rgba(0,0,0,0.25)';
-    g.fillRect(0, 0, w * 0.05, h);
-    g.fillRect(w * 0.95, 0, w * 0.05, h);
+    g.fillRect(0, 0, w, 3); // segment joint
+    // glazed tiles on the straight walls (both sides), with grime low down
+    for (const [x0, x1] of [
+      [0, wall],
+      [1 - wall, 1],
+    ]) {
+      const a = x0 * w,
+        b = x1 * w;
+      g.fillStyle = '#d9dcd8';
+      g.fillRect(a, 0, b - a, h);
+      g.strokeStyle = 'rgba(60,64,66,0.35)';
+      g.lineWidth = 1;
+      for (let y = 0; y < h; y += 16) {
+        g.beginPath();
+        g.moveTo(a, y + 0.5);
+        g.lineTo(b, y + 0.5);
+        g.stroke();
+      }
+      for (let x = a; x < b; x += 8) {
+        g.beginPath();
+        g.moveTo(x + 0.5, 0);
+        g.lineTo(x + 0.5, h);
+        g.stroke();
+      }
+      // dark kick plate and the amber reflective stripe at jet height
+      const foot = x0 === 0 ? a : b - (b - a) * 0.24;
+      g.fillStyle = '#34373b';
+      g.fillRect(foot, 0, (b - a) * 0.24, h);
+      const st = x0 === 0 ? a + (b - a) * 0.3 : b - (b - a) * 0.36;
+      g.fillStyle = '#f0b43a';
+      g.fillRect(st, 0, (b - a) * 0.06, h);
+      const gr = g.createLinearGradient(x0 === 0 ? a : b, 0, x0 === 0 ? b : a, 0);
+      gr.addColorStop(0, 'rgba(20,18,16,0.35)');
+      gr.addColorStop(0.5, 'rgba(20,18,16,0.06)');
+      gr.addColorStop(1, 'rgba(20,18,16,0)');
+      g.fillStyle = gr;
+      g.fillRect(a, 0, b - a, h);
+    }
+    // cable trays along the ceiling edge
+    g.fillStyle = 'rgba(30,30,32,0.55)';
+    g.fillRect(w * (wall + 0.04), 0, 5, h);
+    g.fillRect(w * (1 - wall - 0.04) - 5, 0, 5, h);
+  });
+
+/**
+ * Baked light for the tunnel lining (an emissive map): a bright patch round each ceiling light at
+ * u = us[k], v = 0, washing down the walls. Lights sit one tile apart, so the rhythm matches.
+ */
+export const tunnelGlowTex = (us) =>
+  canvasTex(256, 128, (g, w, h) => {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'lighter';
+    for (const u of us)
+      for (const y of [0, h]) {
+        const blob = (rx, ry, a) => {
+          g.save();
+          g.translate(u * w, y);
+          g.scale(rx, ry);
+          const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+          gr.addColorStop(0, `rgba(255,255,255,${a})`);
+          gr.addColorStop(0.35, `rgba(255,255,255,${a * 0.45})`);
+          gr.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = gr;
+          g.beginPath();
+          g.arc(0, 0, 1, 0, 7);
+          g.fill();
+          g.restore();
+        };
+        blob(w * 0.07, h * 0.22, 0.9);
+        blob(w * 0.3, h * 0.5, 0.35);
+      }
+  });
+
+/** Pools of light on the tunnel road (additive), one row per tile at v = 0, matching the ceiling lights. */
+export const tunnelPoolTex = (lat = 0.2) =>
+  canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'lighter';
+    for (const u of [0.5 - lat, 0.5 + lat])
+      for (const y of [0, h]) {
+        g.save();
+        g.translate(u * w, y);
+        g.scale(w * 0.2, h * 0.42);
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+        gr.addColorStop(0, 'rgba(255,255,255,0.55)');
+        gr.addColorStop(0.5, 'rgba(255,255,255,0.2)');
+        gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = gr;
+        g.beginPath();
+        g.arc(0, 0, 1, 0, 7);
+        g.fill();
+        g.restore();
+      }
   });
 
 export const checkerTex = (cols = 16, rows = 2) =>
@@ -245,21 +450,41 @@ export const glowTex = (inner = 'rgba(140,215,255,0.95)', mid = 'rgba(60,150,255
     { clamp: true },
   );
 
+/** Four soft cumulus clouds in a 2 x 2 atlas: bright tops, greyer bellies. */
 export const cloudTex = () =>
   canvasTex(
+    512,
     256,
-    128,
     (g) => {
       const r = mulberry(8);
-      for (let i = 0; i < 26; i++) {
-        const x = 40 + r() * 176,
-          y = 50 + r() * 40,
-          rad = 18 + r() * 34;
-        const gr = g.createRadialGradient(x, y, 0, x, y, rad);
-        gr.addColorStop(0, 'rgba(255,255,255,0.55)');
-        gr.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = gr;
-        g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      for (let c = 0; c < 4; c++) {
+        const ox = (c % 2) * 256,
+          oy = Math.floor(c / 2) * 128;
+        g.save();
+        g.beginPath();
+        g.rect(ox, oy, 256, 128);
+        g.clip();
+        const n = 16 + c * 5;
+        for (let i = 0; i < n; i++) {
+          const t = r(),
+            x = ox + 40 + t * 176,
+            y = oy + 70 - Math.sin(t * Math.PI) * (20 + r() * 22) + r() * 14,
+            rad = 14 + r() * 26 * (0.6 + Math.sin(t * Math.PI));
+          const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+          gr.addColorStop(0, 'rgba(255,255,255,0.6)');
+          gr.addColorStop(0.6, 'rgba(255,255,255,0.32)');
+          gr.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = gr;
+          g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+        }
+        // shade the bellies
+        g.globalCompositeOperation = 'source-atop';
+        const sh = g.createLinearGradient(0, oy + 40, 0, oy + 110);
+        sh.addColorStop(0, 'rgba(255,255,255,0)');
+        sh.addColorStop(1, 'rgba(120,130,150,0.55)');
+        g.fillStyle = sh;
+        g.fillRect(ox, oy, 256, 128);
+        g.restore();
       }
     },
     { clamp: true },
@@ -340,3 +565,154 @@ export function waterNormalTex() {
     { srgb: false },
   );
 }
+
+/**
+ * Advertising for made-up brands, one per row of an atlas (rows x 4:1). Each row has a dark frame;
+ * `frame(row)` gives a uv inside it, for the backs and posts of boards.
+ */
+export const BRANDS = [
+  { name: 'ZIPPLE', tag: 'FIZZ FASTER', bg: '#d8312c', fg: '#ffffff', mark: 'bubbles' },
+  { name: 'VOLTRA', tag: 'POWER CELLS', bg: '#141b33', fg: '#ffd23f', mark: 'bolt' },
+  { name: 'HOVERSNAX', tag: 'CRUNCH AT MACH 2', bg: '#f08a24', fg: '#2a1406', mark: 'ring' },
+  { name: 'NEBULO', tag: 'JET FUEL', bg: '#5b2bb5', fg: '#ffffff', mark: 'star' },
+  { name: 'KITEWAVE', tag: 'ALWAYS ON', bg: '#0f9c95', fg: '#ffffff', mark: 'wave' },
+  { name: 'JET RUSH', tag: 'NOOB ARENA', bg: '#121418', fg: '#ff4d3a', mark: 'chev' },
+  { name: 'GLIMMO', tag: 'SEE THE LINE', bg: '#f6d33c', fg: '#16161a', mark: 'ring' },
+  { name: 'NOOB ARENA', tag: 'PLAY FREE', bg: '#1d6fd6', fg: '#ffffff', mark: 'star' },
+];
+export function adAtlas() {
+  const W = 512,
+    H = 128,
+    n = BRANDS.length;
+  const tex = canvasTex(W, H * n, (g) => {
+    BRANDS.forEach((b, k) => {
+      const y = k * H;
+      g.fillStyle = b.bg;
+      g.fillRect(0, y, W, H);
+      const sh = g.createLinearGradient(0, y, 0, y + H);
+      sh.addColorStop(0, 'rgba(255,255,255,0.16)');
+      sh.addColorStop(0.5, 'rgba(255,255,255,0)');
+      sh.addColorStop(1, 'rgba(0,0,0,0.18)');
+      g.fillStyle = sh;
+      g.fillRect(0, y, W, H);
+      // the mark
+      g.fillStyle = b.fg;
+      g.strokeStyle = b.fg;
+      g.lineWidth = 7;
+      const cx = 70,
+        cy = y + H / 2;
+      g.beginPath();
+      if (b.mark === 'bolt') {
+        g.moveTo(cx + 8, cy - 38);
+        g.lineTo(cx - 20, cy + 6);
+        g.lineTo(cx, cy + 6);
+        g.lineTo(cx - 10, cy + 38);
+        g.lineTo(cx + 22, cy - 8);
+        g.lineTo(cx + 2, cy - 8);
+        g.closePath();
+        g.fill();
+      } else if (b.mark === 'star') {
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2 - Math.PI / 2,
+            rr = i % 2 ? 15 : 36;
+          g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+        }
+        g.closePath();
+        g.fill();
+      } else if (b.mark === 'bubbles') {
+        for (const [dx, dy, rr] of [
+          [-12, 12, 18],
+          [14, -6, 12],
+          [4, -30, 7],
+        ]) {
+          g.moveTo(cx + dx + rr, cy + dy);
+          g.arc(cx + dx, cy + dy, rr, 0, 7);
+        }
+        g.stroke();
+      } else if (b.mark === 'wave') {
+        for (let i = 0; i < 3; i++) {
+          g.moveTo(cx - 34, cy - 16 + i * 16);
+          g.bezierCurveTo(cx - 12, cy - 34 + i * 16, cx + 12, cy + 2 + i * 16, cx + 34, cy - 16 + i * 16);
+        }
+        g.stroke();
+      } else if (b.mark === 'chev') {
+        for (let i = 0; i < 2; i++) {
+          g.moveTo(cx - 30 + i * 26, cy - 30);
+          g.lineTo(cx - 6 + i * 26, cy);
+          g.lineTo(cx - 30 + i * 26, cy + 30);
+        }
+        g.lineWidth = 11;
+        g.stroke();
+      } else {
+        g.arc(cx, cy, 30, 0, 7);
+        g.stroke();
+        g.beginPath();
+        g.arc(cx, cy, 12, 0, 7);
+        g.fill();
+      }
+      // name and tag line
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      let fs = 62;
+      g.font = `900 ${fs}px system-ui, sans-serif`;
+      while (g.measureText(b.name).width > W - 150 && fs > 30)
+        g.font = `900 ${(fs -= 2)}px system-ui, sans-serif`;
+      g.fillText(b.name, 122, cy - 10);
+      g.globalAlpha = 0.8;
+      g.font = '700 22px system-ui, sans-serif';
+      g.fillText(b.tag, 125, cy + 34);
+      g.globalAlpha = 1;
+      // frame
+      g.strokeStyle = '#2a2d33';
+      g.lineWidth = 12;
+      g.strokeRect(6, y + 6, W - 12, H - 12);
+    });
+  });
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return {
+    tex,
+    rows: n,
+    /** uv rectangle [u0, v0, u1, v1] of a brand's face (v up, three.js style). */
+    rect: (k) => [0.02, 1 - (k + 1) / n + 0.02 / n, 0.98, 1 - k / n - 0.02 / n],
+    /** a uv inside a row's dark frame. */
+    frame: (k) => [0.004, 1 - (k + 0.5) / n],
+  };
+}
+
+/** Flag cloth: white with a soft emblem, tinted per flag by instance colour. Pole side at u = 0. */
+export const flagTex = () =>
+  canvasTex(64, 32, (g, w, h) => {
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(0,0,0,0.16)';
+    g.beginPath();
+    g.moveTo(w * 0.35, 0);
+    g.lineTo(w * 0.62, 0);
+    g.lineTo(w * 0.42, h);
+    g.lineTo(w * 0.15, h);
+    g.fill();
+    g.fillStyle = 'rgba(0,0,0,0.3)';
+    g.fillRect(0, 0, 3, h);
+  });
+
+/** The bright end of a tunnel seen from inside (additive card over the opening): brightest low in the middle. */
+export const exitGlowTex = () =>
+  canvasTex(
+    128,
+    128,
+    (g, w, h) => {
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, w, h);
+      g.save();
+      g.translate(w / 2, h);
+      g.scale(w * 0.62, h * 1.05);
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+      gr.addColorStop(0, '#fff');
+      gr.addColorStop(0.55, 'rgba(255,255,255,0.75)');
+      gr.addColorStop(1, 'rgba(255,255,255,0.12)');
+      g.fillStyle = gr;
+      g.fillRect(-1, -1, 2, 2);
+      g.restore();
+    },
+    { clamp: true },
+  );

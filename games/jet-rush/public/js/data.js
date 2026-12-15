@@ -104,11 +104,53 @@ export function jetPhysics(st) {
   };
 }
 
+// Computer drivers per difficulty. ai: pace (× 96 m/s), grip: how much of the cornering grip they dare to
+// use, mistakes: small slips per minute near corners, boost: how keenly they burn boost, aggro: how hard
+// they attack and defend (0–1), react: launch reaction time at GO (s), spread: pace spread between bots.
 export const DIFFS = {
-  easy: { name: 'Easy', ai: 0.84, mult: 0.7 },
-  normal: { name: 'Normal', ai: 0.95, mult: 1 },
-  hard: { name: 'Hard', ai: 1.06, mult: 1.4 },
+  easy: {
+    name: 'Easy',
+    ai: 0.85,
+    mult: 0.7,
+    grip: 0.78,
+    mistakes: 2.4,
+    boost: 0.45,
+    aggro: 0.25,
+    react: [0.25, 0.6],
+    spread: 0.08,
+  },
+  normal: {
+    name: 'Normal',
+    ai: 0.95,
+    mult: 1,
+    grip: 0.88,
+    mistakes: 0.9,
+    boost: 0.8,
+    aggro: 0.6,
+    react: [0.12, 0.35],
+    spread: 0.06,
+  },
+  hard: {
+    name: 'Hard',
+    ai: 1.05,
+    mult: 1.4,
+    grip: 0.95,
+    mistakes: 0.25,
+    boost: 1,
+    aggro: 0.9,
+    react: [0.04, 0.2],
+    spread: 0.04,
+  },
 };
+
+// Driving styles for computer drivers, mixed with the difficulty. pace: × the difficulty pace, grip: ×
+// cornering grip used, attack/defend: how readily they pass and block, draft: hunts slipstreams first,
+// steady: fewer mistakes and less pace wobble, brake: × braking they plan for (> 1 = brakes later).
+export const STYLES = [
+  { id: 'aggressive', pace: 1.0, grip: 1.02, attack: 1, defend: 0.5, draft: 0.5, steady: 0.6, brake: 1.08 },
+  { id: 'defensive', pace: 0.99, grip: 0.99, attack: 0.45, defend: 1, draft: 0.8, steady: 0.9, brake: 1.0 },
+  { id: 'consistent', pace: 1.0, grip: 1.0, attack: 0.7, defend: 0.6, draft: 1, steady: 1, brake: 1.0 },
+];
 
 export const PLACE_COINS = [400, 280, 200, 150, 110, 80];
 export const COIN_VALUE = 10;

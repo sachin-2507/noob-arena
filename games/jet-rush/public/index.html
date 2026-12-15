@@ -38,26 +38,70 @@
     <!-- race HUD -->
     <div id="hud" hidden>
       <div class="hudTL">
-        <div class="pos">
-          <b id="hPos">6</b><span>/<i id="hOf">6</i></span>
+        <div class="posCard">
+          <div id="hPosBox" class="pos">
+            <b id="hPos">6</b><sup id="hPosSfx">th</sup><span>/<i id="hOf">6</i></span>
+          </div>
+          <div class="lapRow">
+            <div class="lapBox"><span>LAP</span> <b id="hLap">1/3</b></div>
+            <div id="hSplit" class="split" hidden></div>
+          </div>
         </div>
-        <div class="lapBox">LAP <b id="hLap">1/3</b></div>
+        <div id="hCoins" class="hCoins"><i class="coin"></i><b>0</b></div>
         <ol id="hBoard" class="board"></ol>
       </div>
+      <div class="hudTC">
+        <div id="hIntro" class="introCard" hidden>
+          <small id="hIntroSub">Race · 3 laps</small><b id="hIntroName">Sunset Valley</b>
+        </div>
+        <div id="hCount" class="count" hidden aria-live="assertive">
+          <div class="lamps"><i></i><i></i><i></i><i></i><i></i></div>
+          <b id="hCountN"></b>
+        </div>
+        <div id="hWrong" class="wrongWay" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
+          </svg>
+          <span>WRONG WAY</span>
+        </div>
+        <div class="callouts">
+          <div id="hDraft" class="chip draft" hidden>
+            <span>SLIPSTREAM</span><i><u id="hDraftF"></u></i>
+          </div>
+          <div id="hAir" class="chip air" hidden>AIR <b id="hAirT">0.0</b>s</div>
+          <div id="hGravel" class="chip gravel" hidden>OFF TRACK</div>
+        </div>
+      </div>
       <div class="hudTR">
-        <canvas id="hMap" width="150" height="150"></canvas>
         <div class="times">
           <div><span>Time</span><b id="hTime">0:00.000</b></div>
           <div><span>Lap</span><b id="hLapT">0:00.000</b></div>
           <div><span>Best</span><b id="hBest">–</b></div>
         </div>
+        <canvas id="hMap" width="150" height="150" aria-label="Track map"></canvas>
       </div>
       <div class="hudBR">
-        <div class="spd"><b id="hSpd">0</b><span id="hUnit">km/h</span></div>
-        <div class="boostBar"><i id="hBoost"></i><span>BOOST</span></div>
+        <div id="hGauge" class="gauge">
+          <svg viewBox="0 0 200 200" aria-hidden="true">
+            <defs>
+              <linearGradient id="gSpdGrad" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0" stop-color="#2bb8ff" />
+                <stop offset="0.6" stop-color="#7fe3ff" />
+                <stop offset="1" stop-color="#ffb13d" />
+              </linearGradient>
+            </defs>
+            <circle class="gBg" cx="100" cy="100" r="98" />
+            <g id="hTicks" class="gTicks"></g>
+            <circle class="gTrack" cx="100" cy="100" r="80" transform="rotate(135 100 100)" />
+            <circle id="hSpdArc" class="gSpd" cx="100" cy="100" r="80" transform="rotate(135 100 100)" />
+            <circle class="gBTrack" cx="100" cy="100" r="64" transform="rotate(135 100 100)" />
+            <circle id="hBoost" class="gBoost" cx="100" cy="100" r="64" transform="rotate(135 100 100)" />
+          </svg>
+          <div class="gRead"><b id="hSpd">0</b><span id="hUnit">km/h</span></div>
+          <div class="gLabel">BOOST</div>
+        </div>
       </div>
-      <div id="hCoins" class="hCoins"><i class="coin"></i><b>0</b></div>
-      <div id="hMsg" class="hMsg"></div>
+      <div id="hMsg" class="hMsg" aria-live="polite"></div>
       <button id="bPause" class="pauseBtn" aria-label="Pause">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
           <rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" />
@@ -147,10 +191,12 @@
         <div class="gTitle">
           <h3 id="gName">Falcon</h3>
           <p id="gBlurb"></p>
+          <div id="gDots" class="gDots" aria-hidden="true"></div>
         </div>
         <button id="gNext" class="navBtn" aria-label="Next jet">&rsaquo;</button>
       </div>
       <div class="garagePanel panel">
+        <div class="statHead"><span>Performance</span><small id="gCmp"></small></div>
         <div id="gStats" class="statBars"></div>
         <button id="gBuy" class="btn hot wide">Select</button>
         <div id="gUpg" class="upgrades"></div>
@@ -169,11 +215,18 @@
         <span></span>
       </div>
       <div class="panel setPanel">
+        <h4 class="first">Display</h4>
         <div class="opt">
-          <span>Graphics</span>
-          <div class="seg" data-set="quality">
+          <span>Graphics quality</span>
+          <div class="seg" data-set="quality" role="group" aria-label="Graphics quality">
             <button data-v="auto">Auto</button><button data-v="low">Low</button
-            ><button data-v="medium">Medium</button><button data-v="high">High</button>
+            ><button data-v="high">High</button>
+          </div>
+        </div>
+        <div class="opt">
+          <span>Camera shake</span>
+          <div class="seg" data-set="shake" role="group" aria-label="Camera shake">
+            <button data-v="true">On</button><button data-v="false">Off</button>
           </div>
         </div>
         <div class="opt">
@@ -189,12 +242,14 @@
             <button data-v="kmh">km/h</button><button data-v="mph">mph</button>
           </div>
         </div>
+        <h4>Sound</h4>
         <label class="opt"
-          ><span>Sound</span><input type="range" id="sSound" min="0" max="1" step="0.05"
+          ><span>Effects</span><input type="range" id="sSound" min="0" max="1" step="0.05"
         /></label>
         <label class="opt"
           ><span>Music</span><input type="range" id="sMusic" min="0" max="1" step="0.05"
         /></label>
+        <h4>Extras</h4>
         <div class="opt" id="vibRow">
           <span>Vibration</span>
           <div class="seg" data-set="vib">
@@ -311,10 +366,13 @@
     <!-- results -->
     <section id="results" class="screen overlay" hidden>
       <div class="panel resPanel">
+        <p id="rSub" class="resSub"></p>
         <h2 id="rTitle">1st place!</h2>
+        <div id="rBadges" class="badges"></div>
+        <div id="rPodium" class="podium"></div>
         <table id="rTable" class="resTable"></table>
         <div id="rReward" class="reward"></div>
-        <div class="row">
+        <div class="row resBtns">
           <button id="rAgain" class="btn hot">Race again</button>
           <button id="rNext" class="btn cool">Next track</button>
           <button id="rMenu" class="btn">Menu</button>

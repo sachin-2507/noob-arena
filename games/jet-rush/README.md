@@ -10,14 +10,16 @@ game controller.
 
 ## Racing
 
-- Jets speed up by themselves; **brake** before the tight corners. Each jet is a real rigid body on an
+- Jets speed up by themselves; **brake** before the tight corners. Braking cuts the engine and any boost
+  and opens air brakes, so it works the same on every jet, even right after a boost pad. Each jet is a real rigid body on an
   air cushion: thrust against air drag sets the top speed, the hover pads only grip sideways up to a
   limit (6–8 g, more with better handling), and past it the jet slides wide in a drift with its nose
   pointing into the corner. Let go of the steering and the tail fins swing the nose back in line.
 - The hover cushion is a spring that only pushes: go over the top of a bridge fast and the road drops
   away faster than gravity, so the jet flies for a moment and lands. Slopes slow you going up.
 - Bumps between jets keep momentum: heavier jets shove lighter ones, and an off-centre hit spins you.
-  Walls bounce you off and scrape speed away; gravel past the kerbs adds drag and cuts grip.
+  Walls bounce you off and scrape speed away; gravel past the kerbs adds drag and cuts grip. A jet a lap
+  down is still solid.
 - **Boost** burns your boost tank (it refills slowly, faster in a slipstream). The glowing chevron pads
   on the road give a free boost.
 - **Slipstream:** sit right behind another jet to go a little faster and refill boost.
@@ -54,6 +56,9 @@ Coins come from race places, coins picked up on the track, perfect starts and la
 only. Hold it the way you like and tap **Set straight ahead** to calibrate. iPhone and iPad ask for motion
 permission the first time.
 
+**Settings → Display:** Graphics quality (Auto adapts to the frame rate; Low and High are fixed) and
+Camera shake on or off.
+
 ## Online
 
 **Race with friends** makes a room with a short code and a link to share; up to 6 players join from any
@@ -70,11 +75,14 @@ Plain ES modules with no build step; [three.js](https://threejs.org/) r149 from 
 | `public/js/data.js`  | Jets, upgrades, tracks, themes and rewards                               |
 | `public/js/track.js` | Builds a track path (curve, bridges, tunnels, pads, coins) and checks it |
 | `public/js/world.js` | Builds the 3D world: road, tunnels, bridges, scenery, sky and lights     |
-| `public/js/jets.js`  | Builds a jet model                                                       |
+| `public/js/jets.js`  | Builds a jet model (4 draw calls, a cheaper version on Low)              |
+| `public/js/fx.js`    | Pooled particles: dust, drift smoke, boost embers, sparks, landings      |
+| `public/js/audio.js` | Web Audio engine, wind, tunnels, impacts and music (no sound files)      |
 | `public/js/race.js`  | One race: physics, bots, collisions, laps, camera and effects            |
 | `public/js/input.js` | Keyboard, touch buttons, tilt and controllers                            |
 | `public/js/ui.js`    | Menus, garage, settings, online room, results and the race HUD           |
-| `public/js/main.js`  | Start-up, the garage showroom, races and online rooms                    |
+| `public/js/main.js`  | Start-up, the garage showroom, races, online rooms, quality and wiring   |
+| `public/js/net.js`   | Room connection and smooth playback of other players' jets               |
 | `src/worker.js`      | Online rooms: a Durable Object per room that relays messages             |
 
 `npm test` runs `test/game.test.mjs`: every track is checked for overlaps, tight corners and tunnel

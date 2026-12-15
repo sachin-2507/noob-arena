@@ -110,7 +110,12 @@ export function buildPath(def, spacing = 1.2) {
     K[i] = s / (2 * W + 1);
   }
 
-  const path = { def, L, M, ds, X, Y, Z, TX, TY, TZ, SX, SZ, K, TUN, elev, tunnels };
+  // 5. crests: where the road drops away faster than gravity at speed v (v² · curvature > g) a hovering jet
+  // leaves the road. Over a crest that leads into a bend that is a crash (no grip in the air), so VC is
+  // the speed (m/s) a careful driver keeps to there; 999 where it doesn't matter.
+  const VC = crestLimits(Y, K, M, ds);
+
+  const path = { def, L, M, ds, X, Y, Z, TX, TY, TZ, SX, SZ, K, TUN, VC, elev, tunnels };
 
   /** Interpolated frame at distance d (any lap). Fills and returns `o`. */
   path.at = (d, o = {}) => {
@@ -128,6 +133,7 @@ export function buildPath(def, spacing = 1.2) {
     o.sz = SZ[i] + (SZ[i2] - SZ[i]) * f;
     o.k = K[i] + (K[i2] - K[i]) * f;
     o.tun = TUN[i] || TUN[i2];
+    o.vc = Math.min(VC[i], VC[i2]);
     o.i = i;
     return o;
   };
@@ -145,6 +151,23 @@ export function buildPath(def, spacing = 1.2) {
   for (const [u, lane, count] of def.coins || [])
     for (let c = 0; c < count; c++) path.coins.push({ s: u * L + c * 9, lane });
   return path;
+}
+
+/** Speed limits over crests that lead into bends (see buildPath). Exported for the tests. */
+export function crestLimits(Y, K, M, ds, g = 9.81) {
+  const VC = new Float32Array(M + 1).fill(999);
+  const wrap = (i) => ((i % M) + M) % M,
+    ahead = Math.round(120 / ds);
+  for (let i = 0; i < M; i++) {
+    const kv = (Y[wrap(i + 1)] - 2 * Y[i] + Y[wrap(i - 1)]) / (ds * ds); // vertical curvature, < 0 on a crest
+    if (kv > -2e-4) continue;
+    let bend = 0;
+    for (let j = 0; j < ahead; j += 2) bend = Math.max(bend, Math.abs(K[wrap(i + j)]));
+    if (bend < 0.002) continue; // a crest on a straight: enjoy the air
+    VC[i] = Math.sqrt(g / -kv) * 1.12;
+  }
+  VC[M] = VC[0];
+  return VC;
 }
 
 /**

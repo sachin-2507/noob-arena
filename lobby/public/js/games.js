@@ -1,7 +1,9 @@
 /* ===== Add new games here (newest first). =====
    id: short name, url: the game's own link (used for Share), path: where it runs inside the lobby app
-   (also add it to src/worker.js and wrangler.jsonc), img: picture in public/img (16:9),
-   added: date it went live (shows a NEW badge for 21 days). */
+   (also add it to src/worker.js and wrangler.jsonc), img: picture in public/img (16:9, it fills the
+   whole screen when the game is selected), added: date it went live (shows a NEW badge for 21 days).
+   genre: a couple of words. about: what the (i) button next to the clock shows: the goal, how to play
+   (a few short lines) and the controls on each kind of device. */
 const GAMES = [
   {
     id: 'ludo',
@@ -9,10 +11,26 @@ const GAMES = [
     url: 'https://ludo.noob-arena.workers.dev/',
     path: '/play/ludo/',
     img: '/img/ludo.jpg',
+    genre: 'Board game',
     pitch:
       'The classic board game, online. Roll, race and capture with friends or bots, earn coins and upgrade your tokens, board and dice.',
     tags: ['online', 'players:1–4', 'phone', 'pad', 'kb'],
     added: '2026-12-15',
+    about: {
+      goal: 'Be the first to bring all your tokens around the board and into your home.',
+      how: [
+        'Roll a 6 to bring a token out, then move it forward by what you roll.',
+        "Land on someone else's token to capture it and send it back to start. Star and start squares are safe.",
+        'A 6, a capture or reaching home gives you another roll. Three 6s in a row loses your turn.',
+        'Classic: 4 tokens each. Quick: 2 tokens that start out on the board.',
+        'Win games and capture tokens to earn coins, then spend them in the shop on new tokens, boards and dice.',
+      ],
+      controls: {
+        phone: 'Tap your dice to roll, then tap a glowing token.',
+        pad: 'A rolls and moves, D-pad picks a token, Start opens the menu.',
+        kb: 'Space rolls and moves, ← → pick a token, 1–4 move that token, Esc opens the menu.',
+      },
+    },
   },
   {
     id: 'balloon-splash',
@@ -20,9 +38,25 @@ const GAMES = [
     url: 'https://balloon-splash.noob-arena.workers.dev/',
     path: '/play/balloon-splash/',
     img: '/img/balloon-splash.jpg',
+    genre: 'Party shooter',
     pitch:
       'Cute otters, jelly water balloons and wild abilities. Crack loot crates, grab airdrops and soak your friends until they flop over.',
     tags: ['online', 'players:1–6', 'phone', 'pad', 'kb'],
     added: '2026-12-15',
+    about: {
+      goal: 'Soak the other otters with water balloons. The first to 15 splashes wins the match.',
+      how: [
+        'Throw balloons at other otters. Soaked otters flop over, then jump back in a few seconds later.',
+        'Hold to charge a throw for more distance. Switch between water, jelly, frost, cluster and mega balloons.',
+        'Open loot crates and grab supply drops to find abilities like Tidal Wave and Whirlpool.',
+        'Play against bots, or make a room and send the link to up to 5 friends.',
+      ],
+      controls: {
+        phone:
+          'Left side of the screen moves, drag on the right to look. Tap Throw and Jump. Gyro aiming can be turned on in settings.',
+        pad: 'Sticks move and look. Every button can be changed in settings.',
+        kb: 'WASD move, mouse looks, hold left click to throw, right click aims, Space jumps, Shift sprints, 1–5 picks a balloon, Q uses your ability, E opens a crate.',
+      },
+    },
   },
 ];

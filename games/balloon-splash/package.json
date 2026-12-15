@@ -1,0 +1,12 @@
+{
+  "name": "balloon-splash",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Online water-balloon fight with cute otters. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/balloon-splash",
+    "deploy": "wrangler deploy"
+  }
+}

@@ -1,0 +1,29 @@
+// Noob Arena lobby.
+// Serves the lobby page, and runs each game under /play/<game>/ by passing the
+// request to that game's own Worker. That keeps games on the lobby's address,
+// so they open full screen inside the iPhone home-screen app instead of
+// jumping out to a browser sheet. Online rooms are shared: the game Worker
+// (and its rooms) is the same whichever address a player uses.
+
+// game id in the URL -> service binding name in wrangler.jsonc
+const GAMES = {
+  'balloon-splash': 'G_BALLOON_SPLASH',
+};
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const m = url.pathname.match(/^\/play\/([a-z0-9-]+)(\/.*)?$/);
+    if (!m) return env.ASSETS.fetch(request);
+
+    const binding = GAMES[m[1]] && env[GAMES[m[1]]];
+    if (!binding) return new Response('Game not found', { status: 404 });
+    if (!m[2]) {
+      url.pathname += '/';
+      return Response.redirect(url.toString(), 301);
+    }
+    const target = new URL(request.url);
+    target.pathname = m[2];
+    return binding.fetch(new Request(target, request));
+  },
+};

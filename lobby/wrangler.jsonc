@@ -1,0 +1,15 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // Noob Arena lobby: lists every game and runs them under /play/<game>/.
+  // Lives at https://lobby.noob-arena.workers.dev
+  "name": "lobby",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/play/*"]
+  },
+  // One entry per game Worker (same Cloudflare account).
+  "services": [{ "binding": "G_BALLOON_SPLASH", "service": "balloon-splash" }]
+}

@@ -1,0 +1,85 @@
+# Noob Arena
+
+Free browser games to play with friends. No downloads, no sign-ups: open a link and play on a phone,
+tablet, laptop or with a controller.
+
+**Play:** <https://lobby.noob-arena.workers.dev>
+
+| Game                                    | What it is                                                                        | Live                                            |
+| --------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [Balloon Splash](games/balloon-splash/) | Online water-balloon fight with cute otters, loot crates, airdrops and abilities. | <https://balloon-splash.noob-arena.workers.dev> |
+
+The [lobby](lobby/) lists every game and can be installed as a home-screen app (iPhone: Safari → Share →
+Add to Home Screen). Games open inside it, full screen.
+
+Everything runs on [Cloudflare Workers](https://developers.cloudflare.com/workers/): static files for the
+games, plus a small Worker per game for online rooms.
+
+## Project layout
+
+```
+noob-arena/
+├── lobby/                     the games list (lobby.noob-arena.workers.dev)
+│   ├── public/                page, styles, games list (js/games.js), app icons, offline support
+│   ├── src/worker.js          serves the page and runs each game under /play/<game>/
+│   └── wrangler.jsonc
+├── games/
+│   └── balloon-splash/        one folder per game, each its own Worker
+│       ├── public/            the game: index.html, css/, js/ (plain scripts, no build step)
+│       ├── src/worker.js      online rooms (a Durable Object that relays messages)
+│       └── wrangler.jsonc
+├── scripts/check.mjs          checks run before every deploy
+└── .github/workflows/         CI: check every push, deploy pushes to main
+```
+
+## Getting started
+
+You need [Node.js](https://nodejs.org/) 20 or newer (`.nvmrc` pins 24 for `nvm use`).
+
+```bash
+npm install
+npm run dev
+```
+
+Then open <http://localhost:8787>. This runs the lobby and every game together, the same way they run
+live, including online rooms (open the game in two tabs to play against yourself).
+
+To work on one game alone: `npm run dev -w games/balloon-splash`.
+
+| Command          | What it does                                                  |
+| ---------------- | ------------------------------------------------------------- |
+| `npm run dev`    | Run the lobby and all games locally                           |
+| `npm run check`  | Formatting, script checks and a dry-run build (what CI runs)  |
+| `npm run format` | Format everything with Prettier                               |
+| `npm run deploy` | Deploy all Workers by hand (needs `npx wrangler login` first) |
+
+## Deploying
+
+Pushing to `main` deploys automatically. The [CI workflow](.github/workflows/ci.yml) runs
+`npm run check` on every push and pull request, and when `main` passes it deploys the games first and then
+the lobby.
+
+It needs two repository secrets (Settings → Secrets and variables → Actions):
+
+- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the **Edit Cloudflare Workers** template.
+- `CLOUDFLARE_ACCOUNT_ID`: your Cloudflare account ID (`npx wrangler whoami` shows it).
+
+## Adding a game
+
+1. Make a folder in `games/<your-game>/` with `public/`, `wrangler.jsonc` (a unique `name`) and a
+   `package.json` with `dev`, `dry` and `deploy` scripts (copy them from Balloon Splash).
+2. Use relative URLs in the game (`css/style.css`, not `/css/style.css`), so it also works under
+   `/play/<your-game>/` inside the lobby.
+3. In the lobby:
+   - add the game to `lobby/public/js/games.js` with a 16:9 picture in `lobby/public/img/`;
+   - add a service binding in `lobby/wrangler.jsonc` and a line in the `GAMES` map in
+     `lobby/src/worker.js`.
+4. Run `npm run check`. It fails if one of the lobby steps is missing.
+
+## Contributing
+
+Ideas, bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)

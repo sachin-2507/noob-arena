@@ -1,0 +1,31 @@
+{
+  "name": "noob-arena",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Free browser games to play with friends, hosted on Cloudflare Workers.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "lobby",
+    "games/*"
+  ],
+  "scripts": {
+    "dev": "wrangler dev -c lobby/wrangler.jsonc -c games/balloon-splash/wrangler.jsonc",
+    "check": "npm run format:check && node scripts/check.mjs && npm run build:dry",
+    "build:dry": "npm run dry --workspaces",
+    "deploy": "npm run deploy -w games/balloon-splash && npm run deploy -w lobby",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "wrangler": "^4.173.1"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261208.1": true
+  }
+}

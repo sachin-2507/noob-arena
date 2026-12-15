@@ -870,6 +870,75 @@ button {
     padding: 0;
   }
 }
+/* tablets (iPad, Android tablets): bigger text and touch targets */
+@media (min-width: 700px) and (max-width: 1400px) and (pointer: coarse),
+  (min-width: 700px) and (orientation: portrait) {
+  .me img {
+    width: 52px;
+    height: 52px;
+  }
+  .me b {
+    font-size: 21px;
+  }
+  .me small,
+  .net {
+    font-size: 14px;
+  }
+  .clock {
+    font-size: 21px;
+  }
+  .info {
+    width: 50px;
+    height: 50px;
+  }
+  .info svg {
+    width: 26px;
+    height: 26px;
+  }
+  .kick span {
+    font-size: 13px;
+  }
+  .pitch {
+    font-size: 20px;
+  }
+  .meta {
+    font-size: 16px;
+  }
+  .play,
+  .share {
+    min-height: 62px;
+  }
+  .play {
+    padding: 0 44px;
+    font-size: 22px;
+  }
+  .share {
+    font-size: 19px;
+  }
+  .rowh h2 {
+    font-size: 21px;
+  }
+  .rowh small,
+  .foot {
+    font-size: 14px;
+  }
+  .tile {
+    width: clamp(220px, 28vw, 300px);
+  }
+  .tile .nm {
+    font-size: 18px;
+  }
+}
+/* tablets held upright: picture on top, text and tiles at the bottom */
+@media (min-width: 700px) and (orientation: portrait) {
+  .feat {
+    justify-content: flex-end;
+    max-width: 680px;
+  }
+  .shade {
+    background: linear-gradient(#05070d80 0%, transparent 18%, #05070d99 45%, #05070d 80%);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .bgi,
   .tile,

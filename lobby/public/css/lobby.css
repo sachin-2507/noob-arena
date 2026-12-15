@@ -935,7 +935,7 @@ button:focus-visible {
 }
 
 /* home-screen app */
-body.app {
+body.standalone {
   -webkit-user-select: none;
   user-select: none;
 }

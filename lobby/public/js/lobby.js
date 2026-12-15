@@ -345,7 +345,7 @@ const IOS =
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const IPAD = IOS && !/iPhone|iPod/.test(navigator.userAgent);
-document.body.classList.toggle('app', STANDALONE);
+document.body.classList.toggle('standalone', STANDALONE);
 function instDismissed() {
   try {
     return Date.now() - (+localStorage.getItem('lobby-inst-x') || 0) < 14 * 864e5;

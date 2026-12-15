@@ -1,0 +1,13 @@
+{
+  "name": "rail-rush",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "3D subway runner with gravity portals, close-call overdrive and train-top parkour. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/rail-rush",
+    "deploy": "wrangler deploy"
+  }
+}

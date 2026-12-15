@@ -1,0 +1,1122 @@
+// 3D models & articulated character animation for Rail Rush (runner, chaser, trains, barriers, pickups, portals).
+import { TRAIN_H, TRAIN_LEN, RAMP_LEN, LOW_BARRIER_H, HIGH_BARRIER_BOT, HIGH_BARRIER_TOP } from './data.js';
+
+const THREE = window.THREE;
+
+function mat(color, opts = {}) {
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness: opts.roughness ?? 0.5,
+    metalness: opts.metalness ?? 0.15,
+    emissive: opts.emissive ?? 0x000000,
+    emissiveIntensity: opts.emissiveIntensity ?? 1,
+    transparent: opts.transparent ?? false,
+    opacity: opts.opacity ?? 1,
+    side: opts.side ?? THREE.FrontSide,
+    depthWrite: opts.depthWrite ?? true,
+    blending: opts.blending ?? THREE.NormalBlending,
+  });
+}
+
+// Shared reusable geometries & materials for coins, trains & barriers (keeps 60fps draw/memory overhead low)
+const shared = {
+  wheelGeo: new THREE.CylinderGeometry(0.22, 0.22, 0.12, 14),
+  flangeGeo: new THREE.CylinderGeometry(0.25, 0.25, 0.03, 14),
+  axleGeo: new THREE.CylinderGeometry(0.055, 0.055, 1.5, 8),
+  bogieFrameGeo: new THREE.BoxGeometry(1.66, 0.22, 2.2),
+  couplerGeo: new THREE.BoxGeometry(0.32, 0.22, 0.42),
+  headlightBeamGeo: new THREE.ConeGeometry(1.35, 9.5, 16, 1, true),
+  headlightBulbGeo: new THREE.CylinderGeometry(0.11, 0.11, 0.08, 12),
+  steelDarkM: mat(0x1b202e, { roughness: 0.55, metalness: 0.72 }),
+  steelBrightM: mat(0x8896ad, { roughness: 0.25, metalness: 0.85 }),
+  rubberM: mat(0x11131a, { roughness: 0.9, metalness: 0.05 }),
+  bulbM: new THREE.MeshBasicMaterial({ color: 0xfff8d6 }),
+  beamM: new THREE.MeshBasicMaterial({
+    color: 0xfff2b8,
+    transparent: true,
+    opacity: 0.14,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  }),
+  markerRedM: new THREE.MeshBasicMaterial({ color: 0xff2947 }),
+  podM: mat(0x707b92, { roughness: 0.45, metalness: 0.55 }),
+  barrierLegM: mat(0x252d40, { metalness: 0.65, roughness: 0.4 }),
+  beaconAmberM: mat(0xffc933, { emissive: 0xffaa00, emissiveIntensity: 1.5 }),
+  clearLedM: mat(0xffd23f, { emissive: 0xffb800, emissiveIntensity: 1.3 }),
+  destLedMats: [0xff4f8b, 0xffd23f, 0x00f0ff, 0x4dffb8].map((c) => new THREE.MeshBasicMaterial({ color: c })),
+  coinCoreGeo: new THREE.CylinderGeometry(0.4, 0.4, 0.09, 18),
+  coinRimGeo: new THREE.TorusGeometry(0.39, 0.045, 8, 22),
+  coinBarGeo: new THREE.BoxGeometry(0.1, 0.36, 0.13),
+  coinMat: new THREE.MeshStandardMaterial({
+    color: 0xffd23f,
+    emissive: 0xff9f1a,
+    emissiveIntensity: 0.38,
+    metalness: 0.85,
+    roughness: 0.18,
+  }),
+  coinTrimMat: new THREE.MeshStandardMaterial({
+    color: 0xffe885,
+    emissive: 0xffb830,
+    emissiveIntensity: 0.45,
+    metalness: 0.9,
+    roughness: 0.12,
+  }),
+};
+shared.wheelGeo.rotateZ(Math.PI * 0.5);
+shared.flangeGeo.rotateZ(Math.PI * 0.5);
+shared.axleGeo.rotateZ(Math.PI * 0.5);
+shared.headlightBulbGeo.rotateX(Math.PI * 0.5);
+shared.headlightBeamGeo.rotateX(-Math.PI * 0.5); // tip at z=0, cone flares toward +Z
+
+export function createRunner(style, boardStyle) {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+
+  const skinM = mat(style.skin, { roughness: 0.62, metalness: 0.04 });
+  const jacketM = mat(style.jacket, { roughness: 0.48, metalness: 0.08 });
+  const jacketDarkM = mat(style.jacket, { roughness: 0.58, metalness: 0.05 });
+  jacketDarkM.color.multiplyScalar(0.7);
+  const hoodieTrimM = mat(0xeaf0ff, { roughness: 0.5 });
+  const pantsM = mat(style.pants, { roughness: 0.65, metalness: 0.05 });
+  const capM = mat(style.cap, { roughness: 0.42, metalness: 0.08 });
+  const hairM = mat(style.hair, { roughness: 0.72, metalness: 0.04 });
+  const shoeM = mat(style.shoes, {
+    roughness: 0.34,
+    metalness: 0.12,
+    emissive: style.shoes,
+    emissiveIntensity: 0.16,
+  });
+  const soleM = mat(0xf4f7ff, { roughness: 0.55, metalness: 0.05 });
+  const packM = mat(0x1f253b, { roughness: 0.55, metalness: 0.18 });
+  const strapM = mat(0x121624, { roughness: 0.7, metalness: 0.1 });
+
+  // Pelvis / waist belt
+  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.3), pantsM);
+  pelvis.position.y = 0.88;
+  pelvis.castShadow = true;
+  body.add(pelvis);
+
+  // Athletic torso + layered streetwear hoodie/jacket + collar + backpack
+  const torsoGroup = new THREE.Group();
+  torsoGroup.position.set(0, 0.96, 0);
+  body.add(torsoGroup);
+
+  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.34), jacketM);
+  chest.position.y = 0.28;
+  chest.castShadow = true;
+  torsoGroup.add(chest);
+
+  // Inner shirt front zipper panel
+  const shirtPanel = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 0.04), jacketDarkM);
+  shirtPanel.position.set(0, 0.28, -0.17);
+  torsoGroup.add(shirtPanel);
+
+  // Hoodie collar + folded back hood
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.22, 0.1, 12), jacketDarkM);
+  collar.position.set(0, 0.57, 0);
+  torsoGroup.add(collar);
+
+  const hoodFold = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.18), jacketDarkM);
+  hoodFold.position.set(0, 0.54, 0.16);
+  torsoGroup.add(hoodFold);
+
+  // Layered Backpack with pocket + shoulder straps
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.2), packM);
+  pack.position.set(0, 0.28, 0.25);
+  pack.castShadow = true;
+  torsoGroup.add(pack);
+  const packPocket = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.08), strapM);
+  packPocket.position.set(0, 0.17, 0.35);
+  torsoGroup.add(packPocket);
+  const packStripe = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.09), capM);
+  packStripe.position.set(0, 0.36, 0.32);
+  torsoGroup.add(packStripe);
+  for (const sx of [-0.16, 0.16]) {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.48, 0.39), strapM);
+    strap.position.set(sx, 0.3, 0.005);
+    torsoGroup.add(strap);
+  }
+
+  // Head + neck + visor shades + backwards cap + over-ear headphones
+  const head = new THREE.Group();
+  head.position.set(0, 1.56, 0);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.12, 10), skinM);
+  neck.position.y = 0.02;
+  head.add(neck);
+
+  const skull = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), skinM);
+  skull.position.y = 0.22;
+  skull.castShadow = true;
+  head.add(skull);
+
+  // Stylish dark sport visor sunglasses facing -Z (forward)
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.34, 0.09, 0.06),
+    mat(0x101626, { roughness: 0.1, metalness: 0.85, emissive: style.cap, emissiveIntensity: 0.22 }),
+  );
+  visor.position.set(0, 0.24, -0.19);
+  head.add(visor);
+
+  const hair = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.13, 0.4), hairM);
+  hair.position.set(0, 0.37, 0.02);
+  head.add(hair);
+
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.14, 0.42), capM);
+  cap.position.set(0, 0.42, 0.02);
+  cap.castShadow = true;
+  head.add(cap);
+  const brim = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.22), capM);
+  brim.position.set(0, 0.36, 0.25); // backwards street cap brim
+  head.add(brim);
+
+  // Over-ear headphones
+  const hpBand = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 8, 16, Math.PI), strapM);
+  hpBand.position.set(0, 0.3, 0);
+  head.add(hpBand);
+  for (const hx of [-0.21, 0.21]) {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.06, 12), strapM);
+    cup.rotation.z = Math.PI * 0.5;
+    cup.position.set(hx, 0.22, 0.01);
+    head.add(cup);
+    const ring = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.065, 12),
+      mat(style.shoes, { emissive: style.shoes, emissiveIntensity: 0.55 }),
+    );
+    ring.rotation.z = Math.PI * 0.5;
+    ring.position.set(hx, 0.22, 0.01);
+    head.add(ring);
+  }
+  body.add(head);
+
+  // Articulated Arms (shoulder -> upper arm -> elbow -> forearm -> hand)
+  function makeArm(side) {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.36, 1.44, 0);
+
+    const sJoint = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), jacketM);
+    shoulder.add(sJoint);
+
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.26, 10), jacketM);
+    upper.position.y = -0.13;
+    upper.castShadow = true;
+    shoulder.add(upper);
+
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.26, 0);
+    const eJoint = new THREE.Mesh(new THREE.SphereGeometry(0.072, 8, 8), jacketDarkM);
+    elbow.add(eJoint);
+
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.058, 0.23, 10), jacketDarkM);
+    forearm.position.y = -0.12;
+    forearm.castShadow = true;
+    elbow.add(forearm);
+
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.064, 0.04, 10), hoodieTrimM);
+    cuff.position.y = -0.22;
+    elbow.add(cuff);
+
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), skinM);
+    hand.position.y = -0.27;
+    elbow.add(hand);
+
+    shoulder.add(elbow);
+    return { shoulder, elbow };
+  }
+
+  const armLRig = makeArm(-1);
+  const armRRig = makeArm(1);
+  body.add(armLRig.shoulder, armRRig.shoulder);
+
+  // Articulated Legs (hip -> thigh -> knee -> shin -> detailed sneaker)
+  function makeLeg(side) {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.15, 0.84, 0);
+
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.36, 10), pantsM);
+    thigh.position.y = -0.18;
+    thigh.castShadow = true;
+    hip.add(thigh);
+
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.36, 0);
+    const kJoint = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), pantsM);
+    knee.add(kJoint);
+
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.075, 0.34, 10), pantsM);
+    shin.position.y = -0.17;
+    shin.castShadow = true;
+    knee.add(shin);
+
+    // Detailed sneaker (upper + white midsole + toe cap + glowing heel accent)
+    const foot = new THREE.Group();
+    foot.position.set(0, -0.36, -0.04);
+    const shoeUpper = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.34), shoeM);
+    shoeUpper.position.y = -0.02;
+    shoeUpper.castShadow = true;
+    foot.add(shoeUpper);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.055, 0.36), soleM);
+    sole.position.y = -0.095;
+    foot.add(sole);
+    const toe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.1), soleM);
+    toe.position.set(0, -0.04, -0.15);
+    foot.add(toe);
+    const heelGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.04, 0.05),
+      mat(style.shoes, { emissive: style.shoes, emissiveIntensity: 0.9 }),
+    );
+    heelGlow.position.set(0, -0.03, 0.16);
+    foot.add(heelGlow);
+
+    knee.add(foot);
+    hip.add(knee);
+    return { hip, knee };
+  }
+
+  const legLRig = makeLeg(-1);
+  const legRRig = makeLeg(1);
+  body.add(legLRig.hip, legRRig.hip);
+
+  // Detailed Dual-Tank Metallic Jetpack
+  const jetpack = new THREE.Group();
+  jetpack.position.set(0, 1.24, 0.32);
+  jetpack.visible = false;
+  const tankM = mat(0xd8e2f4, { metalness: 0.82, roughness: 0.22 });
+  const nozzleM = mat(0x2d3548, { metalness: 0.75, roughness: 0.35 });
+  const outerFlameM = new THREE.MeshBasicMaterial({
+    color: 0xff7b1c,
+    transparent: true,
+    opacity: 0.88,
+  });
+  const innerFlameM = new THREE.MeshBasicMaterial({ color: 0xfff6b3 });
+  const manifold = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.14), nozzleM);
+  jetpack.add(manifold);
+
+  const flames = [];
+  for (const dx of [-0.14, 0.14]) {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.56, 12), tankM);
+    tank.position.x = dx;
+    jetpack.add(tank);
+    const capDome = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), nozzleM);
+    capDome.position.set(dx, 0.28, 0);
+    jetpack.add(capDome);
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.102, 0.102, 0.06, 12),
+      mat(0xff6b2b, { metalness: 0.4 }),
+    );
+    band.position.set(dx, 0.08, 0);
+    jetpack.add(band);
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.095, 0.12, 10), nozzleM);
+    nozzle.position.set(dx, -0.32, 0);
+    jetpack.add(nozzle);
+
+    const flameGroup = new THREE.Group();
+    flameGroup.position.set(dx, -0.38, 0);
+    const outer = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.62, 10), outerFlameM);
+    outer.position.y = -0.3;
+    outer.rotation.x = Math.PI;
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.36, 8), innerFlameM);
+    inner.position.y = -0.18;
+    inner.rotation.x = Math.PI;
+    flameGroup.add(outer, inner);
+    jetpack.add(flameGroup);
+    flames.push(flameGroup);
+  }
+  body.add(jetpack);
+
+  // Realistic Metallic Hoverboard with glowing repulsor thrusters
+  const board = new THREE.Group();
+  board.visible = false;
+  const deckMat = mat(boardStyle.color, {
+    emissive: boardStyle.color,
+    emissiveIntensity: 0.25,
+    metalness: 0.68,
+    roughness: 0.24,
+  });
+  const trimMat = mat(boardStyle.trim, {
+    emissive: boardStyle.trim,
+    emissiveIntensity: 0.95,
+    metalness: 0.5,
+    roughness: 0.2,
+  });
+
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 1.5), deckMat);
+  deck.position.y = 0.12;
+  deck.castShadow = true;
+  board.add(deck);
+
+  // Angled nose & tail tips
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.07, 0.24), deckMat);
+  nose.position.set(0, 0.155, -0.82);
+  nose.rotation.x = 0.28;
+  board.add(nose);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.07, 0.24), deckMat);
+  tail.position.set(0, 0.155, 0.82);
+  tail.rotation.x = -0.28;
+  board.add(tail);
+
+  // Grip pad + glowing trim rails
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 1.24), mat(0x161926, { roughness: 0.9 }));
+  grip.position.y = 0.165;
+  board.add(grip);
+
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.05, 1.44), trimMat);
+  trim.position.y = 0.11;
+  board.add(trim);
+
+  // Twin under-deck repulsor pods + glowing thrust cones
+  const repulsorConeM = new THREE.MeshBasicMaterial({
+    color: boardStyle.trim,
+    transparent: true,
+    opacity: 0.45,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const repulsors = [];
+  for (const rz of [-0.46, 0.46]) {
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.05, 14), shared.steelDarkM);
+    pod.position.set(0, 0.06, rz);
+    board.add(pod);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 8, 16), trimMat);
+    ring.rotation.x = Math.PI * 0.5;
+    ring.position.set(0, 0.04, rz);
+    board.add(ring);
+    const glow = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.24, 12), repulsorConeM);
+    glow.position.set(0, -0.05, rz);
+    board.add(glow);
+    repulsors.push(glow);
+  }
+  root.add(board);
+
+  // Crisp Overdrive energy aura (smooth translucent shell + twin plasma rings)
+  const aura = new THREE.Group();
+  aura.position.y = 1.05;
+  aura.visible = false;
+  const auraShell = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(1.12, 1),
+    new THREE.MeshBasicMaterial({
+      color: 0xffd23f,
+      transparent: true,
+      opacity: 0.16,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  const auraRingA = new THREE.Mesh(
+    new THREE.TorusGeometry(1.06, 0.032, 8, 28),
+    new THREE.MeshBasicMaterial({
+      color: 0xffe46b,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  const auraRingB = new THREE.Mesh(
+    new THREE.TorusGeometry(0.95, 0.026, 8, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0xff8c2b,
+      transparent: true,
+      opacity: 0.65,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  auraRingB.rotation.x = Math.PI * 0.42;
+  aura.add(auraShell, auraRingA, auraRingB);
+  root.add(aura);
+
+  return {
+    root,
+    body,
+    head,
+    torsoGroup,
+    armL: armLRig.shoulder,
+    armR: armRRig.shoulder,
+    elbowL: armLRig.elbow,
+    elbowR: armRRig.elbow,
+    legL: legLRig.hip,
+    legR: legRRig.hip,
+    kneeL: legLRig.knee,
+    kneeR: legRRig.knee,
+    jetpack,
+    flames,
+    board,
+    deck,
+    trim,
+    repulsors,
+    repulsorConeM,
+    aura,
+    auraRingA,
+    auraRingB,
+    setBoardColors(b) {
+      deckMat.color.setHex(b.color);
+      deckMat.emissive.setHex(b.color);
+      trimMat.color.setHex(b.trim);
+      trimMat.emissive.setHex(b.trim);
+      repulsorConeM.color.setHex(b.trim);
+    },
+  };
+}
+
+export function animateRunner(rig, t, state) {
+  const { rolling, onGround, jetpack, board, overdrive, laneTilt, shopPreview, shopPreviewBoard } = state;
+  rig.jetpack.visible = jetpack > 0;
+  rig.board.visible = (board > 0 || shopPreviewBoard) && jetpack <= 0;
+  rig.aura.visible = overdrive > 0;
+
+  if (overdrive > 0) {
+    rig.auraRingA.rotation.y = t * 5.2;
+    rig.auraRingA.rotation.x = Math.sin(t * 3) * 0.6;
+    rig.auraRingB.rotation.z = -t * 4.5;
+    rig.auraRingB.rotation.y = t * 3.1;
+    const pulse = 1 + Math.sin(t * 16) * 0.06;
+    rig.aura.scale.setScalar(pulse);
+  }
+
+  // Shop 3D preview mode: relaxed hero idle or surfing pose
+  if (shopPreview) {
+    rig.body.scale.set(1, 1, 1);
+    rig.board.rotation.set(0, 0, Math.sin(t * 2.2) * 0.04);
+    rig.board.position.y = Math.sin(t * 3) * 0.03;
+    for (const r of rig.repulsors) r.scale.y = 0.85 + Math.sin(t * 14) * 0.2;
+    if (shopPreviewBoard) {
+      rig.body.position.y = 0.2 + Math.sin(t * 3) * 0.03;
+      rig.body.rotation.set(0.04, 0.42, 0);
+      rig.legL.rotation.set(-0.22, 0, 0.08);
+      rig.kneeL.rotation.x = 0.42;
+      rig.legR.rotation.set(0.18, 0, -0.08);
+      rig.kneeR.rotation.x = 0.38;
+      rig.armL.rotation.set(0.12, 0, -0.32);
+      rig.elbowL.rotation.x = -0.35;
+      rig.armR.rotation.set(-0.1, 0, 0.32);
+      rig.elbowR.rotation.x = -0.35;
+    } else {
+      const breathe = Math.sin(t * 2.8);
+      rig.body.position.y = breathe * 0.02;
+      rig.body.rotation.set(0.02, 0, 0);
+      rig.head.rotation.y = Math.sin(t * 1.4) * 0.14;
+      rig.legL.rotation.set(-0.08, 0, 0.05);
+      rig.kneeL.rotation.x = 0.14;
+      rig.legR.rotation.set(0.08, 0, -0.05);
+      rig.kneeR.rotation.x = 0.1;
+      rig.armL.rotation.set(0.08, 0, -0.1);
+      rig.elbowL.rotation.x = -0.45 + breathe * 0.06;
+      rig.armR.rotation.set(-0.06, 0, 0.1);
+      rig.elbowR.rotation.x = -0.45 - breathe * 0.06;
+    }
+    return;
+  }
+
+  rig.head.rotation.y = 0;
+
+  if (jetpack > 0) {
+    for (const fl of rig.flames) {
+      fl.scale.set(1, 0.78 + Math.sin(t * 48) * 0.32, 1);
+    }
+    rig.body.position.y = Math.sin(t * 7) * 0.08;
+    rig.body.scale.set(1, 1, 1);
+    rig.body.rotation.set(0.34, 0, -laneTilt * 0.75);
+    rig.legL.rotation.set(0.32, 0, 0);
+    rig.kneeL.rotation.x = 0.38;
+    rig.legR.rotation.set(0.18, 0, 0);
+    rig.kneeR.rotation.x = 0.22;
+    rig.armL.rotation.set(-0.32, 0, -0.18);
+    rig.elbowL.rotation.x = -0.25;
+    rig.armR.rotation.set(-0.32, 0, 0.18);
+    rig.elbowR.rotation.x = -0.25;
+    return;
+  }
+
+  if (rolling) {
+    rig.body.scale.set(1.04, 0.54, 1.04);
+    rig.body.position.y = 0.22;
+    rig.body.rotation.set(-0.48, 0, -laneTilt);
+    rig.legL.rotation.set(-0.95, 0, 0);
+    rig.kneeL.rotation.x = 1.45;
+    rig.legR.rotation.set(-0.7, 0, 0);
+    rig.kneeR.rotation.x = 1.2;
+    rig.armL.rotation.set(0.65, 0, -0.12);
+    rig.elbowL.rotation.x = -0.8;
+    rig.armR.rotation.set(0.65, 0, 0.12);
+    rig.elbowR.rotation.x = -0.8;
+    return;
+  }
+
+  rig.body.scale.set(1, 1, 1);
+
+  if (board > 0) {
+    // Surfing stance on hoverboard
+    const hover = Math.sin(t * 10) * 0.04;
+    rig.body.position.y = 0.2 + hover;
+    rig.body.rotation.set(0.08, 0.4, -laneTilt * 1.1);
+    rig.board.position.y = hover;
+    rig.board.rotation.z = -laneTilt * 1.3;
+    for (const r of rig.repulsors) r.scale.y = 0.85 + Math.sin(t * 28) * 0.25;
+    rig.legL.rotation.set(-0.26, 0, 0.08);
+    rig.kneeL.rotation.x = 0.45;
+    rig.legR.rotation.set(0.22, 0, -0.08);
+    rig.kneeR.rotation.x = 0.4;
+    rig.armL.rotation.set(0.15, 0, -0.4);
+    rig.elbowL.rotation.x = -0.35;
+    rig.armR.rotation.set(-0.15, 0, 0.4);
+    rig.elbowR.rotation.x = -0.35;
+    return;
+  }
+
+  if (!onGround) {
+    rig.body.position.y = 0;
+    rig.body.rotation.set(0.14, 0, -laneTilt);
+    rig.legL.rotation.set(-0.78, 0, 0);
+    rig.kneeL.rotation.x = 1.15;
+    rig.legR.rotation.set(0.45, 0, 0);
+    rig.kneeR.rotation.x = 0.35;
+    rig.armL.rotation.set(-0.85, 0, -0.2);
+    rig.elbowL.rotation.x = -0.65;
+    rig.armR.rotation.set(0.55, 0, 0.2);
+    rig.elbowR.rotation.x = -0.65;
+    return;
+  }
+
+  // Crisp articulated running stride
+  const phase = t * 16;
+  const stride = Math.sin(phase);
+  rig.body.position.y = Math.abs(Math.cos(phase)) * 0.08;
+  rig.body.rotation.set(0.17, 0, -laneTilt);
+
+  rig.legL.rotation.set(stride * 0.82, 0, 0);
+  rig.kneeL.rotation.x = Math.max(0.08, -stride * 1.05 + 0.35);
+  rig.legR.rotation.set(-stride * 0.82, 0, 0);
+  rig.kneeR.rotation.x = Math.max(0.08, stride * 1.05 + 0.35);
+
+  rig.armL.rotation.set(-stride * 0.78, 0, -0.08);
+  rig.elbowL.rotation.x = -1.05 - stride * 0.25;
+  rig.armR.rotation.set(stride * 0.78, 0, 0.08);
+  rig.elbowR.rotation.x = -1.05 + stride * 0.25;
+}
+
+export function createChaser() {
+  const g = new THREE.Group();
+  const hullM = mat(0x1f263d, { metalness: 0.72, roughness: 0.32 });
+  const trimM = mat(0x465370, { metalness: 0.8, roughness: 0.25 });
+
+  // Armored interceptor drone fuselage
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.36, 0.96), hullM);
+  hull.position.y = 1.5;
+  hull.castShadow = true;
+  g.add(hull);
+
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.24, 0.3), trimM);
+  nose.position.set(0, 1.46, -0.56);
+  g.add(nose);
+
+  // Twin outrigger rotor arms + spinning ducted rotors
+  function makeRotor(side) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.14), trimM);
+    arm.position.set(side * 0.65, 1.56, 0);
+    g.add(arm);
+
+    const shroud = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 8, 18), hullM);
+    shroud.rotation.x = Math.PI * 0.5;
+    shroud.position.set(side * 0.88, 1.58, 0);
+    g.add(shroud);
+
+    const spinner = new THREE.Group();
+    spinner.position.set(side * 0.88, 1.6, 0);
+    const bladeA = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.02, 0.07), shared.steelBrightM);
+    const bladeB = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 0.54), shared.steelBrightM);
+    const blurDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.29, 0.29, 0.01, 14),
+      new THREE.MeshBasicMaterial({ color: 0xaad8ff, transparent: true, opacity: 0.24, depthWrite: false }),
+    );
+    spinner.add(bladeA, bladeB, blurDisc);
+    g.add(spinner);
+    return spinner;
+  }
+
+  const rotorL = makeRotor(-1);
+  const rotorR = makeRotor(1);
+
+  // Police strobe lightbar
+  const barBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.07, 0.22), shared.steelDarkM);
+  barBase.position.set(0, 1.71, 0.05);
+  g.add(barBase);
+
+  const red = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 0.12, 0.24),
+    mat(0xff2952, { emissive: 0xff2952, emissiveIntensity: 1.6 }),
+  );
+  red.position.set(-0.22, 1.77, 0.05);
+  const blue = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 0.12, 0.24),
+    mat(0x00d9ff, { emissive: 0x00d9ff, emissiveIntensity: 1.6 }),
+  );
+  blue.position.set(0.22, 1.77, 0.05);
+  g.add(red, blue);
+
+  // Sensor camera eye + sweeping spotlight cone
+  const eye = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 10, 10),
+    mat(0xfff0a0, { emissive: 0xffd23f, emissiveIntensity: 1.4 }),
+  );
+  eye.position.set(0, 1.44, -0.7);
+  g.add(eye);
+
+  const spotlight = new THREE.Group();
+  spotlight.position.set(0, 1.4, -0.7);
+  const spotCone = new THREE.Mesh(
+    new THREE.ConeGeometry(1.5, 5.8, 16, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xfff3c4,
+      transparent: true,
+      opacity: 0.14,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  spotCone.position.set(0, -0.7, -2.7);
+  spotCone.rotation.x = Math.PI * 0.42;
+  spotlight.add(spotCone);
+  g.add(spotlight);
+
+  return { group: g, red, blue, rotorL, rotorR, spotlight };
+}
+
+const texMatCache = new WeakMap();
+function getTexMats(tex) {
+  let cached = texMatCache.get(tex);
+  if (cached) return cached;
+  cached = {
+    trainSides: tex.trainSides.map(
+      (map) =>
+        new THREE.MeshStandardMaterial({
+          map,
+          bumpMap: tex.trainSideBump,
+          bumpScale: 0.04,
+          roughnessMap: tex.trainSideRough,
+          roughness: 0.9,
+          metalness: 0.42,
+        }),
+    ),
+    trainFronts: tex.trainFronts.map(
+      (map) =>
+        new THREE.MeshStandardMaterial({
+          map,
+          roughness: 0.42,
+          metalness: 0.35,
+        }),
+    ),
+    trainRoof: new THREE.MeshStandardMaterial({
+      map: tex.trainRoof,
+      bumpMap: tex.trainRoofBump,
+      bumpScale: 0.03,
+      roughness: 0.58,
+      metalness: 0.45,
+    }),
+    rampGrate: new THREE.MeshStandardMaterial({
+      map: tex.rampGrate,
+      bumpMap: tex.rampGrateBump,
+      bumpScale: 0.04,
+      roughness: 0.48,
+      metalness: 0.6,
+    }),
+    stripeRed: new THREE.MeshStandardMaterial({
+      map: tex.hazardRed,
+      bumpMap: tex.hazardBump,
+      bumpScale: 0.03,
+      roughness: 0.45,
+      metalness: 0.25,
+    }),
+    stripeYel: new THREE.MeshStandardMaterial({
+      map: tex.hazardYellow,
+      bumpMap: tex.hazardBump,
+      bumpScale: 0.03,
+      roughness: 0.45,
+      metalness: 0.25,
+    }),
+  };
+  texMatCache.set(tex, cached);
+  return cached;
+}
+
+export function createTrain(kind, colorIdx, tex, isOncoming = false) {
+  const g = new THREE.Group();
+  const bodyLen = TRAIN_LEN;
+  const tm = getTexMats(tex);
+  const idx = colorIdx % tm.trainSides.length;
+  const zOffset = kind === 'ramp' ? -RAMP_LEN - bodyLen * 0.5 : -bodyLen * 0.5;
+  const frontZ = kind === 'ramp' ? -RAMP_LEN : 0;
+
+  const sideM = tm.trainSides[idx];
+  const frontM = tm.trainFronts[idx];
+  const roofM = tm.trainRoof;
+
+  // Main car body sits on bogies (y = 0.46 to TRAIN_H = 3.20)
+  const carH = TRAIN_H - 0.46;
+  const car = new THREE.Mesh(new THREE.BoxGeometry(2.48, carH, bodyLen), [
+    sideM,
+    sideM,
+    roofM,
+    shared.steelDarkM,
+    frontM,
+    frontM,
+  ]);
+  car.position.set(0, 0.46 + carH * 0.5, zOffset);
+  car.castShadow = true;
+  car.receiveShadow = true;
+  g.add(car);
+
+  // Undercarriage bogie wheelsets & steel couplers (wheels sit at x = ±0.70 directly on track rails)
+  for (const bz of [-6.2, 6.2]) {
+    const bogie = new THREE.Group();
+    bogie.position.set(0, 0.24, zOffset + bz);
+    const frame = new THREE.Mesh(shared.bogieFrameGeo, shared.steelDarkM);
+    frame.position.y = 0.08;
+    bogie.add(frame);
+
+    for (const wz of [-0.72, 0.72]) {
+      const axle = new THREE.Mesh(shared.axleGeo, shared.steelDarkM);
+      axle.position.z = wz;
+      bogie.add(axle);
+      for (const wx of [-0.7, 0.7]) {
+        const wheel = new THREE.Mesh(shared.wheelGeo, shared.steelBrightM);
+        wheel.position.set(wx, 0, wz);
+        bogie.add(wheel);
+        const flange = new THREE.Mesh(shared.flangeGeo, shared.steelBrightM);
+        flange.position.set(wx * 0.92, 0, wz);
+        bogie.add(flange);
+      }
+    }
+    g.add(bogie);
+  }
+
+  // Front & rear steel couplers
+  for (const cz of [frontZ + 0.16, frontZ - bodyLen - 0.16]) {
+    const coupler = new THREE.Mesh(shared.couplerGeo, shared.steelDarkM);
+    coupler.position.set(0, 0.42, cz);
+    g.add(coupler);
+  }
+
+  // Front cab details on +Z face (brow visor, destination glow strip, twin wipers, headlights)
+  const brow = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.14, 0.18), shared.steelDarkM);
+  brow.position.set(0, TRAIN_H - 0.08, frontZ + 0.04);
+  g.add(brow);
+
+  const destLed = new THREE.Mesh(
+    new THREE.BoxGeometry(1.16, 0.12, 0.05),
+    shared.destLedMats[idx % shared.destLedMats.length],
+  );
+  destLed.position.set(0, TRAIN_H - 0.24, frontZ + 0.02);
+  g.add(destLed);
+
+  // Twin windshield wipers
+  for (const wx of [-0.36, 0.42]) {
+    const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.56, 0.04), shared.rubberM);
+    wiper.position.set(wx, 2.28, frontZ + 0.03);
+    wiper.rotation.z = -0.35;
+    g.add(wiper);
+  }
+
+  // Twin recessed headlight bulbs + volumetric beams on oncoming express trains
+  for (const hx of [-0.76, 0.76]) {
+    const bulb = new THREE.Mesh(shared.headlightBulbGeo, shared.bulbM);
+    bulb.position.set(hx, 1.16, frontZ + 0.02);
+    g.add(bulb);
+
+    if (isOncoming) {
+      const beam = new THREE.Mesh(shared.headlightBeamGeo, shared.beamM);
+      beam.position.set(hx, 1.12, frontZ + 4.8);
+      g.add(beam);
+    } else {
+      // Subtle red tail marker lights on parked trains
+      const marker = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.05), shared.markerRedM);
+      marker.position.set(hx * 1.38, 2.52, frontZ + 0.02);
+      g.add(marker);
+    }
+  }
+
+  // Rooftop HVAC pods with intake fan grilles & central conduit spine (low <= 0.22m so runner boots stay visible)
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, bodyLen - 1.6), shared.steelDarkM);
+  spine.position.set(0, TRAIN_H + 0.04, zOffset);
+  g.add(spine);
+
+  for (const dz of [-4.8, 4.8]) {
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.2, 2.5), shared.podM);
+    pod.position.set(0, TRAIN_H + 0.1, zOffset + dz);
+    pod.castShadow = true;
+    g.add(pod);
+    for (const fz of [-0.65, 0.65]) {
+      const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.04, 12), shared.steelDarkM);
+      fan.position.set(0, TRAIN_H + 0.2, zOffset + dz + fz);
+      g.add(fan);
+    }
+  }
+
+  // Realistic steel-grate + side-railed boarding ramp
+  if (kind === 'ramp') {
+    const rampLen = Math.hypot(RAMP_LEN, TRAIN_H);
+    const angle = Math.atan2(TRAIN_H, RAMP_LEN);
+    const rampMat = tm.rampGrate;
+
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.22, rampLen), rampMat);
+    deck.position.set(0, TRAIN_H * 0.5 - 0.11, -RAMP_LEN * 0.5);
+    deck.rotation.x = angle;
+    deck.castShadow = true;
+    deck.receiveShadow = true;
+    g.add(deck);
+
+    // Support truss struts under ramp
+    for (const f of [0.35, 0.7]) {
+      const h = TRAIN_H * f;
+      for (const sx of [-0.95, 0.95]) {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.14, h, 0.16), shared.steelDarkM);
+        strut.position.set(sx, h * 0.5 - 0.05, -RAMP_LEN * f);
+        strut.castShadow = true;
+        g.add(strut);
+      }
+    }
+
+    // Side safety guardrails & stanchion posts
+    for (const sx of [-1.14, 1.14]) {
+      const railBar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, rampLen, 8), shared.steelBrightM);
+      railBar.rotation.x = Math.PI * 0.5 - angle;
+      railBar.position.set(sx, TRAIN_H * 0.5 + 0.52, -RAMP_LEN * 0.5);
+      g.add(railBar);
+
+      for (const f of [0.12, 0.5, 0.88]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.62, 8), shared.steelBrightM);
+        post.position.set(sx, TRAIN_H * f + 0.25, -RAMP_LEN * f);
+        g.add(post);
+      }
+
+      // Entry warning beacon at ramp base
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), shared.beaconAmberM);
+      beacon.position.set(sx, 0.65, -0.4);
+      g.add(beacon);
+    }
+  }
+
+  return g;
+}
+
+export function createBarrier(kind, tex) {
+  const g = new THREE.Group();
+  const tm = getTexMats(tex);
+  const stripeRed = tm.stripeRed;
+  const stripeYel = tm.stripeYel;
+  const legM = shared.barrierLegM;
+
+  if (kind === 'low') {
+    const board = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.66, 0.34), stripeRed);
+    board.position.y = LOW_BARRIER_H - 0.33;
+    board.castShadow = true;
+    board.receiveShadow = true;
+    g.add(board);
+
+    const midRail = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 0.14), legM);
+    midRail.position.y = 0.42;
+    g.add(midRail);
+
+    for (const dx of [-1.06, 1.06]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, LOW_BARRIER_H - 0.05, 0.3), legM);
+      leg.position.set(dx, (LOW_BARRIER_H - 0.05) * 0.5, 0);
+      leg.castShadow = true;
+      g.add(leg);
+
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.72), legM);
+      foot.position.set(dx, 0.04, 0);
+      g.add(foot);
+
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), shared.beaconAmberM);
+      beacon.position.set(dx, LOW_BARRIER_H + 0.1, 0);
+      g.add(beacon);
+    }
+  } else {
+    // High roll-under clearance gantry with glowing amber clearance edge
+    const h = HIGH_BARRIER_TOP - HIGH_BARRIER_BOT;
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(2.74, h, 0.38), stripeYel);
+    sign.position.y = HIGH_BARRIER_BOT + h * 0.5;
+    sign.castShadow = true;
+    sign.receiveShadow = true;
+    g.add(sign);
+
+    // Bottom clearance LED strip for unmistakable high-speed roll readability
+    const ledBar = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.08, 0.42), shared.clearLedM);
+    ledBar.position.y = HIGH_BARRIER_BOT + 0.04;
+    g.add(ledBar);
+
+    for (const dx of [-1.26, 1.26]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, HIGH_BARRIER_TOP, 0.28), legM);
+      post.position.set(dx, HIGH_BARRIER_TOP * 0.5, 0);
+      post.castShadow = true;
+      g.add(post);
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.64), legM);
+      base.position.set(dx, 0.07, 0);
+      g.add(base);
+    }
+  }
+  return g;
+}
+
+export function createCoin() {
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(shared.coinCoreGeo, shared.coinMat);
+  core.rotation.z = Math.PI * 0.5;
+  const rim = new THREE.Mesh(shared.coinRimGeo, shared.coinTrimMat);
+  rim.rotation.y = Math.PI * 0.5;
+  const bar = new THREE.Mesh(shared.coinBarGeo, shared.coinTrimMat);
+  bar.rotation.y = Math.PI * 0.5;
+  g.add(core, rim, bar);
+  return g;
+}
+
+const PICKUP_COLORS = {
+  magnet: 0xff4f8b,
+  jetpack: 0xff8c2b,
+  sneakers: 0x4dffb8,
+  x2: 0x00e5ff,
+  board: 0xb967ff,
+};
+
+export function createPowerup(kind) {
+  const g = new THREE.Group();
+  const c = PICKUP_COLORS[kind] || 0xffffff;
+
+  // Outer rotating holo ring
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.76, 0.055, 8, 24),
+    mat(0xffffff, { emissive: c, emissiveIntensity: 1.05 }),
+  );
+  ring.rotation.x = Math.PI * 0.32;
+  g.add(ring);
+
+  if (kind === 'magnet') {
+    const magM = mat(0xff2e58, {
+      emissive: 0xff2e58,
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+      metalness: 0.5,
+    });
+    const tipM = mat(0xe6edf8, { roughness: 0.2, metalness: 0.85 });
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.095, 10, 18, Math.PI), magM);
+    arch.position.y = 0.06;
+    g.add(arch);
+    for (const sx of [-0.28, 0.28]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.26, 10), magM);
+      leg.position.set(sx, -0.07, 0);
+      g.add(leg);
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.12, 10), tipM);
+      tip.position.set(sx, -0.25, 0);
+      g.add(tip);
+    }
+  } else if (kind === 'jetpack') {
+    const metalM = mat(0xd8e4fa, { roughness: 0.22, metalness: 0.82 });
+    const flameM = mat(0xff8c2b, { emissive: 0xff7b1c, emissiveIntensity: 1.1 });
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.22), mat(0x28324a, { metalness: 0.6 }));
+    g.add(pack);
+    for (const sx of [-0.15, 0.15]) {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.52, 10), metalM);
+      tank.position.x = sx;
+      g.add(tank);
+      const fl = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.28, 8), flameM);
+      fl.position.set(sx, -0.38, 0);
+      fl.rotation.x = Math.PI;
+      g.add(fl);
+    }
+  } else if (kind === 'sneakers') {
+    const shoeM = mat(0x22e8a0, { emissive: 0x16b87c, emissiveIntensity: 0.45, roughness: 0.28 });
+    const wingM = mat(0xffffff, { emissive: 0x8effd8, emissiveIntensity: 0.65 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.56), shoeM);
+    body.position.set(0, 0.02, 0);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.08, 0.6), wingM);
+    sole.position.set(0, -0.14, 0);
+    const ankle = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.22, 0.26), shoeM);
+    ankle.position.set(0, 0.2, 0.14);
+    g.add(body, sole, ankle);
+    for (const sx of [-0.22, 0.22]) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.3), wingM);
+      wing.position.set(sx, 0.16, 0.1);
+      wing.rotation.z = sx > 0 ? -0.45 : 0.45;
+      wing.rotation.y = sx > 0 ? -0.3 : 0.3;
+      g.add(wing);
+    }
+  } else if (kind === 'x2') {
+    const starM = mat(0x00e5ff, {
+      emissive: 0x00e5ff,
+      emissiveIntensity: 0.95,
+      metalness: 0.5,
+      roughness: 0.18,
+    });
+    const octaA = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), starM);
+    const octaB = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), starM);
+    octaB.rotation.z = Math.PI * 0.25;
+    octaB.rotation.y = Math.PI * 0.25;
+    g.add(octaA, octaB);
+  } else if (kind === 'board') {
+    const bMat = mat(0xb967ff, {
+      emissive: 0x9945ff,
+      emissiveIntensity: 0.6,
+      metalness: 0.6,
+      roughness: 0.22,
+    });
+    const edgeM = mat(0x00f0ff, { emissive: 0x00f0ff, emissiveIntensity: 1.0 });
+    const mini = new THREE.Group();
+    mini.rotation.set(0.38, 0.4, 0.25);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.9), bMat);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.035, 0.86), edgeM);
+    mini.add(deck, trim);
+    g.add(mini);
+  } else {
+    const core = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.46, 0),
+      mat(c, { emissive: c, emissiveIntensity: 0.85, roughness: 0.2, metalness: 0.4 }),
+    );
+    g.add(core);
+  }
+
+  return g;
+}
+
+export function createPortal() {
+  const g = new THREE.Group();
+  const outer = new THREE.Mesh(
+    new THREE.TorusGeometry(1.42, 0.13, 12, 32),
+    mat(0x00f0ff, { emissive: 0x00f0ff, emissiveIntensity: 1.4 }),
+  );
+  // 4 glowing tech stabilizer nodes around outer ring
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    const node = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.24, 0.28),
+      mat(0xffffff, { emissive: 0x00f0ff, emissiveIntensity: 1.2 }),
+    );
+    node.position.set(Math.cos(a) * 1.42, Math.sin(a) * 1.42, 0);
+    outer.add(node);
+  }
+
+  const inner = new THREE.Mesh(
+    new THREE.TorusGeometry(1.06, 0.09, 10, 28),
+    mat(0xff2e93, { emissive: 0xff2e93, emissiveIntensity: 1.5 }),
+  );
+  const swirl = new THREE.Mesh(
+    new THREE.TorusGeometry(0.72, 0.045, 8, 22),
+    mat(0x88f7ff, { emissive: 0x88f7ff, emissiveIntensity: 1.2 }),
+  );
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(1.06, 26),
+    new THREE.MeshBasicMaterial({
+      color: 0x6c2cff,
+      transparent: true,
+      opacity: 0.46,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  g.add(outer, inner, swirl, disc);
+  g.position.y = 1.65;
+  return g;
+}

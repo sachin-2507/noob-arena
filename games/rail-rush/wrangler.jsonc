@@ -1,0 +1,11 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Rail Rush: lives at https://rail-rush.noob-arena.workers.dev and inside the lobby at /play/rail-rush/
+  "name": "rail-rush",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  }
+}

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#140b2e" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Rail Rush" />
+    <meta
+      name="description"
+      content="3D subway runner with Gravity Portals, Close-Call Overdrive and train-top parkour."
+    />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <title>Rail Rush</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Titan+One&family=Nunito:wght@700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div id="game"></div>
+    <div id="pops"></div>
+    <div id="flash"></div>
+
+    <!-- In-run HUD -->
+    <div id="hud" hidden>
+      <div class="hudTop">
+        <div class="scoreBox">
+          <div class="mult" id="multBadge">×1</div>
+          <div class="scoreVal" id="scoreVal">0</div>
+        </div>
+        <div class="hudRight">
+          <div class="coinPill"><i>★</i><span id="runCoins">0</span></div>
+          <button id="pauseBtn" class="iconBtn" type="button" aria-label="Pause">
+            <svg viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="hudMetaRow">
+        <div class="odWrap">
+          <div class="odLabel"><span id="odTitle">OVERDRIVE</span><b id="biomeTag">Sunset Yards</b></div>
+          <div class="odBar"><i id="odFill"></i></div>
+        </div>
+        <div class="speedPill" aria-label="Speed and distance">
+          <b id="speedVal">86 km/h</b>
+          <span class="sep">·</span>
+          <span id="distVal">0 m</span>
+        </div>
+      </div>
+
+      <div class="timers" id="timers"></div>
+
+      <div id="trainAlert" class="trainAlert" hidden aria-live="polite">
+        <span class="warnIcon">⚠</span>
+        <span id="trainAlertText">EXPRESS TRAIN</span>
+        <span class="laneDots" id="trainLaneDots"><i></i><i></i><i></i></span>
+      </div>
+
+      <div id="missionToast" class="missionToast" hidden aria-live="polite">
+        <span class="mtBadge">MISSION COMPLETE</span>
+        <b id="missionToastText"></b>
+        <span class="mtReward" id="missionToastReward"></span>
+      </div>
+
+      <button id="boardBtn" class="boardBtn" type="button" aria-label="Hoverboard">
+        <span>BOARD</span><small id="boardSub">READY</small>
+      </button>
+    </div>
+
+    <div id="banner"><b></b><small></small></div>
+
+    <div id="countdown" class="countdown" hidden aria-live="assertive">
+      <b id="countdownNum">3</b>
+      <small>GET READY</small>
+    </div>
+
+    <!-- Title screen -->
+    <div id="menu" class="screen">
+      <div class="card heroCard">
+        <div class="topLinks">
+          <a id="lobbyLink" class="pillBtn" href="https://lobby.noob-arena.workers.dev/">← All games</a>
+          <div class="coinPill"><i>★</i><span id="bankCoins">0</span></div>
+        </div>
+        <h1 class="logo">RAIL<span>RUSH</span></h1>
+        <p class="tag">
+          Dash across subway roofs, flip upside-down through <b>Gravity Portals</b> &amp; unleash
+          <b>Overdrive Smash</b>!
+        </p>
+        <button id="playBtn" class="playBtn" type="button">PLAY</button>
+        <div class="btnGrid">
+          <button id="shopBtn" class="midBtn" type="button">Shop</button>
+          <button id="missBtn" class="midBtn" type="button">Missions</button>
+          <button id="howBtn" class="midBtn" type="button">How to play</button>
+          <button id="soundBtn" class="midBtn" type="button">Sound: ON</button>
+        </div>
+        <p class="bestLine" id="bestLine"></p>
+      </div>
+    </div>
+
+    <!-- Shop (Live 3D Preview Drawer) -->
+    <div id="shop" class="screen shopScreen" hidden>
+      <div class="previewBadge" id="shopPreviewBadge">
+        <small>LIVE 3D PREVIEW</small>
+        <b id="shopPreviewLabel">Kai · Pulse Board</b>
+      </div>
+      <div class="card wideCard shopCard">
+        <div class="headRow">
+          <h2>Shop</h2>
+          <div class="coinPill"><i>★</i><span id="shopCoins">0</span></div>
+        </div>
+        <div class="tabs" id="shopTabs">
+          <button class="tab on" data-tab="runners" type="button">Runners</button>
+          <button class="tab" data-tab="boards" type="button">Boards</button>
+          <button class="tab" data-tab="upgrades" type="button">Upgrades</button>
+        </div>
+        <div class="shopList" id="shopList"></div>
+        <button id="shopBack" class="midBtn full" type="button">Back</button>
+      </div>
+    </div>
+
+    <!-- Missions -->
+    <div id="missions" class="screen" hidden>
+      <div class="card wideCard">
+        <div class="headRow">
+          <h2>Missions</h2>
+          <span class="subTag">Complete for bonus coins</span>
+        </div>
+        <div class="missList" id="missList"></div>
+        <button id="missBack" class="midBtn full" type="button">Back</button>
+      </div>
+    </div>
+
+    <!-- How to play -->
+    <div id="how" class="screen" hidden>
+      <div class="card wideCard">
+        <h2>How to play</h2>
+        <ol class="howList">
+          <li>
+            <b>Swipe / Arrows / WASD</b> to switch lanes, jump over red barriers, and roll under yellow gates.
+          </li>
+          <li><b>Climb yellow ramps</b> to sprint along train roofs for safe lanes and bonus coins.</li>
+          <li>
+            <b>Close Calls:</b> dodge trains and barriers at the last split-second to charge
+            <b>Overdrive</b> — when full, smash straight through everything!
+          </li>
+          <li>
+            <b>Gravity Portals:</b> enter glowing cyan-magenta rings to flip the entire city 180° upside-down
+            with <b>2× Score</b>!
+          </li>
+          <li>
+            <b>Hoverboard:</b> double-tap, press <b>Shift / E</b>, or tap <b>BOARD</b> for a crash-saving
+            shield.
+          </li>
+        </ol>
+        <button id="howBack" class="midBtn full" type="button">Got it</button>
+      </div>
+    </div>
+
+    <!-- Pause -->
+    <div id="pause" class="screen dim" hidden>
+      <div class="card">
+        <h2>Paused</h2>
+        <button id="resumeBtn" class="playBtn" type="button">RESUME</button>
+        <div class="btnGrid">
+          <button id="restartBtn" class="midBtn" type="button">Restart</button>
+          <button id="soundBtn2" class="midBtn" type="button">Sound: ON</button>
+          <button id="quitBtn" class="midBtn fullSpan" type="button">Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over -->
+    <div id="end" class="screen dim" hidden>
+      <div class="card">
+        <h2 id="endTitle">Busted!</h2>
+        <p id="endBadge" class="newBest" hidden>NEW BEST SCORE!</p>
+        <div class="stats" id="stats"></div>
+        <button id="againBtn" class="playBtn" type="button">RUN AGAIN</button>
+        <div class="btnGrid">
+          <button id="endShopBtn" class="midBtn" type="button">Shop</button>
+          <button id="menuBtn" class="midBtn" type="button">Menu</button>
+          <a id="lobbyLink2" class="midBtn fullSpan" href="https://lobby.noob-arena.workers.dev/"
+            >← All games</a
+          >
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

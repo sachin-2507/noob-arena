@@ -6,6 +6,34 @@
    (a few short lines) and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'rail-rush',
+    name: 'Rail Rush',
+    url: 'https://rail-rush.noob-arena.workers.dev/',
+    path: '/play/rail-rush/',
+    img: '/img/rail-rush.jpg',
+    genre: '3D runner',
+    pitch:
+      'Dash across subway train roofs, dodge oncoming express cars, flip 180° upside-down through Gravity Portals and unleash Overdrive Smash!',
+    tags: ['players:1', 'phone', 'pad', 'kb'],
+    added: '2026-12-16',
+    about: {
+      goal: 'Outrun the Robo-Warden, rack up Close Calls and set the highest score across Sunset Yards, Neon Subway and Sky Bridge.',
+      how: [
+        'Swipe or steer across 3 tracks, jump over red barriers, roll under yellow gates and climb ramps onto train roofs.',
+        'Dodge trains and barriers at the last split-second to score Close Calls and charge Overdrive.',
+        'When Overdrive fills, you automatically smash straight through every train and barrier in your path!',
+        'Enter glowing cyan-magenta Gravity Portals to flip the entire city 180° upside-down for 2× Score.',
+        'Double-tap or press Shift / E to ride your Hoverboard shield, and spend coins on runners, boards and power-up upgrades.',
+      ],
+      controls: {
+        phone:
+          'Swipe left/right to switch lanes, swipe up to jump, swipe down to roll or fast-drop. Double-tap or tap BOARD for your hoverboard.',
+        pad: 'D-pad or left stick steers, jumps and rolls. X or RB activates your hoverboard, Start pauses.',
+        kb: 'Arrow keys or WASD steer, jump (also Space) and roll/fast-drop. Shift or E activates your hoverboard, P or Esc pauses.',
+      },
+    },
+  },
+  {
     id: 'morph-mayhem',
     name: 'Morph Mayhem',
     url: 'https://morph-mayhem.noob-arena.workers.dev/',

@@ -1,0 +1,930 @@
+// Main game loop, HUD, live 3D shop, missions and run orchestration for Rail Rush.
+import {
+  GRAVITY,
+  FAST_DROP_VEL,
+  ROLL_DUR,
+  CHUNK_LEN,
+  TRAIN_H,
+  OVERDRIVE_MAX,
+  OVERDRIVE_DUR,
+  GRAVITY_DUR,
+  HOVERBOARD_DUR,
+  STUMBLE_DUR,
+  MAX_UPGRADE_LVL,
+  RUNNERS,
+  BOARDS,
+  UPGRADES,
+} from './data.js';
+import {
+  speedAt,
+  biomeAt,
+  upgradeCost,
+  powerDuration,
+  tickCoyote,
+  consumeJump,
+  generateChunk,
+  generateJetpackCoins,
+  upcomingTrainAlert,
+  resolvePlayerObstacles,
+  createMissions,
+  advanceMissions,
+  laneX,
+} from './rules.js';
+import { loadSave, writeSave } from './store.js';
+import { createWorld } from './world.js';
+import { createAudio } from './audio.js';
+import { createInput } from './input.js';
+
+const $ = (id) => document.getElementById(id);
+
+if (location.pathname.startsWith('/play/')) {
+  $('lobbyLink').href = '/';
+  $('lobbyLink2').href = '/';
+}
+
+let save = loadSave();
+const findRunner = (id) => RUNNERS.find((r) => r.id === id) || RUNNERS[0];
+const findBoard = (id) => BOARDS.find((b) => b.id === id) || BOARDS[0];
+const runnerStyle = () => findRunner(save.runner);
+const boardStyle = () => findBoard(save.board);
+
+const world = createWorld($('game'), runnerStyle(), boardStyle());
+const audio = createAudio(save.sound);
+
+let phase = 'menu'; // 'menu' | 'play' | 'countdown' | 'pause' | 'end'
+let shopTab = 'runners';
+let returnToEnd = false;
+let previewRunnerId = save.runner;
+let previewBoardId = save.board;
+let hitstop = 0;
+let stepTimer = 0;
+let resumeCountdown = 0;
+let lastCountdownShown = 0;
+let bannerTimer = 0;
+let missionToastTimer = 0;
+let scoreRollRaf = 0;
+
+let state = makeInitialState();
+
+function makeInitialState() {
+  return {
+    zNext: 48,
+    portalNextZ: 420,
+    obstacles: [],
+    coins: [],
+    pickups: [],
+    portals: [],
+    score: 0,
+    runCoins: 0,
+    closeCalls: 0,
+    smashes: 0,
+    odCharge: 0,
+    gravityTimer: 0,
+    magnetTimer: 0,
+    x2Timer: 0,
+    sneakersTimer: 0,
+    boardCd: 0,
+    shopPreview: false,
+    shopPreviewBoard: false,
+    player: {
+      z: 0,
+      y: 0,
+      vy: 0,
+      x: 0,
+      lane: 1,
+      prevLane: 1,
+      laneSwitchTimer: 0,
+      laneTilt: 0,
+      onGround: true,
+      coyoteTimer: 0,
+      rolling: false,
+      rollTimer: 0,
+      overdrive: 0,
+      jetpack: 0,
+      board: 0,
+      stumble: 0,
+      invuln: 0,
+    },
+  };
+}
+
+function popup(text) {
+  const host = $('pops');
+  const el = document.createElement('div');
+  el.className = 'pop';
+  el.style.top = `${28 + (host.children.length % 3) * 5}%`;
+  el.textContent = text;
+  host.appendChild(el);
+  setTimeout(() => el.remove(), 950);
+}
+
+function showBanner(title, sub = '') {
+  const b = $('banner');
+  b.querySelector('b').textContent = title;
+  b.querySelector('small').textContent = sub;
+  b.classList.add('on');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.remove('on'), 1900);
+}
+
+function showMissionToast(m) {
+  $('missionToastText').textContent = m.label;
+  $('missionToastReward').textContent = `+${m.reward} ★`;
+  const toast = $('missionToast');
+  toast.hidden = false;
+  clearTimeout(missionToastTimer);
+  missionToastTimer = setTimeout(() => {
+    toast.hidden = true;
+  }, 2600);
+}
+
+function resetRunEffects() {
+  $('pops').innerHTML = '';
+  $('flash').className = '';
+  $('banner').classList.remove('on');
+  clearTimeout(bannerTimer);
+  clearTimeout(missionToastTimer);
+  $('missionToast').hidden = true;
+  $('trainAlert').hidden = true;
+  $('countdown').hidden = true;
+  cancelAnimationFrame(scoreRollRaf);
+  hitstop = 0;
+  stepTimer = 0;
+  resumeCountdown = 0;
+  lastCountdownShown = 0;
+}
+
+function showScreen(name) {
+  for (const id of ['menu', 'shop', 'missions', 'how', 'pause', 'end']) {
+    $(id).hidden = id !== name;
+  }
+  $('hud').hidden = name !== 'hud';
+}
+
+function refreshMenuMeta() {
+  $('bankCoins').textContent = save.coins;
+  $('shopCoins').textContent = save.coins;
+  const snd = `Sound: ${audio.isEnabled() ? 'ON' : 'OFF'}`;
+  $('soundBtn').textContent = snd;
+  $('soundBtn2').textContent = snd;
+  $('bestLine').textContent =
+    save.bestScore > 0 ? `Best: ${save.bestScore.toLocaleString()} pts · ${save.bestDist} m` : '';
+}
+
+function trackMission(event, amount = 1, absolute = false) {
+  const done = advanceMissions(save.missions, event, amount, absolute);
+  if (!done.length) return;
+  for (const m of done) {
+    save.coins += m.reward;
+    showMissionToast(m);
+  }
+  audio.missionComplete();
+  // Replace completed missions immediately so the player always has fresh goals
+  const fresh = createMissions(Math.random, done.length);
+  save.missions = save.missions.filter((m) => !m.done).concat(fresh);
+  writeSave(save);
+}
+
+function startRun() {
+  resetRunEffects();
+  audio.unlock();
+  audio.setPaused(false);
+  input.clear();
+  world.clearEntities();
+  state = makeInitialState();
+  // Pre-generate 3 chunks ahead
+  for (let i = 0; i < 3; i++) spawnNextChunk();
+  phase = 'play';
+  showScreen('hud');
+  showBanner('RUN!', 'Dodge close for Overdrive');
+}
+
+function goMenu() {
+  resetRunEffects();
+  audio.setPaused(false);
+  world.clearEntities();
+  state = makeInitialState();
+  previewRunnerId = save.runner;
+  previewBoardId = save.board;
+  world.rebuildRunner(runnerStyle(), boardStyle());
+  phase = 'menu';
+  refreshMenuMeta();
+  showScreen('menu');
+}
+
+function spawnNextChunk() {
+  const spawnPortal = state.zNext >= state.portalNextZ && state.gravityTimer <= 0;
+  if (spawnPortal) state.portalNextZ = state.zNext + 440;
+  const ch = generateChunk(state.zNext, state.player.z, Math.random, { spawnPortal });
+  state.obstacles.push(...ch.obstacles);
+  state.coins.push(...ch.coins);
+  state.pickups.push(...ch.pickups);
+  state.portals.push(...ch.portals);
+  state.zNext = ch.z1;
+}
+
+function spawnJetpackCoinStream(zStart, durSec) {
+  const count = Math.max(18, Math.round(durSec * 4.2));
+  state.coins.push(...generateJetpackCoins(zStart, count));
+}
+
+function activateBoard() {
+  if (phase !== 'play') return;
+  const p = state.player;
+  if (p.board > 0 || state.boardCd > 0 || p.jetpack > 0) return;
+  p.board = HOVERBOARD_DUR;
+  audio.boardDeploy();
+  popup('HOVERBOARD!');
+  world.spawnBurst(p.x, p.y + 0.3, 0, boardStyle().color, 14, 9);
+}
+
+function pauseGame() {
+  if (phase !== 'play' && phase !== 'countdown') return;
+  phase = 'pause';
+  resumeCountdown = 0;
+  lastCountdownShown = 0;
+  $('countdown').hidden = true;
+  audio.setPaused(true);
+  refreshMenuMeta();
+  showScreen('pause');
+}
+
+function showCountdownNum(n) {
+  const cd = $('countdown');
+  const num = $('countdownNum');
+  cd.hidden = false;
+  num.textContent = String(n);
+  // Restart pop animation cleanly
+  num.style.animation = 'none';
+  void num.offsetWidth;
+  num.style.animation = '';
+}
+
+function resumeGame() {
+  if (phase !== 'pause') return;
+  audio.unlock();
+  audio.setPaused(false);
+  input.clear();
+  phase = 'countdown';
+  resumeCountdown = 1.95;
+  lastCountdownShown = 3;
+  showScreen('hud');
+  showCountdownNum(3);
+  audio.countdownTick(false);
+}
+
+const input = createInput({
+  onBoard: activateBoard,
+  onPause: () => {
+    if (phase === 'play' || phase === 'countdown') pauseGame();
+    else if (phase === 'pause') resumeGame();
+  },
+});
+
+function handleActions() {
+  const p = state.player;
+  const flipped = world.isFlipped();
+
+  input.consume((act) => {
+    if (phase !== 'play') return true;
+    if (act === 'left' || act === 'right') {
+      const rawDir = act === 'left' ? -1 : 1;
+      const dir = flipped ? -rawDir : rawDir;
+      const target = Math.max(0, Math.min(2, p.lane + dir));
+      if (target !== p.lane) {
+        p.prevLane = p.lane;
+        p.lane = target;
+        p.laneSwitchTimer = 0.24;
+        p.laneTilt = dir * 0.45;
+        audio.lane();
+      }
+      return true;
+    }
+    if (act === 'jump') {
+      if (p.jetpack > 0) return true;
+      if (consumeJump(p, state.sneakersTimer > 0)) {
+        audio.jump();
+        world.spawnDust?.(p.x, p.y, 0, 4);
+        return true;
+      }
+      return false; // keep buffered briefly until landing
+    }
+    if (act === 'roll') {
+      if (p.jetpack > 0) return true;
+      if (!p.onGround && p.vy > FAST_DROP_VEL * 0.5) {
+        p.vy = FAST_DROP_VEL;
+        p.rolling = true;
+        p.rollTimer = ROLL_DUR;
+        audio.drop();
+      } else {
+        p.rolling = true;
+        p.rollTimer = ROLL_DUR;
+        audio.roll();
+      }
+      return true;
+    }
+    return true;
+  });
+}
+
+function addOverdriveCharge(baseAmount) {
+  const p = state.player;
+  if (p.overdrive > 0) return;
+  const bonus = 1 + (runnerStyle().closeCallBonus || 0) + (p.board > 0 ? boardStyle().chargeBoost || 0 : 0);
+  state.odCharge = Math.min(OVERDRIVE_MAX, state.odCharge + baseAmount * bonus);
+  if (state.odCharge >= OVERDRIVE_MAX) {
+    state.odCharge = 0;
+    p.overdrive = OVERDRIVE_DUR + (runnerStyle().overdriveBonus || 0);
+    hitstop = 0.05;
+    audio.overdrive();
+    world.addShake(0.5);
+    world.spawnBurst(p.x, p.y + 1, 0, 0xffd23f, 22, 14);
+    world.spawnShockwave?.(p.x, p.y + 0.8, 0, 0xffd23f);
+    showBanner('OVERDRIVE SMASH!', 'Crash through everything!');
+  }
+}
+
+function animateEndStats(finalScore, dist, runCoins, closeCalls) {
+  cancelAnimationFrame(scoreRollRaf);
+  const elScore = $('statScore');
+  const elDist = $('statDist');
+  const elCoins = $('statCoins');
+  const elClose = $('statClose');
+  const start = performance.now();
+  const dur = 620;
+
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / dur);
+    const ease = 1 - Math.pow(1 - t, 3);
+    if (elScore) elScore.textContent = Math.round(finalScore * ease).toLocaleString();
+    if (elDist) elDist.textContent = `${Math.round(dist * ease)} m`;
+    if (elCoins) elCoins.textContent = `+${Math.round(runCoins * ease)}`;
+    if (elClose) elClose.textContent = String(Math.round(closeCalls * ease));
+    if (t < 1 && phase === 'end') {
+      scoreRollRaf = requestAnimationFrame(step);
+    }
+  };
+  scoreRollRaf = requestAnimationFrame(step);
+}
+
+function finishRun() {
+  phase = 'end';
+  $('trainAlert').hidden = true;
+  $('countdown').hidden = true;
+  audio.crash();
+  world.addShake(0.85);
+
+  const finalScore = Math.floor(state.score);
+  const dist = Math.floor(state.player.z);
+  const isNewBest = finalScore > save.bestScore;
+  if (isNewBest) save.bestScore = finalScore;
+  if (dist > save.bestDist) save.bestDist = dist;
+  save.coins += state.runCoins;
+  writeSave(save);
+
+  $('endTitle').textContent = state.player.stumble > 0 ? 'Caught!' : 'Wiped Out!';
+  $('endBadge').hidden = !isNewBest;
+  $('stats').innerHTML = `
+    <div class="stat"><small>SCORE</small><b id="statScore">0</b></div>
+    <div class="stat"><small>DISTANCE</small><b id="statDist">0 m</b></div>
+    <div class="stat"><small>COINS</small><b id="statCoins">+0</b></div>
+    <div class="stat"><small>CLOSE CALLS</small><b id="statClose">0</b></div>
+  `;
+  refreshMenuMeta();
+  showScreen('end');
+  animateEndStats(finalScore, dist, state.runCoins, state.closeCalls);
+}
+
+function updateTrainAlert(p, flipped) {
+  const alertObj = upcomingTrainAlert(p, state.obstacles, 76);
+  if (alertObj && alertObj.train && !alertObj.train._horned) {
+    alertObj.train._horned = true;
+    const pan = (laneX(alertObj.lane) - p.x) / 6.4;
+    audio.horn(flipped ? -pan : pan);
+  }
+
+  // Also trigger a softer Doppler horn if an oncoming train rushes past in an adjacent lane
+  for (const ob of state.obstacles) {
+    if (ob.smashed || ob.kind !== 'train' || !(ob.speed > 0) || ob._horned) continue;
+    const dz = ob.z0 - p.z;
+    if (dz > 8 && dz < 54) {
+      ob._horned = true;
+      const pan = (laneX(ob.lane) - p.x) / 6.4;
+      audio.horn(flipped ? -pan : pan);
+    }
+  }
+
+  const box = $('trainAlert');
+  if (!alertObj) {
+    box.hidden = true;
+    return;
+  }
+
+  box.hidden = false;
+  const dots = $('trainLaneDots').children;
+  const visualLane = flipped ? 2 - alertObj.lane : alertObj.lane;
+  for (let i = 0; i < 3; i++) {
+    dots[i].classList.toggle('hot', i === visualLane);
+  }
+  $('trainAlertText').textContent = 'EXPRESS IN YOUR LANE!';
+}
+
+function updateRun(dt) {
+  if (hitstop > 0) {
+    hitstop -= dt;
+    return;
+  }
+
+  handleActions();
+  const p = state.player;
+  const spd = speedAt(p.z, p.overdrive > 0, p.jetpack > 0);
+  p.z += spd * dt;
+
+  // Move oncoming trains
+  for (const ob of state.obstacles) {
+    if (ob.speed > 0 && !ob.smashed) {
+      ob.z0 -= ob.speed * dt;
+      ob.z1 -= ob.speed * dt;
+    }
+  }
+
+  // Smooth lateral lane lerp
+  const targetX = laneX(p.lane);
+  p.x += (targetX - p.x) * Math.min(1, dt * 16);
+  p.laneTilt *= Math.max(0, 1 - dt * 10);
+  if (p.laneSwitchTimer > 0) p.laneSwitchTimer = Math.max(0, p.laneSwitchTimer - dt);
+
+  // Timers
+  if (p.rollTimer > 0) {
+    p.rollTimer -= dt;
+    if (p.rollTimer <= 0) p.rolling = false;
+  }
+  if (p.overdrive > 0) p.overdrive = Math.max(0, p.overdrive - dt);
+  if (p.jetpack > 0) p.jetpack = Math.max(0, p.jetpack - dt);
+  if (p.board > 0) {
+    p.board = Math.max(0, p.board - dt);
+    if (p.board === 0) state.boardCd = 8;
+  }
+  if (state.boardCd > 0) state.boardCd = Math.max(0, state.boardCd - dt);
+  if (p.stumble > 0) p.stumble = Math.max(0, p.stumble - dt);
+  if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+  if (state.gravityTimer > 0) state.gravityTimer = Math.max(0, state.gravityTimer - dt);
+  if (state.magnetTimer > 0) state.magnetTimer = Math.max(0, state.magnetTimer - dt);
+  if (state.x2Timer > 0) state.x2Timer = Math.max(0, state.x2Timer - dt);
+  if (state.sneakersTimer > 0) state.sneakersTimer = Math.max(0, state.sneakersTimer - dt);
+
+  // Resolve obstacles & roof support
+  const wasOnGround = p.onGround;
+  const { supportY, events } = resolvePlayerObstacles(p, state.obstacles);
+
+  if (p.jetpack > 0) {
+    p.y += (8.5 - p.y) * Math.min(1, dt * 6);
+    p.vy = 0;
+    p.onGround = false;
+  } else {
+    p.vy -= GRAVITY * dt;
+    p.y += p.vy * dt;
+    if (p.y <= supportY) {
+      if (!wasOnGround && p.vy < -10) {
+        world.spawnDust?.(p.x, supportY, 0, 5);
+        if (p.rolling) world.spawnSparks?.(p.x, supportY + 0.1, 0, 0, 8);
+      }
+      p.y = supportY;
+      p.vy = 0;
+      p.onGround = true;
+    } else {
+      p.onGround = false;
+    }
+  }
+  tickCoyote(p, dt);
+
+  // Footstep sounds & rail clickety-clack ambience (footstep dust runs in world.render)
+  const surface = p.jetpack > 0 || !p.onGround ? 'air' : p.y >= TRAIN_H - 0.8 ? 'roof' : 'track';
+  audio.tickRail(dt, true, spd, surface);
+  if (p.onGround && !p.rolling && p.jetpack <= 0 && p.board <= 0) {
+    stepTimer += dt * (spd / 24);
+    if (stepTimer >= 0.21) {
+      stepTimer %= 0.21;
+      audio.footstep(surface);
+    }
+  }
+
+  // Multiplier
+  const mult = save.multBonus * (state.x2Timer > 0 ? 2 : 1) * (state.gravityTimer > 0 ? 2 : 1);
+  state.score += spd * dt * 2.2 * mult;
+  trackMission('distance', Math.floor(p.z), true);
+
+  // Process obstacle events
+  for (const ev of events) {
+    if (ev.type === 'roof') {
+      trackMission('roof', 1);
+    } else if (ev.type === 'close_call') {
+      state.closeCalls++;
+      state.score += 100 * mult;
+      addOverdriveCharge(24);
+      audio.closeCall();
+      popup(`CLOSE CALL +${100 * mult}!`);
+      world.spawnBurst(p.x, p.y + 1.1, 0, 0x00f0ff, 10, 9);
+      trackMission('close_call', 1);
+    } else if (ev.type === 'smash') {
+      state.smashes++;
+      state.score += 150 * mult;
+      hitstop = 0.04;
+      audio.smash();
+      world.addShake(0.45);
+      world.spawnBurst(p.x, p.y + 1.4, -1, 0xffd23f, 18, 15);
+      world.spawnSparks?.(p.x, p.y + 1.2, -1, 0, 14);
+      world.spawnShockwave?.(p.x, p.y + 1.2, -1, 0xffd23f, 14);
+      popup(`SMASH +${150 * mult}!`);
+      trackMission('smash', 1);
+    } else if (ev.type === 'stumble') {
+      if (p.invuln > 0) continue;
+      if (p.stumble > 0) {
+        finishRun();
+        return;
+      }
+      p.stumble = STUMBLE_DUR;
+      p.invuln = 0.8;
+      audio.stumble();
+      world.addShake(0.35);
+      world.spawnSparks?.(p.x, p.y + 1.0, 0, Math.sign(p.x - laneX(p.prevLane)) || 1, 14);
+      popup('WATCH OUT!');
+    } else if (ev.type === 'board_blast') {
+      const blast = boardStyle().blastRadius || 18;
+      p.board = 0;
+      state.boardCd = 8;
+      p.invuln = 1.4;
+      for (const ob of state.obstacles) {
+        if (Math.abs(ob.z0 - p.z) < blast) ob.smashed = true;
+      }
+      audio.smash();
+      world.addShake(0.6);
+      world.spawnBurst(p.x, p.y + 1.2, 0, boardStyle().color, 26, 16);
+      world.spawnShockwave?.(p.x, p.y + 1.0, 0, boardStyle().color, blast);
+      popup('SHIELD BLAST!');
+    } else if (ev.type === 'crash') {
+      if (p.invuln > 0) continue;
+      finishRun();
+      return;
+    }
+  }
+
+  // Collect coins (with Magnet or Mag-Glider pull)
+  const magnetRange =
+    state.magnetTimer > 0 ? 14 : p.board > 0 && boardStyle().builtInMagnet ? boardStyle().builtInMagnet : 0;
+  const coinVal = Math.round(1 * (1 + (runnerStyle().coinBonus || 0)));
+
+  for (const c of state.coins) {
+    if (c.collected) continue;
+    const dz = c.z - p.z;
+    if (dz < -2.5 || dz > 16) continue;
+    const cx = c.mx !== undefined ? c.mx : laneX(c.lane);
+    const cy = c.my !== undefined ? c.my : c.y;
+    const distToPlayer = Math.hypot(cx - p.x, cy - (p.y + 1.0), dz);
+    if (magnetRange > 0 && distToPlayer < magnetRange) {
+      c.mx = cx + (p.x - cx) * Math.min(1, dt * 14);
+      c.my = cy + (p.y + 1.0 - cy) * Math.min(1, dt * 14);
+      c.z += (p.z - c.z) * Math.min(1, dt * 14);
+    }
+    if (Math.hypot((c.mx ?? cx) - p.x, (c.my ?? cy) - (p.y + 1.0), c.z - p.z) < 1.55) {
+      c.collected = true;
+      state.runCoins += coinVal;
+      state.score += 10 * mult;
+      addOverdriveCharge(2.2);
+      audio.coin();
+      trackMission('coins', coinVal);
+    }
+  }
+
+  // Collect pickups
+  for (const pu of state.pickups) {
+    if (pu.collected) continue;
+    if (pu.lane === p.lane && Math.abs(pu.z - p.z) < 1.8 && Math.abs(pu.y - (p.y + 1.0)) < 2.2) {
+      pu.collected = true;
+      audio.powerup();
+      world.spawnBurst(p.x, p.y + 1.2, 0, 0x4dffb8, 14, 10);
+      if (pu.kind === 'magnet') {
+        state.magnetTimer = powerDuration('magnet', save.upgrades.magnet);
+        popup('COIN MAGNET!');
+      } else if (pu.kind === 'jetpack') {
+        const dur = powerDuration('jetpack', save.upgrades.jetpack);
+        p.jetpack = dur;
+        spawnJetpackCoinStream(p.z, dur);
+        popup('JETPACK!');
+      } else if (pu.kind === 'sneakers') {
+        state.sneakersTimer = powerDuration('sneakers', save.upgrades.sneakers);
+        popup('SUPER SNEAKERS!');
+      } else if (pu.kind === 'x2') {
+        state.x2Timer = powerDuration('mult', save.upgrades.mult);
+        popup('2× SCORE!');
+      } else if (pu.kind === 'board') {
+        p.board = HOVERBOARD_DUR;
+        state.boardCd = 0;
+        audio.boardDeploy();
+        popup('FREE HOVERBOARD!');
+      }
+    }
+  }
+
+  // Enter Gravity Portals
+  for (const pt of state.portals) {
+    if (pt.triggered) continue;
+    if (pt.lane === p.lane && Math.abs(pt.z - p.z) < 2.0 && p.y < 3.6) {
+      pt.triggered = true;
+      state.gravityTimer = GRAVITY_DUR;
+      addOverdriveCharge(25);
+      audio.portal();
+      world.addShake(0.45);
+      world.spawnBurst(p.x, p.y + 1.5, 0, 0xff2e93, 24, 14);
+      world.spawnShockwave?.(p.x, p.y + 1.5, 0, 0xff2e93);
+      const fl = $('flash');
+      fl.className = 'warp';
+      setTimeout(() => (fl.className = ''), 320);
+      showBanner('GRAVITY FLIP!', '2× Score Multiplier Active');
+      trackMission('portal', 1);
+    }
+  }
+
+  // Spawn ahead & prune behind
+  while (state.zNext < p.z + CHUNK_LEN * 2.4) spawnNextChunk();
+  const cutoff = p.z - 28;
+  if (state.obstacles.length > 40)
+    state.obstacles = state.obstacles.filter((o) => o.z1 > cutoff && !o.smashed);
+  if (state.coins.length > 140) state.coins = state.coins.filter((c) => c.z > cutoff && !c.collected);
+  if (state.pickups.length > 20) state.pickups = state.pickups.filter((x) => x.z > cutoff && !x.collected);
+  if (state.portals.length > 8) state.portals = state.portals.filter((x) => x.z > cutoff && !x.triggered);
+
+  // Update HUD
+  $('scoreVal').textContent = Math.floor(state.score).toLocaleString();
+  $('multBadge').textContent = `×${mult}`;
+  $('runCoins').textContent = state.runCoins;
+  $('biomeTag').textContent = state.gravityTimer > 0 ? 'Neon Flip' : biomeAt(p.z).current.name;
+  $('speedVal').textContent = `${Math.round(spd * 3.6)} km/h`;
+  $('distVal').textContent = `${Math.floor(p.z)} m`;
+
+  updateTrainAlert(p, world.isFlipped());
+
+  const odWrap = $('odFill').parentElement.parentElement;
+  if (p.overdrive > 0) {
+    $('odTitle').textContent = `SMASH! ${p.overdrive.toFixed(1)}s`;
+    $('odFill').style.width = `${(p.overdrive / OVERDRIVE_DUR) * 100}%`;
+    odWrap.classList.add('hot');
+  } else {
+    $('odTitle').textContent = 'OVERDRIVE';
+    $('odFill').style.width = `${state.odCharge}%`;
+    odWrap.classList.remove('hot');
+  }
+
+  const chips = [];
+  if (state.gravityTimer > 0)
+    chips.push(`<span class="chip grav">Gravity 2× ${Math.ceil(state.gravityTimer)}s</span>`);
+  if (p.jetpack > 0) chips.push(`<span class="chip">Jetpack ${Math.ceil(p.jetpack)}s</span>`);
+  if (state.magnetTimer > 0) chips.push(`<span class="chip">Magnet ${Math.ceil(state.magnetTimer)}s</span>`);
+  if (state.sneakersTimer > 0)
+    chips.push(`<span class="chip">Sneakers ${Math.ceil(state.sneakersTimer)}s</span>`);
+  if (state.x2Timer > 0) chips.push(`<span class="chip">2× ${Math.ceil(state.x2Timer)}s</span>`);
+  $('timers').innerHTML = chips.join('');
+
+  const bb = $('boardBtn');
+  bb.classList.toggle('active', p.board > 0);
+  bb.classList.toggle('cd', state.boardCd > 0 && p.board <= 0);
+  $('boardSub').textContent =
+    p.board > 0 ? `${Math.ceil(p.board)}s` : state.boardCd > 0 ? `${Math.ceil(state.boardCd)}s` : 'READY';
+
+  if (p.stumble > 0) $('flash').classList.add('danger');
+  else $('flash').classList.remove('danger');
+}
+
+// Shop rendering & live 3D preview
+function updateShopPreview() {
+  const r = findRunner(previewRunnerId);
+  const b = findBoard(previewBoardId);
+  const rOwned = save.ownedRunners.includes(r.id);
+  const bOwned = save.ownedBoards.includes(b.id);
+  const tag = !rOwned || !bOwned ? ' (Preview)' : '';
+  $('shopPreviewLabel').textContent = `${r.name} · ${b.name}${tag}`;
+}
+
+function renderShop() {
+  state.shopPreviewBoard = shopTab === 'boards';
+  $('shopCoins').textContent = save.coins;
+  for (const b of $('shopTabs').querySelectorAll('.tab')) {
+    b.classList.toggle('on', b.dataset.tab === shopTab);
+  }
+  updateShopPreview();
+  const el = $('shopList');
+  if (shopTab === 'runners') {
+    el.innerHTML = RUNNERS.map((r) => {
+      const owned = save.ownedRunners.includes(r.id);
+      const eq = save.runner === r.id;
+      const prev = previewRunnerId === r.id && !eq;
+      const btn = eq
+        ? `<button class="buyBtn on" type="button" disabled>Equipped</button>`
+        : owned
+          ? `<button class="buyBtn eq" type="button" data-kind="runner" data-id="${r.id}">Equip</button>`
+          : `<button class="buyBtn" type="button" data-kind="runner" data-id="${r.id}" ${save.coins < r.cost ? 'disabled' : ''}>${r.cost} ★</button>`;
+      return `<div class="shopRow ${prev ? 'previewing' : ''}" data-preview-kind="runner" data-preview-id="${r.id}"><div><b>${r.name} — ${r.title}</b><small>${r.perk}</small></div>${btn}</div>`;
+    }).join('');
+  } else if (shopTab === 'boards') {
+    el.innerHTML = BOARDS.map((b) => {
+      const owned = save.ownedBoards.includes(b.id);
+      const eq = save.board === b.id;
+      const prev = previewBoardId === b.id && !eq;
+      const btn = eq
+        ? `<button class="buyBtn on" type="button" disabled>Equipped</button>`
+        : owned
+          ? `<button class="buyBtn eq" type="button" data-kind="board" data-id="${b.id}">Equip</button>`
+          : `<button class="buyBtn" type="button" data-kind="board" data-id="${b.id}" ${save.coins < b.cost ? 'disabled' : ''}>${b.cost} ★</button>`;
+      return `<div class="shopRow ${prev ? 'previewing' : ''}" data-preview-kind="board" data-preview-id="${b.id}"><div><b>${b.name}</b><small>${b.desc}</small></div>${btn}</div>`;
+    }).join('');
+  } else {
+    el.innerHTML = UPGRADES.map((u) => {
+      const lvl = save.upgrades[u.id] || 1;
+      const cost = upgradeCost(lvl);
+      const dur = powerDuration(u.id, lvl).toFixed(1);
+      const btn =
+        lvl >= MAX_UPGRADE_LVL
+          ? `<button class="buyBtn on" type="button" disabled>MAX</button>`
+          : `<button class="buyBtn" type="button" data-kind="upg" data-id="${u.id}" ${save.coins < cost ? 'disabled' : ''}>${cost} ★</button>`;
+      return `<div class="shopRow"><div><b>${u.name} (Lv.${lvl}/${MAX_UPGRADE_LVL})</b><small>${u.desc} · ${dur}s</small></div>${btn}</div>`;
+    }).join('');
+  }
+}
+
+$('shopTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('.tab');
+  if (!b) return;
+  shopTab = b.dataset.tab;
+  renderShop();
+});
+
+$('shopList').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-kind]');
+  if (b) {
+    if (b.disabled) return;
+    const { kind, id } = b.dataset;
+    if (kind === 'runner') {
+      const r = RUNNERS.find((x) => x.id === id);
+      if (!save.ownedRunners.includes(id)) {
+        if (save.coins < r.cost) return;
+        save.coins -= r.cost;
+        save.ownedRunners.push(id);
+      }
+      save.runner = id;
+      previewRunnerId = id;
+      world.rebuildRunner(findRunner(previewRunnerId), findBoard(previewBoardId));
+    } else if (kind === 'board') {
+      const bd = BOARDS.find((x) => x.id === id);
+      if (!save.ownedBoards.includes(id)) {
+        if (save.coins < bd.cost) return;
+        save.coins -= bd.cost;
+        save.ownedBoards.push(id);
+      }
+      save.board = id;
+      previewBoardId = id;
+      world.setBoardColors(findBoard(previewBoardId));
+    } else if (kind === 'upg') {
+      const lvl = save.upgrades[id] || 1;
+      const cost = upgradeCost(lvl);
+      if (lvl >= MAX_UPGRADE_LVL || save.coins < cost) return;
+      save.coins -= cost;
+      save.upgrades[id] = lvl + 1;
+    }
+    audio.powerup();
+    writeSave(save);
+    refreshMenuMeta();
+    renderShop();
+    return;
+  }
+
+  const row = e.target.closest('.shopRow[data-preview-kind]');
+  if (!row) return;
+  const { previewKind, previewId } = row.dataset;
+  if (previewKind === 'runner') {
+    previewRunnerId = previewId;
+    world.rebuildRunner(findRunner(previewRunnerId), findBoard(previewBoardId));
+    audio.lane();
+    renderShop();
+  } else if (previewKind === 'board') {
+    previewBoardId = previewId;
+    world.setBoardColors(findBoard(previewBoardId));
+    audio.lane();
+    renderShop();
+  }
+});
+
+function renderMissions() {
+  $('missList').innerHTML = save.missions
+    .map((m) => {
+      const pct = Math.min(100, Math.round((m.progress / m.target) * 100));
+      return `<div class="missRow"><div class="missTop"><b>${m.label} (${m.progress}/${m.target})</b><span>+${m.reward} ★</span></div><div class="missBar"><i style="width:${pct}%"></i></div></div>`;
+    })
+    .join('');
+}
+
+function openShop(fromEnd) {
+  returnToEnd = fromEnd;
+  if (fromEnd) {
+    world.clearEntities();
+    state = makeInitialState();
+  }
+  previewRunnerId = save.runner;
+  previewBoardId = save.board;
+  state.shopPreview = true;
+  world.rebuildRunner(findRunner(previewRunnerId), findBoard(previewBoardId));
+  renderShop();
+  showScreen('shop');
+}
+
+function closeShop() {
+  state.shopPreview = false;
+  state.shopPreviewBoard = false;
+  if (previewRunnerId !== save.runner || previewBoardId !== save.board) {
+    previewRunnerId = save.runner;
+    previewBoardId = save.board;
+    world.rebuildRunner(runnerStyle(), boardStyle());
+  }
+  showScreen(returnToEnd ? 'end' : 'menu');
+}
+
+// Button bindings
+$('playBtn').onclick = startRun;
+$('againBtn').onclick = startRun;
+$('pauseBtn').onclick = pauseGame;
+$('resumeBtn').onclick = resumeGame;
+$('restartBtn').onclick = startRun;
+$('boardBtn').onclick = activateBoard;
+
+$('quitBtn').onclick = $('menuBtn').onclick = goMenu;
+$('shopBtn').onclick = () => openShop(false);
+$('endShopBtn').onclick = () => openShop(true);
+$('shopBack').onclick = closeShop;
+$('missBtn').onclick = () => {
+  renderMissions();
+  showScreen('missions');
+};
+$('missBack').onclick = () => showScreen('menu');
+$('howBtn').onclick = () => showScreen('how');
+$('howBack').onclick = () => showScreen('menu');
+
+function toggleSound() {
+  audio.setEnabled(!audio.isEnabled());
+  save.sound = audio.isEnabled();
+  writeSave(save);
+  refreshMenuMeta();
+}
+$('soundBtn').onclick = toggleSound;
+$('soundBtn2').onclick = toggleSound;
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (phase === 'play' || phase === 'countdown') pauseGame();
+    audio.setPaused(true);
+  } else if (phase !== 'pause') {
+    audio.setPaused(false);
+  }
+});
+
+// Animation loop
+let lastTs = performance.now();
+refreshMenuMeta();
+showScreen('menu');
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+  lastTs = now;
+  input.pollGamepad();
+
+  if (phase === 'play') {
+    updateRun(dt);
+    audio.tickBgm(dt, true, state.player.overdrive > 0 || state.gravityTimer > 0);
+  } else if (phase === 'countdown') {
+    resumeCountdown -= dt;
+    if (resumeCountdown <= 0) {
+      $('countdown').hidden = true;
+      phase = 'play';
+      audio.countdownTick(true);
+      showBanner('GO!', '');
+    } else {
+      const n = Math.max(1, Math.ceil(resumeCountdown / 0.65));
+      if (n !== lastCountdownShown) {
+        lastCountdownShown = n;
+        showCountdownNum(n);
+        audio.countdownTick(false);
+      }
+    }
+  } else if (phase === 'menu' || (phase === 'end' && state.shopPreview)) {
+    // Gentle idle showcase scroll on the live 3D background
+    state.player.z += (state.shopPreview ? 6 : 12) * dt;
+    while (state.zNext < state.player.z + CHUNK_LEN * 2) spawnNextChunk();
+    const cutoff = state.player.z - 20;
+    if (state.obstacles.length > 30) state.obstacles = state.obstacles.filter((o) => o.z1 > cutoff);
+    if (state.coins.length > 90) state.coins = state.coins.filter((c) => c.z > cutoff);
+    if (state.pickups.length > 16) state.pickups = state.pickups.filter((x) => x.z > cutoff);
+    if (state.portals.length > 6) state.portals = state.portals.filter((x) => x.z > cutoff);
+  }
+
+  world.render(state, dt, now / 1000);
+}
+requestAnimationFrame(loop);

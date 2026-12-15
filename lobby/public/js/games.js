@@ -1,7 +1,7 @@
 /* ===== Add new games here (newest first). =====
    id: short name, url: the game's own link (used for Share), path: where it runs inside the lobby app
-   (also add it to src/worker.js and wrangler.jsonc), img: picture in public/img (16:9, it fills the
-   whole screen when the game is selected), added: date it went live (shows a NEW badge for 21 days).
+   (also add it to src/worker.js and wrangler.jsonc), img: picture in public/img (16:9, shown in the
+   game list and in the big "Selected game" card), added: date it went live (shows a NEW badge for 21 days).
    genre: a couple of words. about: what the (i) button next to the clock shows: the goal, how to play
    (a few short lines) and the controls on each kind of device. */
 const GAMES = [

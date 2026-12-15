@@ -8,7 +8,7 @@
       name="description"
       content="Free browser games to play with your friends. No downloads, no sign-ups."
     />
-    <meta name="theme-color" content="#05070d" />
+    <meta name="theme-color" content="#1a0b4d" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -101,77 +101,83 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800;900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Titan+One&family=Nunito:wght@600;700;800;900&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/css/lobby.css" />
   </head>
   <body>
-    <div class="bg" aria-hidden="true">
-      <div class="bgi" id="bg0"></div>
-      <div class="bgi" id="bg1"></div>
-    </div>
-    <div class="shade" aria-hidden="true"></div>
+    <div class="bg" aria-hidden="true"><div class="rays"></div></div>
     <div class="app">
       <header class="top">
         <a class="me" href="./" aria-label="Noob Arena home">
           <img src="/icons/icon-180.png" alt="" width="44" height="44" />
           <span><b>NOOB ARENA</b><small id="count"></small></span>
         </a>
-        <div class="stat">
-          <span class="net" id="net"><i></i><span>Online</span></span>
-          <span class="clock" id="clock"></span>
-          <button
-            class="info"
-            id="infoBtn"
-            type="button"
-            aria-haspopup="dialog"
-            aria-label="About this game"
-            title="About this game"
+        <span class="sp"></span>
+        <span class="pill"><i>★</i>FREE</span>
+        <span class="clock" id="clock"></span>
+        <button
+          class="ib"
+          id="infoBtn"
+          type="button"
+          aria-haspopup="dialog"
+          aria-label="About this game"
+          title="About this game"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.6"
+            stroke-linecap="round"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.4"
-              stroke-linecap="round"
-            >
-              <circle cx="12" cy="12" r="9.5" />
-              <path d="M12 11v6" />
-              <circle cx="12" cy="7.6" r=".6" fill="currentColor" />
-            </svg>
-          </button>
-        </div>
+            <circle cx="12" cy="12" r="9.5" />
+            <path d="M12 11v6" />
+            <circle cx="12" cy="7.6" r=".7" fill="currentColor" />
+          </svg>
+        </button>
       </header>
       <div class="inst" id="inst" hidden></div>
 
-      <main class="feat" id="feat" aria-live="polite">
-        <div class="kick" id="kick"></div>
-        <h1 id="title">Noob Arena</h1>
-        <p class="pitch" id="pitch">Free browser games to play with friends. No downloads, no sign-ups.</p>
-        <div class="meta" id="meta"></div>
-        <div class="btns">
+      <main class="stage">
+        <section class="games" aria-label="Games">
+          <h2>Games</h2>
+          <div class="list" id="list"></div>
+        </section>
+
+        <section class="center" aria-hidden="true">
+          <div class="squad">
+            <button class="slot" type="button" tabindex="-1" data-invite><span>+</span>Invite</button>
+            <div class="hero">
+              <div class="balloons">
+                <i class="bl a"></i><i class="bl b"></i><i class="bl c"></i>
+                <svg class="strings" viewBox="0 0 100 60" preserveAspectRatio="none">
+                  <path d="M24 8 Q40 40 50 60 M76 8 Q60 40 50 60 M50 2 L50 60" />
+                </svg>
+              </div>
+              <div class="ped"></div>
+            </div>
+            <button class="slot" type="button" tabindex="-1" data-invite><span>+</span>Invite</button>
+          </div>
+          <p class="tagline">Bring your <em>squad.</em></p>
+        </section>
+
+        <section class="mode" aria-label="Selected game" aria-live="polite">
+          <h2>Selected game</h2>
+          <div class="mc" id="mc"></div>
           <a class="play" id="play" href="#"></a>
-          <button class="share" id="share" type="button"></button>
-        </div>
+          <div class="sub">
+            <button class="share" id="share" type="button"></button>
+            <button class="how" id="howBtn" type="button" aria-haspopup="dialog">How to play</button>
+          </div>
+        </section>
       </main>
 
-      <section class="shelf" aria-label="Games">
-        <div class="rowh">
-          <h2>Games</h2>
-          <small class="hint-touch">Tap a game to pick it</small>
-        </div>
-        <div class="row" id="row"></div>
-      </section>
-
       <footer class="foot">
-        <p class="how">
-          <b>Play with friends:</b> tap Play, make a room, send the link. Friends join from any device.
-        </p>
-        <div class="hints" id="hints">
-          <span><kbd>A</kbd>Play</span><span><kbd>X</kbd>About</span><span><kbd>Y</kbd>Invite</span
-          ><span><kbd>◀▶</kbd>Browse</span>
-        </div>
+        <span><b>1.</b> Pick a game</span><span><b>2.</b> Make a room</span
+        ><span><b>3.</b> Send the link</span>
+        <span class="hints" id="hints"></span>
       </footer>
     </div>
 

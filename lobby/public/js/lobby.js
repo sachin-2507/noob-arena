@@ -1,5 +1,5 @@
-/* Lobby page: a console-style home screen. Pick a game in the tile row (tap, arrow keys or controller),
-   the selected game fills the background, (i) opens its description. Also: sharing, install prompts,
+/* Lobby page ("Squad Lobby"): pick a game in the list (tap, arrow keys or controller), the selected game
+   shows on the right with a big PLAY button, (i) and "How to play" open its description. Also: sharing, install prompts,
    "played X ago" badges and offline support. */
 
 const ICON = {
@@ -58,116 +58,112 @@ function played(id) {
   store.set('lobby-last', last);
 }
 
-/* ---- tiles ---- */
+/* ---- games list ---- */
 let cur = Math.max(
   0,
   GAMES.findIndex((g) => g.id === store.get('lobby-sel', '')),
 );
-$('row').innerHTML =
+$('list').innerHTML =
   GAMES.map(
     (g, i) =>
-      `<button class="tile" type="button" data-i="${i}" aria-label="${esc(g.name)}"><img src="${esc(g.img)}" alt="" loading="${i < 4 ? 'eager' : 'lazy'}" width="1280" height="720">${isNew(g) ? '<span class="dot">NEW</span>' : ''}<span class="nm">${esc(g.name)}</span></button>`,
-  ).join('') + '<div class="tile soon" aria-hidden="true">More games soon</div>';
-$('row').addEventListener(
+      `<button class="gc" type="button" data-i="${i}"><span class="im"><img src="${esc(g.img)}" alt="" loading="${i < 4 ? 'eager' : 'lazy'}" width="1280" height="720"></span><span class="tx"><b>${esc(g.name)}</b><small>${esc([g.genre, players(g)].filter(Boolean).join(' · '))}</small></span>${isNew(g) ? '<span class="nw">NEW</span>' : ''}</button>`,
+  ).join('') +
+  '<div class="gc soon" aria-hidden="true"><span class="im">?</span><span class="tx"><b>Next game</b><small>Coming soon…</small></span></div>';
+$('list').addEventListener(
   'error',
-  (e) => e.target.tagName === 'IMG' && e.target.closest('.tile').classList.add('noimg'),
+  (e) => e.target.tagName === 'IMG' && e.target.closest('.gc').classList.add('noimg'),
   true,
 );
-$('row')
-  .querySelectorAll('.tile img')
+$('list')
+  .querySelectorAll('.gc img')
   .forEach((im) => {
-    if (im.complete && !im.naturalWidth) im.closest('.tile').classList.add('noimg');
+    if (im.complete && !im.naturalWidth) im.closest('.gc').classList.add('noimg');
   });
 $('count').textContent = GAMES.length === 1 ? '1 game · more coming' : GAMES.length + ' games · more coming';
-const tiles = () => [...document.querySelectorAll('.tile[data-i]')];
+const cards = () => [...document.querySelectorAll('.gc[data-i]')];
 
 /* ---- the selected game ---- */
-let layer = 0,
-  bgToken = 0;
-function setBackground(g) {
-  const tok = ++bgToken;
-  const im = new Image();
-  im.onload = () => {
-    if (tok !== bgToken) return;
-    const next = $('bg' + (layer ^ 1)),
-      prev = $('bg' + layer);
-    next.style.backgroundImage = `url("${g.img}")`;
-    next.classList.add('on');
-    prev.classList.remove('on');
-    layer ^= 1;
-  };
-  im.onerror = () => {
-    if (tok !== bgToken) return;
-    $('bg0').classList.remove('on');
-    $('bg1').classList.remove('on');
-  };
-  im.src = g.img;
+function reveal(c, smooth) {
+  // on phones the list scrolls sideways: bring the picked game into view without moving the page
+  const list = $('list');
+  if (list.scrollWidth <= list.clientWidth) return;
+  const pad = 14,
+    l = c.offsetLeft - pad,
+    r = c.offsetLeft + c.offsetWidth + pad - list.clientWidth;
+  // scroll only as far as needed to show the whole card
+  const left = l < list.scrollLeft ? l : r > list.scrollLeft ? r : null;
+  if (left !== null) list.scrollTo({ left: Math.max(0, left), behavior: smooth ? 'smooth' : 'auto' });
 }
-function centerTile(t, smooth) {
-  // scroll only the tile row (scrollIntoView could also scroll the page)
-  const row = $('row');
-  const left = t.offsetLeft - (row.clientWidth - t.offsetWidth) / 2;
-  row.scrollTo({ left: Math.max(0, left), behavior: smooth ? 'smooth' : 'auto' });
-}
-function select(i, { focus = false, scroll = true, smooth = true } = {}) {
+let shown = '';
+function select(i, { focus = false, smooth = true } = {}) {
   if (!GAMES.length) return;
   i = Math.max(0, Math.min(GAMES.length - 1, i));
-  const changed = i !== cur || !$('title').dataset.id;
   cur = i;
   const g = GAMES[i];
   store.set('lobby-sel', g.id);
-  tiles().forEach((t) => {
-    const on = +t.dataset.i === i;
-    t.classList.toggle('sel', on);
-    t.setAttribute('aria-current', on ? 'true' : 'false');
-    if (on && focus) t.focus({ preventScroll: true });
-    if (on && scroll) centerTile(t, smooth);
+  cards().forEach((c) => {
+    const on = +c.dataset.i === i;
+    c.classList.toggle('sel', on);
+    c.setAttribute('aria-current', on ? 'true' : 'false');
+    if (on) {
+      if (focus) c.focus({ preventScroll: true });
+      reveal(c, smooth);
+    }
   });
-  if (!changed) return;
-  setBackground(g);
+  if (shown === g.id) return;
+  shown = g.id;
 
   const kick = [];
-  if (isNew(g)) kick.push('<span class="new">New</span>');
+  if (isNew(g)) kick.push('<span class="new">NEW</span>');
   if (g.genre) kick.push(`<span>${esc(g.genre)}</span>`);
-  if (g.tags.includes('online')) kick.push('<span>Online</span>');
-  if (last[g.id]) kick.push(`<span class="last">Played ${esc(ago(last[g.id]))}</span>`);
-  $('kick').innerHTML = kick.join('');
-  $('title').textContent = g.name;
-  $('title').dataset.id = g.id;
-  $('pitch').textContent = g.pitch;
+  if (last[g.id]) kick.push(`<span>Played ${esc(ago(last[g.id]))}</span>`);
   const meta = [];
-  if (players(g)) meta.push(`<span>${ICON.players}<b>${esc(players(g))}</b> players</span>`);
+  if (players(g)) meta.push(`<span><b>${esc(players(g))}</b> players</span>`);
+  if (g.tags.includes('online')) meta.push('<span>Online</span>');
   if (devices(g).length)
     meta.push(
-      `<span>${devices(g)
+      `<span class="dev">${devices(g)
         .map((d) => `<span title="${DEVICE[d]}">${ICON[d]}</span>`)
         .join('')}</span>`,
     );
-  $('meta').innerHTML = meta.join('');
+  const arrows =
+    GAMES.length > 1
+      ? '<span class="arw"><button type="button" data-d="-1" aria-label="Previous game">‹</button><button type="button" data-d="1" aria-label="Next game">›</button></span>'
+      : '';
+  const mc = $('mc');
+  mc.innerHTML = `<div class="art" style="background-image:url('${esc(g.img)}')"><span class="kick">${kick.join('')}</span><b>${esc(g.name)}</b></div>
+    <p class="pitch">${esc(g.pitch)}</p><div class="row"><span class="meta">${meta.join('')}</span>${arrows}</div>`;
+  mc.classList.remove('swap');
+  void mc.offsetWidth;
+  mc.classList.add('swap');
   $('play').href = href(g);
   $('play').dataset.id = g.id;
-  $('play').innerHTML = `${PLAY}Play`;
+  $('play').setAttribute('aria-label', `Play ${g.name}`);
+  $('play').innerHTML = `${PLAY}PLAY`;
   $('share').dataset.id = g.id;
-  $('share').innerHTML = `${SHARE}<span>Invite friends</span>`;
   $('share').setAttribute('aria-label', `Invite friends to ${g.name}`);
   $('infoBtn').setAttribute('aria-label', `About ${g.name}`);
-  const f = $('feat');
-  f.classList.remove('swap');
-  void f.offsetWidth;
-  f.classList.add('swap');
 }
+$('share').innerHTML = `${SHARE}Invite`;
 select(cur, { smooth: false });
 
-$('row').addEventListener('click', (e) => {
-  const t = e.target.closest('.tile[data-i]');
-  if (!t) return;
-  const i = +t.dataset.i;
+$('list').addEventListener('click', (e) => {
+  const c = e.target.closest('.gc[data-i]');
+  if (!c) return;
+  const i = +c.dataset.i;
   if (i === cur) {
     // tapping the game that is already picked starts it
     played(GAMES[i].id);
     location.href = href(GAMES[i]);
   } else select(i);
 });
+$('mc').addEventListener('click', (e) => {
+  const d = e.target.closest('[data-d]');
+  if (d) select((cur + +d.dataset.d + GAMES.length) % GAMES.length);
+});
+document
+  .querySelectorAll('[data-invite]')
+  .forEach((b) => b.addEventListener('click', () => share(GAMES[cur])));
 
 /* ---- description sheet ---- */
 const sheet = $('sheet');
@@ -175,7 +171,7 @@ function openSheet() {
   const g = GAMES[cur];
   if (!g) return;
   const a = g.about || {};
-  $('sArt').style.backgroundImage = `url("${g.img}"), linear-gradient(135deg, #1d9bf0, #241a4d)`;
+  $('sArt').style.backgroundImage = `url("${g.img}")`;
   const chips = [
     g.genre,
     players(g) && players(g) + ' players',
@@ -204,6 +200,7 @@ function closeSheet() {
   else sheet.removeAttribute('open');
 }
 $('infoBtn').addEventListener('click', openSheet);
+$('howBtn').addEventListener('click', openSheet);
 $('sClose').addEventListener('click', closeSheet);
 sheet.addEventListener('click', (e) => {
   // a click on the dimmed area outside the sheet closes it
@@ -260,18 +257,13 @@ function tick() {
   setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
 }
 tick();
-function net() {
-  $('net').classList.toggle('off', !navigator.onLine);
-  $('net').lastElementChild.textContent = navigator.onLine ? 'Online' : 'Offline';
-}
-net();
-addEventListener('online', net);
-addEventListener('offline', net);
+addEventListener('offline', () => toast("You're offline. Games need the internet."));
+addEventListener('online', () => toast('Back online!'));
 
 /* ---- input hints: what the bottom bar shows depends on what you are using ---- */
 const HINTS = {
-  pad: '<span><kbd>A</kbd>Play</span><span><kbd>X</kbd>About</span><span><kbd>Y</kbd>Invite</span><span><kbd>◀▶</kbd>Browse</span>',
-  kbd: '<span><kbd>Enter</kbd>Play</span><span><kbd>I</kbd>About</span><span><kbd>←→</kbd>Browse</span>',
+  pad: '<span><kbd>A</kbd>Play</span><span><kbd>X</kbd>About</span><span><kbd>Y</kbd>Invite</span><span><kbd>✚</kbd>Pick game</span>',
+  kbd: '<span><kbd>Enter</kbd>Play</span><span><kbd>I</kbd>About</span><span><kbd>↑↓</kbd>Pick game</span>',
 };
 let mode = '';
 function setMode(m) {
@@ -282,9 +274,6 @@ function setMode(m) {
   if (HINTS[m]) $('hints').innerHTML = HINTS[m];
 }
 const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
-document.querySelector('.hint-touch').textContent = fine
-  ? 'Click a game, or use ← →'
-  : 'Tap a game to pick it';
 if (fine) setMode('kbd');
 addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'mouse') setMode('');
@@ -299,10 +288,11 @@ addEventListener('keydown', (e) => {
     return;
   }
   const k = e.key;
-  if (k === 'ArrowRight' || k === 'ArrowLeft') {
+  const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[k];
+  if (d) {
     e.preventDefault();
     setMode('kbd');
-    select(cur + (k === 'ArrowRight' ? 1 : -1), { focus: true });
+    select(cur + d, { focus: true });
   } else if (k === 'i' || k === 'I') {
     setMode('kbd');
     openSheet();
@@ -311,7 +301,7 @@ addEventListener('keydown', (e) => {
   }
 });
 
-/* ---- controller: ◀▶ browse, A play, X about, Y invite, B close ---- */
+/* ---- controller: D-pad picks a game, A play, X about, Y invite, B close ---- */
 {
   let prev = [],
     next = 0;
@@ -332,11 +322,12 @@ addEventListener('keydown', (e) => {
       else if (hit(0)) sheet.querySelector('.sh-acts .play').click();
       else if (hit(3)) share(GAMES[cur]);
     } else {
-      if (dx && now > next) {
-        select(cur + dx, { focus: true });
+      const d = dx || dy;
+      if (d && now > next) {
+        select(cur + d, { focus: true });
         next = now + (next && now - next < 60 ? 140 : 280);
       }
-      if (!dx) next = 0;
+      if (!d) next = 0;
       if (hit(0)) $('play').click();
       else if (hit(2)) openSheet();
       else if (hit(3)) share(GAMES[cur]);

@@ -13,6 +13,7 @@
   // One entry per game Worker (same Cloudflare account).
   "services": [
     { "binding": "G_BALLOON_SPLASH", "service": "balloon-splash" },
-    { "binding": "G_LUDO", "service": "ludo" }
+    { "binding": "G_LUDO", "service": "ludo" },
+    { "binding": "G_JET_RUSH", "service": "jet-rush" }
   ]
 }

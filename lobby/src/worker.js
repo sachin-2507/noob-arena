@@ -9,6 +9,7 @@
 const GAMES = {
   'balloon-splash': 'G_BALLOON_SPLASH',
   ludo: 'G_LUDO',
+  'jet-rush': 'G_JET_RUSH',
 };
 
 export default {

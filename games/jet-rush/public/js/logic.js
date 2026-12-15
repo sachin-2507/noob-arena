@@ -1,0 +1,77 @@
+// Small pure helpers shared by the game and the tests (no DOM, no Three.js).
+
+export const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const damp = (a, b, rate, dt) => b + (a - b) * Math.exp(-rate * dt);
+
+export function mulberry(a) {
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** 83.456 -> "1:23.456" */
+export function fmtTime(s) {
+  if (!isFinite(s) || s <= 0) return '–:––.–––';
+  const m = Math.floor(s / 60),
+    r = s - m * 60;
+  return `${m}:${r < 10 ? '0' : ''}${r.toFixed(3)}`;
+}
+
+/**
+ * How far the device is turned like a steering wheel, in degrees (+ = right), from a
+ * `deviceorientation` reading. Works whether the phone is held upright like a wheel or lying
+ * flat and tipped left/right, in portrait or landscape. `screenAngle` is the screen rotation
+ * (0, 90, 180, 270). Uses beta and gamma only, which every browser reports the same way.
+ */
+export function tiltRoll(beta, gamma, screenAngle) {
+  const r = Math.PI / 180,
+    b = beta * r,
+    g = gamma * r,
+    a = screenAngle * r;
+  // "up" (away from the ground) seen from the device: x = right edge, y = top edge (portrait)
+  const ux = -Math.cos(b) * Math.sin(g),
+    uy = Math.sin(b);
+  // ...and seen from the screen as it is rotated now
+  const sx = ux * Math.cos(a) - uy * Math.sin(a);
+  return Math.asin(clamp(-sx, -1, 1)) / r;
+}
+
+/** Steering (-1..1) from a tilt angle: centre offset, sensitivity (1 = 30° for full lock), dead zone. */
+export function tiltSteer(roll, centre = 0, sens = 1, invert = false) {
+  let d = roll - centre;
+  if (d > 180) d -= 360;
+  if (d < -180) d += 360;
+  const dz = 2;
+  d = Math.abs(d) < dz ? 0 : d - Math.sign(d) * dz;
+  const v = clamp(d / (28 / sens), -1, 1);
+  return invert ? -v : v;
+}
+
+/** Race order: finished racers by finish time, then everyone else by distance covered. */
+export function standings(racers) {
+  return racers.slice().sort((a, b) => {
+    if (a.done && b.done) return a.finishTime - b.finishTime;
+    if (a.done) return -1;
+    if (b.done) return 1;
+    return b.d - a.d;
+  });
+}
+
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const newCode = (rnd = Math.random) =>
+  Array.from({ length: 5 }, () => LETTERS[Math.floor(rnd() * LETTERS.length)]).join('');
+export const cleanCode = (s) =>
+  String(s || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 8);
+export const cleanName = (s) =>
+  String(s || '')
+    .replace(/[^\p{L}\p{N} _.-]/gu, '')
+    .trim()
+    .slice(0, 14);

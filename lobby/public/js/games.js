@@ -6,6 +6,35 @@
    (a few short lines) and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'jet-rush',
+    name: 'Jet Rush',
+    url: 'https://jet-rush.noob-arena.workers.dev/',
+    path: '/play/jet-rush/',
+    img: '/img/jet-rush.jpg',
+    genre: '3D racing',
+    pitch:
+      'Hover-jet racing a few feet above the road. Five tracks with tunnels and bridges, boost pads, slipstreams, upgrades and races with friends.',
+    tags: ['online', 'players:1–6', 'phone', 'pad', 'kb'],
+    added: '2026-12-15',
+    about: {
+      goal: 'Finish first. Win races to earn coins for faster jets, upgrades and new tracks.',
+      how: [
+        'Your jet speeds up by itself: steer through the corners and keep off the gravel.',
+        'Hold boost to burn your boost tank. Fly over the glowing pads for a free boost.',
+        'Tuck in right behind another jet to catch its slipstream, then pass it.',
+        'Press boost just as the lights go out for a perfect start.',
+        'Spend coins in the garage on 5 jets, 4 upgrades each and paint, and unlock 5 tracks.',
+        'Race bots on Easy, Normal or Hard, try a time trial, or make a room for up to 6 friends.',
+      ],
+      controls: {
+        phone:
+          'Tap ‹ › to steer, or turn on tilt steering in settings and turn your phone like a wheel. Hold BOOST, tap BRAKE.',
+        pad: 'Left stick steers, A or RT boosts, B or LT brakes, Y changes the camera, Start pauses.',
+        kb: '← → or A D steer, Space or ↑ boosts, ↓ brakes, C changes the camera, Esc pauses.',
+      },
+    },
+  },
+  {
     id: 'ludo',
     name: 'Ludo',
     url: 'https://ludo.noob-arena.workers.dev/',

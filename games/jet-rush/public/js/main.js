@@ -447,7 +447,7 @@ const net = new Net({
       startRace({ online: true, track: m.track, laps: m.laps, grid: m.grid });
     } else if (m.t === 's' && race) race.applyNet(from, m);
     else if (m.t === 'b' && race && from === net.host)
-      for (const [id, d, x, v, b, fin] of m.l) race.applyNet(id, { d, x, v, b, fin });
+      for (const [id, d, x, v, b, fin, h] of m.l) race.applyNet(id, { d, x, v, b, fin, h });
     if (race && raceCfg && raceCfg.online && resultsShown) UI.updateResultTimes(race.results());
   },
   status(s, why) {
@@ -634,10 +634,10 @@ requestAnimationFrame(frame);
 // Test helper (localhost with ?debug): steer like a bot so a whole race can run by itself.
 function autopilot(inp) {
   const p = race.player,
-    a = race.path.at(p.d + 30 + p.v * 0.45);
-  const tx = Math.max(-0.6, Math.min(0.6, a.k * 46));
-  inp.steer = Math.max(-1, Math.min(1, (tx - p.x) * 3 + (a.k * p.v * p.v * 0.0033) / p.ph.grip / p.ph.steer));
-  inp.boost = p.boost > 0.3 && Math.abs(a.k) < 0.006;
+    c = race.aiInput(p, p.ph.top, 0.92);
+  inp.steer = c.steer;
+  inp.brake = c.brake;
+  inp.boost = p.boost > 0.3 && c.throttle > 0 && Math.abs(race.path.at(p.d + 60).k) < 0.004;
 }
 if (DEBUG)
   window.JR = {

@@ -661,7 +661,7 @@ export function hud(race, dt, fps) {
   $('hLapT').textContent = fmtTime(h.lapTime);
   $('hBest').textContent = h.best ? fmtTime(h.best) : '–';
   const mph = S.units === 'mph';
-  $('hSpd').textContent = Math.round(h.v * (mph ? 1.864 : 3)); // a little faster-feeling than real m/s
+  $('hSpd').textContent = Math.round(h.v * (mph ? 2.237 : 3.6)); // real speed from m/s
   $('hUnit').textContent = mph ? 'mph' : 'km/h';
   $('hBoost').style.width = `${clamp(h.boost, 0, 1) * 100}%`;
   $('hBoost').parentElement.classList.toggle('on', h.boosting);

@@ -10,8 +10,14 @@ game controller.
 
 ## Racing
 
-- Jets speed up by themselves. Steer through the corners: the faster you go, the more a corner pulls you
-  wide. The gravel past the kerbs slows you down and the walls scrape your speed away.
+- Jets speed up by themselves; **brake** before the tight corners. Each jet is a real rigid body on an
+  air cushion: thrust against air drag sets the top speed, the hover pads only grip sideways up to a
+  limit (6–8 g, more with better handling), and past it the jet slides wide in a drift with its nose
+  pointing into the corner. Let go of the steering and the tail fins swing the nose back in line.
+- The hover cushion is a spring that only pushes: go over the top of a bridge fast and the road drops
+  away faster than gravity, so the jet flies for a moment and lands. Slopes slow you going up.
+- Bumps between jets keep momentum: heavier jets shove lighter ones, and an off-centre hit spins you.
+  Walls bounce you off and scrape speed away; gravel past the kerbs adds drag and cuts grip.
 - **Boost** burns your boost tank (it refills slowly, faster in a slipstream). The glowing chevron pads
   on the road give a free boost.
 - **Slipstream:** sit right behind another jet to go a little faster and refill boost.

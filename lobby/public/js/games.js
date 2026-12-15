@@ -6,6 +6,35 @@
    (a few short lines) and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'morph-mayhem',
+    name: 'Morph Mayhem',
+    url: 'https://morph-mayhem.noob-arena.workers.dev/',
+    path: '/play/morph-mayhem/',
+    img: '/img/morph-mayhem.jpg',
+    genre: 'Action brawler',
+    pitch:
+      'Kiro found the Morphband! Turn into a lava crocodile, a lightning gecko or a rock tortoise and smash a robot army, then take down the giant Junk Titan.',
+    tags: ['players:1', 'phone', 'pad', 'kb'],
+    added: '2026-12-16',
+    about: {
+      goal: 'Save the city: smash three waves of Scrapbots, then beat the giant Junk Titan.',
+      how: [
+        'When the Morphband glows, press Morph and pick a creature. A form lasts 30 seconds, then the band recharges.',
+        'Magmaw (lava crocodile) has fire punches and a Lava Slam that hits everything around him.',
+        'Zippit (lightning gecko) is super fast, can double jump and Bolt Dash through a line of robots.',
+        'Boulderback (rock tortoise) unlocks in wave 3: he smashes Shieldbot shields, blocks hits and rolls over everything.',
+        'Jump over the Titan’s stomp waves. After a stomp its core opens: hit it for double damage!',
+        'Robots and crates drop pink orbs (health) and blue orbs (Morphband charge).',
+      ],
+      controls: {
+        phone:
+          'Left side of the screen moves, drag on the right to look. Big button attacks, ⚡ power move, ↑ jumps, ↻ dodges. Tap the Morphband (top left) to transform.',
+        pad: 'Left stick moves, right stick looks. X attacks, Y power move, A jumps, B dodges, LB or RB opens the Morphband.',
+        kb: 'WASD moves, mouse looks. Click or J attacks, right click or K power move, Space jumps, Shift dodges, E opens the Morphband, 1–3 morph straight away.',
+      },
+    },
+  },
+  {
     id: 'palmora',
     name: 'Palmora',
     url: 'https://palmora.noob-arena.workers.dev/',

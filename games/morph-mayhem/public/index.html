@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#120a2a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Morph Mayhem" />
+    <meta
+      name="description"
+      content="Turn into a lava crocodile, a lightning gecko or a rock tortoise with the Morphband and smash a robot army in your browser."
+    />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <title>Morph Mayhem</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Titan+One&family=Nunito:wght@700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div id="game"></div>
+    <div id="pops"></div>
+    <div id="hurt"></div>
+
+    <!-- touch controls (phones and tablets) -->
+    <div id="touch" hidden>
+      <div id="stick"><div id="knob"></div></div>
+      <div class="pad">
+        <button class="tb atk" data-btn="attack" aria-label="Attack">
+          <svg viewBox="0 0 24 24"><path d="M5 13l4-9 3 6 3-3 4 9H5z" fill="currentColor" /></svg>
+        </button>
+        <button class="tb pow" data-btn="power" aria-label="Power move">
+          <svg viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" fill="currentColor" /></svg>
+        </button>
+        <button class="tb jmp" data-btn="jump" aria-label="Jump">
+          <svg viewBox="0 0 24 24"><path d="M12 4l7 8h-4v8H9v-8H5z" fill="currentColor" /></svg>
+        </button>
+        <button class="tb ddg" data-btn="dodge" aria-label="Dodge">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M4 12a8 8 0 0 1 14-5.3V4h2v7h-7V9h3.5A6 6 0 1 0 18 12h2a8 8 0 0 1-16 0z"
+              fill="currentColor"
+            />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- in-game HUD -->
+    <div id="hud" hidden>
+      <div class="tl">
+        <button id="band" class="band" data-btn="morph" aria-label="Morphband">
+          <svg viewBox="0 0 100 100" class="ringSvg">
+            <circle cx="50" cy="50" r="44" class="trk" />
+            <circle cx="50" cy="50" r="44" class="arc" id="bandArc" pathLength="100" />
+          </svg>
+          <span class="hex" id="bandIc">🙂</span>
+          <span class="key" id="bandKey">E</span>
+        </button>
+        <div class="bars">
+          <div class="nm"><b id="formName">Kiro</b><small id="formSub">Morphband ready</small></div>
+          <div class="bar hp"><i id="hpFill"></i><span id="hpTxt">100</span></div>
+          <div class="kiroHp" id="kiroHp">
+            Kiro <i><b id="kiroFill"></b></i>
+          </div>
+        </div>
+      </div>
+      <div class="tc">
+        <div id="waveTxt">Wave 1</div>
+        <div id="leftTxt">6 robots left</div>
+        <div id="bossBar" hidden>
+          <b>JUNK TITAN</b>
+          <div class="bar"><i id="bossFill"></i></div>
+        </div>
+      </div>
+      <div class="tr">
+        <div class="score"><small>SCORE</small><b id="score">0</b></div>
+        <button id="pauseBtn" class="pauseBtn" aria-label="Pause">
+          <svg viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" /></svg>
+        </button>
+      </div>
+      <div id="combo"><b id="comboN">0</b><span>HIT COMBO</span></div>
+      <div id="powerCd" class="powerCd"></div>
+    </div>
+    <div id="banner"><b></b><small></small></div>
+    <div id="toast"></div>
+
+    <!-- the Morphband dial -->
+    <div id="dial" hidden>
+      <div class="dialRing" id="dialRing"></div>
+      <p class="dialHint" id="dialHint">Pick a form</p>
+    </div>
+
+    <!-- title screen -->
+    <div id="menu" class="screen">
+      <div class="card title">
+        <div class="logo">MORPH<span>MAYHEM</span></div>
+        <p class="tag">Kiro found the <b>Morphband</b>. Turn into creatures and smash Vexx's robot army!</p>
+        <div class="forms" id="formCards"></div>
+        <button class="btn big" id="playBtn">PLAY</button>
+        <div class="row">
+          <button class="btn sm" id="howBtn">How to play</button>
+          <button class="btn sm" id="soundBtn">Sound: on</button>
+          <a class="btn sm" id="lobbyLink" href="https://lobby.noob-arena.workers.dev/">Lobby</a>
+        </div>
+        <p class="best" id="best"></p>
+        <p class="rot">Tip: turn your phone sideways for the best view.</p>
+      </div>
+    </div>
+    <div id="how" class="screen" hidden>
+      <div class="card">
+        <h2>How to play</h2>
+        <ol class="howList">
+          <li><b>Smash every robot</b> in each wave, then beat the Junk Titan.</li>
+          <li>
+            When the <b>Morphband</b> glows, press Morph and pick a creature. A form lasts 30 seconds, then
+            the band needs to recharge.
+          </li>
+          <li><b>Magmaw</b> has fire punches and a Lava Slam that hits everything around him.</li>
+          <li><b>Zippit</b> is super fast, can double jump and Bolt Dash through a line of robots.</li>
+          <li><b>Boulderback</b> breaks Shieldbot shields, blocks hits and rolls over everything.</li>
+          <li>
+            Jump over the Titan's stomp waves. After a stomp its <b>core opens</b>: hit it for double damage!
+          </li>
+        </ol>
+        <div class="ctl" id="ctlList"></div>
+        <button class="btn" id="howBack">Got it</button>
+      </div>
+    </div>
+    <div id="pause" class="screen" hidden>
+      <div class="card">
+        <h2>Paused</h2>
+        <button class="btn big" id="resumeBtn">Resume</button>
+        <div class="row">
+          <button class="btn sm" id="restartBtn">Restart</button>
+          <button class="btn sm" id="soundBtn2">Sound: on</button>
+          <button class="btn sm" id="quitBtn">Title screen</button>
+        </div>
+        <div class="ctl" id="ctlList2"></div>
+      </div>
+    </div>
+    <div id="end" class="screen" hidden>
+      <div class="card">
+        <h2 id="endTitle">City saved!</h2>
+        <div class="stars" id="stars"></div>
+        <div class="stats" id="stats"></div>
+        <button class="btn big" id="againBtn">Play again</button>
+        <div class="row">
+          <button class="btn sm" id="retryBtn" hidden>Retry this wave</button>
+          <button class="btn sm" id="titleBtn">Title screen</button>
+          <a class="btn sm" id="lobbyLink2" href="https://lobby.noob-arena.workers.dev/">Lobby</a>
+        </div>
+      </div>
+    </div>
+    <div id="boot" class="screen">
+      <div class="logo small">MORPH<span>MAYHEM</span></div>
+      <p id="bootMsg">Loading…</p>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script src="js/rules.js"></script>
+    <script src="js/core.js"></script>
+    <script src="js/audio.js"></script>
+    <script src="js/world.js"></script>
+    <script src="js/fx.js"></script>
+    <script src="js/models.js"></script>
+    <script src="js/input.js"></script>
+    <script src="js/hud.js"></script>
+    <script src="js/player.js"></script>
+    <script src="js/enemies.js"></script>
+    <script src="js/main.js"></script>
+  </body>
+</html>

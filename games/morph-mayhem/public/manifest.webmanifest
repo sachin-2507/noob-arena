@@ -1,0 +1,15 @@
+{
+  "name": "Morph Mayhem",
+  "short_name": "Morph Mayhem",
+  "description": "Turn into creatures with the Morphband and smash a robot army.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#120a2a",
+  "theme_color": "#120a2a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

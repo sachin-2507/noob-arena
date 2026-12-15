@@ -11,6 +11,7 @@ const GAMES = {
   ludo: 'G_LUDO',
   'jet-rush': 'G_JET_RUSH',
   palmora: 'G_PALMORA',
+  'morph-mayhem': 'G_MORPH_MAYHEM',
 };
 
 export default {

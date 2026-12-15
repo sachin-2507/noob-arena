@@ -15,6 +15,7 @@
     { "binding": "G_BALLOON_SPLASH", "service": "balloon-splash" },
     { "binding": "G_LUDO", "service": "ludo" },
     { "binding": "G_JET_RUSH", "service": "jet-rush" },
-    { "binding": "G_PALMORA", "service": "palmora" }
+    { "binding": "G_PALMORA", "service": "palmora" },
+    { "binding": "G_MORPH_MAYHEM", "service": "morph-mayhem" }
   ]
 }

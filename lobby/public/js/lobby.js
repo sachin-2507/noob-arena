@@ -52,6 +52,7 @@ function ago(t) {
 const isNew = (g) => g.added && Date.now() - new Date(g.added + 'T00:00:00').getTime() < 21 * 864e5;
 const href = (g) => g.path || g.url;
 const players = (g) => (g.tags.find((t) => t.startsWith('players:')) || '').split(':')[1];
+const pl = (g) => (players(g) === '1' ? ' player' : ' players');
 const devices = (g) => g.tags.filter((t) => DEVICE[t]);
 function played(id) {
   last[id] = Date.now();
@@ -118,7 +119,7 @@ function select(i, { focus = false, smooth = true } = {}) {
   if (g.genre) kick.push(`<span>${esc(g.genre)}</span>`);
   if (last[g.id]) kick.push(`<span>Played ${esc(ago(last[g.id]))}</span>`);
   const meta = [];
-  if (players(g)) meta.push(`<span><b>${esc(players(g))}</b> players</span>`);
+  if (players(g)) meta.push(`<span><b>${esc(players(g))}</b>${pl(g)}</span>`);
   if (g.tags.includes('online')) meta.push('<span>Online</span>');
   if (devices(g).length)
     meta.push(
@@ -174,7 +175,7 @@ function openSheet() {
   $('sArt').style.backgroundImage = `url("${g.img}")`;
   const chips = [
     g.genre,
-    players(g) && players(g) + ' players',
+    players(g) && players(g) + pl(g),
     g.tags.includes('online') && 'Online with friends',
   ]
     .filter(Boolean)

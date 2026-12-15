@@ -10,7 +10,7 @@ const GAMES = [
     path: '/play/ludo/',
     img: '/img/ludo.jpg',
     pitch:
-      'The classic board game, online. Roll, race and capture with friends or bots, earn coins and upgrade your gotis, board and dice.',
+      'The classic board game, online. Roll, race and capture with friends or bots, earn coins and upgrade your tokens, board and dice.',
     tags: ['online', 'players:1–4', 'phone', 'pad', 'kb'],
     added: '2026-12-15',
   },

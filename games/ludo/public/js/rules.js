@@ -152,7 +152,7 @@ export function forfeit(s, c) {
 
 /**
  * End the game now, for when nobody is left who needs to watch it to the end (only bots are still
- * racing). The players still racing are ranked by how far along their gotis are.
+ * racing). The players still racing are ranked by how far along their tokens are.
  */
 export function settle(s) {
   if (s.phase === 'over') return null;

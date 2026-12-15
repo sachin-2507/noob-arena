@@ -5,10 +5,10 @@ tablet, laptop or with a controller.
 
 **Play:** <https://lobby.noob-arena.workers.dev>
 
-| Game                                    | What it is                                                                                          | Live                                            |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| [Ludo](games/ludo/)                     | The classic board game online with friends or bots. Earn coins, upgrade your gotis, board and dice. | <https://ludo.noob-arena.workers.dev>           |
-| [Balloon Splash](games/balloon-splash/) | Online water-balloon fight with cute otters, loot crates, airdrops and abilities.                   | <https://balloon-splash.noob-arena.workers.dev> |
+| Game                                    | What it is                                                                                           | Live                                            |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [Ludo](games/ludo/)                     | The classic board game online with friends or bots. Earn coins, upgrade your tokens, board and dice. | <https://ludo.noob-arena.workers.dev>           |
+| [Balloon Splash](games/balloon-splash/) | Online water-balloon fight with cute otters, loot crates, airdrops and abilities.                    | <https://balloon-splash.noob-arena.workers.dev> |
 
 The [lobby](lobby/) lists every game and can be installed as a home-screen app (iPhone: Safari → Share →
 Add to Home Screen). Games open inside it, full screen.

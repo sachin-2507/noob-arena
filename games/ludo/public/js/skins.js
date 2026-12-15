@@ -1,9 +1,9 @@
-// Shop items and how they look: goti (token) styles, board themes, dice and trails.
+// Shop items and how they look: token styles, board themes, dice and trails.
 // Everything is drawn in code, so it stays sharp on every screen.
 
 export const SHOP = {
   token: [
-    { id: 'classic', name: 'Classic Goti', price: 0 },
+    { id: 'classic', name: 'Classic Token', price: 0 },
     { id: 'gem', name: 'Gem', price: 300 },
     { id: 'slime', name: 'Slime Buddy', price: 450 },
     { id: 'otter', name: 'Otter Pal', price: 600 },
@@ -32,7 +32,7 @@ export const SHOP = {
     { id: 'fire', name: 'Fire', price: 700 },
   ],
 };
-export const KINDS = { token: 'Gotis', board: 'Boards', dice: 'Dice', trail: 'Trails' };
+export const KINDS = { token: 'Tokens', board: 'Boards', dice: 'Dice', trail: 'Trails' };
 export const item = (kind, id) => SHOP[kind].find((x) => x.id === id) || SHOP[kind][0];
 
 // Board themes. `colors` are red, green, yellow, blue in this theme's style.
@@ -245,7 +245,7 @@ export function drawToken(ctx, skin, color, x, y, r, t = 0) {
     circle(ctx, x - r * 0.42, y + r * 0.24, r * 0.12, light);
     circle(ctx, x + r * 0.42, y + r * 0.24, r * 0.12, light);
   } else {
-    // classic goti
+    // classic token
     circle(ctx, x, y, r, dark);
     const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.45, r * 0.1, x, y, r);
     g.addColorStop(0, light);

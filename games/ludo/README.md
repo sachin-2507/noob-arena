@@ -1,7 +1,7 @@
 # Ludo
 
 The classic board game, online. Play with friends in a private room or against bots, earn coins by
-winning and capturing, and spend them in the shop on new gotis (tokens), boards, dice and move trails.
+winning and capturing, and spend them in the shop on new tokens, boards, dice and move trails.
 
 **Play:** <https://ludo.noob-arena.workers.dev> (or from the [lobby](https://lobby.noob-arena.workers.dev))
 
@@ -12,23 +12,23 @@ controller.
 
 Standard Ludo, 2 to 4 players:
 
-- Roll a 6 to bring a goti out of your base. A 6 also gives you another roll; three 6s in a row lose the turn.
-- Land on another player's goti to send it back to their base (and roll again). Squares with a star,
+- Roll a 6 to bring a token out of your base. A 6 also gives you another roll; three 6s in a row lose the turn.
+- Land on another player's token to send it back to their base (and roll again). Squares with a star,
   and each colour's start square, are safe.
 - Go once round the board and up your home column. You need the exact number to reach home.
-- First to get every goti home wins; the others keep playing for 2nd and 3rd.
+- First to get every token home wins; the others keep playing for 2nd and 3rd.
 
-**Quick** mode uses 2 gotis that start already out, for games of a few minutes.
+**Quick** mode uses 2 tokens that start already out, for games of a few minutes.
 
 ## Controls
 
-| Action      | Touch / mouse          | Keyboard       | Controller        |
-| ----------- | ---------------------- | -------------- | ----------------- |
-| Roll        | Tap your dice or board | Space / Enter  | A (bottom button) |
-| Pick a goti | Tap it                 | Arrows, or 1–4 | D-pad, LB / RB    |
-| Move it     | Tap it (or its target) | Space / Enter  | A                 |
-| Menu        | ☰ button              | Esc / P        | Start             |
-| Back        | Back button            | Esc            | B (right button)  |
+| Action       | Touch / mouse          | Keyboard       | Controller        |
+| ------------ | ---------------------- | -------------- | ----------------- |
+| Roll         | Tap your dice or board | Space / Enter  | A (bottom button) |
+| Pick a token | Tap it                 | Arrows, or 1–4 | D-pad, LB / RB    |
+| Move it      | Tap it (or its target) | Space / Enter  | A                 |
+| Menu         | ☰ button              | Esc / P        | Start             |
+| Back         | Back button            | Esc            | B (right button)  |
 
 When only one move is possible it is made for you (turn this off in Settings).
 
@@ -76,8 +76,8 @@ npm test          # rules and bot tests
 | `public/js/bots.js`   | Bot move choice for easy, normal and hard                     |
 | `public/js/driver.js` | Runs a game: turn order, delays, bot turns, timeouts          |
 | `public/js/board.js`  | Where each square is on the 15×15 grid                        |
-| `public/js/render.js` | Draws the board and gotis on a canvas, move animations        |
-| `public/js/skins.js`  | Shop items, board themes, goti drawings, trails               |
+| `public/js/render.js` | Draws the board and tokens on a canvas, move animations       |
+| `public/js/skins.js`  | Shop items, board themes, token drawings, trails              |
 | `public/js/store.js`  | Coins, owned items, daily bonus, rewards (localStorage)       |
 | `public/js/net.js`    | WebSocket connection with automatic reconnect                 |
 | `public/js/main.js`   | Screens, game flow, input, shop and results                   |

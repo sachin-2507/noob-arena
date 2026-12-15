@@ -1,7 +1,7 @@
 {
   "name": "Ludo",
   "short_name": "Ludo",
-  "description": "Online Ludo with friends or bots. Earn coins and upgrade your gotis, board and dice.",
+  "description": "Online Ludo with friends or bots. Earn coins and upgrade your tokens, board and dice.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

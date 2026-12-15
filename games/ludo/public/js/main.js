@@ -19,7 +19,7 @@ const COLOR_NAMES = ['Red', 'Green', 'Yellow', 'Blue'];
 const BOT_NAMES = [
   'Captain Dice',
   'Lucky Lou',
-  'Goti Guru',
+  'Token Tom',
   'Sneaky Pete',
   'Rolly Polly',
   'Six Machine',
@@ -28,7 +28,7 @@ const BOT_NAMES = [
 ];
 const MEDALS = ['🥇', '🥈', '🥉', '4th'];
 const EMOTES = ['😀', '😂', '😎', '😡', '😭', '👍', '🔥', '🎲'];
-const MODE_HELP = { classic: '4 gotis, roll a 6 to start', quick: '2 gotis, already out: fast games' };
+const MODE_HELP = { classic: '4 tokens, roll a 6 to start', quick: '2 tokens, already out: fast games' };
 const TURN_MS = 20000;
 
 if (location.pathname.startsWith('/play/')) $('lobbyLink').href = '/';
@@ -261,7 +261,7 @@ async function play(a, s, sp) {
       message(
         G.s.tokens[a.c].some((p) => p >= 0 && p < HOME)
           ? 'No moves this time'
-          : 'Roll a 6 to bring a goti out',
+          : 'Roll a 6 to bring a token out',
         1300,
       );
   } else if (a.k === 'move') {
@@ -273,13 +273,13 @@ async function play(a, s, sp) {
       sfx.capture();
       buzz(a.c === G.me || a.caps.some((x) => x.c === G.me) ? 120 : 0);
       if (a.c === G.me) message('Captured! Roll again', 1100);
-      else if (a.caps.some((x) => x.c === G.me)) message('Your goti was captured!', 1300);
+      else if (a.caps.some((x) => x.c === G.me)) message('Your token was captured!', 1300);
       botReact(a);
       await fly;
     }
     if (a.home) {
       sfx.home();
-      if (a.c === G.me) message(a.finished ? 'All gotis home!' : 'Goti home! Roll again', 1100);
+      if (a.c === G.me) message(a.finished ? 'All tokens home!' : 'Token home! Roll again', 1100);
     }
   } else if (a.k === 'forfeit') {
     toast(`${G.names[a.c] || COLOR_NAMES[a.c]} left the game`);
@@ -330,7 +330,7 @@ function idle() {
     const moves = legalMoves(s);
     view.hint = moves;
     if (!moves.some((m) => m.k === view.sel)) view.sel = moves[0]?.k ?? -1;
-    // only one real choice (or every goti would land the same way): move it for the player
+    // only one real choice (or every token would land the same way): move it for the player
     const same = moves.every((m) => m.from === moves[0].from && m.to === moves[0].to);
     if (save.settings.auto && moves.length && same)
       setTimeout(() => G && G.s === s && doMove(moves[0].k), 380);
@@ -415,7 +415,7 @@ function updatePanels() {
     if (left) sub = 'Left the game';
     else if (place >= 0) sub = `Finished ${MEDALS[place]}`;
     else if (G.offline?.has(c)) sub = 'Reconnecting…';
-    else if (turn) sub = c === G.me ? (s.phase === 'roll' ? 'Your turn: roll!' : 'Pick a goti') : 'Playing…';
+    else if (turn) sub = c === G.me ? (s.phase === 'roll' ? 'Your turn: roll!' : 'Pick a token') : 'Playing…';
     else if (G.bots.has(c)) sub = 'Bot';
     else if (c === G.me) sub = 'You';
     const home = s.tokens[c] ? s.tokens[c].filter((p) => p === HOME).length : 0;
@@ -590,7 +590,7 @@ function pollPad(dt) {
   if (pressed(9)) (inGame ? openPause : closePause)();
   padPrev = b;
 }
-addEventListener('gamepadconnected', () => toast('Controller connected: A to roll, D-pad to pick a goti'));
+addEventListener('gamepadconnected', () => toast('Controller connected: A to roll, D-pad to pick a token'));
 
 /* ================= menu (pause) ================= */
 $('menuBtn').onclick = openPause;

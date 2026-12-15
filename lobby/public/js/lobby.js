@@ -247,6 +247,13 @@ function toast(t) {
   tt = setTimeout(() => el.classList.remove('on'), 2200);
 }
 
+/* ---- header: frosted background once the page is scrolled ---- */
+function onScroll() {
+  document.body.classList.toggle('scrolled', scrollY > 4);
+}
+addEventListener('scroll', onScroll, { passive: true });
+onScroll();
+
 /* ---- clock and connection ---- */
 function tick() {
   $('clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });

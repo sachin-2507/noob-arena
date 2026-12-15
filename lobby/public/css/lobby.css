@@ -83,15 +83,32 @@ button {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding: calc(16px + var(--st)) calc(34px + var(--sr)) calc(14px + var(--sb)) calc(34px + var(--sl));
+  --px: 34px;
+  padding: 0 calc(var(--px) + var(--sr)) calc(14px + var(--sb)) calc(var(--px) + var(--sl));
 }
 
 /* top bar */
 .top {
+  /* stays at the top while the page scrolls; gets a frosted background once scrolled */
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin: 0 calc(-1 * (var(--px) + var(--sr))) 0 calc(-1 * (var(--px) + var(--sl)));
+  padding: calc(16px + var(--st)) calc(var(--px) + var(--sr)) 12px calc(var(--px) + var(--sl));
+  border-bottom: 1px solid transparent;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+body.scrolled .top {
+  background: #05070dd9;
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  backdrop-filter: blur(16px) saturate(1.3);
+  border-bottom-color: #ffffff14;
 }
 .me {
   display: flex;
@@ -752,8 +769,7 @@ button {
 /* phones held upright: picture on top, text and tiles at the bottom */
 @media (max-width: 640px) {
   .app {
-    padding-left: calc(18px + var(--sl));
-    padding-right: calc(18px + var(--sr));
+    --px: 18px;
   }
   .net,
   .me small {
@@ -809,8 +825,11 @@ button {
 /* short screens (phones on their side) */
 @media (max-height: 520px) {
   .app {
-    padding-top: calc(10px + var(--st));
     padding-bottom: calc(6px + var(--sb));
+  }
+  .top {
+    padding-top: calc(8px + var(--st));
+    padding-bottom: 8px;
   }
   .feat {
     padding: 8px 0 0;

@@ -1,0 +1,222 @@
+/* Palmora core: helpers, device detection, settings, save data and the WebGL renderer.
+   The game is plain scripts (no build step) that share one global scope, loaded in the order in index.html. */
+'use strict';
+
+if (!window.THREE) {
+  document.getElementById('loadmsg').textContent =
+    'The 3D engine failed to load. Check your connection and reload.';
+  throw new Error('no three');
+}
+// colours written as hex are sRGB, like in CSS
+THREE.ColorManagement.legacyMode = false;
+const V3 = THREE.Vector3;
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const lerp = (a, b, t) => a + (b - a) * t;
+const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+const rand = (a, b) => a + Math.random() * (b - a);
+const randi = (a, b) => Math.floor(rand(a, b + 1));
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const sstep = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const wrapA = (a) => {
+  while (a > Math.PI) a -= 2 * Math.PI;
+  while (a < -Math.PI) a += 2 * Math.PI;
+  return a;
+};
+const d2 = (ax, az, bx, bz) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);
+const esc = (s) =>
+  String(s).replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
+function seeded(a) {
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const GRAV = 19.6;
+const MOBILE = matchMedia('(pointer:coarse)').matches;
+const IOS =
+  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+/* ================= settings (kept between visits) ================= */
+const SET = Object.assign(
+  { quality: MOBILE ? 'low' : 'high', sens: 1, invert: false, volume: 0.8, radio: 1, help: true },
+  (() => {
+    try {
+      return JSON.parse(localStorage.getItem('palmora.settings') || '{}');
+    } catch (e) {
+      return {};
+    }
+  })(),
+);
+function saveSettings() {
+  try {
+    localStorage.setItem('palmora.settings', JSON.stringify(SET));
+  } catch (e) {}
+}
+const QUAL = {
+  low: { pr: 1, shadows: false, shadowSize: 1024, peds: 10, traffic: 12, far: 750, env: false, aa: false },
+  medium: {
+    pr: 1.25,
+    shadows: true,
+    shadowSize: 1024,
+    peds: 18,
+    traffic: 20,
+    far: 1000,
+    env: true,
+    aa: false,
+  },
+  high: { pr: 1.75, shadows: true, shadowSize: 2048, peds: 28, traffic: 30, far: 1400, env: true, aa: true },
+};
+const Q = () => QUAL[SET.quality] || QUAL.medium;
+
+/* ================= save game ================= */
+const SAVE_KEY = 'palmora.save.v1';
+function newSave() {
+  return {
+    v: 1,
+    name: 'You',
+    money: 2500,
+    time: 9.5,
+    day: 1,
+    pos: null,
+    health: 100,
+    look: null,
+    wardrobe: [],
+    garage: [],
+    homes: ['apt'],
+    home: 'apt',
+    done: {},
+    story: 0,
+    shells: [],
+    jumps: [],
+    stats: {
+      driven: 0,
+      flown: 0,
+      walked: 0,
+      missions: 0,
+      spent: 0,
+      earned: 0,
+      busted: 0,
+      wasted: 0,
+      jobs: 0,
+    },
+  };
+}
+let S = newSave();
+function hasSave() {
+  try {
+    return !!localStorage.getItem(SAVE_KEY);
+  } catch (e) {
+    return false;
+  }
+}
+function loadGame() {
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (d && d.v === 1) {
+      const fresh = newSave();
+      S = Object.assign(fresh, d);
+      S.stats = Object.assign(fresh.stats, d.stats || {});
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+function writeSave() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(S));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function earn(n, why) {
+  S.money += n;
+  S.stats.earned += n;
+  if (typeof onMoney === 'function') onMoney(n, why);
+}
+function spend(n) {
+  if (S.money < n) return false;
+  S.money -= n;
+  S.stats.spent += n;
+  if (typeof onMoney === 'function') onMoney(-n);
+  return true;
+}
+
+/* ================= renderer, scene, camera ================= */
+const renderer = new THREE.WebGLRenderer({
+  antialias: Q().aa,
+  powerPreference: 'high-performance',
+  preserveDrawingBuffer: /shot/.test(location.search),
+});
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q().pr));
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = Q().shadows;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+$('game').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xbfd8ee, 180, Q().far);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 3200);
+camera.position.set(0, 60, 120);
+function applyQuality() {
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q().pr));
+  renderer.shadowMap.enabled = Q().shadows;
+  if (typeof SUN !== 'undefined') {
+    SUN.castShadow = Q().shadows;
+    if (SUN.shadow.map && SUN.shadow.mapSize.x !== Q().shadowSize) {
+      SUN.shadow.map.dispose();
+      SUN.shadow.map = null;
+    }
+    SUN.shadow.mapSize.set(Q().shadowSize, Q().shadowSize);
+  }
+  scene.traverse((o) => {
+    if (o.material) {
+      const m = Array.isArray(o.material) ? o.material : [o.material];
+      m.forEach((x) => (x.needsUpdate = true));
+    }
+  });
+  onResize();
+}
+function onResize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = innerWidth < innerHeight ? 75 : 62;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', onResize);
+
+/* shared material cache: one material per colour keeps draw state small */
+const MATS = new Map();
+function mat(color, opts) {
+  const key = color + (opts ? JSON.stringify(opts) : '');
+  let m = MATS.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.75, metalness: 0 }, opts || {}));
+    MATS.set(key, m);
+  }
+  return m;
+}
+
+/* tiny UI helpers */
+function toast(text, ms) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = text;
+  $('toasts').appendChild(t);
+  setTimeout(() => t.classList.add('out'), ms || 3200);
+  setTimeout(() => t.remove(), (ms || 3200) + 500);
+}

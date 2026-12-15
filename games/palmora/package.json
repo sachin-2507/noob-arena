@@ -1,0 +1,12 @@
+{
+  "name": "palmora",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Open-world city game: drive, fly, shop, dress up and take on missions. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/palmora",
+    "deploy": "wrangler deploy"
+  }
+}

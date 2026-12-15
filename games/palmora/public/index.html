@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0f2a3a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta
+      name="description"
+      content="Palmora: an open-world city by the sea. Drive, fly, sail, shop, change your style and take on missions."
+    />
+    <title>Palmora</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="img/icon-192.png" />
+    <link rel="apple-touch-icon" href="img/icon-192.png" />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div id="game"></div>
+
+    <div id="loading">
+      <h1>PALMORA</h1>
+      <div class="bar"><i></i></div>
+      <p id="loadmsg">Building the city…</p>
+    </div>
+
+    <div id="title" hidden>
+      <div class="titleCard">
+        <h1>PALMORA</h1>
+        <p class="tag">Sun. Sea. Your city.</p>
+        <div class="rotTip">
+          <svg viewBox="0 0 24 24" class="spin">
+            <rect
+              x="7"
+              y="2"
+              width="10"
+              height="20"
+              rx="2"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            />
+            <circle cx="12" cy="18.5" r="1" fill="currentColor" /></svg
+          >Turn your phone sideways to play
+        </div>
+        <button id="btnContinue" class="big" hidden>Continue</button>
+        <button id="btnNew" class="big alt">New game</button>
+        <p class="hint">
+          Drive, fly, sail, shop, change your style, buy homes and take on missions. Your game saves on this
+          device.
+        </p>
+      </div>
+    </div>
+
+    <div id="creator" hidden>
+      <div class="panel">
+        <h2>Create your character</h2>
+        <div id="crBody"></div>
+        <div class="foot">
+          <button id="crRandom" class="ghost">🎲 Random</button>
+          <button id="crStart" class="big">Start playing</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="hud" hidden>
+      <div id="topR">
+        <div id="money">$0</div>
+        <div id="moneyPops"></div>
+        <div id="wanted"></div>
+        <div id="clock"></div>
+      </div>
+      <div id="topL">
+        <button id="tPhone" class="hb" aria-label="Phone">📱</button>
+        <button id="tMap" class="hb" aria-label="Map">🗺️</button>
+      </div>
+      <div id="mmWrap">
+        <canvas id="mm"></canvas>
+        <div id="hp"><i id="hpfill"></i></div>
+        <div id="stamWrap"><i id="stam"></i></div>
+      </div>
+      <div id="speedo" hidden></div>
+      <div id="obj" hidden></div>
+      <div id="timer" hidden></div>
+      <div id="prompt" hidden></div>
+      <div id="sub" hidden></div>
+      <div id="big"></div>
+    </div>
+
+    <div id="stick"><i id="knob"></i></div>
+    <div id="touch" hidden data-mode="none">
+      <button id="tAct" class="tb act" data-k="act" hidden>Use</button>
+      <div class="cluster">
+        <button class="tb foot" data-k="sprint">RUN</button>
+        <button class="tb foot" data-k="jump">JUMP</button>
+        <button class="tb any" data-k="enter">IN/OUT</button>
+        <button class="tb car boat" data-k="gas">GAS</button>
+        <button class="tb car boat" data-k="brake">BRAKE</button>
+        <button class="tb car" data-k="hb">DRIFT</button>
+        <button class="tb car" data-k="horn">📣</button>
+        <button class="tb plane heli" data-k="up">UP / THR+</button>
+        <button class="tb plane heli" data-k="down">DOWN / THR−</button>
+        <button class="tb plane" data-k="yawL">⟲</button>
+        <button class="tb plane" data-k="yawR">⟳</button>
+        <button class="tb any small" data-k="cam">🎥</button>
+      </div>
+    </div>
+
+    <div id="shop" hidden></div>
+
+    <div id="bigmap" hidden>
+      <canvas id="bmc"></canvas>
+      <div class="bmBar">
+        <span>Tap the map to set a waypoint</span>
+        <button id="bmZin">＋</button>
+        <button id="bmZout">－</button>
+        <button id="bmMe">◎</button>
+        <button id="bmClose" class="big">Close</button>
+      </div>
+    </div>
+
+    <div id="phone" hidden>
+      <div class="phoneShell">
+        <button id="phoneClose" aria-label="Close">✕</button>
+        <div id="phoneBody"></div>
+      </div>
+    </div>
+
+    <div id="dead" hidden>
+      <h2></h2>
+      <p></p>
+    </div>
+    <div id="hurt"></div>
+    <div id="fade"></div>
+    <div id="toasts"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script src="js/core.js"></script>
+    <script src="js/textures.js"></script>
+    <script src="js/world.js"></script>
+    <script src="js/env.js"></script>
+    <script src="js/people.js"></script>
+    <script src="js/effects.js"></script>
+    <script src="js/vehicles.js"></script>
+    <script src="js/traffic.js"></script>
+    <script src="js/input.js"></script>
+    <script src="js/audio.js"></script>
+    <script src="js/player.js"></script>
+    <script src="js/places.js"></script>
+    <script src="js/missions.js"></script>
+    <script src="js/hud.js"></script>
+    <script src="js/main.js"></script>
+  </body>
+</html>

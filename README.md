@@ -7,6 +7,7 @@ tablet, laptop or with a controller.
 
 | Game                                    | What it is                                                                                           | Live                                            |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [Palmora](games/palmora/)               | Open-world city by the sea: drive, fly, sail, shop, change your style and take on missions.          | <https://palmora.noob-arena.workers.dev>        |
 | [Jet Rush](games/jet-rush/)             | Hover-jet racing on five tracks with tunnels and bridges. Race bots or friends, upgrade your jet.    | <https://jet-rush.noob-arena.workers.dev>       |
 | [Ludo](games/ludo/)                     | The classic board game online with friends or bots. Earn coins, upgrade your tokens, board and dice. | <https://ludo.noob-arena.workers.dev>           |
 | [Balloon Splash](games/balloon-splash/) | Online water-balloon fight with cute otters, loot crates, airdrops and abilities.                    | <https://balloon-splash.noob-arena.workers.dev> |
@@ -31,6 +32,7 @@ noob-arena/
 │   │   ├── src/worker.js      online rooms (a Durable Object per room)
 │   │   └── wrangler.jsonc
 │   ├── jet-rush/              3D hover-jet racing, with test/ for the tracks and maths
+│   ├── palmora/               open-world city (three.js, single player, no Durable Objects)
 │   └── ludo/                  same layout, plus test/ for the rules and bots
 ├── scripts/                   dev.mjs (runs everything locally), check.mjs (checks before deploy)
 └── .github/workflows/         CI: check every push, deploy pushes to main

@@ -6,6 +6,34 @@
    (a few short lines) and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'palmora',
+    name: 'Palmora',
+    url: 'https://palmora.noob-arena.workers.dev/',
+    path: '/play/palmora/',
+    img: '/img/palmora.jpg',
+    genre: 'Open world',
+    pitch:
+      'A sunny city by the sea that is all yours. Drive, ride, sail and fly, shop for clothes and haircuts, buy cars and homes, take on missions and dodge the police.',
+    tags: ['phone', 'pad', 'kb'],
+    added: '2026-12-15',
+    about: {
+      goal: 'Make it big in Palmora: finish Rico’s seven story missions, earn money and own the city’s best cars, boats, planes and homes.',
+      how: [
+        'Follow the yellow ★ on your map to the next story mission. Blue markers are races, jobs and challenges.',
+        'Walk into shops to buy clothes, haircuts, jewellery and food. Buy cars, boats and planes at the dealers.',
+        'Get in any vehicle, even one that is not yours. Steal one and the police come after you: get out of sight to lose them.',
+        'Drive a yellow taxi to take fares, deliver pizzas, hit stunt jumps and hunt for 30 hidden golden shells.',
+        'Sleep in a home you own to save and skip time. Your game also saves by itself.',
+      ],
+      controls: {
+        phone:
+          'Left side of the screen moves, right side looks. Buttons on the right: get in, gas, brake, jump. 📱 opens your phone, 🗺️ the map.',
+        pad: 'Left stick moves, right stick looks. Y gets in, RT/LT gas and brake, A jumps, d-pad uses shops. Back opens the map, Start the phone.',
+        kb: 'WASD moves, mouse looks, F gets in, E uses, Space jumps, Shift sprints. M opens the map, P the phone.',
+      },
+    },
+  },
+  {
     id: 'jet-rush',
     name: 'Jet Rush',
     url: 'https://jet-rush.noob-arena.workers.dev/',

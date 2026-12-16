@@ -160,13 +160,17 @@ function billboard(x, y, z) {
 /* Panel lines, as on a real jet's skin: thin dark seams every ~0.85 m along the body and ~0.7 m across it
    (in the jet's own metres, so they ride with it), a touch rougher than the paint, plus a faint satin
    unevenness in the finish. Anti-aliased and faded with distance so they never shimmer. */
-function panelLines(m) {
+function panelLines(m, tailZ) {
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTail = { value: tailZ };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPanP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPanP = position;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vPanP;\nfloat panSeam = 0.0;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vPanP;\nuniform float uTail;\nfloat panSeam = 0.0;',
+      )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -178,6 +182,12 @@ function panelLines(m) {
           float fade = 1.0 - smoothstep(0.08, 0.25, max(w.x, w.y));
           panSeam = max(l.x, l.y) * fade;
           diffuseColor.rgb *= 1.0 - panSeam * 0.42;
+          // exhaust soot, as on any real jet that has flown: the skin darkens over the last two metres or so before
+          // the nozzles, in uneven streaks running back along the body
+          float st = smoothstep(uTail + 2.7, uTail + 0.5, vPanP.z) * 0.85;
+          float sn = fract(sin(floor(vPanP.x * 9.0) * 91.3 + floor(vPanP.z * 2.5) * 17.1) * 4375.5);
+          panSeam = max(panSeam, st * 0.5);
+          diffuseColor.rgb *= 1.0 - st * (0.38 + 0.22 * sn);
         }`,
       )
       .replace(
@@ -480,7 +490,7 @@ export function makeJet(def, color, opts = {}) {
   paint(color);
   for (const g of parts) g.dispose();
   const hullMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.3 });
-  if (!low) panelLines(hullMat);
+  if (!low) panelLines(hullMat, tailZ);
   const hullMesh = new THREE.Mesh(hull, hullMat);
   hullMesh.castShadow = true;
   hullMesh.receiveShadow = !low;

@@ -286,6 +286,16 @@ button:focus-visible {
 .menu .ghost {
   align-self: flex-start;
 }
+/* settings and the way back to the Noob Arena lobby, side by side */
+.menuRow {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+a.ghost {
+  color: inherit;
+  text-decoration: none;
+}
 .titleCard .hint {
   font-size: 14px;
   opacity: 0.85;
@@ -361,6 +371,9 @@ svg.spin {
   }
   .menu .ghost {
     align-self: center;
+  }
+  .menuRow {
+    justify-content: center;
   }
   #title .ver {
     left: 0;

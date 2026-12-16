@@ -131,6 +131,11 @@ function renderCreator() {
   $('crName').addEventListener('input', (e) => (S.name = e.target.value.trim().slice(0, 14) || 'You'));
   $('crName').addEventListener('keydown', (e) => e.key === 'Enter' && e.target.blur());
 }
+// back out of a new game: nothing has been saved yet, so the old game is still there to continue
+$('crBack').addEventListener('click', () => {
+  $('fade').classList.add('on');
+  setTimeout(() => location.reload(), 320);
+});
 $('crRandom').addEventListener('click', () => {
   CR.look = randomLook();
   setLook(PL.P, CR.look);

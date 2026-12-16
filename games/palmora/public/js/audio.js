@@ -445,7 +445,7 @@ function sfx(name, dist) {
       const n = randi(2, 4),
         f = rand(2600, 3800),
         out = UI_BUS.ambLP,
-        a = 0.012 * fall;
+        a = 0.04 * fall;
       for (let i = 0; i < n; i++)
         tone('sine', f * rand(0.92, 1.05), f * rand(1.25, 1.5), 0.07, a, t + i * 0.13, out);
       break;
@@ -455,8 +455,8 @@ function sfx(name, dist) {
       burst('lowpass', 700, 0.6, 0.25 * fall, t, UI_BUS.ambLP);
       break;
     case 'gull':
-      tone('sawtooth', 1500, 1050, 0.25, 0.01 * fall, 0, UI_BUS.ambLP);
-      tone('sawtooth', 1450, 1000, 0.3, 0.01 * fall, t + 0.32, UI_BUS.ambLP);
+      tone('sawtooth', 1500, 1050, 0.25, 0.035 * fall, 0, UI_BUS.ambLP);
+      tone('sawtooth', 1450, 1000, 0.3, 0.035 * fall, t + 0.32, UI_BUS.ambLP);
       break;
   }
 }
@@ -660,7 +660,7 @@ function updateAudio(dt, st) {
   SND.rainLow.g.gain.setTargetAtTime(wet * (outdoor ? 0.08 : 0.04) * ambK, t, 0.8);
   const night = 1 - day;
   SND.crickets.g.gain.setTargetAtTime(
-    outdoor && !st.inAir ? night * (1 - wet) * (1 - city * 0.6) * 0.006 * ambK : 0,
+    outdoor && !st.inAir ? night * (1 - wet) * (1 - city * 0.6) * 0.016 * ambK : 0,
     t,
     1,
   );

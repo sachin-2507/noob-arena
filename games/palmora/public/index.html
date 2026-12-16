@@ -99,7 +99,12 @@
             <span>Continue</span><small id="UI_saveInfo"></small>
           </button>
           <button id="btnNew" class="big alt"><span>New game</span></button>
-          <button id="UI_btnSettings" class="ghost" data-ic="sliders"><span>Settings</span></button>
+          <div class="menuRow">
+            <button id="UI_btnSettings" class="ghost" data-ic="sliders"><span>Settings</span></button>
+            <a id="lobbyLink" class="ghost" data-ic="back" href="https://lobby.noob-arena.workers.dev/"
+              ><span>All games</span></a
+            >
+          </div>
         </div>
         <p class="hint">
           Drive, fly, sail, shop, change your style, buy homes and take on missions. Your game saves on this
@@ -114,6 +119,9 @@
         <h2>Create your character</h2>
         <div id="crBody"></div>
         <div class="foot">
+          <button id="crBack" class="ghost" data-ic="back" aria-label="Back to the title">
+            <span>Back</span>
+          </button>
           <button id="crRandom" class="ghost" data-ic="dice"><span>Random</span></button>
           <button id="crStart" class="big">Start playing</button>
         </div>

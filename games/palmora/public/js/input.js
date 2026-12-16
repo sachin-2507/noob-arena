@@ -71,7 +71,11 @@ document.addEventListener('visibilitychange', () => {
 const canvas = renderer.domElement;
 canvas.addEventListener('click', () => {
   if (IN.blocked || MOBILE) return;
-  if (canvas.requestPointerLock) canvas.requestPointerLock();
+  if (canvas.requestPointerLock) {
+    // some browsers (embedded frames, some phones) refuse mouse lock: drag-to-look still works
+    const r = canvas.requestPointerLock();
+    if (r && r.catch) r.catch(() => {});
+  }
 });
 const PLR_drag = { on: false, x: 0, y: 0 };
 canvas.addEventListener('mousedown', (e) => {

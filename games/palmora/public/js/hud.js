@@ -98,6 +98,8 @@ function UI_icon(name, cls) {
   if (!d) return '';
   return `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 }
+// inside the lobby (/play/palmora/) "All games" goes to the lobby on the same site
+if (location.pathname.startsWith('/play/')) $('lobbyLink').href = '/';
 // fill every <… data-ic="name"> in the page once
 document.querySelectorAll('[data-ic]').forEach((el) => {
   el.insertAdjacentHTML('afterbegin', UI_icon(el.dataset.ic));
@@ -968,9 +970,13 @@ function renderPhone() {
     h = `<div class="pHello"><div class="pTime">${esc(UI_H.clock || '')}</div><div class="pDay">Day ${S.day} · <b>${money(S.money)}</b></div></div>
       ${card}
       <div class="apps">${UI_APPS.map((a) => `<button class="app" data-app="${a[0]}"><i style="background:linear-gradient(150deg,${a[3]},${a[4]})">${UI_icon(a[1])}</i><span>${a[2]}</span></button>`).join('')}</div>
-      <div class="pActs"><button class="prow" data-act="resume">${UI_icon('play')}<span>Back to the game</span></button><button class="prow warn" data-act="quit">${UI_icon('exit')}<span>Save and quit to title</span></button></div>`;
+      <div class="pActs"><button class="prow" data-act="resume">${UI_icon('play')}<span>Back to the game</span></button><button class="prow warn" data-act="quit">${UI_icon('exit')}<span>Save and quit to title</span></button><button class="prow" data-act="lobby">${UI_icon('back')}<span>Save and go to all games</span></button></div>`;
   } else if (app === 'missions') {
-    h = '<h4>Story</h4><ol class="mlist">';
+    // the mission you are on, with a way to give up that also works on touch screens (keyboard: G)
+    h = MS.cur
+      ? `<div class="pActs"><button class="prow warn" data-act="quitMission">${UI_icon('exit')}<span>Quit “${esc(MS.cur.name)}”</span></button></div>`
+      : '';
+    h += '<h4>Story</h4><ol class="mlist">';
     for (const m of MISSIONS) {
       const done = S.done[m.id],
         next = m.order === S.story;
@@ -1093,11 +1099,15 @@ function renderPhone() {
   el.querySelectorAll('[data-act]').forEach((b) =>
     b.addEventListener('click', () => {
       if (b.dataset.act === 'resume') closePhone();
-      else if (b.dataset.act === 'quit') {
+      else if (b.dataset.act === 'quitMission') {
+        closePhone();
+        if (MS.cur) failMission('You quit');
+      } else if (b.dataset.act === 'quit' || b.dataset.act === 'lobby') {
         S.pos = savePos();
         writeSave();
         $('fade').classList.add('on');
-        setTimeout(() => location.reload(), 320);
+        const to = b.dataset.act === 'lobby' ? $('lobbyLink').href : null;
+        setTimeout(() => (to ? location.assign(to) : location.reload()), 320);
       }
     }),
   );

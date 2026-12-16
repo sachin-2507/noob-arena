@@ -821,12 +821,40 @@ export function buildCity(engine, layout) {
 
   // --- small street furniture
   {
-    const b = new THREE.BoxGeometry(1.8, 0.06, 0.45);
-    b.translate(0, 0.46, 0);
-    const back = new THREE.BoxGeometry(1.8, 0.4, 0.05);
-    back.translate(0, 0.72, 0.22);
-    const legs = [-0.75, 0.75].map((x) => new THREE.BoxGeometry(0.06, 0.46, 0.4).translate(x, 0.23, 0));
-    instance(byType.bench || [], [{ geo: mergeGeometries([b, back, ...legs]), mat: M.plastic }]);
+    // a park bench, as on a real street: wooden slats with gaps between them, a slatted backrest leaning back
+    // a little, and black cast-iron ends with legs and armrests. Wood and iron are vertex colours in one
+    // mesh, so it is still one instanced draw per block.
+    const benchParts = [];
+    const tc = new THREE.Color();
+    const piece = (geo, hex) => {
+      tc.setHex(hex);
+      const n = geo.attributes.position.count,
+        col = new Float32Array(n * 3);
+      for (let k = 0; k < n; k++) tc.toArray(col, k * 3);
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      benchParts.push(geo);
+    };
+    const woods = [0x8d5430, 0x9a5c34, 0x83502e, 0x965a35];
+    [-0.165, -0.055, 0.055, 0.165].forEach((z, k) =>
+      piece(new THREE.BoxGeometry(1.8, 0.035, 0.09).translate(0, 0.46, z), woods[k]),
+    );
+    [0.6, 0.71, 0.82].forEach((y, k) =>
+      piece(
+        new THREE.BoxGeometry(1.8, 0.075, 0.03).rotateX(-0.15).translate(0, y, 0.235 + (y - 0.46) * 0.15),
+        woods[(k + 1) % 4],
+      ),
+    );
+    const iron = 0x1c1d20;
+    for (const x of [-0.78, 0, 0.78]) {
+      piece(new THREE.BoxGeometry(0.05, 0.04, 0.47).translate(x, 0.425, 0.01), iron); // seat rail
+      if (!x) continue;
+      piece(new THREE.BoxGeometry(0.05, 0.43, 0.05).translate(x, 0.215, -0.19), iron); // front leg
+      piece(new THREE.BoxGeometry(0.05, 0.9, 0.05).rotateX(-0.15).translate(x, 0.45, 0.25), iron); // rear leg + back post
+      piece(new THREE.BoxGeometry(0.05, 0.22, 0.04).translate(x, 0.55, -0.17), iron); // arm post
+      piece(new THREE.BoxGeometry(0.06, 0.04, 0.4).translate(x, 0.665, 0.02), iron); // armrest
+    }
+    const benchMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.08 });
+    instance(byType.bench || [], [{ geo: mergeGeometries(benchParts), mat: benchMat }]);
     // a fire hydrant, as on a real street: a bolted base flange, a banded barrel, a wide upper flange, the
     // domed bonnet with its operating nut, two capped hose outlets on the sides and the big pumper outlet
     // facing the road (one lathe + a few cylinders, ~500 triangles, instanced)

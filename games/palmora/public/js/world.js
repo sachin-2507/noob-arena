@@ -1987,13 +1987,36 @@ function buildProps() {
   W_split(fronds);
   // beach umbrellas
   const U = BEACH.umbrellas || [];
-  const topG = new THREE.ConeGeometry(2.3, 0.9, 10, 1, true).translate(0, 2.6, 0);
-  const stickG = new THREE.CylinderGeometry(0.04, 0.04, 2.6, 5).translate(0, 1.3, 0);
-  const tops = new THREE.InstancedMesh(
-    topG,
-    new THREE.MeshStandardMaterial({ color: 0xffffff, side: THREE.DoubleSide, roughness: 0.7 }),
-    U.length,
-  );
+  const umbLow = SET.quality === 'low';
+  const topG = umbLow
+    ? new THREE.ConeGeometry(2.3, 0.9, 10, 1, true).translate(0, 2.6, 0)
+    : W_umbrellaCanopy();
+  const stickG = umbLow
+    ? new THREE.CylinderGeometry(0.04, 0.04, 2.6, 5).translate(0, 1.3, 0)
+    : mergeGeos([
+        new THREE.CylinderGeometry(0.035, 0.045, 3.1, 6).translate(0, 1.55, 0),
+        new THREE.CylinderGeometry(0.06, 0.06, 0.16, 6).translate(0, 1.7, 0), // the tilt joint
+        new THREE.SphereGeometry(0.075, 6, 4).translate(0, 3.1, 0), // finial
+      ]);
+  const topM = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    side: THREE.DoubleSide,
+    roughness: 0.78,
+    vertexColors: !umbLow,
+  });
+  // the stripes: every other panel is white canvas, the rest take the umbrella's colour (vertex colour red is
+  // the white-panel mask, so one instance colour still paints each umbrella)
+  if (!umbLow)
+    topM.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace(
+        '#include <color_vertex>',
+        `#include <color_vertex>
+        #ifdef USE_INSTANCING_COLOR
+          vColor.xyz = mix(instanceColor.xyz, vec3(0.97, 0.95, 0.9), color.r);
+        #endif`,
+      );
+    };
+  const tops = new THREE.InstancedMesh(topG, topM, U.length);
   const sticks = new THREE.InstancedMesh(stickG, mat(0xeeeeee), U.length);
   const uc = new THREE.Color();
   U.forEach((u, k) => {
@@ -2197,6 +2220,60 @@ function buildProps() {
 }
 const NIGHT = { signs: [] };
 const TL = {};
+/* A beach umbrella canopy, as on a real one: eight fabric panels stretched over ribs, the cloth sagging a
+   little between them (so the ribs show as ridges), a shallow dome that steepens toward the rim, alternate
+   panels white for stripes, and a short scalloped valance hanging round the edge. Built flat-shaded per panel,
+   ~130 triangles. */
+function W_umbrellaCanopy() {
+  const NP = 8,
+    R = 2.3,
+    TOP = 3.02,
+    RIM = 2.22,
+    pos = [],
+    colr = [];
+  const pt = (a, r) => {
+    // r: 0 at the apex, 1 at the rim; a: angle. Height falls slowly at first, then faster (a dome)
+    const y = TOP - (TOP - RIM) * r ** 1.6;
+    return [Math.cos(a) * r * R, y, Math.sin(a) * r * R];
+  };
+  const quad = (A, B, C, D, w) => {
+    pos.push(...A, ...B, ...C, ...A, ...C, ...D);
+    for (let k = 0; k < 6; k++) colr.push(w, w, w);
+  };
+  const RINGS = [0, 0.4, 0.75, 1];
+  for (let i = 0; i < NP; i++) {
+    const a0 = (i / NP) * Math.PI * 2,
+      a1 = ((i + 1) / NP) * Math.PI * 2,
+      am = (a0 + a1) / 2,
+      w = i % 2;
+    // the middle of each panel sags in and down a little between its two ribs
+    const sagPt = (r) => {
+      const q = pt(am, r * 0.975);
+      q[1] -= 0.07 * r;
+      return q;
+    };
+    for (let k = 0; k < RINGS.length - 1; k++) {
+      const r0 = RINGS[k],
+        r1 = RINGS[k + 1];
+      quad(pt(a0, r0), pt(a0, r1), sagPt(r1), sagPt(r0), w);
+      quad(sagPt(r0), sagPt(r1), pt(a1, r1), pt(a1, r0), w);
+    }
+    // valance: a short skirt under the rim, its hem scalloped (deepest under the middle of the panel)
+    const e0 = pt(a0, 1),
+      em = sagPt(1),
+      e1 = pt(a1, 1);
+    const h0 = [e0[0], e0[1] - 0.12, e0[2]],
+      hm = [em[0], em[1] - 0.26, em[2]],
+      h1 = [e1[0], e1[1] - 0.12, e1[2]];
+    quad(e0, h0, hm, em, w);
+    quad(em, hm, h1, e1, w);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  g.computeVertexNormals();
+  return g;
+}
 function mergeGeos(list) {
   const p = [],
     n = [],

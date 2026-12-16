@@ -72,7 +72,16 @@ const seen = (() => {
   if (changed) store.set('lobby-seen', out);
   return out;
 })();
-const isNew = (g) => fresh(g) && !last[g.id] && Date.now() - seen[g.id] < 3 * 864e5;
+// games this player has a save for were played, even if never started from here (a friend's invite link)
+// (checked on every render: the list is redrawn when the player comes back with the Back button)
+function hasSave(g) {
+  try {
+    return !!g.save && Object.keys(localStorage).some((k) => k.startsWith(g.save));
+  } catch (e) {
+    return false;
+  }
+}
+const isNew = (g) => fresh(g) && !last[g.id] && Date.now() - seen[g.id] < 3 * 864e5 && !hasSave(g);
 const href = (g) => g.path || g.url;
 const players = (g) => (g.tags.find((t) => t.startsWith('players:')) || '').split(':')[1];
 const pl = (g) => (players(g) === '1' ? ' player' : ' players');

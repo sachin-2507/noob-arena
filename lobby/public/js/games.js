@@ -2,7 +2,8 @@
    id: short name, url: the game's own link (used for Share), path: where it runs inside the lobby app
    (also add it to src/worker.js and wrangler.jsonc), img: picture in public/img (16:9, shown in the
    game list and in the big "Selected game" card), added: date it went live (a NEW badge for 21 days, gone for each player once they
-   have played it). cat: the lobby section it is listed in: action | racing | board (board and puzzle games).
+   have played it). save: the start of the game's own localStorage key(s): a save there means this player
+   has played it (say through a friend's invite link), so its NEW badge goes too. cat: the lobby section it is listed in: action | racing | board (board and puzzle games).
    genre: a couple of words. about: what the (i) button next to the clock shows: the goal, how to play
    (a few short lines) and the controls on each kind of device. */
 const GAMES = [
@@ -18,6 +19,7 @@ const GAMES = [
       'Four superheroes, one city at night and an army of robots. Team up with bots or up to three friends online and take down a giant mech.',
     tags: ['online', 'players:1–4', 'phone', 'pad', 'kb'],
     added: '2026-12-16',
+    save: 'squad-surge/v1',
     about: {
       goal: 'Clear four missions as a squad of four heroes: hold off robot waves, destroy the relay pylons draining the power grid, guard an evac zone, then bring down the WARDEN-9 titan.',
       how: [
@@ -47,6 +49,7 @@ const GAMES = [
       'Break the rack, pot your solids or stripes and sink the black 8 to win. Play the computer, a friend on the same phone, or anyone online.',
     tags: ['online', 'players:1–2', 'phone', 'pad', 'kb'],
     added: '2026-12-16',
+    save: 'pool-save',
     about: {
       goal: 'Pot all of your group (solids 1–7 or stripes 9–15), then pot the black 8 before your opponent does.',
       how: [
@@ -76,6 +79,7 @@ const GAMES = [
       'Flick the striker, pocket your coins and cover the red queen. Classic carrom against the computer, pass-and-play, or online with a friend.',
     tags: ['online', 'players:1–2', 'phone', 'pad', 'kb'],
     added: '2026-12-16',
+    save: 'carrom-save',
     about: {
       goal: 'Pocket all nine of your coins (white or black) after the queen has been covered.',
       how: [
@@ -105,6 +109,7 @@ const GAMES = [
       'Real chess with every rule. Beat the computer from Easy to Expert, pass-and-play on one device, or play friends online with clocks, draw offers and rematches.',
     tags: ['online', 'players:1–2', 'phone', 'pad', 'kb'],
     added: '2026-12-16',
+    save: 'chess-save',
     about: {
       goal: 'Checkmate the other king: attack it so it has no safe move left.',
       how: [
@@ -132,6 +137,7 @@ const GAMES = [
       'Fresh puzzles with exactly one answer, from Easy to Expert, plus a Daily puzzle. Notes, hints, undo and stats for your best times.',
     tags: ['players:1', 'phone', 'pad', 'kb'],
     added: '2026-12-16',
+    save: 'sudoku-save',
     about: {
       goal: 'Fill the grid so every row, every column and every 3×3 box has the numbers 1 to 9 once each.',
       how: [
@@ -159,6 +165,7 @@ const GAMES = [
       'Gallop three laps of a countryside course, jump the fences and knock rival riders out of the saddle with a padded lance and a well-aimed kick.',
     tags: ['players:1', 'phone', 'pad', 'kb'],
     added: '2026-12-16',
+    save: 'saddle-smash',
     about: {
       goal: 'Win a three-lap race against five riders, by being the fastest or by knocking the others off their horses on the way.',
       how: [
@@ -188,6 +195,7 @@ const GAMES = [
       'Dash across subway train roofs, dodge oncoming express cars, flip 180° upside-down through Gravity Portals and unleash Overdrive Smash!',
     tags: ['players:1', 'phone', 'pad', 'kb'],
     added: '2026-12-16',
+    save: 'rail-rush-save',
     about: {
       goal: 'Outrun the Robo-Warden, rack up Close Calls and set the highest score across Sunset Yards, Neon Subway and Sky Bridge.',
       how: [
@@ -217,6 +225,7 @@ const GAMES = [
       'Kiro found the Morphband! Turn into a lava crocodile, a lightning gecko or a rock tortoise and smash a robot army, then take down the giant Junk Titan.',
     tags: ['players:1', 'phone', 'pad', 'kb'],
     added: '2026-12-16',
+    save: 'mm-',
     about: {
       goal: 'Save the city: smash three waves of Scrapbots, then beat the giant Junk Titan.',
       how: [
@@ -247,6 +256,7 @@ const GAMES = [
       'A sunny city by the sea that is all yours. Drive, ride, sail and fly, shop for clothes and haircuts, buy cars and homes, take on missions and dodge the police.',
     tags: ['phone', 'pad', 'kb'],
     added: '2026-12-15',
+    save: 'palmora.',
     about: {
       goal: 'Make it big in Palmora: finish Rico’s seven story missions, earn money and own the city’s best cars, boats, planes and homes.',
       how: [
@@ -276,6 +286,7 @@ const GAMES = [
       'Hover-jet racing a few feet above the road. Five tracks with tunnels and bridges, boost pads, slipstreams, upgrades and races with friends.',
     tags: ['online', 'players:1–6', 'phone', 'pad', 'kb'],
     added: '2026-12-15',
+    save: 'jet-rush-save',
     about: {
       goal: 'Finish first. Win races to earn coins for faster jets, upgrades and new tracks.',
       how: [
@@ -306,6 +317,7 @@ const GAMES = [
       'The classic board game, online. Roll, race and capture with friends or bots, earn coins and upgrade your tokens, board and dice.',
     tags: ['online', 'players:1–4', 'phone', 'pad', 'kb'],
     added: '2026-12-15',
+    save: 'ludo-',
     about: {
       goal: 'Be the first to bring all your tokens around the board and into your home.',
       how: [
@@ -334,6 +346,7 @@ const GAMES = [
       'Cute otters, jelly water balloons and wild abilities. Crack loot crates, grab airdrops and soak your friends until they flop over.',
     tags: ['online', 'players:1–6', 'phone', 'pad', 'kb'],
     added: '2026-12-15',
+    save: 'bs-',
     about: {
       goal: 'Soak the other otters with water balloons. The first to 15 splashes wins the match.',
       how: [

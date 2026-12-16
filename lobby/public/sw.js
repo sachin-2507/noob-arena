@@ -1,6 +1,6 @@
 // Noob Arena lobby service worker: keeps the lobby opening fast and lets it
 // open even with a bad connection. Games (/play/...) and the visitor count (/api/...) always use the network.
-const V = 'lobby-v22'; // bump when the files below change
+const V = 'lobby-v23'; // bump when the files below change
 const SHELL = [
   '/',
   '/css/lobby.css',

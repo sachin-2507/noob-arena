@@ -41,25 +41,57 @@ export function createTextures() {
   const [tb, tbx] = makeCanvas(512, 512);
   const [tr, trx] = makeCanvas(512, 512);
 
-  tx.fillStyle = '#201c2b';
+  tx.fillStyle = '#16141b';
   tx.fillRect(0, 0, 512, 512);
-  tbx.fillStyle = '#383838';
+  tbx.fillStyle = '#1e1e1e';
   tbx.fillRect(0, 0, 512, 512);
   trx.fillStyle = '#ebebeb';
   trx.fillRect(0, 0, 512, 512);
 
-  // Crushed stone ballast across the bed
-  const stoneColors = ['#181420', '#272334', '#332e44', '#413b54', '#2d2638'];
-  for (let i = 0; i < 4200; i++) {
-    const sx = rng() * 512;
-    const sy = rng() * 512;
-    const sw = 2 + rng() * 4.5;
-    const sh = 2 + rng() * 4;
-    tx.fillStyle = stoneColors[(rng() * stoneColors.length) | 0];
-    tx.fillRect(sx, sy, sw, sh);
-    const bVal = 40 + ((rng() * 110) | 0);
-    tbx.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
-    tbx.fillRect(sx, sy, sw, sh);
+  // Crushed granite ballast, as on a real track bed: irregular angular stones (5-7 sided), each with a dark
+  // shadow edge, a lit upper facet and dark gaps between them; drawn wrapped so the tile repeats seamlessly
+  const stoneColors = ['#323037', '#3b3940', '#45434a', '#4f4d53', '#2c2a31', '#423d3b', '#39353a'];
+  const poly = (ctx, pts, ox, oy, k, dx, dy) => {
+    ctx.beginPath();
+    pts.forEach(([px, py], j) => {
+      const x = ox + dx + px * k,
+        y = oy + dy + py * k;
+      if (j) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+    });
+    ctx.closePath();
+    ctx.fill();
+  };
+  for (let i = 0; i < 9000; i++) {
+    const sx = rng() * 512,
+      sy = rng() * 512,
+      r = 2.2 + rng() * 2.8,
+      n = 5 + ((rng() * 3) | 0),
+      a0 = rng() * 6.28;
+    const pts = [];
+    for (let j = 0; j < n; j++) {
+      const a = a0 + (j / n) * 6.283 + (rng() - 0.5) * 0.7;
+      const rr = r * (0.65 + rng() * 0.45);
+      pts.push([Math.cos(a) * rr, Math.sin(a) * rr * 0.85]);
+    }
+    const col = stoneColors[(rng() * stoneColors.length) | 0];
+    const bVal = 110 + ((rng() * 70) | 0);
+    for (const ox of [0, -512, 512])
+      for (const oy of [0, -512, 512]) {
+        const x = sx + ox,
+          y = sy + oy;
+        if (x < -8 || x > 520 || y < -8 || y > 520) continue;
+        tx.fillStyle = 'rgba(6,5,10,0.55)';
+        poly(tx, pts, x, y, 1.08, 0.7, 0.9); // shadow edge, down-right
+        tx.fillStyle = col;
+        poly(tx, pts, x, y, 1, 0, 0);
+        tx.fillStyle = 'rgba(255,250,245,0.13)';
+        poly(tx, pts, x, y, 0.55, -r * 0.22, -r * 0.25); // lit facet
+        tbx.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
+        poly(tbx, pts, x, y, 1, 0, 0);
+        tbx.fillStyle = `rgb(${bVal + 55},${bVal + 55},${bVal + 55})`;
+        poly(tbx, pts, x, y, 0.5, -r * 0.2, -r * 0.22);
+      }
   }
 
   for (const cx of laneCenters) {

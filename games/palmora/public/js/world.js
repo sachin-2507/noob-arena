@@ -2861,12 +2861,55 @@ function W_details() {
   ]);
   inst(binG, 'trim', F.bin, (b) => at(b.x, CURB, b.z, b.h), true, col3(0x2f4a3c));
   // hydrant
-  const hydG = mergeGeos([
-    new THREE.CylinderGeometry(0.15, 0.17, 0.55, 8).translate(0, 0.28, 0),
-    new THREE.SphereGeometry(0.16, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.55, 0),
-    new THREE.CylinderGeometry(0.06, 0.06, 0.42, 6).rotateZ(Math.PI / 2).translate(0, 0.38, 0),
-    new THREE.CylinderGeometry(0.07, 0.07, 0.12, 6).rotateX(Math.PI / 2).translate(0, 0.36, 0.15),
-  ]);
+  // shaped like a real one (matched to a street hydrant photo): a bolted base flange, a banded barrel, a wide
+  // upper flange, the domed bonnet with its operating nut, two capped hose outlets on the sides and the big
+  // pumper outlet facing the road (+z). There are ~440 of them baked into the city, so it is kept lean (~260
+  // triangles); low quality keeps the plain old shape.
+  const hydOutlet = (r, len, y, dir) =>
+    [
+      new THREE.CylinderGeometry(r, r * 1.1, len, 6, 1, true).translate(0, len / 2, 0),
+      new THREE.CylinderGeometry(r * 1.18, r * 1.18, 0.04, 6).translate(0, len + 0.02, 0), // the cap
+    ].map((g) =>
+      (dir === 'x'
+        ? g.rotateZ(-Math.PI / 2)
+        : dir === '-x'
+          ? g.rotateZ(Math.PI / 2)
+          : g.rotateX(Math.PI / 2)
+      ).translate(0, y, 0),
+    );
+  const hydG =
+    SET.quality === 'low'
+      ? mergeGeos([
+          new THREE.CylinderGeometry(0.15, 0.17, 0.55, 8).translate(0, 0.28, 0),
+          new THREE.SphereGeometry(0.16, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.55, 0),
+          new THREE.CylinderGeometry(0.06, 0.06, 0.42, 6).rotateZ(Math.PI / 2).translate(0, 0.38, 0),
+          new THREE.CylinderGeometry(0.07, 0.07, 0.12, 6).rotateX(Math.PI / 2).translate(0, 0.36, 0.15),
+        ])
+      : mergeGeos([
+          new THREE.LatheGeometry(
+            [
+              [0.2, 0],
+              [0.2, 0.035],
+              [0.152, 0.075],
+              [0.152, 0.16],
+              [0.166, 0.17],
+              [0.166, 0.19],
+              [0.145, 0.2],
+              [0.145, 0.55],
+              [0.19, 0.56],
+              [0.19, 0.6],
+              [0.148, 0.64],
+              [0.07, 0.726],
+              [0.046, 0.73],
+              [0.046, 0.775],
+              [0, 0.79],
+            ].map(([r, y]) => new THREE.Vector2(r, y)),
+            8,
+          ),
+          ...hydOutlet(0.045, 0.2, 0.47, 'x'),
+          ...hydOutlet(0.045, 0.2, 0.47, '-x'),
+          ...hydOutlet(0.068, 0.21, 0.36, 'z'),
+        ]);
   inst(hydG, 'trim', F.hydrant, (b) => at(b.x, CURB, b.z, b.h), true, col3(0xc23b22));
   for (const b of F.hydrant) addCol({ cx: b.x, cz: b.z, r: 0.2, y1: CURB + 0.6, noCam: true, lamp: true });
   // planter: concrete trough with a clipped shrub

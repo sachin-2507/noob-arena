@@ -80,12 +80,16 @@ $('UI_btnSettings').addEventListener('click', () => {
   initAudio();
   openPhone('settings');
 });
+// the title's buttons are in the page from the start: ignore them (a click, or Enter on a focused one) until
+// the world and the player are built and the title is really showing, or starting threw on a missing player
 $('btnContinue').addEventListener('click', () => {
+  if (STATE !== 'title') return;
   initAudio();
   if (!loadGame()) return toast('Could not read the saved game.');
   startPlay(false);
 });
 $('btnNew').addEventListener('click', () => {
+  if (STATE !== 'title') return;
   initAudio();
   if (hasSave() && !confirm('Start a new game? Your saved game will be replaced.')) return;
   S = newSave();

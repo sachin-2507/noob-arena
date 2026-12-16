@@ -728,7 +728,7 @@ function renderShop() {
         ? `<button class="buyBtn on" type="button" disabled>Equipped</button>`
         : owned
           ? `<button class="buyBtn eq" type="button" data-kind="runner" data-id="${r.id}">Equip</button>`
-          : `<button class="buyBtn" type="button" data-kind="runner" data-id="${r.id}" ${save.coins < r.cost ? 'disabled' : ''}>${r.cost} ★</button>`;
+          : `<button class="buyBtn" type="button" data-kind="runner" data-id="${r.id}" ${save.coins < r.cost ? `aria-disabled="true" data-short="${r.cost - save.coins}"` : ''}>${r.cost} ★</button>`;
       return `<div class="shopRow ${prev ? 'previewing' : ''}" data-preview-kind="runner" data-preview-id="${r.id}"><div><b>${r.name} — ${r.title}</b><small>${r.perk}</small></div>${btn}</div>`;
     }).join('');
   } else if (shopTab === 'boards') {
@@ -740,7 +740,7 @@ function renderShop() {
         ? `<button class="buyBtn on" type="button" disabled>Equipped</button>`
         : owned
           ? `<button class="buyBtn eq" type="button" data-kind="board" data-id="${b.id}">Equip</button>`
-          : `<button class="buyBtn" type="button" data-kind="board" data-id="${b.id}" ${save.coins < b.cost ? 'disabled' : ''}>${b.cost} ★</button>`;
+          : `<button class="buyBtn" type="button" data-kind="board" data-id="${b.id}" ${save.coins < b.cost ? `aria-disabled="true" data-short="${b.cost - save.coins}"` : ''}>${b.cost} ★</button>`;
       return `<div class="shopRow ${prev ? 'previewing' : ''}" data-preview-kind="board" data-preview-id="${b.id}"><div><b>${b.name}</b><small>${b.desc}</small></div>${btn}</div>`;
     }).join('');
   } else {
@@ -751,7 +751,7 @@ function renderShop() {
       const btn =
         lvl >= MAX_UPGRADE_LVL
           ? `<button class="buyBtn on" type="button" disabled>MAX</button>`
-          : `<button class="buyBtn" type="button" data-kind="upg" data-id="${u.id}" ${save.coins < cost ? 'disabled' : ''}>${cost} ★</button>`;
+          : `<button class="buyBtn" type="button" data-kind="upg" data-id="${u.id}" ${save.coins < cost ? `aria-disabled="true" data-short="${cost - save.coins}"` : ''}>${cost} ★</button>`;
       return `<div class="shopRow"><div><b>${u.name} (Lv.${lvl}/${MAX_UPGRADE_LVL})</b><small>${u.desc} · ${dur}s</small></div>${btn}</div>`;
     }).join('');
   }
@@ -768,6 +768,21 @@ $('shopList').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-kind]');
   if (b) {
     if (b.disabled) return;
+    if (b.dataset.short) {
+      // too few stars: say how many more (a disabled button gave no reason and ignored the tap)
+      clearTimeout(b._need);
+      b.classList.remove('need');
+      void b.offsetWidth;
+      b.classList.add('need');
+      b._label ??= b.textContent;
+      b.textContent = `Need ${b.dataset.short} ★`;
+      b._need = setTimeout(() => {
+        b.classList.remove('need');
+        b.textContent = b._label;
+      }, 1500);
+      audio.deny();
+      return;
+    }
     const { kind, id } = b.dataset;
     if (kind === 'runner') {
       const r = RUNNERS.find((x) => x.id === id);

@@ -146,6 +146,10 @@ export function createAudio(initialOn = true) {
       tone(base, 0.1, 'sine', 0.1, base * 1.18);
       tone(base * 2, 0.085, 'triangle', 0.045, base * 2.2, 0.018);
     },
+    deny() {
+      tone(220, 0.09, 'square', 0.05, 180, 0, 900);
+      tone(165, 0.12, 'square', 0.05, 140, 0.09, 900);
+    },
     lane() {
       tone(270, 0.065, 'sine', 0.065, 430);
       noise(0.045, 'bandpass', 1400, 1.4, 0.025);

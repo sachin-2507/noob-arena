@@ -764,9 +764,25 @@ a:focus-visible {
   color: #fff;
   cursor: default;
 }
-.buyBtn:disabled:not(.on) {
+.buyBtn[data-short] {
   opacity: 0.45;
   cursor: not-allowed;
+}
+.buyBtn[data-short].need {
+  opacity: 1;
+  background: #ff5a6e;
+  color: #fff;
+  animation: buyShake 0.36s;
+}
+@keyframes buyShake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
 }
 
 .missRow {

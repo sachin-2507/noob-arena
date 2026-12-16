@@ -1077,7 +1077,49 @@ gl_FragColor=vec4(c,1.);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(112, 0.5, 13), steel);
     roof.position.set(0, 13, -2.5);
     roof.rotation.x = 0.12;
-    stand.add(back, seats, roof);
+    // what holds it up, as on a real grandstand (the roof floated, and from the side the terrace was a
+    // tilted sheet): concrete end walls stepped like the terraces they close, a parapet with a rail along
+    // the front, and a cantilevered roof hung from steel masts behind the stand by tie rods to its front edge
+    const stepPts = [[3.7, -0.4]];
+    for (let k = 0; k < 11; k++) {
+      const t0 = k / 11,
+        t1 = (k + 1) / 11;
+      const z0 = 3.7 - t0 * 10.4,
+        z1 = 3.7 - t1 * 10.4,
+        y1 = -0.4 + t1 * 11.2;
+      stepPts.push([z0, y1], [z1, y1]);
+    }
+    stepPts.push([-9, 11], [-9, -0.4]);
+    const endWall = new THREE.ExtrudeGeometry(shape(stepPts), { depth: 0.7, bevelEnabled: false });
+    const concreteParts = [];
+    for (const ex of [-55.7, 55])
+      concreteParts.push(
+        endWall
+          .clone()
+          .rotateY(-Math.PI / 2)
+          .translate(ex + 0.7, 0, 0),
+      );
+    concreteParts.push(new THREE.BoxGeometry(110, 1.2, 0.35).translate(0, 0.4, 3.95)); // front parapet
+    const steelParts = [new THREE.BoxGeometry(110, 0.08, 0.08).translate(0, 1.55, 3.95)]; // its rail
+    for (let x = -55; x <= 55; x += 11) {
+      steelParts.push(
+        new THREE.BoxGeometry(0.06, 0.55, 0.06).translate(x, 1.27, 3.95), // rail post
+        new THREE.CylinderGeometry(0.28, 0.34, 15.8, 8).translate(x, 7.9, -9.4), // mast
+      );
+      // tie rod from the mast head down to the roof's front edge
+      const a0 = new THREE.Vector3(x, 15.6, -9.4),
+        a1 = new THREE.Vector3(x, 12.35, 3.85),
+        len = a0.distanceTo(a1);
+      const rod = new THREE.CylinderGeometry(0.07, 0.07, len, 5);
+      rod.applyQuaternion(
+        new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), a1.clone().sub(a0).normalize()),
+      );
+      rod.translate((a0.x + a1.x) / 2, (a0.y + a1.y) / 2, (a0.z + a1.z) / 2);
+      steelParts.push(rod);
+    }
+    const walls = new THREE.Mesh(mergeGeos(concreteParts), concrete),
+      frame = new THREE.Mesh(mergeGeos(steelParts), steel);
+    stand.add(back, seats, roof, walls, frame);
     stand.traverse((o) => (o.castShadow = o.receiveShadow = true));
     stand.rotation.y = -Math.PI / 2; // local +x is the left side of the road here
     stand.position.set(WALL_O + 16, 0, -15);

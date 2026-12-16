@@ -1290,6 +1290,13 @@ function buildBike(v) {
   }
   VH_mesh(v.vis, VH_build(PB), paint, true);
   VH_mesh(v.vis, VH_build(B), VH_MAT.trim, true);
+  // side stand on the +x side, which a parked bike leans toward (roll -0.14): its foot meets the ground at
+  // that lean; shown only while the bike stands parked (updateVehicle)
+  const SB = VH_geo(),
+    sy = sc ? 0.26 : 0.34;
+  VH_tube(SB, 0x2a2c30, 0.022, [0.12, sy, -0.02], [0.3, 0.03, -0.2]);
+  VH_box(SB, 0x2a2c30, 0.07, 0.02, 0.1, 0.3, 0.02, -0.2);
+  v.stand = VH_mesh(v.vis, VH_build(SB), VH_MAT.trim, true);
   const HB = VH_geo(),
     TB = VH_geo(),
     GF = VH_geo(),
@@ -2304,7 +2311,9 @@ function updateCar(v, dt) {
     // a little wheelie when the big bike launches hard
     if (live && v.ground && C.thr > 0.9 && d.accel > 12 && vF > 1 && vF < 13) tp -= 0.1 * (1 - vF / 13);
     const lean = -Math.atan(clamp((vF * v.yawR) / 9.8, -1.1, 1.1)) * 0.85;
-    const tr = !v.driver && Math.abs(vF) < 0.5 ? -0.14 : v.ground ? lean : v.rollV;
+    const parked = !v.driver && Math.abs(vF) < 0.5;
+    if (v.stand) v.stand.visible = parked;
+    const tr = parked ? -0.14 : v.ground ? lean : v.rollV;
     v.rollV += (tr - v.rollV) * Math.min(1, dt * 5);
   } else {
     // body on its springs: squat and dive, roll in corners, settle after bumps

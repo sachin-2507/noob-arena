@@ -78,7 +78,7 @@ function startMatch() {
   banner('SPLASH!', `First to ${GOAL} splashes wins`);
 }
 function checkWin() {
-  if (state !== 'play' || !isHost()) return;
+  if (!(state === 'play' || (state === 'paused' && NET.on)) || !isHost()) return;
   const top = [...chars].sort((a, b) => b.kos - a.kos)[0];
   if (top.kos >= GOAL) {
     send({ t: 'end', w: top.id });
@@ -94,15 +94,21 @@ function endMatch(win) {
   $('hud').hidden = true;
   $('touch').hidden = true;
   $('dead').hidden = true;
+  $('pause').hidden = true;
   $('over').hidden = false;
-  $('ovt').textContent = win.isPlayer ? 'You win!' : `${win.name} wins`;
+  const nobody = !win.kos; // time ran out before anyone landed a splash
+  $('ovt').textContent = nobody ? "Time's up!" : win.isPlayer ? 'You win!' : `${win.name} wins`;
   const p = player,
     rank =
       [...chars]
         .filter((c) => c.active || c.kos)
         .sort((a, b) => b.kos - a.kos || a.deaths - b.deaths)
         .indexOf(p) + 1;
-  $('ovs').textContent = win.isPlayer ? 'Driest otter in town.' : `You finished #${rank}.`;
+  $('ovs').textContent = nobody
+    ? 'Nobody got splashed this time.'
+    : win.isPlayer
+      ? 'Driest otter in town.'
+      : `You finished #${rank}.`;
   $('stats').innerHTML = [
     ['Splashes', p.kos],
     ['Face hits', p.faces],
@@ -111,10 +117,14 @@ function endMatch(win) {
   ]
     .map(([a, b]) => `<div><b>${b}</b>${a}</div>`)
     .join('');
+  padFocus(overButtons() ? 'again' : 'tomenu');
+}
+/** Only the host (or a solo player) can start the next match; call again when the host changes. */
+function overButtons() {
   const canStart = !NET.on || isHost();
   $('again').hidden = !canStart;
   $('owait').hidden = canStart;
-  padFocus(canStart ? 'again' : 'tomenu');
+  return canStart;
 }
 function toMenu() {
   state = 'menu';

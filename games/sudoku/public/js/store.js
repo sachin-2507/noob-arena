@@ -23,16 +23,54 @@ const fresh = () => ({
   dailyDone: {}, // date -> time in ms
 });
 
+// A saved puzzle from an older version or a damaged save is dropped instead of breaking the board.
+const cells = (a, max) =>
+  Array.isArray(a) && a.length === 81 && a.every((v) => Number.isInteger(v) && v >= 0 && v <= max);
+const count = (v) => Number.isFinite(v) && v >= 0;
+const okGame = (g) =>
+  !!g &&
+  typeof g === 'object' &&
+  LEVELS.includes(g.level) &&
+  cells(g.puz, 9) &&
+  cells(g.sol, 9) &&
+  g.sol.every((v) => v > 0) &&
+  cells(g.val, 9) &&
+  cells(g.notes, 1023) &&
+  Array.isArray(g.hinted) &&
+  Array.isArray(g.hist) &&
+  g.hist.every(
+    (e) =>
+      Array.isArray(e) &&
+      e.length > 0 &&
+      e.every(
+        (c) =>
+          c &&
+          Number.isInteger(c.i) &&
+          c.i >= 0 &&
+          c.i < 81 &&
+          Number.isInteger(c.v) &&
+          Number.isInteger(c.n),
+      ),
+  ) &&
+  count(g.mist) &&
+  count(g.hints) &&
+  count(g.time) &&
+  (g.sel === undefined || (Number.isInteger(g.sel) && g.sel >= 0 && g.sel < 81));
+
 function load() {
   const d = fresh();
   try {
     const j = JSON.parse(localStorage.getItem(KEY));
     if (j && typeof j === 'object') {
-      Object.assign(d.settings, j.settings);
-      d.cur = j.cur || null;
-      d.daily = j.daily || null;
-      for (const l of LEVELS) Object.assign(d.stats[l], j.stats?.[l]);
-      if (j.dailyDone && typeof j.dailyDone === 'object') d.dailyDone = j.dailyDone;
+      if (j.settings && typeof j.settings === 'object')
+        for (const k of Object.keys(d.settings))
+          if (typeof j.settings[k] === typeof d.settings[k]) d.settings[k] = j.settings[k];
+      if (okGame(j.cur)) d.cur = j.cur;
+      if (okGame(j.daily) && typeof j.daily.date === 'string') d.daily = j.daily;
+      for (const l of LEVELS)
+        for (const k of Object.keys(d.stats[l])) if (count(j.stats?.[l]?.[k])) d.stats[l][k] = j.stats[l][k];
+      if (j.dailyDone && typeof j.dailyDone === 'object')
+        for (const [k, v] of Object.entries(j.dailyDone)) if (count(v)) d.dailyDone[k] = v;
     }
   } catch {}
   return d;
@@ -52,7 +90,8 @@ export const resetStats = () => {
 
 /** Local date as YYYY-MM-DD (the daily puzzle changes at your midnight). */
 export const today = (offset = 0) => {
-  const d = new Date(Date.now() + offset * 864e5);
+  const d = new Date();
+  d.setDate(d.getDate() + offset); // calendar days, right across daylight-saving changes
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 

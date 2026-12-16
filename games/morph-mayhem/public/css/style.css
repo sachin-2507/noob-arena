@@ -679,6 +679,7 @@ body[data-input='touch'] .opt em {
   inset: 0;
   z-index: 10;
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* cards never grow wider than a small phone */
   place-items: center;
   padding: calc(14px + var(--st)) calc(14px + var(--sr)) calc(14px + var(--sb)) calc(14px + var(--sl));
   background: radial-gradient(ellipse at center, rgba(18, 10, 42, 0.35), rgba(18, 10, 42, 0.8));
@@ -877,7 +878,7 @@ body[data-input='touch'] .opt em {
 }
 .ctl {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px 14px;
   margin: 8px 0 16px;
   text-align: left;
@@ -885,8 +886,9 @@ body[data-input='touch'] .opt em {
 }
 .ctl div {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
 }
 kbd {
   font: inherit;

@@ -45,11 +45,33 @@ export class Net {
       `${proto}//${location.host}${base}ws/${this.code}?name=${encodeURIComponent(this.name)}`,
     );
     this.ws = ws;
+    // keepalive: the room drops players that go quiet, and a connection that died without closing
+    // (a phone that lost its signal) is noticed here and reconnected
+    let lastRx = Date.now();
+    const keep = setInterval(() => {
+      if (ws !== this.ws || ws.readyState > 1) return clearInterval(keep);
+      if (ws.readyState !== 1) return;
+      if (Date.now() - lastRx > 25000) {
+        clearInterval(keep);
+        const h = ws.onclose;
+        ws.onclose = null;
+        try {
+          ws.close();
+        } catch {}
+        if (h) h({ code: 1006, reason: '' });
+        return;
+      }
+      try {
+        ws.send('{"t":"ping"}');
+      } catch {}
+    }, 10000);
     ws.onopen = () => {
       this.tries = 0;
+      lastRx = Date.now();
       this.on.status('online');
     };
     ws.onmessage = (e) => {
+      lastRx = Date.now();
       let m;
       try {
         m = JSON.parse(e.data);

@@ -94,7 +94,11 @@ export function createInput(canvas, uiRoot, { settings = {} } = {}) {
   const onBlur = () => {
     down.clear();
     mouseL = false;
+    releaseTouch();
   };
+  // Switching apps mid-touch: the fingers' pointerup never arrives, so let go of everything here
+  // (otherwise the hero keeps running or firing after coming back).
+  let releaseTouch = () => {};
   const onLockChange = () => {
     if (!api.locked) {
       down.clear();
@@ -108,6 +112,8 @@ export function createInput(canvas, uiRoot, { settings = {} } = {}) {
   canvas.addEventListener('mousedown', onMouseDown);
   window.addEventListener('mouseup', onMouseUp);
   window.addEventListener('blur', onBlur);
+  const onHide = () => document.hidden && onBlur(); // phones may switch apps without a blur
+  document.addEventListener('visibilitychange', onHide);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   document.addEventListener('pointerlockchange', onLockChange);
 
@@ -134,7 +140,9 @@ export function createInput(canvas, uiRoot, { settings = {} } = {}) {
     const knob = touchEl.querySelector('.t-knob');
     const look = touchEl.querySelector('.t-look');
     stick.addEventListener('pointerdown', (e) => {
-      stick.setPointerCapture(e.pointerId);
+      try {
+        stick.setPointerCapture(e.pointerId);
+      } catch (_) {} // the pointer may already be gone
       touch.stick = { id: e.pointerId, x: e.clientX, y: e.clientY };
       mode = 'touch';
     });
@@ -159,8 +167,11 @@ export function createInput(canvas, uiRoot, { settings = {} } = {}) {
     };
     stick.addEventListener('pointerup', endStick);
     stick.addEventListener('pointercancel', endStick);
+    stick.addEventListener('lostpointercapture', endStick);
     look.addEventListener('pointerdown', (e) => {
-      look.setPointerCapture(e.pointerId);
+      try {
+        look.setPointerCapture(e.pointerId);
+      } catch (_) {} // the pointer may already be gone
       touch.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
     });
     look.addEventListener('pointermove', (e) => {
@@ -175,11 +186,14 @@ export function createInput(canvas, uiRoot, { settings = {} } = {}) {
     };
     look.addEventListener('pointerup', endLook);
     look.addEventListener('pointercancel', endLook);
+    look.addEventListener('lostpointercapture', endLook);
     for (const b of touchEl.querySelectorAll('[data-b]')) {
       const name = b.dataset.b;
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        b.setPointerCapture(e.pointerId);
+        try {
+          b.setPointerCapture(e.pointerId);
+        } catch (_) {} // the pointer may already be gone
         if (name === 'pause') pausePressed = true;
         touch.pressed.add(name);
         touch.held.add(name);
@@ -201,7 +215,16 @@ export function createInput(canvas, uiRoot, { settings = {} } = {}) {
       };
       b.addEventListener('pointerup', up);
       b.addEventListener('pointercancel', up);
+      b.addEventListener('lostpointercapture', up);
     }
+    releaseTouch = () => {
+      touch.stick = touch.look = touch.atk = null;
+      touch.mx = touch.my = 0;
+      touch.sprint = false;
+      knob.style.transform = '';
+      touch.held.clear();
+      for (const b of touchEl.querySelectorAll('[data-b].on')) b.classList.remove('on');
+    };
   }
   if (isTouch) buildTouch();
 
@@ -337,6 +360,7 @@ export function createInput(canvas, uiRoot, { settings = {} } = {}) {
     canvas.removeEventListener('mousedown', onMouseDown);
     window.removeEventListener('mouseup', onMouseUp);
     window.removeEventListener('blur', onBlur);
+    document.removeEventListener('visibilitychange', onHide);
     document.removeEventListener('pointerlockchange', onLockChange);
     touchEl?.remove();
   };

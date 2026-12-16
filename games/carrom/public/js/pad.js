@@ -6,6 +6,7 @@ const DIRS = { 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 
 export function startPad(onPress) {
   const held = new Map(); // name -> { since, next }
+  let primed = false; // buttons already down when the pad first shows up (say, A from the lobby) are not presses
   const tick = (now) => {
     const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
     const down = new Set();
@@ -20,6 +21,10 @@ export function startPad(onPress) {
       if (x > 0.55) down.add('right');
       if (y < -0.55) down.add('up');
       if (y > 0.55) down.add('down');
+    }
+    if (!primed && pads.length) {
+      primed = true;
+      for (const name of down) held.set(name, { next: Infinity });
     }
     for (const name of down) {
       const h = held.get(name);

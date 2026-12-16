@@ -281,7 +281,7 @@ export class BoardView {
     // flying captured tokens
     for (let i = this.flying.length - 1; i >= 0; i--) {
       const f = this.flying[i];
-      const k = Math.min(1, (now - f.t0) / f.dur);
+      const k = Math.max(0, Math.min(1, (now - f.t0) / f.dur));
       const [ax, ay] = this.px(f.from),
         [bx, by] = this.px(f.to);
       const e = ease(k);
@@ -292,7 +292,7 @@ export class BoardView {
     }
     // the moving token hops square to square
     if (anim) {
-      const k = anim.dur ? Math.min(1, (now - anim.t0) / anim.dur) : 1;
+      const k = anim.dur ? Math.max(0, Math.min(1, (now - anim.t0) / anim.dur)) : 1;
       const segs = anim.path.length - 1,
         f = k * segs,
         i = Math.min(segs - 1, Math.floor(f)),

@@ -170,10 +170,12 @@ function gameOver() {
   document.body.classList.remove('lowhp');
   SFX.lose();
   musicStart('lose');
-  setTimeout(() => {
-    if (P.state !== 'dead') return;
+  // on game time, so pausing right after the knockout doesn't bring the end screen up over the pause menu
+  later(1.4, () => {
+    if (P.state !== 'dead' || (game.state !== 'play' && game.state !== 'dial')) return;
+    if (game.state === 'dial') closeDial();
     endScreen(false);
-  }, 1400);
+  });
 }
 function winGame() {
   hudClearTargets();
@@ -183,7 +185,7 @@ function winGame() {
   musicStart('win');
   const t = Math.round(game.clock),
     stars = starsFor(t, P.falls);
-  const best = store.get('best', null);
+  const best = savedBest();
   if (!best || stars > best.stars || (stars === best.stars && t < best.time))
     store.set('best', { stars, time: t, score: game.score });
   endScreen(true, stars);
@@ -210,8 +212,14 @@ function endScreen(won, stars = 0) {
   showScreen('end');
   if (!won) setTimeout(() => $('retryBtn').focus({ preventScroll: true }), 0);
 }
-function showBest() {
+/** The best run on this device, or null if there is none (or the save is damaged). */
+function savedBest() {
   const b = store.get('best', null);
+  const ok = (v) => Number.isInteger(v) && v >= 0;
+  return b && ok(b.stars) && b.stars <= 3 && ok(b.time) && ok(b.score) ? b : null;
+}
+function showBest() {
+  const b = savedBest();
   $('best').innerHTML = b
     ? `Best: ${'★'.repeat(b.stars)}${'☆'.repeat(3 - b.stars)} in ${fmt(b.time)} · ${b.score} points`
     : '';

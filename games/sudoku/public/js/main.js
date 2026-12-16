@@ -51,7 +51,17 @@ function overlay(id, on = true) {
   if (on) {
     const first = $(id).querySelector('button');
     if (padUsed && first) setFocus(first);
-  }
+  } else if (
+    // closing the level picker after running out of mistakes goes back to "out of mistakes", not to the board
+    id === 'levels' &&
+    cur === 'game' &&
+    game &&
+    !game.over &&
+    save.settings.limit &&
+    save.settings.check &&
+    game.mist >= MAX_MISTAKES
+  )
+    overlay('lost');
 }
 const topOverlay = () => [...document.querySelectorAll('.overlay')].find((o) => !o.hidden);
 function toast(t, ms = 2200) {
@@ -127,8 +137,8 @@ function openLevels() {
 }
 for (const b of document.querySelectorAll('[data-level]'))
   b.onclick = () => {
-    overlay('levels', false);
     newGame(b.dataset.level);
+    overlay('levels', false);
   };
 for (const b of document.querySelectorAll('.overlay .close'))
   b.onclick = () => overlay(b.closest('.overlay').id, false);

@@ -567,6 +567,7 @@ header .ping {
 }
 .code-row input {
   flex: 1;
+  min-width: 0; /* an input's default width pushed Join off 320px phones */
   font-family: var(--mono);
   letter-spacing: 0.3em;
   text-transform: uppercase;
@@ -677,7 +678,7 @@ header .ping {
 }
 .settings label {
   display: grid;
-  grid-template-columns: 1fr 160px 40px;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 160px) 40px;
   align-items: center;
   gap: 10px;
   font-size: 13px;
@@ -696,6 +697,8 @@ header .ping {
 }
 .settings input[type='range'] {
   accent-color: var(--accent);
+  width: 100%;
+  min-width: 0;
 }
 .settings output {
   font-family: var(--mono);
@@ -1514,4 +1517,20 @@ header .ping {
   .obj {
     max-width: 300px;
   }
+}
+
+/* ---------------------------------------------------------------- controller focus + lobby link */
+a.btn {
+  text-decoration: none;
+  color: inherit;
+}
+a.btn.ghost {
+  color: var(--dim);
+}
+.padFocus {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.paused .prompt {
+  display: none;
 }

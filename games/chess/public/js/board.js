@@ -141,7 +141,9 @@ export class BoardView {
         this.o.tap?.(sq);
         this.drag = { sq, x, y, sx: x, sy: y, moved: false, already, id: e.pointerId };
         try {
-          cv.setPointerCapture(e.pointerId);
+          try {
+            cv.setPointerCapture(e.pointerId);
+          } catch (_) {} // the pointer may already be gone
         } catch {}
         return;
       }

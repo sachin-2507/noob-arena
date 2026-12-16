@@ -7,7 +7,7 @@ let AC = null,
   ambBus = null,
   verbSend = null,
   noiseBuf = null,
-  muted = store.get('muted', false);
+  muted = store.get('muted', false) === true;
 const SP = { pan: 0, vol: 1 }; // where the next sound comes from (set by sfxAt)
 // A synthetic room: decaying stereo noise used as a reverb impulse, so sounds sit in the city square.
 function makeImpulse(sec, decay) {

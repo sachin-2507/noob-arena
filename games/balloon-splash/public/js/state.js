@@ -96,10 +96,36 @@ const SET = (() => {
     gyroInvX: false,
     gyroInvY: false,
   };
-  const o = Object.assign(d, j);
-  o.kb = Object.assign({}, KB_DEF, j.kb || {});
-  o.pad = Object.assign({}, PAD_DEF, j.pad || {});
-  if (typeof o.layout !== 'object' || !o.layout) o.layout = {};
+  // field by field, only values of the right kind: a damaged save must not stop the sound, the
+  // menus (key names) or the touch buttons from working
+  if (!j || typeof j !== 'object') j = {};
+  const o = d;
+  for (const k of Object.keys(d))
+    if (k !== 'layout' && typeof j[k] === typeof d[k] && (typeof d[k] !== 'number' || isFinite(j[k])))
+      o[k] = j[k];
+  o.sens = clamp(o.sens, 0.2, 3);
+  o.vol = clamp(o.vol, 0, 1);
+  o.tbo = clamp(o.tbo, 0.2, 1);
+  o.gyroSens = clamp(o.gyroSens, 0.2, 4);
+  o.kb = { ...KB_DEF };
+  if (j.kb && typeof j.kb === 'object')
+    for (const k in KB_DEF) if (typeof j.kb[k] === 'string') o.kb[k] = j.kb[k];
+  o.pad = { ...PAD_DEF };
+  if (j.pad && typeof j.pad === 'object')
+    for (const k in PAD_DEF)
+      if (Number.isInteger(j.pad[k]) && j.pad[k] >= 0 && j.pad[k] < 32) o.pad[k] = j.pad[k];
+  const fin = (v) => typeof v === 'number' && isFinite(v);
+  for (const or of ['land', 'port']) {
+    const L = j.layout && j.layout[or];
+    if (!L || typeof L !== 'object') continue;
+    const out = {};
+    for (const id in L) {
+      const c = L[id];
+      if (c && fin(c.x) && fin(c.y) && fin(c.s))
+        out[id] = { x: clamp(c.x, 0, 1), y: clamp(c.y, 0, 1), s: clamp(c.s, 34, 200) };
+    }
+    o.layout[or] = out;
+  }
   return o;
 })();
 function saveSet() {

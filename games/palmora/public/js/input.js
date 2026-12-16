@@ -253,7 +253,7 @@ function setTouchMode(mode) {
 }
 
 /* ---------------- gamepad ---------------- */
-const PAD = { prev: [], id: '' };
+const PAD = { prev: null, id: '' }; // prev stays null until the first read: buttons held then aren't presses
 function readPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   let p = null;
@@ -271,6 +271,7 @@ function readPad() {
     b: [],
   };
   for (let i = 0; i < 17; i++) s.b[i] = b(i);
+  if (!PAD.prev) PAD.prev = s.b.slice();
   const active =
     Math.abs(s.lx) + Math.abs(s.ly) + Math.abs(s.rx) + Math.abs(s.ry) > 0.2 || s.b.some((x) => x > 0.5);
   if (active) IN.mode = 'pad';

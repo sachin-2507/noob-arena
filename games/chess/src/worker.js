@@ -49,6 +49,7 @@ export class Room extends DurableObject {
       } catch {
         return;
       }
+      if (!m || typeof m !== 'object') return;
       if (!me) {
         if (m.t === 'hello') me = this.hello(server, m);
         return;
@@ -101,7 +102,7 @@ export class Room extends DurableObject {
     }
     p.name = clean(m.name, 14) || 'Player';
     this.sendRoom();
-    if (this.g) this.send(p, this.state());
+    if (this.g) this.broadcast(this.state()); // everyone: the returning player's opponent sees they are back
     return p;
   }
 
@@ -151,7 +152,7 @@ export class Room extends DurableObject {
         if (!g || g.over || !color || !g.draw || g.draw === color) return;
         g.draw = null;
         this.broadcast(this.state());
-        return this.broadcast({ t: 'note', m: `${p.name} declined the draw.` });
+        return this.broadcast({ t: 'note', m: `${p.name} declined the draw.` }, p);
       case 'rematch': {
         if (!g || !g.over || !color) return;
         if (!g.rematch.includes(color)) g.rematch.push(color);
@@ -350,10 +351,10 @@ export class Room extends DurableObject {
       p.ws.send(JSON.stringify(obj));
     } catch {}
   }
-  broadcast(obj) {
+  broadcast(obj, except = null) {
     const s = JSON.stringify(obj);
     for (const p of this.people)
-      if (p.ws)
+      if (p.ws && p !== except)
         try {
           p.ws.send(s);
         } catch {}

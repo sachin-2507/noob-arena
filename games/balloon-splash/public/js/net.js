@@ -126,7 +126,7 @@ function removeRemote(id) {
   if (!c || c.kind !== 'remote') return;
   feed(null, `${c.name} left the room`, false, true);
   c.destroy();
-  if (isHost() && state === 'play') syncBots();
+  if (isHost() && (state === 'play' || state === 'paused')) syncBots();
   updateLobby();
 }
 function setHost(h) {
@@ -144,6 +144,10 @@ function setHost(h) {
       b.vel.set(0, 0, 0);
     }
     if (NET.on) feed(null, 'You are now hosting the bots', false, true);
+  }
+  if (state === 'over' && was !== isHost()) {
+    overButtons();
+    padFocus(isHost() ? 'again' : 'tomenu');
   }
   updateLobby();
 }
@@ -173,7 +177,7 @@ function onPeer(from, m) {
       break;
     case 'w':
       if (from !== NET.host) break;
-      if (state === 'play' && typeof m.T === 'number') matchT = m.T;
+      if ((state === 'play' || state === 'paused') && typeof m.T === 'number') matchT = m.T;
       if (Array.isArray(m.b))
         m.b.forEach((s, i) => {
           const b = bots[i];
@@ -289,7 +293,7 @@ function onPeer(from, m) {
       startMatch();
       break;
     case 'end':
-      if (state === 'play') endMatch(charById.get(m.w));
+      if (state === 'play' || state === 'paused') endMatch(charById.get(m.w));
       break;
     case 'sy':
       applySync(m);
@@ -337,8 +341,12 @@ function applySync(m) {
     supply.nb = m.sd.nb;
   }
 }
-function netConnect(code) {
+function netConnect(code, retry = false) {
   if (NET.ws) netClose();
+  if (!retry) {
+    NET.rejoin = null;
+    NET.tries = 0;
+  }
   code = code
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
@@ -368,8 +376,32 @@ function netConnect(code) {
       note('Could not reach the room. Online play works on the Cloudflare link.', true);
     }
   }, 7000);
-  ws.onopen = () => clearTimeout(to);
+  // keepalive: the room drops players that go quiet, and a connection that died without closing
+  // (a phone that lost its signal) is noticed here and reconnected
+  let lastRx = Date.now();
+  const keep = setInterval(() => {
+    if (ws.readyState > 1) return clearInterval(keep);
+    if (ws.readyState !== 1) return;
+    if (Date.now() - lastRx > 25000) {
+      clearInterval(keep);
+      const h = ws.onclose;
+      ws.onclose = null;
+      try {
+        ws.close();
+      } catch (e) {}
+      if (h) h();
+      return;
+    }
+    try {
+      ws.send('{"t":"ping"}');
+    } catch (e) {}
+  }, 10000);
+  ws.onopen = () => {
+    clearTimeout(to);
+    lastRx = Date.now();
+  };
   ws.onmessage = (e) => {
+    lastRx = Date.now();
     let m;
     try {
       m = JSON.parse(e.data);
@@ -384,7 +416,26 @@ function netConnect(code) {
     if (NET.ws !== ws) return;
     const was = NET.on;
     netReset();
-    if (was) {
+    // the connection dropped (phone switched apps, network changed): try to get back into the room
+    if ((was || NET.rejoin) && (NET.tries || 0) < 4) {
+      NET.rejoin = code;
+      NET.tries = (NET.tries || 0) + 1;
+      if (state === 'play' || state === 'paused') feed(null, 'Connection lost. Reconnecting…', false, true);
+      note('Connection lost. Reconnecting…');
+      const again = () => NET.rejoin === code && !NET.ws && netConnect(code, true);
+      if (document.hidden) {
+        const onShow = () => {
+          if (document.hidden) return;
+          removeEventListener('visibilitychange', onShow);
+          setTimeout(again, 300);
+        };
+        addEventListener('visibilitychange', onShow);
+      } else setTimeout(again, 700 * NET.tries);
+      return;
+    }
+    if (was || NET.rejoin) {
+      NET.rejoin = null;
+      NET.tries = 0;
       toMenu();
       note('Disconnected from the room.', true);
     } else
@@ -397,11 +448,14 @@ function netConnect(code) {
 function onServer(m) {
   if (m.t === 'welcome') {
     NET.on = true;
+    NET.rejoin = null;
+    NET.tries = 0;
     NET.id = m.id;
     charById.delete(player.id);
     player.id = m.id;
     charById.set(m.id, player);
     NET.host = m.host;
+    if (state === 'over') overButtons();
     for (const p of m.peers) if (p.id !== m.id) addRemote(p.id, p.name);
     sayHi();
     note('');
@@ -420,7 +474,7 @@ function onServer(m) {
     sayHi(m.id);
     if (isHost()) {
       sendSync(m.id);
-      if (state === 'play') syncBots();
+      if (state === 'play' || state === 'paused') syncBots();
     }
     feed(null, `${c.name} joined the room`, false, true);
     updateLobby();
@@ -450,6 +504,8 @@ function netReset() {
   showLobby();
 }
 function netClose() {
+  NET.rejoin = null; // leaving on purpose: no reconnecting
+  NET.tries = 0;
   const ws = NET.ws;
   NET.ws = null;
   netReset();

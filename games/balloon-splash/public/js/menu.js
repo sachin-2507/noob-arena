@@ -127,7 +127,7 @@ $('solo').addEventListener('click', () => {
   initAudio();
   goFull();
   saveLook();
-  if (NET.on) netClose();
+  if (NET.on || NET.ws || NET.rejoin) netClose(); // also stops a pending reconnect
   startMatch();
 });
 $('create').addEventListener('click', () => {
@@ -182,7 +182,8 @@ $('again').addEventListener('click', () => {
   } else startMatch();
 });
 $('tomenu').addEventListener('click', toMenu);
-$('resume').addEventListener('click', resume);
+// input.js (where resume lives) loads after this file; until then `resume` is the #resume element itself
+$('resume').addEventListener('click', () => resume());
 $('quit').addEventListener('click', () => {
   toMenu();
 });

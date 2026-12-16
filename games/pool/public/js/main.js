@@ -76,7 +76,9 @@ const setName = (v) => {
 const view = new TableView($('table'));
 function renderHome() {
   $('hContinue').hidden = !(save.bot || save.local);
-  if (save.bot) $('contInfo').textContent = `vs Computer (${save.bot.level}) · shot ${save.bot.st.shots + 1}`;
+  if (save.bot)
+    $('contInfo').textContent =
+      `vs Computer (${save.bot.level[0].toUpperCase() + save.bot.level.slice(1)}) · shot ${save.bot.st.shots + 1}`;
   else if (save.local) $('contInfo').textContent = `Pass & play · shot ${save.local.st.shots + 1}`;
   const s = save.stats;
   const w = s.easy.w + s.medium.w + s.hard.w;
@@ -141,6 +143,7 @@ function renderBotSetup() {
     };
   }
   $('levelHelp').textContent = LEVEL_HELP[botOpts.level];
+  $('botWarn').hidden = !(save.bot && save.bot.st.shots > 1); // starting over counts it as a loss
 }
 $('botGo').onclick = () => {
   if (save.bot && save.bot.st.shots > 1) save.stats[save.bot.level].l++; // quitting a game counts as a loss
@@ -475,38 +478,70 @@ $('overHome').onclick = () => {
 };
 
 /* ================= the computer ================= */
-let worker = null;
+let worker = null,
+  workerBroken = false;
 const botWaiters = new Map();
+function thinkHere(id, state, resolve) {
+  import('./bot.js').then(({ chooseShot }) =>
+    setTimeout(() => {
+      try {
+        resolve({ id, shot: chooseShot(state, level) });
+      } catch (err) {
+        resolve({ id, error: String(err && err.message) });
+      }
+    }, 20),
+  );
+}
 function askBot(state) {
   const id = ++botReq;
   return new Promise((resolve) => {
+    if (workerBroken) return thinkHere(id, state, resolve);
     try {
       if (!worker) {
         worker = new Worker(new URL('./bot-worker.js', import.meta.url), { type: 'module' });
         worker.onmessage = (e) => {
           const f = botWaiters.get(e.data.id);
           botWaiters.delete(e.data.id);
-          f?.(e.data);
+          f?.resolve(e.data);
+        };
+        // a browser that can't run the worker (old iOS): think on the page instead
+        worker.onerror = (e) => {
+          e.preventDefault?.();
+          worker = null;
+          workerBroken = true;
+          const waiting = [...botWaiters.entries()];
+          botWaiters.clear();
+          for (const [wid, w] of waiting) thinkHere(wid, w.state, w.resolve);
         };
       }
-      botWaiters.set(id, resolve);
+      botWaiters.set(id, { resolve, state });
       worker.postMessage({ id, state, level });
     } catch {
-      import('./bot.js').then(({ chooseShot }) =>
-        setTimeout(() => resolve({ id, shot: chooseShot(state, level) }), 20),
-      );
+      workerBroken = true;
+      thinkHere(id, state, resolve);
     }
   });
+}
+/** A plain shot at the nearest ball the computer may hit, if choosing a shot ever fails. */
+function simpleShot(state) {
+  const c = state.balls[0];
+  const from = state.ballInHand || !c.on ? { x: W * 0.2, y: H / 2 } : c;
+  const t = targets(state)
+    .map((n) => state.balls[n])
+    .filter((b) => b.on)
+    .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
+  const tx = t ? t.x : FOOT.x,
+    ty = t ? t.y : FOOT.y;
+  const l = Math.hypot(tx - from.x, ty - from.y) || 1;
+  const cue = state.ballInHand && canPlace(state.balls, from.x, from.y, state.kitchen) ? from : null;
+  return { cue, dx: (tx - from.x) / l, dy: (ty - from.y) / l, power: 0.5, spinX: 0, spinY: 0 };
 }
 async function runBot() {
   const t0 = performance.now();
   const stAt = st;
   const d = await askBot(st);
   if (mode !== 'bot' || st !== stAt || phase !== 'aim' || d.id !== botReq) return;
-  if (d.error || !d.shot) {
-    toast('The computer got stuck and passes.');
-    return;
-  }
+  if (d.error || !d.shot) d.shot = simpleShot(st); // never leave the game stuck on the computer's turn
   const shot = d.shot;
   const wait = Math.max(0, (shot.think || 700) - (performance.now() - t0));
   const start = performance.now() + wait;
@@ -735,7 +770,9 @@ cvs.addEventListener('pointerdown', (e) => {
   if (!canAct()) return;
   const [tx, ty] = tablePoint(e);
   try {
-    cvs.setPointerCapture(e.pointerId);
+    try {
+      cvs.setPointerCapture(e.pointerId);
+    } catch (_) {} // the pointer may already be gone
   } catch {}
   if (st.ballInHand && place && Math.hypot(tx - place.x, ty - place.y) < R * 3.2) {
     drag = { kind: 'place', id: e.pointerId, ox: place.x - tx, oy: place.y - ty };
@@ -793,7 +830,9 @@ pw.addEventListener('pointerdown', (e) => {
   if (!canAct()) return;
   e.preventDefault();
   try {
-    pw.setPointerCapture(e.pointerId);
+    try {
+      pw.setPointerCapture(e.pointerId);
+    } catch (_) {} // the pointer may already be gone
   } catch {}
   powerDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
 });
@@ -829,7 +868,9 @@ fine.addEventListener('pointerdown', (e) => {
   if (!canAct()) return;
   e.preventDefault();
   try {
-    fine.setPointerCapture(e.pointerId);
+    try {
+      fine.setPointerCapture(e.pointerId);
+    } catch (_) {} // the pointer may already be gone
   } catch {}
   fineDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
 });
@@ -874,7 +915,9 @@ function setSpinFrom(e) {
 pad.addEventListener('pointerdown', (e) => {
   spinDrag = true;
   try {
-    pad.setPointerCapture(e.pointerId);
+    try {
+      pad.setPointerCapture(e.pointerId);
+    } catch (_) {} // the pointer may already be gone
   } catch {}
   setSpinFrom(e);
 });
@@ -1021,6 +1064,7 @@ $('join').onclick = () => {
 };
 $('code').addEventListener('keydown', (e) => e.key === 'Enter' && $('join').click());
 function connect(code) {
+  $('onNote').hidden = true;
   online.code = code;
   online.state = null;
   online.gameId = null;
@@ -1263,6 +1307,11 @@ addEventListener('keydown', (e) => {
   }
   keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
   if (e.key === 'Escape') openMenu();
+  if (e.key === ' ' || e.key === 'Enter') {
+    // Space / Enter charge the shot: they must not also press a button that still has focus (Menu, Spin)
+    e.preventDefault();
+    if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
+  }
   if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && canAct()) {
     charging = performance.now();
     aim.power = 0;
@@ -1341,9 +1390,14 @@ startPad((b) => {
   }
 });
 let padCharge = 0;
+let padAWas = true; // A must go down while you can shoot: an A that pressed a menu button doesn't charge a shot
 function pollGamepad(now) {
   const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(Boolean) : null;
+  const aDown = !!gp?.buttons[0]?.pressed;
+  const aFresh = aDown && !padAWas;
+  padAWas = aDown;
   if (!gp || !canAct()) {
+    if (padCharge) aim.power = 0;
     padCharge = 0;
     return;
   }
@@ -1363,8 +1417,8 @@ function pollGamepad(now) {
       ry = Math.abs(gp.axes[3]) > 0.2 ? gp.axes[3] : 0;
     if (rx || ry) movePlace(place.x + rx * 300 * dt, place.y + ry * 300 * dt);
   }
-  const a = !!gp.buttons[0]?.pressed;
-  if (a && !padCharge) {
+  const a = aDown;
+  if (aFresh && !padCharge) {
     padCharge = now;
     aim.power = 0;
   } else if (a && padCharge) {
@@ -1387,5 +1441,11 @@ const roomParam = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g,
 show('home');
 if (roomParam.length >= 4) {
   openOnline(roomParam);
-  connect(roomParam);
+  if (save.name) connect(roomParam);
+  else {
+    // first time here from an invite link: type your name first, then Join
+    $('onNote').textContent = `You're invited to room ${roomParam}! Type your name, then tap Join.`;
+    $('onNote').hidden = false;
+    $('onName').focus();
+  }
 }

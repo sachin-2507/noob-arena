@@ -64,6 +64,9 @@ const MISSION_ART = {
   titanfall: 'Financial district',
 };
 
+// Back to the Noob Arena lobby: the lobby's own page when the game runs inside it (/play/...).
+const LOBBY_URL = location.pathname.startsWith('/play/') ? '/' : 'https://lobby.noob-arena.workers.dev/';
+
 export function createUI(root, { store, audio }) {
   const portraits = {};
   const handlers = new Map();
@@ -147,15 +150,21 @@ export function createUI(root, { store, audio }) {
   }
 
   const SCREENS = {
-    title() {
+    title(d = {}) {
       const p = store.get();
+      // opened from an invite link without a callsign yet: name yourself, then join
+      const invite = d.invite
+        ? `<button class="btn primary" data-act="inviteJoin" data-arg="${esc(d.invite)}">Join room ${esc(d.invite)} <small>a friend invited you</small></button>`
+        : '';
       return `<div class="title-screen">
         <div class="brand"><div class="brand-k">A NOOB ARENA ORIGINAL</div><h1>SQUAD<span>SURGE</span></h1><div class="brand-sub">Four heroes. One city. No backup coming.</div></div>
         <div class="menu">
           <label class="name-field"><span>Callsign</span><input id="nameIn" maxlength="16" value="${esc(p.name)}" placeholder="Enter a name" autocomplete="off" spellcheck="false"></label>
-          <button class="btn primary" data-act="solo">Play solo <small>with 3 bot heroes</small></button>
+          ${invite}
+          <button class="btn ${invite ? '' : 'primary'}" data-act="solo">Play solo <small>with 3 bot heroes</small></button>
           <button class="btn" data-act="online">Play online <small>up to 4 players</small></button>
           <button class="btn ghost" data-act="settings">Settings</button>
+          <a class="btn ghost" href="${LOBBY_URL}">‹ All games</a>
         </div>
         <div class="foot">WASD move · Mouse aim · LMB attack · Q / E powers · R ultimate · Space jump · Shift sprint · G revive</div>
       </div>`;
@@ -217,7 +226,7 @@ export function createUI(root, { store, audio }) {
         <h2>Paused</h2>${d.online ? '<p class="note">The mission keeps running for your squad.</p>' : ''}
         <button class="btn primary" data-act="resume">Resume</button>
         <button class="btn" data-act="settings">Settings</button>
-        <div class="pings">${CHAT_PINGS.map((p) => `<button class="chip" data-act="chat" data-arg="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+        ${d.online ? `<div class="pings">${CHAT_PINGS.map((p) => `<button class="chip" data-act="chat" data-arg="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}
         <button class="btn ghost" data-act="leave">Leave mission</button></div></div>`;
     },
     results(d) {
@@ -242,7 +251,10 @@ export function createUI(root, { store, audio }) {
     },
   };
 
+  let shownAt = 0;
   function show(name, data) {
+    shownAt = performance.now();
+    hudEl.classList.toggle('paused', name === 'pause'); // hides HUD prompts under the pause menu
     if (name === 'resume') {
       // back to the running HUD (keeps its DOM)
       current = 'hud';
@@ -298,6 +310,7 @@ export function createUI(root, { store, audio }) {
 
   // ------------------------------------------------------------------------------------------- settings
   function settingsPanel() {
+    shownAt = performance.now();
     const s = store.get().settings;
     overlayEl.innerHTML = `<div class="settings"><div class="panel">
       <h2>Settings</h2>
@@ -602,6 +615,133 @@ export function createUI(root, { store, audio }) {
       img.src = url;
       card.querySelector('.hc-glow').after(img);
     }
+  }
+
+  // ------------------------------------------------------------------------------------------- controller in menus
+  // D-pad / left stick moves between buttons, A presses, B goes back, Start resumes from pause.
+  // Gameplay reads the pad in input.js; this only acts while a menu, pause or settings panel is up.
+  {
+    const prev = [];
+    let seen = false,
+      used = false,
+      repeatAt = 0,
+      heldDir = '',
+      lastKey = '';
+    const keyOf = (el) => (el ? (el.dataset.act || el.id || '') + '|' + (el.dataset.arg || '') : '');
+    const activeRoot = () =>
+      overlayEl.firstElementChild
+        ? overlayEl
+        : current && current !== 'hud' && current !== 'loading'
+          ? screenEl
+          : null;
+    const items = (r) =>
+      [...r.querySelectorAll('button, a[href], input, select')].filter(
+        (el) => el.offsetParent !== null && !el.disabled,
+      );
+    const setFocus = (el) => {
+      for (const x of root.querySelectorAll('.padFocus')) x.classList.remove('padFocus');
+      el.classList.add('padFocus');
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ block: 'nearest' });
+      lastKey = keyOf(el);
+    };
+    const move = (r, dir) => {
+      const list = items(r);
+      if (!list.length) return;
+      const cur = document.activeElement;
+      if (!list.includes(cur)) return setFocus(r.querySelector('.btn.primary:not([disabled])') || list[0]);
+      if (dir === 'left' || dir === 'right') {
+        // sliders and drop-downs change with left / right
+        const d = dir === 'right' ? 1 : -1;
+        if (cur.type === 'range') {
+          const st = Number(cur.step) || 0.05;
+          cur.value = Math.min(Number(cur.max), Math.max(Number(cur.min), Number(cur.value) + d * st));
+          cur.dispatchEvent(new Event('input', { bubbles: true }));
+          return;
+        }
+        if (cur.tagName === 'SELECT') {
+          cur.selectedIndex = Math.min(cur.options.length - 1, Math.max(0, cur.selectedIndex + d));
+          cur.dispatchEvent(new Event('input', { bubbles: true }));
+          cur.dispatchEvent(new Event('change', { bubbles: true }));
+          return;
+        }
+      }
+      const a = cur.getBoundingClientRect();
+      const ax = a.left + a.width / 2,
+        ay = a.top + a.height / 2;
+      let best = null,
+        bestD = Infinity;
+      for (const el of list) {
+        if (el === cur) continue;
+        const b = el.getBoundingClientRect();
+        const dx = b.left + b.width / 2 - ax,
+          dy = b.top + b.height / 2 - ay;
+        const along = { up: -dy, down: dy, left: -dx, right: dx }[dir];
+        const across = dir === 'up' || dir === 'down' ? Math.abs(dx) : Math.abs(dy);
+        if (along <= 2) continue;
+        const dd = along + across * 2.2;
+        if (dd < bestD) ((bestD = dd), (best = el));
+      }
+      if (best) setFocus(best);
+    };
+    const back = (r) => {
+      if (r === overlayEl) return $(overlayEl, '#sDone')?.click();
+      const b = $(r, '[data-act=resume]') || $(r, '.back[data-act=menu]');
+      if (b) b.click();
+    };
+    const poll = (now) => {
+      requestAnimationFrame(poll);
+      const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+      const pad =
+        pads.find((p) => p && p.connected && p.mapping === 'standard') || pads.find((p) => p && p.connected);
+      if (!pad) return;
+      const b = (i) => !!(pad.buttons[i] && pad.buttons[i].pressed);
+      // a button already held when the pad is first seen (or when a menu opens) is not a press
+      const hit = (i) => seen && b(i) && !prev[i];
+      const ax = pad.axes[0] || 0,
+        ay = pad.axes[1] || 0;
+      const dir =
+        b(12) || ay < -0.55
+          ? 'up'
+          : b(13) || ay > 0.55
+            ? 'down'
+            : b(14) || ax < -0.55
+              ? 'left'
+              : b(15) || ax > 0.55
+                ? 'right'
+                : '';
+      const r = activeRoot();
+      if (r && now - shownAt > 150) {
+        // a re-drawn screen (picking a hero redraws it) keeps the controller's place
+        if (used && !r.contains(document.activeElement)) {
+          const list = items(r);
+          const el =
+            list.find((x) => keyOf(x) === lastKey) ||
+            r.querySelector('.btn.primary:not([disabled])') ||
+            list.find((x) => x.tagName !== 'INPUT');
+          if (el) setFocus(el);
+        }
+        if (dir && (dir !== heldDir || now >= repeatAt)) {
+          repeatAt = now + (dir !== heldDir ? 320 : 110);
+          move(r, dir);
+        }
+        const cur = document.activeElement;
+        if (hit(0) && r.contains(cur) && cur !== document.body) {
+          if (cur.tagName === 'SELECT' || cur.type === 'range') move(r, 'right');
+          else cur.click();
+        } else if (hit(1)) back(r);
+        else if (hit(9) && current === 'pause' && r === screenEl) back(r);
+      }
+      if (dir || pad.buttons.some((x) => x.pressed)) used = true;
+      heldDir = dir;
+      pad.buttons.forEach((x, i) => (prev[i] = x.pressed));
+      seen = true;
+    };
+    requestAnimationFrame(poll);
+    addEventListener('pointerdown', () => {
+      used = false;
+      for (const x of root.querySelectorAll('.padFocus')) x.classList.remove('padFocus');
+    });
   }
 
   return {

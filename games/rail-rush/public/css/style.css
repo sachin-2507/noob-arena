@@ -603,7 +603,7 @@ a:focus-visible {
 }
 .logo {
   margin: 0;
-  font: 400 50px/0.95 'Titan One';
+  font: 400 min(50px, 12.5vw) / 0.95 'Titan One'; /* fits the card on 320px-wide phones */
   letter-spacing: 1px;
   text-shadow: 0 5px 0 #09031c;
 }
@@ -937,4 +937,9 @@ a:focus-visible {
   .shopRow {
     padding: 7px 10px;
   }
+}
+
+.padFocus {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
 }

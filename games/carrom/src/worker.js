@@ -46,6 +46,7 @@ export class Room extends DurableObject {
       } catch {
         return;
       }
+      if (!m || typeof m !== 'object') return;
       if (!me) {
         if (m.t === 'hello') me = this.hello(server, m);
         return;

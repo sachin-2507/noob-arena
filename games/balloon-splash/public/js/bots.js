@@ -100,7 +100,11 @@ function botControl(c, dt) {
   c.wantSprint = false;
   let face = null;
   const t = c.target && c.target.active && !c.target.ko ? c.target : null;
-  if (!t) c.target = null;
+  if (!t) {
+    c.target = null;
+    c.wind = 0; // target gone mid wind-up: drop the throw
+    c.charging = false;
+  }
   if (t) {
     _bt.subVectors(t.pos, c.pos).setY(0);
     const d = _bt.length();

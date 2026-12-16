@@ -308,6 +308,7 @@ function hitFeedback(c, amt, head, src) {
 }
 function damage(c, amt, src, dir, push, head, b) {
   if (!c.active || c.ko || c.spawnProt > 0 || c.shield > 0 || !owned(c)) return;
+  if (c.isPlayer && state === 'over') return; // the bots play on behind the results screen
   if (src && src.kind === 'bot' && c.kind === 'me') amt *= DIFF.dmg;
   amt *= 1 - c.armor;
   c.hp -= amt;

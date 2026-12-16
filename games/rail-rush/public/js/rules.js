@@ -511,8 +511,9 @@ export function resolvePlayerObstacles(player, obstacles) {
   return { supportY, events };
 }
 
-export function createMissions(rng = Math.random, count = 3) {
-  const pool = [...MISSION_TEMPLATES];
+export function createMissions(rng = Math.random, count = 3, skip = []) {
+  // `skip`: events of missions already on the list, so the same goal never shows twice
+  const pool = MISSION_TEMPLATES.filter((t) => !skip.includes(t.event));
   const out = [];
   while (out.length < count && pool.length) {
     const idx = Math.floor(rng() * pool.length);

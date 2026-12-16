@@ -737,6 +737,7 @@ function updateBoss(dt) {
         shake(1.5);
         scene.remove(r.root);
         game.boss = null;
+        hudBoss(); // the empty health bar goes with it
         for (let i = 0; i < 6; i++) dropPickup(b.pos.clone().setY(2), i % 2 ? 'hp' : 'energy');
         later(1.6, winGame);
         return;
@@ -810,5 +811,6 @@ function clearEnemies() {
     for (const q of game.boss.targets) scene.remove(q.m, q.fill);
     scene.remove(game.boss.rig.root);
     game.boss = null;
+    hudBoss();
   }
 }

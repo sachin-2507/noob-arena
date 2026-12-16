@@ -244,14 +244,16 @@ function frame(now, bg) {
   if (state !== 'paused' || NET.on) {
     time += rdt;
     const wdt = slowOwner ? rdt * 0.3 : rdt;
-    if (state === 'play' && isHost()) {
+    // online the match keeps running while someone has the pause menu open
+    const live = state === 'play' || (state === 'paused' && NET.on);
+    if (live && isHost()) {
       matchT -= rdt;
       if (matchT <= 0) {
         const w = [...chars].filter((c) => c.active).sort((a, b) => b.kos - a.kos || a.deaths - b.deaths)[0];
         send({ t: 'end', w: w.id });
         endMatch(w);
       }
-    } else if (state === 'play') matchT = Math.max(0, matchT - rdt);
+    } else if (live) matchT = Math.max(0, matchT - rdt);
     for (const c of chars) updateChar(c, c === slowOwner ? rdt : wdt, rdt);
     if (state !== 'play' && state !== 'paused' && isHost())
       for (const b of bots)

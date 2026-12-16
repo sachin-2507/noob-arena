@@ -175,6 +175,7 @@ function renderBotSetup() {
     renderBotSetup();
   });
   $('levelHelp').textContent = LEVEL_HELP[botOpts.level];
+  $('botWarn').hidden = !(save.bot && save.bot.moves.length >= 2); // see recordAbandon
 }
 $('botGo').onclick = () => {
   const color = botOpts.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : botOpts.color;
@@ -358,26 +359,45 @@ function newBoard(moves) {
 }
 
 /* ---------- against the computer ---------- */
-let worker = null;
+let worker = null,
+  workerBroken = false;
+let aiWaiters = new Map();
 function getWorker() {
-  if (worker) return worker;
+  if (worker || workerBroken) return worker;
   try {
     worker = new Worker(new URL('./ai-worker.js', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => onAi(e.data);
-    worker.onerror = () => {
+    // a browser that can't run the worker (old iOS, blocked script): think on the page instead,
+    // including for any question the worker was already asked
+    worker.onerror = (e) => {
+      e.preventDefault?.();
       worker = null;
+      workerBroken = true;
+      const waiting = [...aiWaiters.values()];
+      aiWaiters.clear();
+      for (const w of waiting) thinkHere(w.msg, w.resolve);
     };
   } catch {
     worker = null;
+    workerBroken = true;
   }
   return worker;
 }
-let aiWaiters = new Map();
 function onAi(d) {
-  const f = aiWaiters.get(d.id);
-  if (!f) return;
+  const w = aiWaiters.get(d.id);
+  if (!w) return;
   aiWaiters.delete(d.id);
-  f(d);
+  w.resolve(d);
+}
+function thinkHere(msg, resolve) {
+  import('./ai.js').then(({ think }) =>
+    setTimeout(() => {
+      const c = new Chess();
+      for (const m of msg.moves) c.move(m);
+      const m = think(c, msg.level);
+      resolve({ id: msg.id, move: m ? { from: m & 63, to: (m >> 6) & 63, promo: (m >> 12) & 7 } : null });
+    }, 30),
+  );
 }
 /** Asks the computer for a move (in the worker, or on the page if workers aren't available). */
 function askAi(lvl) {
@@ -391,15 +411,9 @@ function askAi(lvl) {
   return new Promise((resolve) => {
     const w = getWorker();
     if (w) {
-      aiWaiters.set(id, resolve);
+      aiWaiters.set(id, { msg, resolve });
       w.postMessage(msg);
-    } else
-      import('./ai.js').then(({ think }) =>
-        setTimeout(() => {
-          const m = think(chess, lvl);
-          resolve({ id, move: { from: m & 63, to: (m >> 6) & 63, promo: (m >> 12) & 7 } });
-        }, 30),
-      );
+    } else thinkHere(msg, resolve);
   });
 }
 
@@ -435,9 +449,20 @@ async function botMove() {
   const rest = minWait - (performance.now() - t0);
   if (rest > 0) await new Promise((r) => setTimeout(r, rest));
   if (d.id !== aiReq || mode !== 'bot' || chess.history.length !== ply || over) return;
+  let mv = d.move;
+  if (d.error || !mv) {
+    // the worker failed on this position: try once more on the page
+    const { think } = await import('./ai.js');
+    if (d.id !== aiReq || mode !== 'bot' || chess.history.length !== ply || over) return;
+    const m = think(chess, level);
+    mv = m ? { from: m & 63, to: (m >> 6) & 63, promo: (m >> 12) & 7 } : null;
+  }
   thinking = false;
-  if (d.error || !d.move) return toast('The computer got confused. Try Undo.');
-  const rec = chess.move(d.move);
+  if (!mv) {
+    renderAll();
+    return toast('The computer got confused. Try Undo.');
+  }
+  const rec = chess.move(mv);
   if (rec) afterMove(rec, true, false);
   else renderAll();
 }
@@ -523,6 +548,9 @@ function pauseLocalClock(on) {
     lclock.paused = 0;
   }
 }
+
+// pass and play: the clock stops while the app is in the background (phone locked, other app)
+document.addEventListener('visibilitychange', () => pauseLocalClock(document.hidden || !!topOverlay()));
 
 /* ---------- end of the game ---------- */
 function finish(winner, reason) {
@@ -1088,6 +1116,7 @@ $('join').onclick = () => {
 };
 $('code').addEventListener('keydown', (e) => e.key === 'Enter' && $('join').click());
 function connect(code) {
+  $('onNote').hidden = true;
   online.code = code;
   online.state = null;
   online.gameId = null;
@@ -1343,5 +1372,11 @@ const roomParam = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g,
 show('home');
 if (roomParam.length >= 4) {
   openOnline(roomParam);
-  connect(roomParam);
+  if (save.name) connect(roomParam);
+  else {
+    // first time here from an invite link: type your name first, then Join
+    $('onNote').textContent = `You're invited to room ${roomParam}! Type your name, then tap Join.`;
+    $('onNote').hidden = false;
+    $('onName').focus();
+  }
 }

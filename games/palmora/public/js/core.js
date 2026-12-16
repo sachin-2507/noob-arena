@@ -49,16 +49,21 @@ const IOS =
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 /* ================= settings (kept between visits) ================= */
-const SET = Object.assign(
-  { quality: MOBILE ? 'low' : 'high', sens: 1, invert: false, volume: 0.8, radio: 1, help: true },
-  (() => {
-    try {
-      return JSON.parse(localStorage.getItem('palmora.settings') || '{}');
-    } catch (e) {
-      return {};
-    }
-  })(),
-);
+const SET = { quality: MOBILE ? 'low' : 'high', sens: 1, invert: false, volume: 0.8, radio: 1, help: true };
+(() => {
+  // only values of the right kind: a volume of "x" would stop the sound from starting at all
+  let j = {};
+  try {
+    j = JSON.parse(localStorage.getItem('palmora.settings') || '{}') || {};
+  } catch (e) {}
+  const n = (v, lo, hi) => typeof v === 'number' && isFinite(v) && v >= lo && v <= hi;
+  if (['low', 'medium', 'high'].includes(j.quality)) SET.quality = j.quality;
+  if (n(j.sens, 0.3, 2.5)) SET.sens = j.sens;
+  if (typeof j.invert === 'boolean') SET.invert = j.invert;
+  if (typeof j.help === 'boolean') SET.help = j.help;
+  for (const k of ['volume', 'vSfx', 'vMusic', 'vAmb']) if (n(j[k], 0, 1)) SET[k] = j[k];
+  if (Number.isInteger(j.radio) && j.radio >= 0 && j.radio < 16) SET.radio = j.radio;
+})();
 function saveSettings() {
   try {
     localStorage.setItem('palmora.settings', JSON.stringify(SET));
@@ -121,13 +126,51 @@ function hasSave() {
     return false;
   }
 }
+// Rebuilds a save field by field: anything damaged or unknown falls back to the new-game value, so
+// Continue always works (runs on the click, when the world, vehicles and missions are defined).
+function cleanSave(d) {
+  const f = newSave();
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const num = (v, lo, hi, def) =>
+    typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def;
+  const nums = (a) =>
+    Array.isArray(a) ? [...new Set(a.filter((x) => typeof x === 'number' && isFinite(x)))] : [];
+  if (typeof d.name === 'string') f.name = d.name.slice(0, 20);
+  f.money = Math.round(num(d.money, 0, 1e12, f.money));
+  f.time = num(d.time, 0, 23.99, f.time);
+  f.day = Math.floor(num(d.day, 1, 1e6, 1));
+  const p = d.pos;
+  if (isObj(p) && [p.x, p.z].every((v) => typeof v === 'number' && isFinite(v) && Math.abs(v) < 5000))
+    f.pos = { x: p.x, z: p.z, h: num(p.h, -1e3, 1e3, 0) };
+  f.health = d.health > 0 ? num(d.health, 1, 100, 100) : 100; // saved while down: wake up healthy
+  if (isObj(d.look)) {
+    const L = defaultLook(d.look.body === 'f');
+    for (const k of Object.keys(L)) if (typeof d.look[k] === typeof L[k]) L[k] = d.look[k];
+    f.look = L;
+  }
+  if (Array.isArray(d.wardrobe)) f.wardrobe = d.wardrobe.filter((x) => typeof x === 'string');
+  if (Array.isArray(d.garage))
+    f.garage = d.garage
+      .filter((g) => isObj(g) && VDEFS[g.id] && typeof g.color === 'number' && isFinite(g.color))
+      .map((g) => ({
+        ...g,
+        uid: typeof g.uid === 'number' && isFinite(g.uid) ? g.uid : Math.floor(Math.random() * 1e9),
+      }));
+  if (Array.isArray(d.homes)) f.homes = d.homes.filter((id) => PLACE[id] && PLACE[id].type === 'home');
+  if (!f.homes.includes('apt')) f.homes.unshift('apt');
+  f.home = f.homes.includes(d.home) ? d.home : 'apt';
+  if (isObj(d.done)) for (const m of MISSIONS) if (d.done[m.id] === true) f.done[m.id] = true;
+  f.story = Math.floor(num(d.story, 0, MISSIONS.length, 0));
+  f.shells = nums(d.shells);
+  f.jumps = nums(d.jumps);
+  if (isObj(d.stats)) for (const k of Object.keys(f.stats)) f.stats[k] = num(d.stats[k], 0, 1e12, 0);
+  return f;
+}
 function loadGame() {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY));
     if (d && d.v === 1) {
-      const fresh = newSave();
-      S = Object.assign(fresh, d);
-      S.stats = Object.assign(fresh.stats, d.stats || {});
+      S = cleanSave(d);
       return true;
     }
   } catch (e) {}

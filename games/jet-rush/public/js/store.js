@@ -1,5 +1,5 @@
 // Coins, jets, upgrades, unlocked tracks, records and settings, saved on this device.
-import { JETS, TRACKS, START_COINS, PAINTS, MAX_LVL, upgradeCost } from './data.js';
+import { JETS, TRACKS, START_COINS, PAINTS, MAX_LVL, PARTS, upgradeCost } from './data.js';
 
 const KEY = 'jet-rush-save';
 
@@ -56,20 +56,48 @@ function cleanSettings(s) {
   return out;
 }
 
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const num = (v, d) => (Number.isFinite(v) && v >= 0 ? v : d);
+
+/** Rebuilds a save field by field: anything damaged or unknown falls back to its default. */
 function load() {
   const d = fresh();
+  let j = null;
   try {
-    const j = JSON.parse(localStorage.getItem(KEY));
-    if (j && typeof j === 'object')
-      for (const k of Object.keys(d))
-        if (j[k] !== undefined && j[k] !== null)
-          d[k] = typeof d[k] === 'object' && !Array.isArray(d[k]) ? { ...d[k], ...j[k] } : j[k];
+    j = JSON.parse(localStorage.getItem(KEY));
   } catch {}
+  if (!isObj(j)) j = {};
+  d.coins = num(j.coins, START_COINS);
+  if (isObj(j.jets))
+    for (const def of JETS) {
+      const o = j.jets[def.id];
+      if (!isObj(o)) continue;
+      const lv = {};
+      if (isObj(o.lv))
+        for (const p of PARTS) {
+          const n = o.lv[p.id];
+          if (Number.isInteger(n) && n > 0) lv[p.id] = Math.min(MAX_LVL, n);
+        }
+      d.jets[def.id] = { lv, paint: PAINTS.includes(o.paint) || o.paint === def.color ? o.paint : def.color };
+    }
   if (!d.jets.falcon) d.jets.falcon = { lv: {}, paint: JETS[0].color };
-  if (!d.jets[d.jet]) d.jet = 'falcon';
+  if (d.jets[j.jet]) d.jet = j.jet;
+  if (Array.isArray(j.tracks)) d.tracks = TRACKS.map((t) => t.id).filter((id) => j.tracks.includes(id));
   if (!d.tracks.includes('valley')) d.tracks.unshift('valley');
-  if (!TRACKS.some((t) => t.id === d.race.track)) d.race.track = 'valley';
-  if (typeof d.coins !== 'number' || !isFinite(d.coins)) d.coins = START_COINS;
+  if (isObj(j.best))
+    for (const t of TRACKS)
+      if (Number.isFinite(j.best[t.id]) && j.best[t.id] > 0) d.best[t.id] = j.best[t.id];
+  if (typeof j.name === 'string') d.name = j.name.slice(0, 14);
+  if (isObj(j.race)) {
+    const r = j.race;
+    if (TRACKS.some((t) => t.id === r.track)) d.race.track = r.track;
+    if ([1, 2, 3, 5].includes(r.laps)) d.race.laps = r.laps;
+    if (['easy', 'normal', 'hard'].includes(r.diff)) d.race.diff = r.diff;
+    if (['race', 'trial'].includes(r.mode)) d.race.mode = r.mode;
+  }
+  if (isObj(j.stats)) for (const k of Object.keys(d.stats)) d.stats[k] = num(j.stats[k], 0);
+  if (isObj(j.perf)) d.perf = j.perf;
+  d.settings = j.settings;
   // v1 saves had no shake setting and could hold strings for numbers; v2 cleans every setting
   d.settings = cleanSettings(d.settings);
   d.v = SAVE_VERSION;

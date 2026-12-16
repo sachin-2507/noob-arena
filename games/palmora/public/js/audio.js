@@ -783,6 +783,7 @@ const STATIONS = [
     lead: 'triangle',
   },
 ];
+if (!(SET.radio >= 0 && SET.radio < STATIONS.length)) SET.radio = 1; // a station from an older version
 const RADIO = { bus: null, next: 0, step: 0, st: 0 };
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 function radioTick() {

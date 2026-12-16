@@ -94,7 +94,9 @@ function hold(id, k) {
     if (e.pointerType !== 'mouse') setKind('touch');
     down.add(e.pointerId);
     try {
-      el.setPointerCapture(e.pointerId);
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch (_) {} // the pointer may already be gone
     } catch {}
     sync();
   });
@@ -123,7 +125,9 @@ export function bindTouch() {
     if (e.pointerType !== 'mouse') setKind('touch');
     halves.set(e.pointerId, e.clientX);
     try {
-      z.setPointerCapture(e.pointerId);
+      try {
+        z.setPointerCapture(e.pointerId);
+      } catch (_) {} // the pointer may already be gone
     } catch {}
     upd();
   });

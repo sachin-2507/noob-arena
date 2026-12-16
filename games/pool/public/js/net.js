@@ -3,10 +3,15 @@
 
 const PID_KEY = 'pool-pid';
 export const pid = (() => {
-  let p = localStorage.getItem(PID_KEY);
+  let p = null;
+  try {
+    p = localStorage.getItem(PID_KEY);
+  } catch {}
   if (!p) {
     p = 'p' + Math.random().toString(36).slice(2, 12);
-    localStorage.setItem(PID_KEY, p);
+    try {
+      localStorage.setItem(PID_KEY, p);
+    } catch {}
   }
   return p;
 })();
@@ -54,7 +59,7 @@ export class Net {
       } catch {}
     }
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    // relative to the page, so it also works inside the lobby at /play/chess/
+    // relative to the page, so it also works inside the lobby at /play/pool/
     const base = location.pathname.replace(/[^/]*$/, '');
     const ws = new WebSocket(`${proto}//${location.host}${base}ws/${this.code}`);
     this.ws = ws;

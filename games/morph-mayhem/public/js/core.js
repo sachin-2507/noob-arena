@@ -43,10 +43,25 @@ const store = {
 };
 
 /* Player settings (edited in the pause menu, read by the camera, controls and graphics). */
-const SETTINGS = Object.assign(
-  { sens: 1, invertY: false, shake: 1, quality: MOBILE ? 'low' : 'high', haptics: true, music: 0.7 },
-  store.get('settings', {}),
-);
+const SETTINGS = {
+  sens: 1,
+  invertY: false,
+  shake: 1,
+  quality: MOBILE ? 'low' : 'high',
+  haptics: true,
+  music: 0.7,
+};
+{
+  // only choices the settings menu offers: a damaged save must not stop the sound or the camera
+  const j = store.get('settings', {}) || {};
+  const pick = (k, vals) => vals.includes(j[k]) && (SETTINGS[k] = j[k]);
+  pick('sens', [0.5, 0.75, 1, 1.25, 1.5, 2]);
+  pick('invertY', [false, true]);
+  pick('shake', [0, 0.5, 1, 1.5]);
+  pick('music', [0, 0.35, 0.7, 1]);
+  pick('quality', ['low', 'high']);
+  pick('haptics', [true, false]);
+}
 function saveSettings() {
   store.set('settings', SETTINGS);
   dispatchEvent(new Event('settings'));

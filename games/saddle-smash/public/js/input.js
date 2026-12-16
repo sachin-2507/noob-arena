@@ -4,7 +4,7 @@
 const keys = new Set();
 const edges = new Set();
 const touch = { steer: 0, rein: false, urge: false, held: new Set(), edges: new Set() };
-let pad = { idx: null, prev: [], style: 'xbox' };
+let pad = { idx: null, prev: null, style: 'xbox' }; // prev stays null until the first poll: buttons held then aren't presses
 let tilt = { on: false, steer: 0, zero: null, angle: 0, seen: false };
 let mode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'kb';
 let hooks = {};
@@ -60,12 +60,15 @@ export function initInput(h) {
     const k = KEYMAP[e.code];
     if (k) keys.delete(k);
   });
-  addEventListener('blur', () => {
+  const releaseAll = () => {
     keys.clear();
     touch.held.clear();
     touch.steer = 0;
     touch.urge = touch.rein = false;
-  });
+    for (const b of document.querySelectorAll('[data-act].on')) b.classList.remove('on');
+  };
+  addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', () => document.hidden && releaseAll()); // phones may skip blur
   const canvas = h.canvas;
   canvas.addEventListener('mousedown', (e) => {
     if (!hooks.playing()) return;
@@ -93,7 +96,9 @@ export function initInput(h) {
     base.style.top = sy + 'px';
     base.hidden = false;
     knob.style.transform = 'translate(-50%,-50%)';
-    zone.setPointerCapture(e.pointerId);
+    try {
+      zone.setPointerCapture(e.pointerId);
+    } catch (_) {} // the pointer may already be gone
   });
   zone.addEventListener('pointermove', (e) => {
     if (e.pointerId !== sid) return;
@@ -119,6 +124,14 @@ export function initInput(h) {
   };
   zone.addEventListener('pointerup', end);
   zone.addEventListener('pointercancel', end);
+  zone.addEventListener('lostpointercapture', end);
+  // switching apps mid-touch: the finger's pointerup never comes, so free the stick for the next one
+  const freeStick = () => {
+    sid = null;
+    base.hidden = true;
+  };
+  addEventListener('blur', freeStick);
+  document.addEventListener('visibilitychange', () => document.hidden && freeStick());
   for (const b of document.querySelectorAll('[data-act]')) {
     const act = b.dataset.act;
     b.addEventListener('pointerdown', (e) => {
@@ -221,6 +234,7 @@ function readPad(dt, out) {
   const g = getPad();
   if (!g) return;
   const b = (i) => !!(g.buttons[i] && (g.buttons[i].pressed || g.buttons[i].value > 0.3));
+  if (!pad.prev) pad.prev = g.buttons.map((_, i) => b(i));
   const prev = pad.prev;
   const down = (i) => b(i) && !prev[i];
   let any = false;

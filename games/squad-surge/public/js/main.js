@@ -754,6 +754,13 @@ function resume() {
   input.lock();
 }
 ui.on('resume', resume);
+// leaving the tab or app mid-mission: come back to the pause menu, not straight into a fight
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && G && mode === 'mission' && !G.paused && !G.over && !G.auto) pause();
+});
+addEventListener('gamepaddisconnected', () => {
+  if (input.mode === 'pad' && G && mode === 'mission' && !G.paused && !G.over) pause();
+});
 ui.on('chat', (text) => {
   if (!net || !G) return;
   net.send(P.chatMsg(text));
@@ -812,7 +819,7 @@ function hideOccluders(me) {
   }
 }
 
-function step(dt, realDt) {
+function step(dt, realDt, bg = false) {
   const inp = input.frame(realDt);
   if (inp.pause) {
     if (G.paused) resume();
@@ -1038,7 +1045,7 @@ function step(dt, realDt) {
   powerFx.update(dt);
   city.update(dt, me.pos);
   audio.update();
-  engine.render(realDt);
+  if (!bg) engine.render(realDt);
 }
 
 // The host's own view of things it would otherwise get from snapshots (shots, objective, boss).
@@ -1181,10 +1188,37 @@ function loop(now) {
 toTitle();
 const room = cleanCode(params.get('room') || '');
 if (validCode(room)) {
-  store.update((p) => (p.name = p.name || 'Hero' + Math.floor(100 + Math.random() * 899)));
-  joinRoom(room);
+  if (store.get().name) joinRoom(room);
+  else {
+    // first visit from an invite link: let them choose a callsign before everyone sees it
+    ui.show('title', { invite: room });
+    setTimeout(() => document.getElementById('nameIn')?.focus(), 0);
+  }
 }
+ui.on('inviteJoin', (code) => {
+  saveName();
+  joinRoom(code);
+});
 requestAnimationFrame(loop);
+
+// Browsers stop animation frames in background tabs. An online host runs the robots and the mission for
+// everyone, so while its frames are stopped it keeps simulating (without drawing) on a timer.
+setInterval(() => {
+  if (!G || mode !== 'mission' || G.solo || !net?.isHost) return;
+  const now = performance.now();
+  if (now - lastTime < 300) return; // frames are running
+  let left = Math.min(1, (now - lastTime) / 1000);
+  lastTime = now;
+  try {
+    while (left > 0 && G && mode === 'mission') {
+      const dt = Math.min(1 / 30, left);
+      left -= dt;
+      step(dt * engine.timeScale, dt, true);
+    }
+  } catch (e) {
+    console.error(e);
+  }
+}, 100);
 
 if (DEBUG) {
   window.G = {

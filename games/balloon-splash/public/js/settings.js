@@ -340,7 +340,9 @@ for (const id of TB_IDS)
     const r = $(id).getBoundingClientRect();
     drag = { id, dx: e.clientX - (r.left + r.width / 2), dy: e.clientY - (r.top + r.height / 2) };
     try {
-      $(id).setPointerCapture(e.pointerId);
+      try {
+        $(id).setPointerCapture(e.pointerId);
+      } catch (_) {} // the pointer may already be gone
     } catch (x) {}
   });
 addEventListener('pointermove', (e) => {

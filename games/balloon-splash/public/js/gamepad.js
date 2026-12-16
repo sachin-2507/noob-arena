@@ -2,7 +2,9 @@
 
 /* ================= gamepad ================= */
 let padIdx = null,
-  padPrev = [],
+  padPrev = null, // null until the first poll, so buttons already held then don't count as presses
+  padBlock = [], // buttons held while a menu closed: ignored in play until released
+  padWasPlay = false,
   padJump = false,
   padThrow = false,
   padAim = false,
@@ -258,6 +260,7 @@ function pollPad(dt) {
   const g = getPad();
   if (!g) return;
   const NP = readPad(g);
+  if (!padPrev) padPrev = NP.Pr.slice();
   if (bindWait && bindWait.kind === 'pad') {
     for (let i = 0; i < 17; i++)
       if (NP.Pr[i] && !padPrev[i]) {
@@ -267,8 +270,12 @@ function pollPad(dt) {
     padPrev = NP.Pr.slice();
     return;
   }
-  const bv = (i) => NP.V[i] || 0;
-  const now = NP.Pr.slice();
+  const playing = state === 'play';
+  if (playing && !padWasPlay) padBlock = NP.Pr.slice();
+  padWasPlay = playing;
+  for (let i = 0; i < NP.Pr.length; i++) if (!NP.Pr[i]) padBlock[i] = false;
+  const bv = (i) => (padBlock[i] ? 0 : NP.V[i] || 0);
+  const now = NP.Pr.map((b, i) => b && !padBlock[i]);
   const P = (i) => now[i] && !padPrev[i];
   const ax = NP.ax;
   let lx = ax[0] || 0,

@@ -2,11 +2,24 @@ import { DurableObject } from 'cloudflare:workers';
 
 const MAX_PLAYERS = 6;
 const MAX_MSG = 64 * 1024;
+const PING = '{"t":"ping"}';
+const PONG = '{"t":"pong"}';
+// A socket that has not pinged for this long is a phone that lost its network: drop it so the room
+// (and the host role, which runs the bots) moves on instead of waiting for TCP to notice.
+const STALE_MS = 30000;
 
 // One Durable Object per room code. It only relays messages between the
 // players in that room; the game itself runs in each player's browser.
 export class Room extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    // answered by the runtime without waking the object: a cheap keepalive for every client
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+    this.lastSweep = 0;
+  }
+
   async fetch(request) {
+    this.sweep(Date.now(), true);
     const url = new URL(request.url);
     const name =
       (url.searchParams.get('name') || 'Otter')
@@ -49,10 +62,18 @@ export class Room extends DurableObject {
   webSocketMessage(ws, msg) {
     if (typeof msg !== 'string' || msg.length > MAX_MSG) return;
     const from = ws.deserializeAttachment();
-    if (!from) return;
+    if (!from || from.gone) return;
+    if (msg === PING) {
+      try {
+        ws.send(PONG);
+      } catch {}
+      return;
+    }
     let to = null;
     try {
-      to = JSON.parse(msg).to || null;
+      const m = JSON.parse(msg);
+      if (!m || typeof m !== 'object') return;
+      to = typeof m.to === 'string' ? m.to : null;
     } catch {
       return;
     }
@@ -64,6 +85,20 @@ export class Room extends DurableObject {
       try {
         o.send(out);
       } catch {}
+    }
+    this.sweep(Date.now());
+  }
+
+  /** Drop sockets that stopped pinging (checked at most every 5 s, while anyone is talking). */
+  sweep(now, force) {
+    if (!force && now - this.lastSweep < 5000) return;
+    this.lastSweep = now;
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment();
+      if (!a || a.gone) continue;
+      const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws);
+      const last = Math.max(a.joined, pinged ? pinged.getTime() : 0);
+      if (now - last > STALE_MS) this.leave(ws);
     }
   }
 

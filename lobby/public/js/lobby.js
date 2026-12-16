@@ -38,7 +38,15 @@ const store = {
   },
 };
 
-let last = store.get('lobby-last', {});
+/** When each game was last opened ({ id: time }); anything damaged in the save is skipped. */
+function loadLast() {
+  const j = store.get('lobby-last', {});
+  const out = {};
+  if (j && typeof j === 'object' && !Array.isArray(j))
+    for (const g of GAMES) if (Number.isFinite(j[g.id]) && j[g.id] > 0) out[g.id] = j[g.id];
+  return out;
+}
+let last = loadLast();
 function ago(t) {
   const s = (Date.now() - t) / 1000;
   if (s < 90) return 'just now';
@@ -147,6 +155,13 @@ function select(i, { focus = false, smooth = true } = {}) {
 }
 $('share').innerHTML = `${SHARE}Invite`;
 select(cur, { smooth: false });
+// back from a game through the back/forward cache: refresh "Played … ago"
+addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  last = loadLast();
+  shown = '';
+  select(cur, { smooth: false });
+});
 
 $('list').addEventListener('click', (e) => {
   const c = e.target.closest('.gc[data-i]');
@@ -269,7 +284,9 @@ tick();
   } catch (e) {}
   try {
     id = localStorage.getItem('na-visitor');
-    if (!id && crypto.randomUUID) localStorage.setItem('na-visitor', (id = crypto.randomUUID()));
+    // a damaged id would never be counted (the server only takes UUIDs), so make a fresh one
+    if (!/^[a-f0-9-]{36}$/.test(id || '') && crypto.randomUUID)
+      localStorage.setItem('na-visitor', (id = crypto.randomUUID()));
   } catch (e) {}
   fetch('/api/visit', {
     method: 'POST',
@@ -332,12 +349,15 @@ addEventListener('keydown', (e) => {
 
 /* ---- controller: D-pad picks a game, A play, X about, Y invite, B close ---- */
 {
-  let prev = [],
+  let prev = null,
     next = 0;
+  // coming back from a game (also from the back/forward cache): a button still held is not a new press
+  addEventListener('pageshow', () => (prev = null));
   function poll(now) {
     requestAnimationFrame(poll);
     const g = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find((x) => x && x.connected);
     if (!g) return;
+    if (!prev) prev = g.buttons.map((x) => x.pressed);
     const b = (i) => !!(g.buttons[i] && g.buttons[i].pressed);
     const hit = (i) => b(i) && !prev[i];
     const ax = g.axes[0] || 0,

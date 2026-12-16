@@ -229,6 +229,10 @@ $('reload').addEventListener('click', () => location.reload());
     (e) => {
       if (editing || e.target.closest('.tb')) return;
       e.preventDefault();
+      // a finger whose touchend never came (the app was switched mid-touch) must not keep the stick
+      const on = (id) => [...e.touches].some((t) => t.identifier === id);
+      if (sid !== null && !on(sid)) end({ changedTouches: [{ identifier: sid }] });
+      if (lid !== null && !on(lid)) lid = null;
       for (const t of e.changedTouches) {
         let fx = false;
         if (SET.stick) {
@@ -289,7 +293,7 @@ $('reload').addEventListener('click', () => location.reload());
     },
     { passive: false },
   );
-  const end = (e) => {
+  function end(e) {
     for (const t of e.changedTouches) {
       if (t.identifier === sid) {
         sid = null;
@@ -299,7 +303,7 @@ $('reload').addEventListener('click', () => location.reload());
       }
       if (t.identifier === lid) lid = null;
     }
-  };
+  }
   tz.addEventListener('touchend', end);
   tz.addEventListener('touchcancel', end);
   const hold = (id, down, up) => {

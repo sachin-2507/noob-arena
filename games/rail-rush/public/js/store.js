@@ -1,5 +1,5 @@
 // Safe localStorage persistence for Rail Rush coins, unlocks, upgrades and missions.
-import { MAX_UPGRADE_LVL, RUNNERS, BOARDS } from './data.js';
+import { MAX_UPGRADE_LVL, RUNNERS, BOARDS, MISSION_TEMPLATES } from './data.js';
 import { clamp, createMissions } from './rules.js';
 
 const KEY = 'rail-rush-save-v1';
@@ -54,16 +54,35 @@ export function loadSave() {
       }
     }
 
-    const validMissions = Array.isArray(raw.missions)
-      ? raw.missions.filter(
-          (m) =>
-            m && typeof m.label === 'string' && typeof m.target === 'number' && typeof m.event === 'string',
-        )
-      : [];
-    const missions =
-      validMissions.length >= 3
-        ? validMissions.slice(0, 3)
-        : validMissions.concat(createMissions(Math.random, 3 - validMissions.length));
+    // Missions are rebuilt from the game's own templates (only the progress comes from the save), so
+    // a damaged or old save can't show odd goals or rewards; missing ones are filled with new goals.
+    const missions = [];
+    for (const m of Array.isArray(raw.missions) ? raw.missions : []) {
+      if (missions.length >= 3 || !m || typeof m.id !== 'string') continue;
+      const tpl = MISSION_TEMPLATES.find((t) => t.event === m.event);
+      const tier = Number(m.id.split('-').pop());
+      if (!tpl || !Number.isInteger(tier) || !(tier >= 0 && tier < tpl.targets.length)) continue;
+      if (missions.some((x) => x.event === tpl.event)) continue;
+      const target = tpl.targets[tier];
+      const progress = Math.min(target, cleanNum(m.progress, 0));
+      if (progress >= target) continue; // finished: it gets replaced below
+      missions.push({
+        id: `${tpl.event}-${tier}`,
+        event: tpl.event,
+        label: tpl.label(target),
+        target,
+        progress,
+        reward: tpl.reward + tier * 60,
+        done: false,
+      });
+    }
+    missions.push(
+      ...createMissions(
+        Math.random,
+        3 - missions.length,
+        missions.map((m) => m.event),
+      ),
+    );
 
     return {
       bestScore: cleanNum(raw.bestScore, 0),

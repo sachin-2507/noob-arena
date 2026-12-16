@@ -1016,8 +1016,9 @@ function frame(now) {
   requestAnimationFrame(frame);
   tick(now);
 }
-/** One frame: input, network, physics steps, drawing and the HUD. now: ms (rAF time). */
-function tick(now) {
+/** One frame: input, network, physics steps, drawing and the HUD. now: ms (rAF time).
+ *  bg: a timer tick while the page gets no frames (online host only): no drawing, and my jet brakes. */
+function tick(now, bg = false) {
   const raw = Math.max(0, now - last);
   last = now;
   const dt = Math.min(MAX_BACKLOG, raw / 1000);
@@ -1025,12 +1026,17 @@ function tick(now) {
   if (raw > 0 && raw < 250) fps = fps * 0.95 + (1000 / raw) * 0.05;
   try {
     const inp = read(dt);
+    if (bg) {
+      inp.steer = 0;
+      inp.boost = false;
+      inp.brake = true;
+    }
     if (race) {
       if (dbg.auto && race.player && !race.player.done) autopilot(inp);
       pumpNet();
       stepRace(dt, inp);
       raceFrame(dt);
-      if (!gpu.lost) {
+      if (!gpu.lost && !bg) {
         renderer.render(world.scene, camera);
       }
       UI.hud(race, Math.min(0.1, dt), fps);
@@ -1053,6 +1059,17 @@ function tick(now) {
   }
 }
 requestAnimationFrame(frame);
+// Browsers stop animation frames in background tabs. In an online race the host runs the bots for
+// everyone, so while its frames are stopped it keeps the race going on a timer.
+setInterval(() => {
+  if (!race || !raceCfg || !raceCfg.online || !net.isHost) return;
+  const now = performance.now();
+  if (now - last < 300) return; // frames are running
+  // timers in a background tab may only fire once a second: catch up in steps the loop accepts
+  for (let t = Math.min(now, last + 2000), n = 0; last < t && n < 12; n++)
+    tick(Math.min(t, last + MAX_BACKLOG * 1000 - 1), true);
+  last = now;
+}, 100);
 
 // Test helper (localhost with ?debug): steer like a bot so a whole race can run by itself.
 function autopilot(inp) {

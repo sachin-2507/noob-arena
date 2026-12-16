@@ -25,6 +25,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const STEP = 1 / 60;
 const KEY = 'saddle-smash';
 const COARSE = matchMedia('(pointer: coarse)').matches;
+if (location.pathname.startsWith('/play/')) $('lobbyLink').href = '/';
 
 // ---------- saved settings and rider
 function load() {
@@ -34,23 +35,32 @@ function load() {
     return {};
   }
 }
-const save = Object.assign(
-  {
-    name: '',
-    coat: 0,
-    silk: 0,
-    level: 1,
-    sound: 1,
-    vib: 1,
-    tilt: 0,
-    cam: 0,
-    gfx: COARSE ? 0 : 1,
-    best: null,
-    wins: 0,
-    races: 0,
-  },
-  load(),
-);
+const save = {
+  name: '',
+  coat: 0,
+  silk: 0,
+  level: 1,
+  sound: 1,
+  vib: 1,
+  tilt: 0,
+  cam: 0,
+  gfx: COARSE ? 0 : 1,
+  best: null,
+  wins: 0,
+  races: 0,
+};
+{
+  // only values the menus could have saved: a damaged save falls back to the defaults, field by field
+  const j = load();
+  const int = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
+  if (typeof j.name === 'string') save.name = j.name.replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 14);
+  if (int(j.coat, COATS.length)) save.coat = j.coat;
+  if (int(j.silk, SILKS.length)) save.silk = j.silk;
+  if (int(j.level, 3)) save.level = j.level;
+  for (const k of ['sound', 'vib', 'tilt', 'cam', 'gfx']) if (int(j[k], 2)) save[k] = j[k];
+  if (Number.isFinite(j.best) && j.best > 0) save.best = j.best;
+  for (const k of ['wins', 'races']) if (int(j[k], 1e9)) save[k] = j[k];
+}
 const store = () => {
   try {
     localStorage.setItem(KEY, JSON.stringify(save));

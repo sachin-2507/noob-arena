@@ -124,16 +124,20 @@ for (const b of document.querySelectorAll('.screen .back'))
   });
 
 /* ================= solo setup ================= */
-const soloOpts = {
-  players: 4,
-  mode: 'classic',
-  level: 'normal',
-  ...JSON.parse(localStorage.getItem('ludo-solo') || '{}'),
-};
+const soloOpts = { players: 4, mode: 'classic', level: 'normal' };
+try {
+  // only values the buttons can set: a damaged save must not start a 7-player game
+  const j = JSON.parse(localStorage.getItem('ludo-solo') || '{}') || {};
+  if ([2, 3, 4].includes(j.players)) soloOpts.players = j.players;
+  if (['classic', 'quick'].includes(j.mode)) soloOpts.mode = j.mode;
+  if (['easy', 'normal', 'hard'].includes(j.level)) soloOpts.level = j.level;
+} catch {}
 function renderSolo() {
   segs($('solo'), 'data-opt', soloOpts, (k, v) => {
     soloOpts[k] = k === 'players' ? +v : v;
-    localStorage.setItem('ludo-solo', JSON.stringify(soloOpts));
+    try {
+      localStorage.setItem('ludo-solo', JSON.stringify(soloOpts));
+    } catch {}
     renderSolo();
   });
 }
@@ -544,7 +548,7 @@ addEventListener('keydown', (e) => {
 });
 
 /* controller */
-let padPrev = [],
+let padPrev = null, // null until the pad is first seen: buttons already held then are not presses
   padRep = 0;
 function focusables() {
   const root = [...document.querySelectorAll('.overlay')].find((o) => !o.hidden) || $(cur);
@@ -565,6 +569,7 @@ function pollPad(dt) {
   const gp = [...(navigator.getGamepads?.() || [])].find((g) => g && g.connected);
   if (!gp) return;
   const b = gp.buttons.map((x) => x.pressed || x.value > 0.5);
+  if (!padPrev) padPrev = b;
   const ax = gp.axes[0] || 0,
     ay = gp.axes[1] || 0;
   const dir =
@@ -582,14 +587,19 @@ function pollPad(dt) {
   if (pressed(5)) cycle(1);
   if (pressed(0)) {
     if (inGame) act();
-    else
-      (document.activeElement && document.activeElement !== document.body
-        ? document.activeElement
-        : focusables()[0]
-      )?.click();
+    else if (document.activeElement && document.activeElement !== document.body)
+      document.activeElement.click();
+    else {
+      // nothing picked yet: highlight the first button rather than press something unseen (like "All games")
+      const f = focusables();
+      (f.find((x) => x.tagName === 'BUTTON') || f[0])?.focus();
+    }
   }
   if (pressed(1)) padBack();
-  if (pressed(9)) (inGame ? openPause : closePause)();
+  if (pressed(9)) {
+    if (inGame) openPause();
+    else if (!$('pause').hidden) closePause();
+  }
   padPrev = b;
 }
 addEventListener('gamepadconnected', () => toast('Controller connected: A to roll, D-pad to pick a token'));
@@ -609,7 +619,8 @@ function openPause() {
 }
 function closePause() {
   $('pause').hidden = true;
-  if (G?.mode === 'solo' && G.s.phase !== 'over') G.driver.next(0);
+  if (!G) return;
+  if (G.mode === 'solo' && G.s.phase !== 'over') G.driver.next(0);
   idle();
 }
 $('resume').onclick = closePause;
@@ -870,7 +881,15 @@ function onNet(m) {
       bots: m.bots,
       maxWatchers: m.maxWatchers,
     });
-    if (G?.mode === 'online') {
+    if (G?.mode === 'online' && !m.playing && G.srvPhase && G.srvPhase !== 'over') {
+      // the room has no game any more (the server restarted mid-game): back to the room screen
+      // instead of waiting forever on a turn nobody will play
+      $('pause').hidden = $('over').hidden = true;
+      G = null;
+      show('online');
+      renderRoom();
+      toast('The game was reset. Start a new one.', 3500);
+    } else if (G?.mode === 'online') {
       G.offline = new Set(m.people.filter((p) => p.gone && p.color !== null).map((p) => p.color));
       G.isHost = m.people.find((p) => p.pid === pid)?.host;
       G.watching = m.people.filter((p) => p.watch && !p.gone).length;
@@ -880,6 +899,7 @@ function onNet(m) {
   } else if (m.t === 'game') {
     if (!G || G.mode !== 'online' || G.s?.id !== m.s.id) startOnline(m.s);
     else receive(m.s, m.a);
+    if (G) G.srvPhase = m.s.phase; // the server's latest, ahead of the animations
   } else if (m.t === 'emote') {
     if (G?.mode !== 'online' && cur !== 'online') return;
     if (m.color !== null && G?.mode === 'online') showEmote(m.color, m.e);
@@ -1154,6 +1174,7 @@ function drawFx(dt) {
 let last = performance.now(),
   fxDirty = false;
 function frame(now) {
+  requestAnimationFrame(frame); // first, so one bad frame can never stop the loop
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   const t = now / 1000;
@@ -1171,7 +1192,6 @@ function frame(now) {
     drawFx(dt); // one extra pass after the last bit clears the canvas
     fxDirty = bits.length > 0;
   }
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 

@@ -348,7 +348,7 @@ function updLoot(dt) {
     }
     if (it.t > 90 && items[i] === it && isHost()) removeItem(it);
   }
-  if (state === 'play' && isHost()) {
+  if ((state === 'play' || (state === 'paused' && NET.on)) && isHost()) {
     supplyT -= dt;
     if (supplyT <= 0 && !supply) {
       supplyT = 55;

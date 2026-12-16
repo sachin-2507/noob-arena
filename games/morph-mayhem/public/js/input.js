@@ -147,6 +147,10 @@ const touch = { sid: null, sx: 0, sy: 0, mx: 0, my: 0, lid: null, lx: 0, ly: 0 }
       e.preventDefault();
       initAudio();
       setInputMode('touch');
+      // a finger whose touchend never came (the app was switched mid-touch) must not keep the stick
+      const on = (id) => [...e.touches].some((t) => t.identifier === id);
+      if (touch.sid !== null && !on(touch.sid)) end({ changedTouches: [{ identifier: touch.sid }] });
+      if (touch.lid !== null && !on(touch.lid)) touch.lid = null;
       for (const t of e.changedTouches) {
         if (touch.sid === null && t.clientX < innerWidth * 0.45) {
           touch.sid = t.identifier;
@@ -198,7 +202,7 @@ const touch = { sid: null, sx: 0, sy: 0, mx: 0, my: 0, lid: null, lx: 0, ly: 0 }
     },
     { passive: false },
   );
-  const end = (e) => {
+  function end(e) {
     for (const t of e.changedTouches) {
       if (t.identifier === touch.sid) {
         touch.sid = null;
@@ -207,7 +211,7 @@ const touch = { sid: null, sx: 0, sy: 0, mx: 0, my: 0, lid: null, lx: 0, ly: 0 }
       }
       if (t.identifier === touch.lid) touch.lid = null;
     }
-  };
+  }
   zone.addEventListener('touchend', end);
   zone.addEventListener('touchcancel', end);
   for (const el of document.querySelectorAll('[data-btn]')) {
@@ -266,7 +270,17 @@ function pollPads() {
       ly = dz(p.axes[1] || 0),
       rx = dz(p.axes[2] || 0),
       ry = dz(p.axes[3] || 0);
-    const prev = padPrev[p.index] || (padPrev[p.index] = {});
+    if (!padPrev[p.index]) {
+      // first sight of this controller: buttons already held (A from the lobby) aren't presses
+      const first = (padPrev[p.index] = {});
+      p.buttons.forEach((b, i) => {
+        const on = b.pressed || b.value > 0.5;
+        first[i] = on;
+        if (PAD[i]) first['n' + PAD[i]] = first['n' + PAD[i]] || on;
+      });
+      continue;
+    }
+    const prev = padPrev[p.index];
     let any = Math.abs(lx) + Math.abs(ly) + Math.abs(rx) + Math.abs(ry) > 0.3;
     if (lx || ly) padMove = [lx, -ly];
     if (rx || ry) {

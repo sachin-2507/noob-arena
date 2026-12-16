@@ -180,8 +180,14 @@ function trackMission(event, amount = 1, absolute = false) {
   }
   audio.missionComplete();
   // Replace completed missions immediately so the player always has fresh goals
-  const fresh = createMissions(Math.random, done.length);
-  save.missions = save.missions.filter((m) => !m.done).concat(fresh);
+  const left = save.missions.filter((m) => !m.done);
+  save.missions = left.concat(
+    createMissions(
+      Math.random,
+      done.length,
+      left.map((m) => m.event),
+    ),
+  );
   writeSave(save);
 }
 
@@ -885,6 +891,117 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// ---------- controller in menus
+// D-pad / left stick moves between buttons, A presses, B goes back (or resumes), Start plays from the menu
+// and runs again from the results. Gameplay reads the pad in input.js.
+const MENU_SCREENS = ['menu', 'shop', 'missions', 'how', 'pause', 'end'];
+const MENU_BACK = { shop: 'shopBack', missions: 'missBack', how: 'howBack', pause: 'resumeBtn' };
+let padPrevM = null; // null until the first poll, so buttons held then (from the lobby) aren't presses
+let padNav = { dir: '', t: 0 };
+let padEl = null;
+let padKey = '';
+let padUsed = false;
+let padScreen = '';
+let padScreenAt = 0;
+const padKeyOf = (el) =>
+  el.id ||
+  (el.dataset.tab && 't:' + el.dataset.tab) ||
+  (el.dataset.kind && 'b:' + el.dataset.id) ||
+  (el.dataset.previewId && 'r:' + el.dataset.previewId) ||
+  '';
+function padItems(root) {
+  return [...root.querySelectorAll('button, a[href], .shopRow[data-preview-kind]')].filter(
+    (el) => !el.disabled && el.offsetParent !== null,
+  );
+}
+function setPadFocus(el) {
+  padEl?.classList.remove('padFocus');
+  padEl = el;
+  padKey = el ? padKeyOf(el) : '';
+  if (!el) return;
+  el.classList.add('padFocus');
+  el.scrollIntoView({ block: 'nearest' });
+}
+function padMove(dir, items) {
+  if (!padEl) return setPadFocus(items.find((el) => el.classList.contains('playBtn')) || items[0]);
+  const a = padEl.getBoundingClientRect();
+  const ax = a.left + a.width / 2;
+  const ay = a.top + a.height / 2;
+  let best = null;
+  let bd = Infinity;
+  for (const el of items) {
+    if (el === padEl) continue;
+    const b = el.getBoundingClientRect();
+    const dx = b.left + b.width / 2 - ax;
+    const dy = b.top + b.height / 2 - ay;
+    const ok = dir === 'up' ? dy < -4 : dir === 'down' ? dy > 4 : dir === 'left' ? dx < -4 : dx > 4;
+    if (!ok) continue;
+    const vert = dir === 'up' || dir === 'down';
+    const d = (vert ? Math.abs(dy) : Math.abs(dx)) + (vert ? Math.abs(dx) : Math.abs(dy)) * 2;
+    if (d < bd) {
+      bd = d;
+      best = el;
+    }
+  }
+  if (best) {
+    setPadFocus(best);
+    audio.lane();
+  }
+}
+function pollMenuPad(dt) {
+  const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find((g) => g && g.connected);
+  if (!gp) return;
+  const b = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  if (!padPrevM) padPrevM = gp.buttons.map((_, i) => b(i));
+  const hit = (i) => b(i) && !padPrevM[i];
+  const ax = gp.axes[0] || 0;
+  const ay = gp.axes[1] || 0;
+  if (gp.buttons.some((_, i) => hit(i)) || Math.abs(ax) > 0.5 || Math.abs(ay) > 0.5) padUsed = true;
+  const name = phase === 'play' || phase === 'countdown' ? '' : MENU_SCREENS.find((id) => !$(id).hidden);
+  if (name !== padScreen) {
+    padScreen = name;
+    padScreenAt = performance.now();
+  }
+  // a fresh screen ignores presses for a moment (mashing jump as you crash shouldn't skip the results)
+  const settled = performance.now() - padScreenAt > 450;
+  if (name) {
+    const items = padItems($(name));
+    if (padEl && !items.includes(padEl)) {
+      // the screen changed or was redrawn: keep the same item if it is still there
+      const same = padKey && items.find((el) => padKeyOf(el) === padKey);
+      setPadFocus(same || null);
+    }
+    if (padUsed && !padEl) setPadFocus(items.find((el) => el.classList.contains('playBtn')) || items[0]);
+    let dir = '';
+    if (b(12) || ay < -0.6) dir = 'up';
+    else if (b(13) || ay > 0.6) dir = 'down';
+    else if (b(14) || ax < -0.6) dir = 'left';
+    else if (b(15) || ax > 0.6) dir = 'right';
+    if (dir) {
+      if (dir !== padNav.dir) {
+        padNav = { dir, t: 0.4 };
+        padMove(dir, items);
+      } else if ((padNav.t -= dt) <= 0) {
+        padNav.t = 0.14;
+        padMove(dir, items);
+      }
+    } else padNav.dir = '';
+    if (settled) {
+      if (hit(0) && padEl) {
+        audio.unlock();
+        padEl.click();
+      } else if (hit(1) && MENU_BACK[name]) $(MENU_BACK[name]).click();
+      else if (hit(9) && name === 'menu') $('playBtn').click();
+      else if (hit(9) && name === 'end') $('againBtn').click();
+    }
+  } else if (padEl) setPadFocus(null);
+  padPrevM = gp.buttons.map((_, i) => b(i));
+}
+addEventListener('pointerdown', () => {
+  padUsed = false;
+  setPadFocus(null);
+});
+
 // Animation loop
 let lastTs = performance.now();
 refreshMenuMeta();
@@ -895,6 +1012,7 @@ function loop(now) {
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
   lastTs = now;
   input.pollGamepad();
+  pollMenuPad(dt);
 
   if (phase === 'play') {
     updateRun(dt);

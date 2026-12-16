@@ -385,6 +385,22 @@ export function makeJet(def, color, opts = {}) {
     dark.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hoop), low ? 8 : 12, 0.024, 5));
   }
 
+  // the pilot under the glass, as in a real fighter: a helmet in the team (paint) colour with a dark visor down, the
+  // shoulders of the flight suit and the ejection seat's headrest behind (merged into the hull, no draw call)
+  {
+    const pz = 0.98 * len,
+      seg = low ? 8 : 14;
+    body.push(new THREE.SphereGeometry(0.1, seg, seg - 4).scale(1, 1.04, 1.12).translate(0, 0.46, pz));
+    dark.push(
+      new THREE.SphereGeometry(0.103, seg, 6, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.36, Math.PI * 0.3)
+        .scale(1, 1.04, 1.12)
+        .translate(0, 0.46, pz), // the visor, over the front of the helmet
+      new THREE.BoxGeometry(0.06, 0.05, 0.05).translate(0, 0.39, pz + 0.1), // oxygen mask
+      new THREE.BoxGeometry(0.38, 0.12, 0.2).translate(0, 0.33, pz - 0.04), // shoulders
+      new THREE.BoxGeometry(0.22, 0.3, 0.07).translate(0, 0.45, pz - 0.17), // seat headrest
+    );
+  }
+
   // engines: housings and rims in dark metal; flames and glow go in the lamps mesh
   const ex = sh.engines === 3 ? [-0.78, 0, 0.78] : [-0.62, 0.62];
   const tailZ = -2.95 * len;
@@ -502,14 +518,20 @@ export function makeJet(def, color, opts = {}) {
   const glass = low
     ? new THREE.MeshStandardMaterial({ color: 0x0c1a2c, metalness: 1, roughness: 0.06 })
     : new THREE.MeshPhysicalMaterial({
-        color: 0x14130c,
-        metalness: 0.9,
+        color: 0x1c180c,
+        metalness: 0.75,
         roughness: 0.05,
         iridescence: 1,
         iridescenceIOR: 1.6,
         iridescenceThicknessRange: [260, 480],
+        // tinted but see-through, so the pilot shows inside (the low setting keeps it solid)
+        transparent: true,
+        opacity: 0.62,
+        depthWrite: false,
       });
-  ship.add(new THREE.Mesh(ck, glass));
+  const canopy = new THREE.Mesh(ck, glass);
+  canopy.renderOrder = 1;
+  ship.add(canopy);
   ship.add(flames);
 
   // blue glow on the road under the jet

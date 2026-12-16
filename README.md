@@ -7,6 +7,7 @@ tablet, laptop or with a controller.
 
 | Game                                    | What it is                                                                                           | Live                                            |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [Squad Surge](games/squad-surge/)       | 3D superhero co-op: four heroes against robot armies and a giant mech, with bots or friends online.  | <https://squad-surge.noob-arena.workers.dev>    |
 | [8 Ball Pool](games/pool/)              | 8-ball pool against the computer, pass-and-play, or online with a friend.                            | <https://pool.noob-arena.workers.dev>           |
 | [Carrom](games/carrom/)                 | Classic carrom: pocket your coins and cover the queen. Computer, pass-and-play or online.            | <https://carrom.noob-arena.workers.dev>         |
 | [Chess](games/chess/)                   | Chess with every rule. Four computer levels, pass-and-play, or online with clocks.                   | <https://chess.noob-arena.workers.dev>          |
@@ -39,6 +40,7 @@ noob-arena/
 │   ├── jet-rush/              3D hover-jet racing, with test/ for the tracks and maths
 │   ├── palmora/               open-world city (three.js, single player, no Durable Objects)
 │   ├── saddle-smash/          3D horse race (three.js, bots), with test/ for the race physics
+│   ├── squad-surge/           3D superhero co-op (three.js, bots, online rooms), test/ plays whole missions
 │   ├── pool/, carrom/         8 Ball Pool and Carrom: deterministic physics, bots, online rooms, test/
 │   ├── chess/, sudoku/        Chess (rules engine, bot, online clocks) and Sudoku (generator), test/
 │   └── ludo/                  same layout, plus test/ for the rules and bots

@@ -6,6 +6,34 @@
    (a few short lines) and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'squad-surge',
+    name: 'Squad Surge',
+    url: 'https://squad-surge.noob-arena.workers.dev/',
+    path: '/play/squad-surge/',
+    img: '/img/squad-surge.jpg',
+    genre: '3D superhero co-op',
+    pitch:
+      'Four superheroes, one city at night and an army of robots. Team up with bots or up to three friends online and take down a giant mech.',
+    tags: ['online', 'players:1–4', 'phone', 'pad', 'kb'],
+    added: '2026-12-16',
+    about: {
+      goal: 'Clear four missions as a squad of four heroes: hold off robot waves, protect power pylons, guard an evac zone, then bring down the WARDEN-9 titan.',
+      how: [
+        'Pick a hero. Volt is fast lightning, Bulwark is a hard-light tank, Gravia throws enemies and cars around, and Morph turns into a beast or a raptor.',
+        'Every hero has a basic attack, two powers on cooldowns and an ultimate that charges as you deal damage.',
+        'Bots fill any empty seat. Online, up to four players share a room code; the host runs the robots.',
+        'A downed hero gets back up if a teammate holds revive next to them. If the whole squad goes down, the mission fails.',
+        'The titan shrugs off most damage. Hurt it enough and it staggers, exposing its core. Watch the red rings on the ground.',
+      ],
+      controls: {
+        phone:
+          'Left stick moves, drag on the right to look. Buttons for attack, both powers, ultimate, jump and revive.',
+        pad: 'Left stick moves, right stick aims. RT or X attacks, LB and RB powers, Y (or LB + RB) ultimate, A jumps, B revives, Start pauses.',
+        kb: 'WASD move, mouse aims, left click attacks. Q and E (or middle and right click) are powers, R ultimate, Space jump, Shift sprint, G revive, Tab scores, Esc pauses.',
+      },
+    },
+  },
+  {
     id: 'pool',
     name: '8 Ball Pool',
     url: 'https://pool.noob-arena.workers.dev/',

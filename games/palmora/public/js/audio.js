@@ -13,15 +13,15 @@ if (SET.vMusic === undefined) SET.vMusic = 0.7;
 if (SET.vAmb === undefined) SET.vAmb = 0.8;
 const UI_BUS = { sfx: null, amb: null, music: null, ambLP: null };
 function initAudio() {
-  if (AC) {
-    if (AC.state === 'suspended') AC.resume();
-    return;
-  }
+  UI_unlockAudio();
+  if (AC) return;
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
   } catch (e) {
     return;
   }
+  // iPhones can create the context already paused, even inside a tap
+  UI_unlockAudio();
   const comp = AC.createDynamicsCompressor();
   comp.threshold.value = -16;
   comp.knee.value = 12;
@@ -244,6 +244,72 @@ function initAudio() {
   RADIO.bus.connect(rf).connect(UI_BUS.music);
   RADIO.filter = rf;
 }
+/* iPhone and iPad (Safari) only play web audio when it is started from a tap, pause it after a call,
+   an app switch or the lock screen (state "suspended" or "interrupted"), and mute it with the
+   ring/silent switch. So: every tap restarts a paused context, and the page asks to be treated as
+   media playback, which the silent switch does not mute. */
+let UI_silentEl = null;
+function UI_unlockAudio() {
+  // iOS 17+: say this page plays media, so the silent switch does not mute the game
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'playback')
+      navigator.audioSession.type = 'playback';
+  } catch (e) {}
+  // older iOS: a looping silent <audio> element switches the page to media playback the same way
+  if (
+    !navigator.audioSession &&
+    /iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) &&
+    'ontouchend' in document
+  ) {
+    if (!UI_silentEl) {
+      // half a second of 8 kHz 8-bit silence, built here so there is no file to load
+      const n = 4000,
+        b = new Uint8Array(44 + n),
+        dv = new DataView(b.buffer),
+        str = (o, t) => [...t].forEach((c, i) => (b[o + i] = c.charCodeAt(0)));
+      str(0, 'RIFF');
+      dv.setUint32(4, 36 + n, true);
+      str(8, 'WAVEfmt ');
+      dv.setUint32(16, 16, true);
+      dv.setUint16(20, 1, true);
+      dv.setUint16(22, 1, true);
+      dv.setUint32(24, 8000, true);
+      dv.setUint32(28, 8000, true);
+      dv.setUint16(32, 1, true);
+      dv.setUint16(34, 8, true);
+      str(36, 'data');
+      dv.setUint32(40, n, true);
+      b.fill(128, 44);
+      UI_silentEl = new Audio(URL.createObjectURL(new Blob([b], { type: 'audio/wav' })));
+      UI_silentEl.loop = true;
+      UI_silentEl.setAttribute('playsinline', '');
+    }
+    if (UI_silentEl.paused && !document.hidden) UI_silentEl.play().catch(() => {});
+  }
+  if (!AC || AC.state === 'running' || document.hidden) return;
+  const p = AC.resume();
+  if (p && p.catch) p.catch(() => {});
+  // older Safari also wants a sound started inside the tap itself: one silent sample does it
+  try {
+    const s = AC.createBufferSource();
+    s.buffer = AC.createBuffer(1, 1, 22050);
+    s.connect(AC.destination);
+    s.start(0);
+  } catch (e) {}
+}
+for (const ev of ['touchend', 'pointerup', 'click', 'keydown'])
+  addEventListener(
+    ev,
+    () => ((AC && AC.state !== 'running') || (UI_silentEl && UI_silentEl.paused)) && UI_unlockAudio(),
+    true,
+  );
+// the silent element must stop when the game is hidden, or the phone shows it as playing media
+document.addEventListener('visibilitychange', () => {
+  if (UI_silentEl) {
+    if (document.hidden) UI_silentEl.pause();
+    else if (AC) UI_silentEl.play().catch(() => {});
+  }
+});
 function setVolume(v) {
   SET.volume = v;
   if (MASTER) MASTER.gain.setTargetAtTime(v, AC.currentTime, 0.05);

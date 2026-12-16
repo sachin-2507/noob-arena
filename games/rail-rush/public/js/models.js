@@ -951,62 +951,76 @@ export function createTrain(kind, colorIdx, tex, isOncoming = false) {
   return g;
 }
 
+// Barrier shapes are built once and shared by every barrier (merged per material), instead of about nine
+// new geometries per barrier spawned and freed again mid-run.
+let BKIT = null;
+function barrierKit() {
+  if (BKIT) return BKIT;
+  const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  // a warning lamp as on a real barricade: a dark housing with the amber lens dome on top
+  const housing = (x, y) => new THREE.CylinderGeometry(0.07, 0.085, 0.1, 10).translate(x, y + 0.05, 0);
+  const lens = (x, y) => new THREE.SphereGeometry(0.095, 10, 8).scale(1, 0.85, 1).translate(x, y + 0.15, 0);
+  // low barrier: an A-frame barricade (as on a real street): each end stands on two splayed legs tied by a
+  // spreader bar, the striped board on top
+  const lowFrame = [box(2.2, 0.1, 0.14, 0, 0.42, 0)];
+  const lowLens = [];
+  const topY = LOW_BARRIER_H - 0.2,
+    th = 0.3,
+    legL = topY / Math.cos(th);
+  for (const dx of [-1.06, 1.06]) {
+    for (const sz of [-1, 1])
+      lowFrame.push(
+        new THREE.BoxGeometry(0.12, legL, 0.1)
+          .rotateX(-sz * th)
+          .translate(dx, topY / 2, (sz * Math.sin(th) * legL) / 2),
+      );
+    const spread = 2 * (topY - 0.3) * Math.tan(th);
+    lowFrame.push(box(0.07, 0.07, spread, dx, 0.3, 0), housing(dx, LOW_BARRIER_H));
+    lowLens.push(lens(dx, LOW_BARRIER_H));
+  }
+  // high barrier: a gantry on two posts with base plates, a lamp on each post
+  const h = HIGH_BARRIER_TOP - HIGH_BARRIER_BOT;
+  const highFrame = [],
+    highLens = [];
+  for (const dx of [-1.26, 1.26]) {
+    highFrame.push(
+      box(0.2, HIGH_BARRIER_TOP, 0.28, dx, HIGH_BARRIER_TOP * 0.5, 0),
+      box(0.38, 0.14, 0.64, dx, 0.07, 0),
+      housing(dx, HIGH_BARRIER_TOP),
+    );
+    highLens.push(lens(dx, HIGH_BARRIER_TOP));
+  }
+  BKIT = {
+    lowBoard: box(2.68, 0.66, 0.34, 0, LOW_BARRIER_H - 0.33, 0),
+    lowFrame: mergeParts(lowFrame),
+    lowLens: mergeParts(lowLens),
+    highSign: box(2.74, h, 0.38, 0, HIGH_BARRIER_BOT + h * 0.5, 0),
+    highLed: box(2.56, 0.08, 0.42, 0, HIGH_BARRIER_BOT + 0.04, 0), // bottom clearance strip, readable at speed
+    highFrame: mergeParts(highFrame),
+    highLens: mergeParts(highLens),
+  };
+  for (const v of Object.values(BKIT)) SHARED_GEO.add(v);
+  return BKIT;
+}
+
 export function createBarrier(kind, tex) {
   const g = new THREE.Group();
   const tm = getTexMats(tex);
-  const stripeRed = tm.stripeRed;
-  const stripeYel = tm.stripeYel;
-  const legM = shared.barrierLegM;
-
+  const K = barrierKit();
+  const add = (geo, m, shadow) => {
+    const mesh = new THREE.Mesh(geo, m);
+    if (shadow) mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+  };
   if (kind === 'low') {
-    const board = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.66, 0.34), stripeRed);
-    board.position.y = LOW_BARRIER_H - 0.33;
-    board.castShadow = true;
-    board.receiveShadow = true;
-    g.add(board);
-
-    const midRail = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 0.14), legM);
-    midRail.position.y = 0.42;
-    g.add(midRail);
-
-    for (const dx of [-1.06, 1.06]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, LOW_BARRIER_H - 0.05, 0.3), legM);
-      leg.position.set(dx, (LOW_BARRIER_H - 0.05) * 0.5, 0);
-      leg.castShadow = true;
-      g.add(leg);
-
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.72), legM);
-      foot.position.set(dx, 0.04, 0);
-      g.add(foot);
-
-      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), shared.beaconAmberM);
-      beacon.position.set(dx, LOW_BARRIER_H + 0.1, 0);
-      g.add(beacon);
-    }
+    add(K.lowBoard, tm.stripeRed, true);
+    add(K.lowFrame, shared.barrierLegM, true);
+    add(K.lowLens, shared.beaconAmberM);
   } else {
-    // High roll-under clearance gantry with glowing amber clearance edge
-    const h = HIGH_BARRIER_TOP - HIGH_BARRIER_BOT;
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(2.74, h, 0.38), stripeYel);
-    sign.position.y = HIGH_BARRIER_BOT + h * 0.5;
-    sign.castShadow = true;
-    sign.receiveShadow = true;
-    g.add(sign);
-
-    // Bottom clearance LED strip for unmistakable high-speed roll readability
-    const ledBar = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.08, 0.42), shared.clearLedM);
-    ledBar.position.y = HIGH_BARRIER_BOT + 0.04;
-    g.add(ledBar);
-
-    for (const dx of [-1.26, 1.26]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, HIGH_BARRIER_TOP, 0.28), legM);
-      post.position.set(dx, HIGH_BARRIER_TOP * 0.5, 0);
-      post.castShadow = true;
-      g.add(post);
-
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.64), legM);
-      base.position.set(dx, 0.07, 0);
-      g.add(base);
-    }
+    add(K.highSign, tm.stripeYel, true);
+    add(K.highLed, shared.clearLedM);
+    add(K.highFrame, shared.barrierLegM, true);
+    add(K.highLens, shared.beaconAmberM);
   }
   return g;
 }

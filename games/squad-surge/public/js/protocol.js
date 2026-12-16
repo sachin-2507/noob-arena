@@ -3,7 +3,8 @@
 // decode() on arrival, so game code only ever sees the SPEC shapes. decode() also cleans up anything
 // that arrives (another player's browser is not trusted to send sane values). Pure: no DOM, no Three.js.
 //
-//   lobby   host → all   {t:'lobby', players:[{id, name, heroId, ready}], missionId, inMission}
+//   lobby   host → all   {t:'lobby', players:[{id, name, heroId, ready}], missionId, inMission, regroup?}
+//           regroup: the host pressed Play again, so results screens go back to the room
 //   pick    → host       {t:'pick', heroId}            ready → host {t:'ready', on}
 //   start   host → all   {t:'start', missionId, seed, slots:[{id|null(bot), heroId, name, botId?}], time}
 //   h       → all        {t:'h', s: heroSnapshot}      20 Hz, each client its own hero (host also its bots)
@@ -39,11 +40,12 @@ export const CHAT_PINGS = ['Go!', 'Help!', 'Nice!', 'On me!', 'Regroup!', 'Thank
 
 // ---- builders: the readable SPEC shapes ----
 
-export const lobbyMsg = (players, missionId, inMission = false) => ({
+export const lobbyMsg = (players, missionId, inMission = false, regroup = false) => ({
   t: 'lobby',
   players: players.map((p) => ({ id: p.id, name: p.name, heroId: p.heroId, ready: !!p.ready })),
   missionId,
   inMission: !!inMission,
+  ...(regroup ? { regroup: true } : {}),
 });
 export const pickMsg = (heroId) => ({ t: 'pick', heroId });
 export const readyMsg = (on) => ({ t: 'ready', on: !!on });
@@ -200,6 +202,7 @@ export function encode(m) {
         p: (m.players || []).map((p) => [p.id, p.name, p.heroId || 0, p.ready ? 1 : 0]),
         m: m.missionId,
         i: m.inMission ? 1 : 0,
+        ...(m.regroup ? { g: 1 } : {}),
       };
     case 'pick':
       return { t: 'pick', h: m.heroId };
@@ -256,7 +259,13 @@ export function decode(w) {
         if (!id) continue;
         players.push({ id, name: cleanName(p[1]) || 'Hero', heroId: heroOk(p[2]), ready: !!p[3] });
       }
-      return { t: 'lobby', players, missionId: missionOk(w.m), inMission: !!w.i };
+      return {
+        t: 'lobby',
+        players,
+        missionId: missionOk(w.m),
+        inMission: !!w.i,
+        ...(w.g ? { regroup: true } : {}),
+      };
     }
     case 'pick': {
       const heroId = heroOk(w.h);

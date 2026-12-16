@@ -225,7 +225,7 @@ function joinRoom(code) {
   });
   net.on(P.T.LOBBY, (m) => {
     lobbyView = m;
-    if (!G && mode !== 'results') showLobby();
+    if (!G && (mode !== 'results' || m.regroup)) showLobby();
   });
   net.on(P.T.REQ, (m, from) => {
     if (!net.isHost) return;
@@ -254,12 +254,14 @@ function joinRoom(code) {
   net.on(P.T.CHAT, (m, from) => feedText(`<b>${esc(net.peers.get(from) || '?')}</b> ${esc(m.text)}`, 'chat'));
   net.connect(code, myName());
 }
-function pushLobby() {
+/** regroup: Play again after an online mission, which takes every results screen back to the room
+    (other room updates leave the results alone). */
+function pushLobby(regroup = false) {
   if (!net || !net.isHost || !lobby) return;
-  const msg = P.lobbyMsg(lobby.players, lobby.missionId, !!G);
+  const msg = P.lobbyMsg(lobby.players, lobby.missionId, !!G, regroup);
   net.send(msg);
   lobbyView = msg;
-  if (!G && mode !== 'results') showLobby();
+  if (!G && (mode !== 'results' || regroup)) showLobby();
 }
 function showLobby() {
   if (!lobbyView || !net) return;
@@ -746,8 +748,10 @@ ui.on('again', () => {
   if (a.solo)
     startMission({ missionId: a.missionId, seed: (Math.random() * 1e9) >>> 0, slots: a.slots, solo: true });
   else if (net && net.isHost) {
+    // Play again online: everyone back to the room to ready up (it used to only reset the ready flags,
+    // so the button seemed to do nothing on every screen)
     lobby.players.forEach((p) => p.id !== net.id && (p.ready = false));
-    pushLobby();
+    pushLobby(true);
   }
 });
 

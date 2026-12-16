@@ -334,3 +334,9 @@ test('local net: solo host, loopback to self, broadcasts go nowhere', async () =
   assert.equal(net.status, 'offline');
   assert.ok(!net.isHost);
 });
+
+test('Play again online: a lobby message can send results screens back to the room', () => {
+  const players = [{ id: 'p1a2b3c4', name: 'Ana', heroId: 'volt', ready: false }];
+  assert.equal(roundTrip(P.lobbyMsg(players, 'blackout', false, true)).regroup, true);
+  assert.equal(roundTrip(P.lobbyMsg(players, 'blackout', false)).regroup, undefined);
+});

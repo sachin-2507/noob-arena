@@ -287,7 +287,7 @@ const TEX = HQ ? 512 : 256;
   }
   // far skyline (lost in the haze), one instanced mesh
   const n = 40,
-    far = new THREE.InstancedMesh(BOX, pbr('#9fb2cc', { rough: 0.9 }), n),
+    far = new THREE.InstancedMesh(BOX, farTowerMat(), n),
     m4 = new THREE.Matrix4();
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2,
@@ -319,6 +319,48 @@ const TEX = HQ ? 512 : 256;
       b.castShadow = b.receiveShadow = false;
     }
   }
+}
+
+/* Far towers had no windows at all: pale blank boxes behind every shot of the plaza. Faint window rows are
+   drawn in the shader from world position, so every tower gets the same 3 m floors whatever its height
+   (no texture, no extra draw call); the roof stays plain and the haze keeps them soft. */
+function farTowerMat() {
+  const m = pbr('#9fb2cc', { rough: 0.9, unique: true });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFarW;\nvarying vec3 vFarN;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vFarW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+        #else
+          vFarW = (modelMatrix * vec4(position, 1.0)).xyz;
+        #endif
+        vFarN = normal;`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFarW;\nvarying vec3 vFarN;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          float side = 1.0 - step(0.5, abs(vFarN.y));
+          float u = abs(vFarN.x) > 0.5 ? vFarW.z : vFarW.x;
+          vec2 c = vec2(u / 3.0, vFarW.y / 3.4);
+          vec2 f = fract(c);
+          vec2 aa = fwidth(c) * 1.5;
+          float win = smoothstep(0.2, 0.2 + aa.x, f.x) * (1.0 - smoothstep(0.78 - aa.x, 0.78, f.x))
+            * smoothstep(0.32, 0.32 + aa.y, f.y) * (1.0 - smoothstep(0.8 - aa.y, 0.8, f.y));
+          // a few windows catch the sky a little brighter, so the grid is not a flat pattern
+          float lit = step(0.86, fract(sin(dot(floor(c), vec2(12.9898, 78.233))) * 43758.5453));
+          float ground = step(3.0, vFarW.y);
+          diffuseColor.rgb *= mix(1.0, mix(0.68, 1.12, lit), win * side * ground);
+        }`,
+      );
+  };
+  m.customProgramCacheKey = () => 'farTower';
+  return m;
 }
 
 /* ---------- props ---------- */

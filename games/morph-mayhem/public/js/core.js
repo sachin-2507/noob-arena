@@ -149,14 +149,6 @@ sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 
-// Kept for older effect code: a three-step light ramp.
-const toonRamp = (() => {
-  const d = new Uint8Array([110, 185, 255]);
-  const t = new THREE.DataTexture(d, 3, 1, THREE.RedFormat);
-  t.minFilter = t.magFilter = THREE.NearestFilter;
-  t.needsUpdate = true;
-  return t;
-})();
 const matCache = {};
 // Realistic (physically based) material: rough = 0 shiny .. 1 matte, metal = 0 .. 1.
 function pbr(color, { rough = 0.7, metal = 0, unique, ...opts } = {}) {

@@ -159,21 +159,9 @@ function makeKiro() {
 /* Magmaw's hide: rough, dark volcanic rock split by a network of glowing lava cracks (3D Voronoi edges in
    the part's own metres, so the cracks move with the body and keep one size across parts). It was a plain
    dark red-brown that crushed to a black blob from the front. */
-function lavaHideMat(color, rough) {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: rough, flatShading: true });
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCrackP;')
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vCrackP = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));`,
-      );
-    sh.fragmentShader = sh.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        varying vec3 vCrackP;
+/* Shared GLSL: a 3D cell (Voronoi) field. mmCrackEdge is 0 on a seam between cells and grows toward each
+   cell's middle; the lava cracks and the reptile scales are both drawn from it. */
+const MM_VORONOI = `
         vec3 mmHash3(vec3 p) {
           p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
           return fract(sin(p) * 43758.5453);
@@ -190,7 +178,26 @@ function lavaHideMat(color, rough) {
                 if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
               }
           return sqrt(d2) - sqrt(d1);
-        }`,
+        }`;
+/* The part's own position in metres (its scale applied), so a pattern keeps its size on big and small parts. */
+const MM_LOCAL_P = `vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz))`;
+
+function lavaHideMat(color, rough) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: rough, flatShading: true });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCrackP;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vCrackP = position * ${MM_LOCAL_P};`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vCrackP;
+        ${MM_VORONOI}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -212,6 +219,43 @@ function lavaHideMat(color, rough) {
       );
   };
   m.customProgramCacheKey = () => 'lavaHide';
+  return m;
+}
+
+/* Reptile skin, matched to a real giant tortoise: the hide is a pavement of small domed scales with dark
+   grooves between them, each scale a slightly different shade, the grooves a touch rougher. Faded out with
+   distance so it never shimmers. */
+function scaleSkinMat(color, rough, density = 9) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: rough });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vScaleP;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvScaleP = position * ${MM_LOCAL_P};`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec3 vScaleP;\nfloat mmGroove = 0.0;\n${MM_VORONOI}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          vec3 q = vScaleP * ${density.toFixed(1)};
+          float e = mmCrackEdge(q);
+          float w = max(fwidth(e), 0.002);
+          float k = 1.0 - smoothstep(0.18, 0.45, w); // fade out when the scales get smaller than a pixel
+          mmGroove = (1.0 - smoothstep(0.03, 0.03 + w * 1.5 + 0.07, e)) * k;
+          float dome = smoothstep(0.08, 0.6, e) * k;
+          float shade = (mmHash3(floor(q * 0.5 + 0.5)).x - 0.5) * 0.14 * k;
+          diffuseColor.rgb *= (1.0 - mmGroove * 0.38) * (0.94 + dome * 0.1 + shade);
+        }`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor = min(1.0, roughnessFactor + mmGroove * 0.15);',
+      );
+  };
+  m.customProgramCacheKey = () => 'scaleSkin' + density;
   return m;
 }
 
@@ -422,8 +466,8 @@ function makeZippit() {
 function makeBoulderback() {
   const root = group(),
     body = group(root, 0, 1.0, 0);
-  const skin = pbr('#6a9a6c', { rough: 0.75 }),
-    skinD = pbr('#4c7650', { rough: 0.8 }),
+  const skin = scaleSkinMat('#6a9a6c', 0.78),
+    skinD = scaleSkinMat('#4c7650', 0.82, 6), // the bigger plates on the fore legs
     shellM = pbr('#6e6a62', { rough: 0.9, flatShading: true }),
     rock = pbr('#8f949c', { rough: 0.95, flatShading: true }),
     moss = pbr('#5a8a3a', { rough: 1, flatShading: true }),

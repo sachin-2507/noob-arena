@@ -1897,14 +1897,28 @@ function buildProps() {
   // palms along downtown and midtown sidewalks
   // (street palms and trees are placed by W_greenery, which keeps them clear of lamps and doors)
   // palm: curved trunk + drooping fronds
-  const trunkG = new THREE.CylinderGeometry(0.18, 0.32, 9, 7, 6);
-  const tp = trunkG.attributes.position;
+  // as on a real coconut palm: the trunk swells into a bulb at the foot, and a cluster of coconuts hangs
+  // just under the crown (in the trunk mesh, husk-brown from the bark texture: no extra draw calls)
+  const trunkCyl = new THREE.CylinderGeometry(0.18, 0.3, 9, 7, 7);
+  const tp = trunkCyl.attributes.position;
   for (let k = 0; k < tp.count; k++) {
-    const yy = tp.getY(k) + 4.5;
-    tp.setX(k, tp.getX(k) + 0.02 * yy * yy);
+    const yy = 9 * ((tp.getY(k) + 4.5) / 9) ** 1.7; // rings packed toward the foot, so the bulb curves
+    const flare = yy < 1.3 ? 1 + 0.55 * (1 - yy / 1.3) ** 2 : 1;
+    tp.setX(k, tp.getX(k) * flare + 0.02 * yy * yy);
+    tp.setZ(k, tp.getZ(k) * flare);
     tp.setY(k, yy);
   }
-  trunkG.computeVertexNormals();
+  trunkCyl.computeVertexNormals();
+  const nuts = [];
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + 0.4;
+    nuts.push(
+      new THREE.IcosahedronGeometry(0.15, 0)
+        .scale(1, 1.15, 1)
+        .translate(1.62 + Math.cos(a) * 0.2, 8.72 - (k % 2) * 0.12, Math.sin(a) * 0.2),
+    );
+  }
+  const trunkG = mergeGeos([trunkCyl, ...nuts]);
   const frondG = (() => {
     const geos = [];
     for (let k = 0; k < 9; k++) {
@@ -1917,6 +1931,19 @@ function buildProps() {
       }
       pg.rotateX(-Math.PI / 2 + 0.5);
       pg.rotateY((k / 9) * Math.PI * 2);
+      geos.push(pg);
+    }
+    // the young fronds in the middle of a real crown stand up before they open out and droop
+    for (let k = 0; k < 4; k++) {
+      const pg = new THREE.PlaneGeometry(1.0, 2.8, 1, 2);
+      const pp = pg.attributes.position;
+      for (let v = 0; v < pp.count; v++) {
+        const t = (pp.getY(v) + 1.4) / 2.8;
+        pp.setZ(v, -t * t * 0.6);
+        pp.setY(v, t * 2.8);
+      }
+      pg.rotateX(-Math.PI / 2 + 1.12);
+      pg.rotateY((k / 4) * Math.PI * 2 + 0.35);
       geos.push(pg);
     }
     return mergeGeos(geos);

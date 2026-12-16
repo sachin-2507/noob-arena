@@ -6,6 +6,34 @@
    (a few short lines) and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'saddle-smash',
+    name: 'Saddle Smash',
+    url: 'https://saddle-smash.noob-arena.workers.dev/',
+    path: '/play/saddle-smash/',
+    img: '/img/saddle-smash.jpg',
+    genre: '3D horse race',
+    pitch:
+      'Gallop three laps of a countryside course, jump the fences and knock rival riders out of the saddle with a padded lance and a well-aimed kick.',
+    tags: ['players:1', 'phone', 'pad', 'kb'],
+    added: '2026-12-16',
+    about: {
+      goal: 'Win a three-lap race against five riders, by being the fastest or by knocking the others off their horses on the way.',
+      how: [
+        "Hold gallop to go fast, but it uses your horse's stamina: ease off to a canter to get it back.",
+        'Turning hard at a gallop makes your horse skid, and you can slide off. Slow down before tight bends.',
+        'Press jump a few metres before each fence. Too late, too early or too slow and your horse clips it, crashes or refuses.',
+        'Poke riders near you with your lance, kick the one right beside you, and duck when someone winds up a poke at you.',
+        "Every hit shakes a rider's balance. At zero they fall off and climb back on a few seconds later.",
+      ],
+      controls: {
+        phone:
+          'Drag on the left side to steer, hold Gallop to go fast, and tap Jump, Poke, Kick and Duck. You can also steer by tilting (Settings).',
+        pad: 'Left stick steers, RT gallops, LT slows down. A jumps, X pokes, B kicks, Y ducks, Start pauses.',
+        kb: 'A/D or ←/→ steer, W or ↑ gallops, S or ↓ slows. Space jumps, J pokes, K kicks, L ducks, Esc pauses.',
+      },
+    },
+  },
+  {
     id: 'rail-rush',
     name: 'Rail Rush',
     url: 'https://rail-rush.noob-arena.workers.dev/',

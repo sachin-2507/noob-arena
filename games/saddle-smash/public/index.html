@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#2a1a10" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Saddle Smash" />
+    <meta
+      name="description"
+      content="A 3D horse race where the track is a battlefield. Gallop, jump fences and knock rival riders out of the saddle with pokes and kicks."
+    />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <title>Saddle Smash</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div id="game"></div>
+    <div id="tags"></div>
+
+    <!-- In-race display -->
+    <div id="hud" hidden>
+      <div id="hudTop">
+        <div id="place"><b id="posN">1</b><sup id="posS">st</sup><small id="posOf">/6</small></div>
+        <div id="lapBox"><b id="lapN">Lap 1/3</b><span id="raceT">0:00.0</span></div>
+        <canvas id="map" width="300" height="300" aria-hidden="true"></canvas>
+        <button id="pauseBtn" aria-label="Pause">&#10074;&#10074;</button>
+      </div>
+      <div id="bars">
+        <div class="bar" id="stamBar">
+          <span>Stamina</span><i><em id="stamF"></em></i>
+        </div>
+        <div class="bar" id="seatBar">
+          <span>Balance</span><i><em id="seatF"></em></i>
+        </div>
+      </div>
+      <div id="gait"></div>
+      <div id="feed"></div>
+      <div id="msg"></div>
+      <div id="cue"></div>
+      <div id="duckCue" hidden>Duck!</div>
+
+      <!-- touch controls -->
+      <div id="stickZone"></div>
+      <div id="stick" hidden><div id="knob"></div></div>
+      <div id="tbtns">
+        <button data-act="urge" id="bUrge" class="big">Gallop</button>
+        <button data-act="jump" id="bJump" class="big">Jump</button>
+        <button data-act="poke" id="bPoke">Poke</button>
+        <button data-act="kick" id="bKick">Kick</button>
+        <button data-act="duck" id="bDuck">Duck</button>
+      </div>
+      <div id="keysHint"></div>
+    </div>
+
+    <div id="count"></div>
+
+    <!-- Home -->
+    <section id="home" class="screen">
+      <div class="topRow">
+        <a id="lobbyLink" href="https://lobby.noob-arena.workers.dev/">&larr; All games</a>
+      </div>
+      <div class="homeCol">
+        <h1 class="logo">Saddle <span>Smash</span></h1>
+        <p class="tag">Race. Jump. Knock them out of the saddle.</p>
+        <div class="card">
+          <label class="row"
+            >Your name <input id="nameIn" maxlength="14" autocomplete="off" placeholder="Rider"
+          /></label>
+          <div class="row">
+            <span>Horse</span>
+            <div id="coats" class="swatches"></div>
+          </div>
+          <div class="row">
+            <span>Colours</span>
+            <div id="silks" class="swatches"></div>
+          </div>
+          <div class="row">
+            <span>Bots</span>
+            <div class="seg" id="levelSeg">
+              <button data-v="0">Easy</button><button data-v="1">Normal</button
+              ><button data-v="2">Hard</button>
+            </div>
+          </div>
+        </div>
+        <button id="raceBtn" class="primary">Race!</button>
+        <div class="btnRow">
+          <button id="howBtn" class="mid">How to play</button>
+          <button id="setBtn" class="mid">Settings</button>
+        </div>
+        <p class="best" id="bestLine"></p>
+      </div>
+    </section>
+
+    <!-- How to play -->
+    <section id="how" class="screen" hidden>
+      <div class="card wide">
+        <h2>How to play</h2>
+        <p>
+          Three laps, six riders. Be first over the line, and knock other riders out of the saddle on the way.
+          A rider who falls is back on their horse in about 3 seconds.
+        </p>
+        <ul class="tips">
+          <li>
+            <b>Gallop</b> to go fast. It drains <b>stamina</b>; when it runs low your horse slows down, so let
+            it rest on the easy parts.
+          </li>
+          <li>
+            <b>Corners:</b> a horse at full gallop can't turn tightly. Turn too hard and it skids and you lose
+            your balance.
+          </li>
+          <li>
+            <b>Jumps:</b> press jump a few metres before a fence (the "JUMP!" sign shows when). Too late and
+            you crash.
+          </li>
+          <li><b>Poke</b> a rider beside or ahead of you with your lance. Three pokes knock them off.</li>
+          <li><b>Kick</b> a rider right next to you: much harder, but if you miss you wobble.</li>
+          <li>
+            <b>Duck</b> when someone winds up a poke at you ("Duck!" flashes) and it goes over your head.
+          </li>
+          <li>
+            <b>Balance</b> is how firmly you sit. Hits, skids and bad landings lower it; at zero you fall.
+          </li>
+          <li>Mud and the stream slow you down. So does the grass off the track.</li>
+        </ul>
+        <table class="keys" id="keyTable"></table>
+        <button class="mid back">Back</button>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section id="settings" class="screen" hidden>
+      <div class="card">
+        <h2>Settings</h2>
+        <div class="row">
+          <span>Sound</span>
+          <div class="seg" data-set="sound">
+            <button data-v="1">On</button><button data-v="0">Off</button>
+          </div>
+        </div>
+        <div class="row">
+          <span>Vibration</span>
+          <div class="seg" data-set="vib"><button data-v="1">On</button><button data-v="0">Off</button></div>
+        </div>
+        <div class="row" id="tiltRow">
+          <span>Tilt to steer</span>
+          <div class="seg" data-set="tilt"><button data-v="1">On</button><button data-v="0">Off</button></div>
+        </div>
+        <div class="row">
+          <span>Camera</span>
+          <div class="seg" data-set="cam">
+            <button data-v="0">Near</button><button data-v="1">Far</button>
+          </div>
+        </div>
+        <div class="row">
+          <span>Graphics</span>
+          <div class="seg" data-set="gfx">
+            <button data-v="1">High</button><button data-v="0">Fast</button>
+          </div>
+        </div>
+        <p class="note" id="gfxNote" hidden>Graphics change when the game reloads.</p>
+        <button class="mid back">Back</button>
+      </div>
+    </section>
+
+    <!-- Pause -->
+    <section id="pause" class="screen dim" hidden>
+      <div class="card">
+        <h2>Paused</h2>
+        <button id="resumeBtn" class="primary">Resume</button>
+        <button id="restartBtn" class="mid">Restart race</button>
+        <button id="pSetBtn" class="mid">Settings</button>
+        <button id="quitBtn" class="mid">Quit to menu</button>
+      </div>
+    </section>
+
+    <!-- Results -->
+    <section id="results" class="screen dim" hidden>
+      <div class="card wide">
+        <h2 id="resTitle">You won!</h2>
+        <p id="resSub"></p>
+        <ol id="ranks"></ol>
+        <div class="btnRow">
+          <button id="againBtn" class="primary">Race again</button>
+          <button id="menuBtn" class="mid">Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="loading">Saddling up&hellip;</div>
+    <div id="rotate" hidden>Turn your phone sideways for the best view</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

@@ -7,6 +7,7 @@ tablet, laptop or with a controller.
 
 | Game                                    | What it is                                                                                           | Live                                            |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [Saddle Smash](games/saddle-smash/)     | A 3D horse race: gallop, jump fences and knock rival riders out of the saddle.                       | <https://saddle-smash.noob-arena.workers.dev>   |
 | [Palmora](games/palmora/)               | Open-world city by the sea: drive, fly, sail, shop, change your style and take on missions.          | <https://palmora.noob-arena.workers.dev>        |
 | [Jet Rush](games/jet-rush/)             | Hover-jet racing on five tracks with tunnels and bridges. Race bots or friends, upgrade your jet.    | <https://jet-rush.noob-arena.workers.dev>       |
 | [Ludo](games/ludo/)                     | The classic board game online with friends or bots. Earn coins, upgrade your tokens, board and dice. | <https://ludo.noob-arena.workers.dev>           |
@@ -33,6 +34,7 @@ noob-arena/
 │   │   └── wrangler.jsonc
 │   ├── jet-rush/              3D hover-jet racing, with test/ for the tracks and maths
 │   ├── palmora/               open-world city (three.js, single player, no Durable Objects)
+│   ├── saddle-smash/          3D horse race (three.js, bots), with test/ for the race physics
 │   └── ludo/                  same layout, plus test/ for the rules and bots
 ├── scripts/                   dev.mjs (runs everything locally), check.mjs (checks before deploy)
 └── .github/workflows/         CI: check every push, deploy pushes to main

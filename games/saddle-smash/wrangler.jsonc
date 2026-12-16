@@ -1,0 +1,11 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Saddle Smash: lives at https://saddle-smash.noob-arena.workers.dev and inside the lobby at /play/saddle-smash/
+  "name": "saddle-smash",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  }
+}

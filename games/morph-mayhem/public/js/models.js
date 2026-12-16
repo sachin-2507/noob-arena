@@ -29,6 +29,7 @@ function limb2(parent, x, y, z, r1, L1, r2, L2, mat1, mat2, lowerName) {
 }
 const DODECA = new THREE.DodecahedronGeometry(1, 0);
 const ICO = new THREE.IcosahedronGeometry(1, 1);
+const EYE_RING = new THREE.TorusGeometry(1, 0.2, 6, 18);
 // An eye: white ball, coloured iris, pupil (round or a slit) and a tiny highlight.
 function eyeball(parent, x, y, z, r, iris = '#5a3a20', slit = false) {
   const g = group(parent, x, y, z);
@@ -449,7 +450,7 @@ function makeBot(type) {
     steel = pbr('#5c5a66', { rough: 0.35, metal: 0.9 }),
     dark = pbr('#24222c', { rough: 0.6, metal: 0.6 }),
     rivet = pbr('#c9c4d4', { rough: 0.3, metal: 1 }),
-    eyeM = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ff2a2a', emissiveIntensity: 2.6 });
+    eyeM = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ff1206', emissiveIntensity: 1.5 });
   const s = type === 'shield' ? 1.25 : 1,
     slim = type === 'zapper' ? 0.85 : 1;
   body.scale.setScalar(s);
@@ -465,6 +466,7 @@ function makeBot(type) {
   part(CYL, dark, 0.28, 0.08, 0.26, 0, -0.04, 0, head); // visor band
   const eyeBall = part(SPHERE, eyeM, 0.09, 0.09, 0.05, 0, -0.03, 0.25, head);
   eyeBall.castShadow = false;
+  part(EYE_RING, steel, 0.1, 0.1, 0.1, 0, -0.03, 0.28, head).castShadow = false; // lens bezel
   part(CYL, dark, 0.015, 0.3, 0.015, 0.13, 0.3, -0.05, head);
   part(SPHERE, glow('#ffd23a', 2), 0.04, 0.04, 0.04, 0.13, 0.46, -0.05, head).castShadow = false;
   const arms = [];

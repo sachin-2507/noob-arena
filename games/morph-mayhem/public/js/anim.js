@@ -296,8 +296,9 @@ function animateBot(b, dt) {
   walkAnim(r, Math.min(1, sp), b.ph, game.time + b.ph, 0.7);
   // a slightly mechanical twitch in the head
   r.head.rotation.y += Math.sin(game.time * 1.3 + b.ph) > 0.97 ? 0.4 : 0;
-  r.eyeM.emissiveIntensity = b.state === 'windup' ? 4 + Math.sin(b.st * 40) * 2 : 2.6;
-  r.eyeM.emissive.set(b.flash > 0 ? '#ffffff' : b.stun > 0 ? '#7fe9ff' : '#ff2a2a');
+  // a pure red at a moderate glow: brighter, the tone mapping washed the eye out to a flat peach disc
+  r.eyeM.emissiveIntensity = b.state === 'windup' ? 2.6 + Math.sin(b.st * 40) * 1.2 : 1.5;
+  r.eyeM.emissive.set(b.flash > 0 ? '#ffffff' : b.stun > 0 ? '#7fe9ff' : '#ff1206');
   let rate = 14;
   if (b.state === 'windup') {
     rate = 20;

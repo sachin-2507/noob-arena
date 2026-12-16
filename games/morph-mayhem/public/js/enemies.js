@@ -2,6 +2,21 @@
 
 const SCRAP = ['#d9792f', '#2e2a3a', '#b8b3c6', '#8a6f9e', '#ffcc33'];
 
+const MARKER_GEO = new THREE.CircleGeometry(0.9, 20).rotateX(-Math.PI / 2);
+function removeMarker(b) {
+  if (!b.marker) return;
+  scene.remove(b.marker);
+  b.marker.material.dispose();
+  b.marker = null;
+}
+/** A slam warning ring on the floor: its shapes and materials are its own. */
+function freeTarget(q) {
+  scene.remove(q.m, q.fill);
+  for (const o of [q.m, q.fill]) {
+    o.geometry.dispose();
+    o.material.dispose();
+  }
+}
 function spawnBot(type) {
   const t = BOTS[type],
     rig = gfxBatchRig(makeBot(type));
@@ -29,7 +44,7 @@ function spawnBot(type) {
   scene.add(rig.root);
   // a shadow marker shows where it will land
   b.marker = new THREE.Mesh(
-    new THREE.CircleGeometry(0.9, 20).rotateX(-Math.PI / 2),
+    MARKER_GEO, // one shape for every marker; each keeps its own material because it fades on its own
     new THREE.MeshBasicMaterial({ color: '#ff3a3a', transparent: true, opacity: 0.35, depthWrite: false }),
   );
   b.marker.position.set(p.x, 0.05, p.z);
@@ -111,7 +126,7 @@ function killBot(e) {
   sparks(c, ['#ffcc33', '#ff7a1a', '#ffffff'], 16, 8);
   flash(c, '#ffd27a', 1.8, 0.22);
   sfxAt(c, SFX.boom);
-  scene.remove(e.rig.root);
+  freeRig(e.rig.root);
   const r = Math.random();
   if (r < 0.3) dropPickup(c, 'energy');
   else if (r < 0.48) dropPickup(c, 'hp');
@@ -137,7 +152,7 @@ function updateBots(dt) {
     if (b.state === 'dead') {
       if (b.st > 0.1) {
         game.bots.splice(i, 1);
-        if (b.marker) scene.remove(b.marker);
+        removeMarker(b);
       }
       continue;
     }
@@ -182,8 +197,7 @@ function updateBot(b, dt) {
       b.marker.material.opacity = 0.2 + (1 - b.pos.y / 14) * 0.5;
       if (b.pos.y <= 0) {
         b.pos.y = 0;
-        scene.remove(b.marker);
-        b.marker = null;
+        removeMarker(b);
         b.state = 'chase';
         b.st = 0;
         ring(b.pos, '#ffffff', 2.2, 0.3);
@@ -735,7 +749,7 @@ function updateBoss(dt) {
         scrap(b.pos.clone().setY(3), SCRAP, 40);
         sparks(b.pos.clone().setY(3), ['#ffcc33', '#ff7a1a', '#ffffff', '#3cf0ff'], 60, 16, 0.25, 1);
         shake(1.5);
-        scene.remove(r.root);
+        freeRig(r.root);
         game.boss = null;
         hudBoss(); // the empty health bar goes with it
         for (let i = 0; i < 6; i++) dropPickup(b.pos.clone().setY(2), i % 2 ? 'hp' : 'energy');
@@ -773,9 +787,7 @@ function updateBoss(dt) {
       shake(0.3);
       SFX.boom();
       if (hdist(P.pos, q.p) < 2.7 && P.pos.y < 3) hurtPlayer(18, q.p, 9);
-      scene.remove(q.m, q.fill);
-      q.m.geometry.dispose();
-      q.fill.geometry.dispose();
+      freeTarget(q);
       b.targets.splice(i, 1);
     }
   }
@@ -799,8 +811,8 @@ function updateBoss(dt) {
 }
 function clearEnemies() {
   for (const b of game.bots) {
-    scene.remove(b.rig.root);
-    if (b.marker) scene.remove(b.marker);
+    freeRig(b.rig.root);
+    removeMarker(b);
   }
   game.bots.length = 0;
   for (const s of game.shots) scene.remove(s.m);
@@ -808,8 +820,8 @@ function clearEnemies() {
   for (const o of game.pickups) scene.remove(o.m);
   game.pickups.length = 0;
   if (game.boss) {
-    for (const q of game.boss.targets) scene.remove(q.m, q.fill);
-    scene.remove(game.boss.rig.root);
+    for (const q of game.boss.targets) freeTarget(q);
+    freeRig(game.boss.rig.root);
     game.boss = null;
     hudBoss();
   }

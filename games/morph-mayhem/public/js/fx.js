@@ -134,9 +134,18 @@ function updatePool(pool, dt) {
 const shapes = [];
 const RING = new THREE.RingGeometry(0.82, 1, 48);
 RING.rotateX(-Math.PI / 2);
+const RING_THICK = new THREE.RingGeometry(0.6, 1, 48).rotateX(-Math.PI / 2);
+const SHARED_GEO = new Set([RING, RING_THICK]);
+/** Remove a finished effect and free what was made just for it (the shared shapes stay). */
+function freeShape(s) {
+  scene.remove(s.m);
+  const g = s.m.geometry;
+  if (!SHARED_GEO.has(g) && g !== SPHERE && g !== BOX) g.dispose();
+  s.m.material.dispose();
+}
 function ring(p, color, r1, dur = 0.5, y = 0.15, thick = false) {
   const m = new THREE.Mesh(
-    thick ? new THREE.RingGeometry(0.6, 1, 48).rotateX(-Math.PI / 2) : RING,
+    thick ? RING_THICK : RING,
     new THREE.MeshBasicMaterial({
       color,
       transparent: true,
@@ -190,9 +199,7 @@ function updateShapes(dt) {
     s.t += dt;
     const k = s.t / s.dur;
     if (k >= 1) {
-      scene.remove(s.m);
-      if (s.m.geometry !== RING && s.m.geometry !== SPHERE && s.m.geometry !== BOX) s.m.geometry.dispose();
-      s.m.material.dispose();
+      freeShape(s);
       shapes.splice(i, 1);
       continue;
     }
@@ -387,7 +394,7 @@ function clearFx() {
   gfxScorches.length = 0;
   sparkPool.list.length = 0;
   chunkPool.list.length = 0;
-  for (const s of shapes) scene.remove(s.m);
+  for (const s of shapes) freeShape(s);
   shapes.length = 0;
   for (const q of pops) q.el.remove();
   pops.length = 0;

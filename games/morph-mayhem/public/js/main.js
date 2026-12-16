@@ -317,6 +317,7 @@ function menuCamera(t) {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
+  if (game.state === 'play') adaptTick(now - last);
   let dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   readMove();

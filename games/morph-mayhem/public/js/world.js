@@ -537,8 +537,19 @@ function addCrate(x, z, y = 0) {
   crates.push(cr);
   return cr;
 }
+/** Take an object out of the scene and free the geometry made just for it (shared shapes stay). */
+function freeRig(root) {
+  if (!root) return;
+  if (root.parent) root.parent.remove(root);
+  root.traverse((o) => {
+    if (o.isMesh && o.geometry.userData.own) o.geometry.dispose();
+  });
+}
+function removeCrateMesh(c) {
+  freeRig(c.mesh);
+}
 function resetCrates() {
-  for (const c of crates) scene.remove(c.mesh);
+  for (const c of crates) if (c.alive) removeCrateMesh(c); // broken ones were freed when they broke
   crates.length = 0;
   for (const [x, z] of [
     [-22, -8],
@@ -645,6 +656,7 @@ function gfxMerge(list, local) {
     g.dispose();
   }
   const geo = new THREE.BufferGeometry();
+  geo.userData.own = true; // made for this one object: freeRig() frees it with the object
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));

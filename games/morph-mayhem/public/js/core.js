@@ -209,3 +209,27 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
+
+/* Adaptive resolution: when frames come too slowly while playing (under ~28 fps for two 2-second
+   windows in a row), draw at a lower resolution (down to 70% of the screen's pixel density); after
+   10 smooth seconds (over ~50 fps) step back up, never past the starting sharpness. A 30 fps battery
+   cap is left alone, and gaps over 200 ms (tab switches, loading) are not counted. */
+const ADAPT = { top: renderer.getPixelRatio(), sum: 0, n: 0, slow: 0, fast: 0 };
+ADAPT.min = Math.min(ADAPT.top, 0.7);
+function adaptTick(ms) {
+  if (!(ms > 0 && ms < 200)) return;
+  ADAPT.sum += ms;
+  if (++ADAPT.n < 60 && ADAPT.sum < 2000) return;
+  const avg = ADAPT.sum / ADAPT.n;
+  ADAPT.sum = ADAPT.n = 0;
+  ADAPT.slow = avg > 36 ? ADAPT.slow + 1 : 0;
+  ADAPT.fast = avg < 20 ? ADAPT.fast + 1 : 0;
+  const pr = renderer.getPixelRatio();
+  let next = pr;
+  if (ADAPT.slow >= 2) next = Math.max(ADAPT.min, pr * 0.85);
+  else if (ADAPT.fast >= 5) next = Math.min(ADAPT.top, pr / 0.85);
+  if (Math.abs(next - pr) < 0.01) return;
+  ADAPT.slow = ADAPT.fast = 0;
+  renderer.setPixelRatio(next);
+  dispatchEvent(new Event('resize')); // the canvas and the bloom buffers follow the new size
+}

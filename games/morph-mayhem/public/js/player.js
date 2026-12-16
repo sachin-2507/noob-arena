@@ -188,7 +188,7 @@ function strike(reach, arc, dmg, kb, lift, kind = 'melee') {
 }
 function breakCrate(c) {
   c.alive = false;
-  scene.remove(c.mesh);
+  removeCrateMesh(c);
   const p = new V3(c.x, 0.6, c.z);
   scrap(p, ['#d99a4e', '#9a5f28', '#f0c27a'], 14);
   SFX.hit(false);

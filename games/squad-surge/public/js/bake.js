@@ -16,54 +16,6 @@ function clean(geo) {
   return g;
 }
 
-/** Merge mesh leaves per (parent joint, material). `keep` = meshes that must stay separate. */
-export function bakeRig(root, keep = new Set()) {
-  const parents = new Set();
-  root.traverse((o) => {
-    if (o.isMesh && o.children.length === 0 && !keep.has(o) && o.parent) parents.add(o.parent);
-  });
-  let before = 0;
-  let after = 0;
-  for (const parent of parents) {
-    const groups = new Map();
-    for (const c of parent.children) {
-      if (!c.isMesh || c.children.length || keep.has(c) || Array.isArray(c.material)) continue;
-      const key = c.material.uuid + (c.castShadow ? 's' : 'n');
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(c);
-    }
-    for (const list of groups.values()) {
-      before += list.length;
-      if (list.length < 2) {
-        after += list.length;
-        continue;
-      }
-      const geos = list.map((m) => {
-        m.updateMatrix();
-        const g = clean(m.geometry);
-        g.applyMatrix4(m.matrix);
-        return g;
-      });
-      const merged = mergeGeometries(geos, false);
-      if (!merged) {
-        after += list.length;
-        continue;
-      }
-      const m = new THREE.Mesh(merged, list[0].material);
-      m.castShadow = list[0].castShadow;
-      m.receiveShadow = true;
-      for (const x of list) {
-        parent.remove(x);
-        x.geometry.dispose();
-      }
-      geos.forEach((g) => g.dispose());
-      parent.add(m);
-      after++;
-    }
-  }
-  return { before, after };
-}
-
 /**
  * Rigid skinning: turn every static part of a rig into one SkinnedMesh per material, each vertex bound
  * (weight 1) to the joint the part hung from. The joints become the skeleton's bones and keep

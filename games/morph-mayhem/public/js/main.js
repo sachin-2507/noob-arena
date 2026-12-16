@@ -134,6 +134,7 @@ function newGame(fromWave = 0) {
   musicStart('fight');
 }
 function pauseGame() {
+  hudClearTargets();
   if (game.state !== 'play' && game.state !== 'dial') return;
   musicStop();
   if (game.state === 'dial') closeDial();
@@ -149,6 +150,8 @@ function resumeGame() {
   showScreen(null);
 }
 function toTitle() {
+  hudClearTargets();
+  document.body.classList.remove('lowhp');
   timers.length = 0;
   clearEnemies();
   clearFx();
@@ -163,6 +166,8 @@ function toTitle() {
   musicStart('menu');
 }
 function gameOver() {
+  hudClearTargets();
+  document.body.classList.remove('lowhp');
   SFX.lose();
   musicStart('lose');
   setTimeout(() => {
@@ -171,6 +176,8 @@ function gameOver() {
   }, 1400);
 }
 function winGame() {
+  hudClearTargets();
+  document.body.classList.remove('lowhp');
   if (game.state !== 'play' && game.state !== 'dial') return;
   SFX.win();
   musicStart('win');
@@ -215,6 +222,8 @@ $('howBtn').onclick = () => showScreen('how');
 $('howBack').onclick = () => showScreen('menu');
 $('resumeBtn').onclick = resumeGame;
 $('restartBtn').onclick = () => newGame(0);
+$('setBtn').onclick = () => openSettings('menu');
+$('setBtn2').onclick = () => openSettings('pause');
 $('quitBtn').onclick = toTitle;
 $('againBtn').onclick = () => newGame(0);
 $('retryBtn').onclick = () => newGame(game.wave);
@@ -242,8 +251,8 @@ document.addEventListener('visibilitychange', () => {
 /* ---------- camera ---------- */
 const CAM_DIST = { kiro: 7, zippit: 7.5, magmaw: 9, boulderback: 10 };
 function updateCamera(dt) {
-  camYaw += inp.lookX;
-  camPitch = clamp(camPitch - inp.lookY, 0.1, 1.05);
+  camYaw += inp.lookX * SETTINGS.sens;
+  camPitch = clamp(camPitch - inp.lookY * SETTINGS.sens * (SETTINGS.invertY ? -1 : 1), 0.1, 1.05);
   // on touch screens, swing gently behind the player while they run
   if (
     inputMode === 'touch' &&
@@ -258,7 +267,10 @@ function updateCamera(dt) {
   if (game.boss) dist += 3.5;
   camDist = lerp(camDist, dist, 1 - Math.exp(-3 * dt));
   const h = def().height;
-  camTarget.lerp(new V3(P.pos.x, P.pos.y * 0.6 + h * 0.75, P.pos.z), 1 - Math.exp(-12 * dt));
+  const want = new V3(P.pos.x, P.pos.y * 0.6 + h * 0.75, P.pos.z);
+  // during the boss fight, frame a little of the Titan too
+  if (game.boss && game.boss.alive) want.lerp(game.boss.pos.clone().setY(3), 0.18);
+  camTarget.lerp(want, 1 - Math.exp(-12 * dt));
   const cp = Math.cos(camPitch);
   camera.position.set(
     camTarget.x - Math.sin(camYaw) * cp * camDist,
@@ -273,9 +285,16 @@ function updateCamera(dt) {
     camera.position.z += rand(-s, s);
   }
   camera.lookAt(camTarget);
+  const fov = BASE_FOV() + FX.fov;
+  if (Math.abs(camera.fov - fov) > 0.01) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
   // keep the sun's shadow box around the player
-  sun.position.set(P.pos.x + 30, 50, P.pos.z + 20);
-  sun.target.position.set(P.pos.x, 0, P.pos.z);
+  sun.position
+    .copy(SUN_DIR)
+    .multiplyScalar(70)
+    .add(sun.target.position.set(P.pos.x, 0, P.pos.z));
 }
 
 /* ---------- title screen backdrop: a slow orbit around Kiro ---------- */
@@ -298,7 +317,8 @@ function frame(now) {
   }
   if (game.state === 'menu' || game.state === 'paused' || game.state === 'over') {
     menuNav();
-    if (inp.down.back && game.state === 'paused') resumeGame();
+    if (inp.down.back && !$('settings').hidden) closeSettings();
+    else if (inp.down.back && game.state === 'paused') resumeGame();
     if (inp.down.back && !$('how').hidden) showScreen('menu');
   }
   if (game.state === 'menu') {
@@ -308,6 +328,7 @@ function frame(now) {
     P.rig.root.rotation.y = Math.sin(game.time * 0.5) * 0.6;
     walkAnim(P.rig, 0, 0, game.time);
     updateFx(dt);
+    updateWorld(dt, game.time);
   } else if (game.state === 'play' || game.state === 'dial') {
     if (game.state === 'dial') {
       updateDial();
@@ -315,6 +336,10 @@ function frame(now) {
     } else if (inp.down.morph && P.state !== 'dead') openDial();
     else if (inp.quick && canMorph() && P.unlocked.includes(FORM_IDS[inp.quick - 1]))
       startMorph(FORM_IDS[inp.quick - 1]);
+    if (FX.slow > 0) {
+      FX.slow -= dt;
+      dt *= FX.slowScale;
+    }
     if (FX.hitstop > 0) {
       FX.hitstop -= dt;
       dt *= 0.05;
@@ -329,6 +354,8 @@ function frame(now) {
     updateWaves(dt);
     updateTimers(dt);
     updateFx(dt);
+    updateWorld(dt, game.time);
+    ambienceTick(dt);
     updateCamera(dt);
     updateHud(dt);
   } else if (game.state === 'paused' || game.state === 'over') {

@@ -25,36 +25,116 @@ const GRAV = 26;
 const MOBILE = matchMedia('(pointer:coarse)').matches;
 const LOWFX = MOBILE;
 
+/* ================= saved data and settings ================= */
+const store = {
+  get(k, d) {
+    try {
+      const v = localStorage.getItem('mm-' + k);
+      return v === null ? d : JSON.parse(v);
+    } catch {
+      return d;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem('mm-' + k, JSON.stringify(v));
+    } catch {}
+  },
+};
+
+/* Player settings (edited in the pause menu, read by the camera, controls and graphics). */
+const SETTINGS = Object.assign(
+  { sens: 1, invertY: false, shake: 1, quality: MOBILE ? 'low' : 'high', haptics: true, music: 0.7 },
+  store.get('settings', {}),
+);
+function saveSettings() {
+  store.set('settings', SETTINGS);
+  dispatchEvent(new Event('settings'));
+}
+const HQ = SETTINGS.quality === 'high';
+
 /* ================= renderer ================= */
-const renderer = new THREE.WebGLRenderer({ antialias: !MOBILE, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: !MOBILE && !HQ, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, MOBILE ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = 0.9;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('game').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#6fb4ff');
-scene.fog = new THREE.Fog('#8cc4ff', 70, 170);
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 500);
 
-const hemi = new THREE.HemisphereLight('#cfe6ff', '#6a5a7a', 0.75);
+/* ---------- sky: a gradient dome with a warm afternoon sun ---------- */
+const SUN_DIR = new V3(0.62, 0.5, 0.6).normalize();
+const SKY = { top: '#2f7fe0', horizon: '#bfe0ff', ground: '#c9b79c', sun: '#fff1c8' };
+function makeSkyMesh() {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(420, 32, 16),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: {
+        top: { value: new THREE.Color(SKY.top) },
+        hor: { value: new THREE.Color(SKY.horizon) },
+        gnd: { value: new THREE.Color(SKY.ground) },
+        sunC: { value: new THREE.Color(SKY.sun) },
+        sunD: { value: SUN_DIR },
+      },
+      vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }`,
+      fragmentShader: `uniform vec3 top, hor, gnd, sunC, sunD; varying vec3 vDir;
+        void main(){
+          float h = vDir.y;
+          vec3 c = h > 0.0 ? mix(hor, top, pow(clamp(h,0.0,1.0), 0.55)) : mix(hor, gnd, clamp(-h*4.0,0.0,1.0));
+          float s = max(dot(normalize(vDir), sunD), 0.0);
+          c += sunC * (pow(s, 900.0) * 6.0 + pow(s, 24.0) * 0.35 + pow(s, 4.0) * 0.08);
+          gl_FragColor = vec4(c, 1.0);
+          #include <tonemapping_fragment>
+          #include <encodings_fragment>
+        }`,
+    }),
+  );
+  m.frustumCulled = false;
+  m.renderOrder = -1;
+  return m;
+}
+const sky = makeSkyMesh();
+scene.add(sky);
+scene.fog = new THREE.Fog(SKY.horizon, 80, 260);
+// Reflections and soft sky light for shiny materials come from a blurred copy of the sky.
+{
+  const pm = new THREE.PMREMGenerator(renderer);
+  const env = new THREE.Scene();
+  env.add(makeSkyMesh());
+  const g = new THREE.Mesh(
+    new THREE.PlaneGeometry(800, 800),
+    new THREE.MeshBasicMaterial({ color: '#8f8070' }),
+  );
+  g.rotation.x = -Math.PI / 2;
+  g.position.y = -2;
+  env.add(g);
+  scene.environment = pm.fromScene(env, 0.04).texture;
+  pm.dispose();
+}
+
+const hemi = new THREE.HemisphereLight('#d6ebff', '#7a6450', 0.35);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight('#fff0d0', 1.5);
-sun.position.set(30, 50, 20);
+const sun = new THREE.DirectionalLight('#ffe9c4', 1.9);
+sun.position.copy(SUN_DIR).multiplyScalar(70);
 sun.castShadow = true;
-sun.shadow.mapSize.set(MOBILE ? 1024 : 2048, MOBILE ? 1024 : 2048);
+sun.shadow.mapSize.set(HQ ? 2048 : 1024, HQ ? 2048 : 1024);
 const SC = sun.shadow.camera;
-SC.left = SC.bottom = -34;
-SC.right = SC.top = 34;
+SC.left = SC.bottom = -30;
+SC.right = SC.top = 30;
 SC.near = 1;
-SC.far = 140;
-sun.shadow.bias = -0.0006;
+SC.far = 160;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 
-// Cartoon shading: three flat light bands.
+// Kept for older effect code: a three-step light ramp.
 const toonRamp = (() => {
   const d = new Uint8Array([110, 185, 255]);
   const t = new THREE.DataTexture(d, 3, 1, THREE.RedFormat);
@@ -63,10 +143,11 @@ const toonRamp = (() => {
   return t;
 })();
 const matCache = {};
+// The everyday material: physically based, slightly rough, so things sit naturally in the sunlit scene.
 function toon(color, { unique, ...opts } = {}) {
   const key = color + JSON.stringify(opts);
   if (!unique && matCache[key]) return matCache[key];
-  const m = new THREE.MeshToonMaterial({ color, gradientMap: toonRamp, ...opts });
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0, ...opts });
   if (!unique) matCache[key] = m;
   return m;
 }
@@ -103,38 +184,13 @@ const group = (parent, x = 0, y = 0, z = 0) => {
   return g;
 };
 
+const BASE_FOV = () => (camera.aspect < 1 ? 78 : 60);
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   // keep the view wide enough in portrait
-  camera.fov = camera.aspect < 1 ? 78 : 60;
+  camera.fov = BASE_FOV();
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
 resize();
-
-const store = {
-  get(k, d) {
-    try {
-      const v = localStorage.getItem('mm-' + k);
-      return v === null ? d : JSON.parse(v);
-    } catch {
-      return d;
-    }
-  },
-  set(k, v) {
-    try {
-      localStorage.setItem('mm-' + k, JSON.stringify(v));
-    } catch {}
-  },
-};
-
-/* Player settings (edited in the pause menu, read by the camera, controls and graphics). */
-const SETTINGS = Object.assign(
-  { sens: 1, invertY: false, shake: 1, quality: MOBILE ? 'low' : 'high', haptics: true },
-  store.get('settings', {}),
-);
-function saveSettings() {
-  store.set('settings', SETTINGS);
-  dispatchEvent(new Event('settings'));
-}

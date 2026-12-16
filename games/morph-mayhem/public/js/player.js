@@ -29,7 +29,12 @@ const P = {
   morphTo: null,
   falls: 0,
   lastForm: 'magmaw',
+  counter: 0, // seconds left to land a counter-attack after a perfect dodge
+  perfect: false,
+  blockAt: -9,
 };
+// Button presses are remembered for a moment, so a press made just before an action ends still counts.
+const BUF = { attack: 0, power: 0, jump: 0, dodge: 0 };
 const def = () => FORMS[P.form];
 const transformed = () => P.form !== 'kiro';
 const playerHp = () => (transformed() ? P.formHp : P.kiroHp);
@@ -61,6 +66,8 @@ function resetPlayer(full = true) {
   P.invuln = 1;
   P.powerCd = P.dodgeCd = 0;
   P.blocking = false;
+  P.counter = 0;
+  for (const k in BUF) BUF[k] = 0;
   P.rollHit.clear();
 }
 
@@ -93,12 +100,15 @@ function finishMorph() {
   ring(P.pos, '#3cf0ff', 9, 0.6);
   sparks(c, ['#3cf0ff', '#ffffff', FORMS[id].color], 40, 12, 0.18, 0.7);
   shake(0.5);
+  fovPunch(9);
+  buzz(30);
   // the burst of the transformation knocks nearby robots back
   for (const b of liveEnemies()) {
     const d = hdist(b.pos, P.pos);
     if (d < 6) hitEnemy(b, 8, P.pos, 9, 5, 'slam');
   }
   banner(FORMS[id].name.toUpperCase() + '!', FORMS[id].tag, 'form', 1.2);
+  SFX.formCry(id);
   hudForm();
 }
 function unmorph(forced) {
@@ -123,6 +133,21 @@ function liveEnemies() {
   const out = game.bots.filter((b) => b.state !== 'dead' && b.state !== 'drop');
   if (game.boss && game.boss.alive && game.boss.state !== 'intro') out.push(game.boss);
   return out;
+}
+// The robot an attack would turn towards: close, and roughly in front.
+function softTarget(range) {
+  let best = null,
+    bd = 1e9;
+  for (const b of liveEnemies()) {
+    const d = hdist(b.pos, P.pos) - b.radius;
+    if (d > range) continue;
+    const score = d + Math.abs(angDiff(P.yaw, Math.atan2(b.pos.x - P.pos.x, b.pos.z - P.pos.z))) * 2.5;
+    if (score < bd) {
+      bd = score;
+      best = b;
+    }
+  }
+  return best;
 }
 // Turn towards the closest robot in front, so attacks land on touch screens too.
 function autoFace(range) {
@@ -185,7 +210,14 @@ function attackHit() {
   const d = def(),
     i = P.combo,
     last = i === d.combo.length - 1,
-    dmg = d.combo[i];
+    counter = P.counter > 0;
+  // a counter-attack right after a perfect dodge does double damage
+  const dmg = d.combo[i] * (counter ? 2 : 1);
+  if (counter) {
+    P.counter = 0;
+    pop(P.pos.clone().setY(3), 'COUNTER!', 'crit');
+    fovPunch(5);
+  }
   const front = P.pos
     .clone()
     .add(new V3(Math.sin(P.yaw) * 1.4, P.form === 'zippit' ? 0.7 : 1.2, Math.cos(P.yaw) * 1.4));
@@ -194,7 +226,10 @@ function attackHit() {
     const c = P.pos.clone().add(new V3(Math.sin(P.yaw) * 1.6, 0, Math.cos(P.yaw) * 1.6));
     ring(c, '#ff7a1a', 4, 0.4);
     sparks(c.clone().setY(0.4), ['#ff7a1a', '#ffd23a', '#ff3a10'], 24, 9, 0.16);
+    scorch(c, 1.6);
+    dust(c, 8, 1);
     shake(0.35);
+    fovPunch(3);
     let n = 0;
     for (const b of liveEnemies())
       if (hdist(b.pos, c) - b.radius < 2.8 && hitEnemy(b, dmg, P.pos, 11, 7, 'slam')) n++;
@@ -211,8 +246,10 @@ function attackHit() {
         : ['#ffffff', '#ffe9b0'];
   if (n) {
     sparks(front, col, last ? 18 : 10, last ? 9 : 6);
-    hitstop(last ? 0.09 : 0.04);
+    hitstop(last || counter ? 0.09 : 0.04);
     shake(last ? 0.3 : 0.12);
+    if (last) fovPunch(2.5);
+    if (P.form === 'boulderback') dust(front.clone().setY(0), 4, 0.8);
     SFX.hit(last || P.form === 'boulderback');
     if (P.form === 'zippit') SFX.zap();
   } else if (P.form === 'magmaw') sparks(front, col, 5, 3);
@@ -266,6 +303,10 @@ function lavaSlam() {
   SFX.slam();
   shake(0.9);
   hitstop(0.1);
+  fovPunch(8);
+  buzz(60);
+  scorch(P.pos, pw.radius * 0.55);
+  dust(P.pos, 12, 1.3);
   for (const b of liveEnemies()) {
     const d = hdist(b.pos, P.pos) - b.radius;
     if (d < pw.radius) hitEnemy(b, Math.round(pw.dmg * (1 - (d / pw.radius) * 0.4)), P.pos, 8, 11, 'slam');
@@ -299,6 +340,7 @@ function endDash() {
       e.stun = Math.max(e.stun || 0, 1.2);
     }
   }
+  fovPunch(5);
   if (n) {
     SFX.hit(true);
     hitstop(0.08);
@@ -309,7 +351,16 @@ function endDash() {
 /* ---------- getting hit ---------- */
 // Returns true if the hit landed.
 function hurtPlayer(dmg, from, kb = 6) {
-  if (P.invuln > 0 || P.state === 'dead' || P.state === 'morph' || game.state !== 'play') return false;
+  if (game.state !== 'play' || P.state === 'dead' || P.state === 'morph') return false;
+  // dodging just as the hit arrives, or raising the shell just in time, is a perfect dodge
+  const a0 = Math.atan2(from.x - P.pos.x, from.z - P.pos.z);
+  if (!P.perfect && P.state === 'dodge' && P.st < 0.2) return (perfectDodge(), false);
+  if (P.blocking && game.time - P.blockAt < 0.25 && Math.abs(angDiff(P.yaw, a0)) < 1.6) {
+    perfectDodge(true);
+    sparks(P.pos.clone().add(new V3(Math.sin(a0), 1.4, Math.cos(a0))), ['#ffffff', '#9fe6ff'], 14, 7);
+    return false;
+  }
+  if (P.invuln > 0) return false;
   if (P.state === 'roll' || P.state === 'dash') return false;
   const a = Math.atan2(from.x - P.pos.x, from.z - P.pos.z);
   if (P.blocking && Math.abs(angDiff(P.yaw, a)) < 1.6) {
@@ -331,6 +382,7 @@ function hurtPlayer(dmg, from, kb = 6) {
   P.vel.x = (dx / l) * kb;
   P.vel.z = (dz / l) * kb;
   shake(0.35);
+  buzz(45);
   pop(P.pos.clone().setY(2.2), '-' + dmg, 'hurt');
   if (!P.blocking && P.state !== 'slam' && (P.form !== 'boulderback' || P.state !== 'attack')) {
     P.state = 'hurt';
@@ -349,6 +401,20 @@ function hurtPlayer(dmg, from, kb = 6) {
   }
   hudHealth();
   return true;
+}
+
+// A perfect dodge (or a perfect block as Boulderback): time slows down, and the next hit is a counter.
+function perfectDodge(block = false) {
+  P.perfect = true;
+  P.counter = 1.4;
+  P.invuln = Math.max(P.invuln, 0.5);
+  P.powerCd = Math.max(0, P.powerCd - 1.5);
+  slowMo(0.55, 0.25);
+  fovPunch(-6);
+  ring(P.pos, '#9fe6ff', 3.5, 0.45);
+  pop(P.pos.clone().setY(3), block ? 'PERFECT BLOCK!' : 'PERFECT DODGE!', 'crit');
+  SFX.perfect();
+  buzz(20);
 }
 
 /* ---------- every frame ---------- */
@@ -386,17 +452,27 @@ function updatePlayer(dt) {
   }
   const moving = wl > 0.1;
 
-  // buttons
+  // buttons (remembered for a moment by BUF)
+  for (const k in BUF) BUF[k] = inp.down[k] ? 0.2 : Math.max(0, BUF[k] - dt);
+  P.counter = Math.max(0, P.counter - dt);
   const free = P.state === 'free';
   if (P.state !== 'dead' && P.state !== 'morph') {
-    if (inp.down.attack) {
+    if (BUF.attack > 0) {
       if (free || (P.state === 'hurt' && P.st > 0.25)) {
+        BUF.attack = 0;
         P.combo = 0;
         startAttack();
-      } else if (P.state === 'attack') P.queued = true;
+      } else if (P.state === 'attack') {
+        BUF.attack = 0;
+        P.queued = true;
+      }
     }
-    if (inp.down.power && (free || P.state === 'attack')) startPower();
-    if (inp.down.jump && (free || P.state === 'attack')) {
+    if (BUF.power > 0 && (free || P.state === 'attack')) {
+      BUF.power = 0;
+      startPower();
+    }
+    if (BUF.jump > 0 && (free || P.state === 'attack') && (P.onGround || P.airJumps > 0)) {
+      BUF.jump = 0;
       if (P.onGround) {
         P.vel.y = P.form === 'boulderback' ? 9 : P.form === 'magmaw' ? 10 : 10.5;
         P.onGround = false;
@@ -410,10 +486,15 @@ function updatePlayer(dt) {
         SFX.jump();
       }
     }
+    const wasBlocking = P.blocking;
     P.blocking = P.form === 'boulderback' && inp.held.dodge && (free || P.state === 'block');
-    if (P.form !== 'boulderback' && inp.down.dodge && (free || P.state === 'attack') && P.dodgeCd <= 0) {
+    if (P.blocking && !wasBlocking) P.blockAt = game.time;
+    if (P.form !== 'boulderback' && BUF.dodge > 0 && (free || P.state === 'attack') && P.dodgeCd <= 0) {
+      BUF.dodge = 0;
       P.state = 'dodge';
       P.st = 0;
+      P.perfect = false;
+      dust(P.pos, 5, P.form === 'magmaw' ? 1 : 0.6);
       P.dodgeCd = 0.55;
       P.invuln = Math.max(P.invuln, 0.32);
       if (moving) P.yaw = Math.atan2(wx, wz);
@@ -543,6 +624,12 @@ function updatePlayer(dt) {
   if (wasRoll && hdist(before, P.pos) < 17 * dt * 0.5) P.yaw += Math.PI * 0.75; // bounce off walls
   if (P.pos.y <= 0) {
     if (!P.onGround && P.vel.y < -14 && P.form !== 'kiro') shake(0.15);
+    if (!P.onGround && P.vel.y < -6)
+      dust(
+        P.pos,
+        P.form === 'boulderback' ? 10 : 6,
+        P.form === 'boulderback' ? 1.5 : P.form === 'kiro' || P.form === 'zippit' ? 0.6 : 1,
+      );
     P.pos.y = 0;
     P.vel.y = Math.max(0, P.vel.y);
     P.onGround = true;

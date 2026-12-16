@@ -17,38 +17,100 @@ function canvasTex(w, h, draw, rep = [1, 1]) {
   return t;
 }
 
+// Speckle noise drawn into a canvas, for worn, natural-looking surfaces.
+function gfxNoise(g, w, h, n, alpha, light = '#fff', dark = '#000') {
+  for (let i = 0; i < n; i++) {
+    g.globalAlpha = Math.random() * alpha;
+    g.fillStyle = Math.random() < 0.5 ? light : dark;
+    const s = Math.random() < 0.9 ? 1 : 2 + Math.random() * 3;
+    g.fillRect(Math.random() * w, Math.random() * h, s, s);
+  }
+  g.globalAlpha = 1;
+}
+const TEX = HQ ? 512 : 256;
+
 /* ---------- ground ---------- */
 {
-  const tiles = canvasTex(
-    256,
-    256,
+  // stone paving: staggered slabs in warm sandstone shades, dark grout, wear and stains
+  const pave = canvasTex(
+    TEX,
+    TEX,
     (g, w, h) => {
-      g.fillStyle = '#b89a7a';
+      g.fillStyle = '#6e5f52';
       g.fillRect(0, 0, w, h);
-      const s = w / 4;
-      for (let i = 0; i < 4; i++)
-        for (let j = 0; j < 4; j++) {
-          g.fillStyle = (i + j) % 2 ? '#d9a070' : '#efc89a';
-          g.fillRect(i * s + 2, j * s + 2, s - 4, s - 4);
+      const rows = 4,
+        rh = h / rows,
+        tones = ['#cdb59a', '#c4a98b', '#d6c0a4', '#bba083', '#d1b796', '#c7b29a'];
+      for (let r = 0; r < rows; r++) {
+        const off = r % 2 ? w / 4 : 0;
+        for (let c = -1; c < 3; c++) {
+          const x = c * (w / 2) + off;
+          g.fillStyle = pick(tones);
+          g.fillRect(x + 2, r * rh + 2, w / 2 - 4, rh - 4);
+          // soft edge darkening on each slab
+          const gr = g.createLinearGradient(0, r * rh, 0, r * rh + rh);
+          gr.addColorStop(0, 'rgba(255,255,255,0.08)');
+          gr.addColorStop(1, 'rgba(0,0,0,0.12)');
+          g.fillStyle = gr;
+          g.fillRect(x + 2, r * rh + 2, w / 2 - 4, rh - 4);
         }
+      }
+      gfxNoise(g, w, h, w * h * 0.08, 0.18, '#fff6e6', '#3a2e24');
+      for (let i = 0; i < 6; i++) {
+        g.globalAlpha = 0.07;
+        g.fillStyle = '#2e241c';
+        g.beginPath();
+        g.ellipse(rand(0, w), rand(0, h), rand(8, 30), rand(6, 20), rand(0, 3), 0, Math.PI * 2);
+        g.fill();
+      }
+      g.globalAlpha = 1;
     },
-    [20, 20],
+    [14, 14],
   );
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(ARENA * 2 + 4, ARENA * 2 + 4),
-    toon('#ffffff', { map: tiles }),
+    pbr('#ffe9cc', { map: pave, rough: 0.88 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
+  // a ring of darker stone around the fountain
+  const inlay = new THREE.Mesh(new THREE.RingGeometry(5.2, 7.2, 64), pbr('#8d7a66', { rough: 0.8 }));
+  inlay.rotation.x = -Math.PI / 2;
+  inlay.position.y = 0.01;
+  inlay.receiveShadow = true;
+  scene.add(inlay);
 
-  // road and sidewalk ring around the plaza
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), toon('#4b4f5c'));
+  // asphalt road around the plaza
+  const asphalt = canvasTex(
+    TEX,
+    TEX,
+    (g, w, h) => {
+      g.fillStyle = '#3d3f45';
+      g.fillRect(0, 0, w, h);
+      gfxNoise(g, w, h, w * h * 0.25, 0.35, '#8a8c92', '#1c1d21');
+      g.strokeStyle = 'rgba(20,20,24,0.6)';
+      g.lineWidth = 1.2;
+      for (let i = 0; i < 5; i++) {
+        g.beginPath();
+        let x = rand(0, w),
+          y = rand(0, h);
+        g.moveTo(x, y);
+        for (let k = 0; k < 6; k++) g.lineTo((x += rand(-18, 18)), (y += rand(-18, 18)));
+        g.stroke();
+      }
+    },
+    [40, 40],
+  );
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(260, 260),
+    pbr('#ffffff', { map: asphalt, rough: 0.92 }),
+  );
   road.rotation.x = -Math.PI / 2;
   road.position.y = -0.02;
   road.receiveShadow = true;
   scene.add(road);
-  const curb = toon('#b9b2c6');
+  const curb = pbr('#b7b1a8', { rough: 0.85 });
   for (const [sx, sz, x, z] of [
     [ARENA * 2 + 6, 1, 0, ARENA + 2.5],
     [ARENA * 2 + 6, 1, 0, -ARENA - 2.5],
@@ -56,79 +118,204 @@ function canvasTex(w, h, draw, rep = [1, 1]) {
     [1, ARENA * 2 + 6, -ARENA - 2.5, 0],
   ])
     part(BOX, curb, sx, 0.35, sz, x, 0.17, z, scene);
-  // road stripes
-  const stripe = toon('#ffd84a');
+  // road markings, all in one instanced mesh
+  const marks = [];
   for (let i = -6; i <= 6; i++)
-    for (const s of [1, -1]) {
-      part(BOX, stripe, 3, 0.02, 0.3, i * 7, 0.01, s * (ARENA + 8), scene).castShadow = false;
-      part(BOX, stripe, 0.3, 0.02, 3, s * (ARENA + 8), 0.01, i * 7, scene).castShadow = false;
-    }
+    for (const s of [1, -1]) marks.push([i * 7, s * (ARENA + 8), 0], [s * (ARENA + 8), i * 7, 1]);
+  const im = new THREE.InstancedMesh(BOX, pbr('#e8d8a0', { rough: 0.6 }), marks.length);
+  const m4 = new THREE.Matrix4();
+  marks.forEach(([x, z, r], i) =>
+    im.setMatrixAt(
+      i,
+      m4.compose(new V3(x, 0.01, z), new THREE.Quaternion(), new V3(r ? 0.3 : 3, 0.02, r ? 3 : 0.3)),
+    ),
+  );
+  im.receiveShadow = true;
+  scene.add(im);
 }
 
 /* ---------- buildings ---------- */
 {
-  const facade = canvasTex(128, 128, (g, w, h) => {
-    g.fillStyle = '#ffffff';
+  // facade: plaster with window frames, sills and glass; the glass part is shiny (low roughness)
+  const drawFacade = (g, w, h, rough) => {
+    g.fillStyle = rough ? '#e6e6e6' : '#ffffff';
     g.fillRect(0, 0, w, h);
-    g.fillStyle = '#2d3a5c';
+    if (!rough) gfxNoise(g, w, h, w * h * 0.05, 0.12, '#ffffff', '#555');
+    const cw = w / 2,
+      ch = h / 2;
     for (let i = 0; i < 2; i++)
       for (let j = 0; j < 2; j++) {
-        g.fillRect(14 + i * 64, 16 + j * 64, 36, 40);
-        g.fillStyle = '#5f7fb8';
-        g.fillRect(14 + i * 64, 16 + j * 64, 36, 8);
-        g.fillStyle = '#2d3a5c';
+        const x = i * cw + cw * 0.2,
+          y = j * ch + ch * 0.18,
+          ww = cw * 0.6,
+          wh = ch * 0.62;
+        if (rough) {
+          g.fillStyle = '#1a1a1a'; // glass: shiny
+          g.fillRect(x, y, ww, wh);
+          continue;
+        }
+        g.fillStyle = '#d9d4cc';
+        g.fillRect(x - 4, y - 4, ww + 8, wh + 10);
+        const gr = g.createLinearGradient(0, y, 0, y + wh);
+        gr.addColorStop(0, '#9cc6ec');
+        gr.addColorStop(0.5, '#4d6f97');
+        gr.addColorStop(1, '#2b3c58');
+        g.fillStyle = gr;
+        g.fillRect(x, y, ww, wh);
+        g.fillStyle = 'rgba(255,255,255,0.18)';
+        g.beginPath();
+        g.moveTo(x, y + wh * 0.6);
+        g.lineTo(x + ww * 0.5, y);
+        g.lineTo(x + ww * 0.75, y);
+        g.lineTo(x, y + wh);
+        g.fill();
+        g.fillStyle = '#e9e5de';
+        g.fillRect(x + ww / 2 - 1.5, y, 3, wh);
+        g.fillStyle = '#bdb6aa';
+        g.fillRect(x - 6, y + wh + 4, ww + 12, 6);
       }
-  });
-  const colors = ['#ff9f7a', '#ffd07a', '#8fd6c4', '#b7a6ff', '#ff8fb3', '#9ccfff', '#ffb86b', '#c6e88a'];
+  };
+  const facadeMap = canvasTex(TEX / 2, TEX / 2, (g, w, h) => drawFacade(g, w, h, false));
+  const facadeRough = canvasTex(TEX / 2, TEX / 2, (g, w, h) => drawFacade(g, w, h, true));
+  facadeRough.encoding = THREE.LinearEncoding;
+
+  // made-up shop signs
+  const SHOPS = [
+    ['CAFE LUNA', '#2f6f5e', '#f6e7c8'],
+    ['NOODLE BAR', '#b8322a', '#fff1d6'],
+    ['PIXEL TOYS', '#3b4fb8', '#ffe066'],
+    ['BAKERY', '#8a5a2b', '#fff4e0'],
+    ['BOOKS', '#2a2a3a', '#f0d9a8'],
+    ['ARCADE', '#6a2fb8', '#7ff6ff'],
+    ['FLOWERS', '#2f8a4a', '#ffd1e8'],
+    ['PIZZA', '#c4462a', '#fff1c8'],
+  ];
+  const awningCols = ['#c8423a', '#2f7a5a', '#3a5fb8', '#d98a2a', '#7a3ab8', '#2a8a9a'];
+  const colors = ['#e8b48f', '#ead29a', '#a9d3c6', '#c3b6e6', '#eaa7b8', '#b5cfe6', '#e9c08f', '#cfe0a8'];
   let k = 0;
-  const building = (x, z, w, d, h) => {
-    const map = facade.clone();
-    map.needsUpdate = true;
+  const shopTex = (name, bg, fg) =>
+    canvasTex(256, 64, (g, w, h) => {
+      g.fillStyle = bg;
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = fg;
+      g.font = 'bold 34px Nunito, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(name, w / 2, h / 2 + 2);
+    });
+  const storefront = canvasTex(TEX / 2, TEX / 4, (g, w, h) => {
+    g.fillStyle = '#3a3530';
+    g.fillRect(0, 0, w, h);
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#f3dcb0');
+    gr.addColorStop(1, '#8a6a4a');
+    g.fillStyle = gr; // warm lit interior seen through the glass
+    g.fillRect(w * 0.06, h * 0.12, w * 0.5, h * 0.8);
+    g.fillStyle = '#5a4030';
+    g.fillRect(w * 0.66, h * 0.2, w * 0.24, h * 0.8); // door
+    g.fillStyle = 'rgba(255,255,255,0.25)';
+    g.fillRect(w * 0.06, h * 0.12, w * 0.5, 4);
+  });
+  const building = (x, z, w, d, h, face) => {
+    const map = facadeMap.clone(),
+      rmap = facadeRough.clone();
+    map.needsUpdate = rmap.needsUpdate = true;
     map.repeat.set(Math.max(1, Math.round(w / 5)), Math.max(1, Math.round(h / 5)));
-    const m = part(
+    rmap.repeat.copy(map.repeat);
+    const mat = new THREE.MeshStandardMaterial({
+      color: colors[k % colors.length],
+      map,
+      roughnessMap: rmap,
+      roughness: 1,
+      metalness: 0.05,
+    });
+    const m = part(BOX, mat, w, h, d, x, h / 2, z, scene);
+    m.castShadow = false;
+    part(BOX, pbr('#5b4e62', { rough: 0.8 }), w + 0.6, 0.6, d + 0.6, x, h + 0.3, z, scene).castShadow = false;
+    part(BOX, pbr('#d8d2c8', { rough: 0.9 }), w + 0.3, 0.35, d + 0.3, x, 4.4, z, scene).castShadow = false;
+    // roof details: water tank, vents, an aerial
+    if (k % 2) part(CYL, pbr('#8a7f78', { rough: 0.7 }), 1.3, 2.2, 1.3, x + w / 4, h + 1.7, z, scene);
+    part(BOX, pbr('#c9c5bf', { rough: 0.6, metal: 0.4 }), 1.6, 1, 1.2, x - w / 4, h + 1.1, z + 1, scene);
+    part(CYL, pbr('#444', { metal: 0.8, rough: 0.4 }), 0.05, 4, 0.05, x, h + 2.6, z - 1, scene);
+    // the shop on the ground floor, facing the plaza
+    const [sx, sz] = face;
+    const shop = SHOPS[k % SHOPS.length];
+    const fw = (sx ? d : w) * 0.8;
+    const fx = x + sx * (w / 2 + 0.05),
+      fz = z + sz * (d / 2 + 0.05);
+    const front = new THREE.Mesh(
+      new THREE.PlaneGeometry(fw, 3.4),
+      pbr('#ffffff', { map: storefront, rough: 0.25 }),
+    );
+    front.position.set(fx, 1.7, fz);
+    front.lookAt(fx + sx, 1.7, fz + sz);
+    scene.add(front);
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(fw * 0.7, fw * 0.7 * 0.25),
+      new THREE.MeshStandardMaterial({
+        map: shopTex(...shop),
+        emissive: '#ffffff',
+        emissiveMap: null,
+        emissiveIntensity: 0.15,
+        roughness: 0.5,
+      }),
+    );
+    sign.position.set(fx + sx * 0.02, 3.95, fz + sz * 0.02);
+    sign.lookAt(fx + sx * 2, 3.95, fz + sz * 2);
+    scene.add(sign);
+    const awn = part(
       BOX,
-      toon(colors[k++ % colors.length], { map, unique: true }),
-      w,
-      h,
-      d,
-      x,
-      h / 2,
-      z,
+      pbr(awningCols[k % awningCols.length], { rough: 0.95 }),
+      sx ? 1.6 : fw,
+      0.08,
+      sx ? fw : 1.6,
+      fx + sx * 0.75,
+      3.45,
+      fz + sz * 0.75,
       scene,
     );
-    m.castShadow = false;
-    // roof rim
-    part(BOX, toon('#5b4b78'), w + 0.6, 0.6, d + 0.6, x, h + 0.3, z, scene).castShadow = false;
-    if (Math.random() < 0.5)
-      part(BOX, toon('#d5d0e0'), 2.4, 1.6, 2.4, x + rand(-w / 4, w / 4), h + 1.4, z, scene);
+    awn.rotation.set(sz * 0.3, 0, -sx * 0.3);
+    awn.castShadow = false;
+    k++;
   };
   const R = ARENA + 14;
   for (let i = -3; i <= 3; i++) {
-    const h1 = rand(14, 30),
-      h2 = rand(14, 30),
-      h3 = rand(14, 30),
-      h4 = rand(14, 30);
-    building(i * 13, R, 12, 10, h1);
-    building(i * 13, -R, 12, 10, h2);
-    building(R, i * 13, 10, 12, h3);
-    building(-R, i * 13, 10, 12, h4);
+    building(i * 13, R, 12, 10, rand(14, 30), [0, -1]);
+    building(i * 13, -R, 12, 10, rand(14, 30), [0, 1]);
+    building(R, i * 13, 10, 12, rand(14, 30), [-1, 0]);
+    building(-R, i * 13, 10, 12, rand(14, 30), [1, 0]);
   }
-  // far skyline (lost in the fog)
-  const far = toon('#9fb4d8');
-  for (let i = 0; i < 40; i++) {
-    const a = (i / 40) * Math.PI * 2,
-      r = rand(95, 130),
-      h = rand(25, 60);
-    part(BOX, far, rand(8, 16), h, rand(8, 16), Math.cos(a) * r, h / 2, Math.sin(a) * r, scene).castShadow =
-      false;
+  // far skyline (lost in the haze), one instanced mesh
+  const n = 40,
+    far = new THREE.InstancedMesh(BOX, pbr('#9fb2cc', { rough: 0.9 }), n),
+    m4 = new THREE.Matrix4();
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2,
+      r = rand(100, 140),
+      hh = rand(25, 70);
+    far.setMatrixAt(
+      i,
+      m4.compose(
+        new V3(Math.cos(a) * r, hh / 2, Math.sin(a) * r),
+        new THREE.Quaternion(),
+        new V3(rand(8, 16), hh, rand(8, 16)),
+      ),
+    );
   }
-  // clouds
-  const cloud = toon('#ffffff', { emissive: '#dfefff', emissiveIntensity: 0.4 });
-  for (let i = 0; i < 12; i++) {
-    const c = group(scene, rand(-140, 140), rand(55, 80), rand(-140, 140));
-    for (let j = 0; j < 4; j++) {
-      const s = rand(4, 8);
-      const b = part(SPHERE, cloud, s * 1.4, s * 0.8, s, j * 6 - 9, rand(-1, 1), rand(-2, 2), c);
+  scene.add(far);
+  // soft clouds
+  const cloud = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    emissive: '#ffffff',
+    emissiveIntensity: 0.35,
+    roughness: 1,
+    fog: false,
+  });
+  for (let i = 0; i < 10; i++) {
+    const c = group(scene, rand(-180, 180), rand(70, 100), rand(-180, 180));
+    for (let j = 0; j < 5; j++) {
+      const s = rand(5, 9);
+      const b = part(SPHERE, cloud, s * 1.5, s * 0.7, s, j * 7 - 14, rand(-1, 1.5), rand(-3, 3), c);
       b.castShadow = b.receiveShadow = false;
     }
   }
@@ -141,63 +328,152 @@ function addCircle(x, z, r) {
 function addBox(x, z, w, d) {
   colliders.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
 }
-// fountain in the middle
+// fountain in the middle: a stone basin, a tiered column and arcing water jets
+const gfxWaterMat = new THREE.MeshStandardMaterial({
+  color: '#3a8fc0',
+  roughness: 0.05,
+  metalness: 0.2,
+  transparent: true,
+  opacity: 0.85,
+});
+const gfxJetMat = new THREE.MeshStandardMaterial({
+  color: '#dff6ff',
+  emissive: '#9fdcff',
+  emissiveIntensity: 0.25,
+  roughness: 0.1,
+  transparent: true,
+  opacity: 0.6,
+  depthWrite: false,
+});
+const gfxJets = [];
 {
+  const stone = pbr('#cfc6b8', { rough: 0.75 }),
+    stoneD = pbr('#a99d8c', { rough: 0.8 });
   const f = group(scene);
-  part(CYL, toon('#c9c3d8'), 4.2, 0.9, 4.2, 0, 0.45, 0, f);
-  const water = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.7, 3.7, 0.2, 24),
-    new THREE.MeshStandardMaterial({
-      color: '#46c6ff',
-      emissive: '#1a6fa8',
-      emissiveIntensity: 0.5,
-      roughness: 0.1,
-    }),
-  );
-  water.position.y = 0.86;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(4.0, 0.35, 10, 48), stone);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.85;
+  rim.castShadow = rim.receiveShadow = true;
+  f.add(rim);
+  part(CYL, stoneD, 4.0, 0.8, 4.0, 0, 0.4, 0, f);
+  const water = new THREE.Mesh(new THREE.CircleGeometry(3.85, 40), gfxWaterMat);
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = 0.72;
   f.add(water);
-  part(CYL, toon('#b2abc4'), 0.6, 2.6, 0.6, 0, 1.6, 0, f);
-  part(CYL, toon('#c9c3d8'), 1.6, 0.3, 1.6, 0, 2.6, 0, f);
-  const spout = new THREE.Mesh(
-    SPHERE,
-    new THREE.MeshStandardMaterial({ color: '#bff0ff', transparent: true, opacity: 0.7 }),
+  const lathe = new THREE.LatheGeometry(
+    [
+      [0.9, 0],
+      [0.5, 0.3],
+      [0.35, 1.4],
+      [1.5, 1.6],
+      [1.6, 1.75],
+      [0.3, 1.8],
+      [0.25, 2.6],
+      [0.8, 2.75],
+      [0.15, 2.9],
+    ].map(([r, y]) => new THREE.Vector2(r, y)),
+    24,
   );
-  spout.scale.set(0.5, 0.9, 0.5);
-  spout.position.y = 3.2;
-  f.add(spout);
-  addCircle(0, 0, 4.3);
+  const col = new THREE.Mesh(lathe, stone);
+  col.position.y = 0.7;
+  col.castShadow = col.receiveShadow = true;
+  f.add(col);
+  // arcing jets from the upper bowl into the basin
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const pts = [];
+    for (let t = 0; t <= 1.001; t += 0.1) {
+      const r = 1.5 + t * 1.9;
+      pts.push(new V3(Math.cos(a) * r, 2.45 + Math.sin(t * Math.PI) * 0.7 - t * 1.75, Math.sin(a) * r));
+    }
+    const jet = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.06, 5),
+      gfxJetMat,
+    );
+    f.add(jet);
+    jet.userData.dynamic = true;
+    gfxJets.push(jet);
+  }
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 1.1, 6), gfxJetMat);
+  top.position.y = 4.1;
+  f.add(top);
+  top.userData.dynamic = true;
+  gfxJets.push(top);
+  addCircle(0, 0, 4.4);
 }
-// trees in planters, lamp posts, benches and parked cars
-const treeMat = [toon('#56c271'), toon('#3fae5f'), toon('#7fd36b')];
+// Moving water: the jets shimmer and spray drops into the basin.
+function updateWorld(dt, t) {
+  gfxJetMat.opacity = 0.5 + Math.sin(t * 9) * 0.08;
+  gfxJetMat.emissiveIntensity = 0.2 + Math.sin(t * 13) * 0.08;
+  gfxJets[gfxJets.length - 1].scale.y = 1 + Math.sin(t * 7) * 0.12;
+  if (Math.random() < dt * (LOWFX ? 10 : 25)) {
+    const a = rand(0, Math.PI * 2);
+    emit(sparkPool, new V3(Math.cos(a) * 3.4, 0.9, Math.sin(a) * 3.4), {
+      vx: Math.cos(a) * 0.5,
+      vy: rand(1.5, 3),
+      vz: Math.sin(a) * 0.5,
+      color: '#d8f3ff',
+      size: 0.05,
+      life: 0.5,
+      grav: 14,
+    });
+  }
+}
+// trees in planters: a trunk with branches and clumps of leaves
+const treeMat = [
+  pbr('#4f9a4a', { rough: 0.9, flatShading: true }),
+  pbr('#5fae4f', { rough: 0.9, flatShading: true }),
+  pbr('#3f8a45', { rough: 0.9, flatShading: true }),
+];
+const LEAF = new THREE.IcosahedronGeometry(1, 1);
 function tree(x, z) {
   const t = group(scene, x, 0, z);
-  part(CYL, toon('#a9a2b8'), 1.3, 0.7, 1.3, 0, 0.35, 0, t);
-  part(CYL, toon('#8a5a3c'), 0.25, 2.6, 0.25, 0, 1.6, 0, t);
-  part(SPHERE, pick(treeMat), 1.7, 1.5, 1.7, 0, 3.4, 0, t);
-  part(SPHERE, pick(treeMat), 1.2, 1.1, 1.2, 0.7, 4.3, 0.3, t);
+  part(CYL, pbr('#b8ae9e', { rough: 0.85 }), 1.3, 0.7, 1.3, 0, 0.35, 0, t);
+  part(CYL, pbr('#4a3a2a', { rough: 1 }), 1.15, 0.08, 1.15, 0, 0.71, 0, t);
+  const bark = pbr('#6b4a32', { rough: 0.95 });
+  part(CYL, bark, 0.22, 3, 0.22, 0, 2.1, 0, t);
+  for (const [bx, by, bz, rz, rx] of [
+    [0.4, 3.1, 0, -0.7, 0],
+    [-0.35, 3.3, 0.2, 0.7, 0.3],
+    [0, 3.5, -0.4, 0, -0.7],
+  ])
+    part(CYL, bark, 0.1, 1.2, 0.1, bx, by, bz, t).rotation.set(rx, 0, rz);
+  for (const [lx, ly, lz, s] of [
+    [0, 4.3, 0, 1.6],
+    [0.9, 3.9, 0.2, 1.1],
+    [-0.9, 4.0, 0.3, 1.15],
+    [0.2, 4.0, -0.9, 1.1],
+    [-0.2, 5.1, 0.1, 1.0],
+  ]) {
+    const l = part(LEAF, pick(treeMat), s, s * 0.85, s, lx, ly, lz, t);
+    l.rotation.set(rand(0, 3), rand(0, 3), 0);
+  }
   addCircle(x, z, 1.4);
 }
 function lamp(x, z) {
   const l = group(scene, x, 0, z);
-  part(CYL, toon('#3d3552'), 0.12, 5, 0.12, 0, 2.5, 0, l);
-  part(BOX, toon('#3d3552'), 1.1, 0.12, 0.12, 0.45, 5, 0, l);
-  const bulb = part(SPHERE, glow('#ffe7a0', 1.2), 0.25, 0.2, 0.25, 0.9, 4.85, 0, l);
+  const iron = pbr('#2e2a33', { rough: 0.45, metal: 0.7 });
+  part(CYL, iron, 0.3, 0.5, 0.3, 0, 0.25, 0, l);
+  part(CYL, iron, 0.1, 5, 0.1, 0, 2.5, 0, l);
+  part(BOX, iron, 1.1, 0.1, 0.1, 0.45, 5, 0, l);
+  part(CONE, iron, 0.35, 0.3, 0.35, 0.9, 4.95, 0, l);
+  const bulb = part(SPHERE, glow('#ffe7a0', 1.2), 0.2, 0.15, 0.2, 0.9, 4.8, 0, l);
   bulb.castShadow = false;
   addCircle(x, z, 0.35);
 }
 function car(x, z, rot, color) {
   const c = group(scene, x, 0, z);
   c.rotation.y = rot;
-  part(BOX, toon(color), 2, 0.9, 4.2, 0, 0.75, 0, c);
-  part(BOX, toon(color), 1.8, 0.8, 2.2, 0, 1.55, -0.2, c);
-  part(BOX, toon('#a7e3ff'), 1.84, 0.55, 2.1, 0, 1.6, -0.2, c);
+  part(BOX, pbr(color, { rough: 0.25, metal: 0.5 }), 2, 0.9, 4.2, 0, 0.75, 0, c);
+  part(BOX, pbr(color, { rough: 0.25, metal: 0.5 }), 1.8, 0.8, 2.2, 0, 1.55, -0.2, c);
+  part(BOX, pbr('#1c2a38', { rough: 0.05, metal: 0.6 }), 1.84, 0.55, 2.1, 0, 1.6, -0.2, c);
   for (const [wx, wz] of [
     [1, 1.3],
     [-1, 1.3],
     [1, -1.3],
     [-1, -1.3],
   ]) {
-    const w = part(CYL, toon('#26222e'), 0.42, 0.3, 0.42, wx, 0.42, wz, c);
+    const w = part(CYL, pbr('#1b1b1e', { rough: 0.8 }), 0.42, 0.3, 0.42, wx, 0.42, wz, c);
     w.rotation.z = Math.PI / 2;
   }
   const horiz = Math.abs(Math.sin(rot)) > 0.5;
@@ -229,7 +505,7 @@ car(-26, -24, 0, '#ff5d73');
 car(25, 26, Math.PI / 2, '#4aa8ff');
 car(27, -19, 0.1, '#ffcf3a');
 {
-  const bench = toon('#c46a3a');
+  const bench = pbr('#9a6a42', { rough: 0.8 });
   for (const [x, z, r] of [
     [-6, -20, 0],
     [6, 20, 0],
@@ -240,14 +516,14 @@ car(27, -19, 0.1, '#ffcf3a');
     b.rotation.y = r;
     part(BOX, bench, 3, 0.15, 0.8, 0, 0.6, 0, b);
     part(BOX, bench, 3, 0.7, 0.12, 0, 1, -0.38, b);
-    part(BOX, toon('#3d3552'), 0.12, 0.6, 0.7, -1.3, 0.3, 0, b);
-    part(BOX, toon('#3d3552'), 0.12, 0.6, 0.7, 1.3, 0.3, 0, b);
+    part(BOX, pbr('#2e2a33', { rough: 0.45, metal: 0.7 }), 0.12, 0.6, 0.7, -1.3, 0.3, 0, b);
+    part(BOX, pbr('#2e2a33', { rough: 0.45, metal: 0.7 }), 0.12, 0.6, 0.7, 1.3, 0.3, 0, b);
   }
 }
 
 /* ---------- smashable crates ---------- */
-const crateMat = toon('#d99a4e'),
-  crateEdge = toon('#9a5f28');
+const crateMat = pbr('#c48a4a', { rough: 0.85 }),
+  crateEdge = pbr('#7a4a22', { rough: 0.9 });
 function addCrate(x, z, y = 0) {
   const c = group(scene, x, y + 0.6, z);
   part(BOX, crateMat, 1.2, 1.2, 1.2, 0, 0, 0, c);
@@ -256,6 +532,7 @@ function addCrate(x, z, y = 0) {
     part(BOX, crateEdge, 1.26, 0.18, 0.18, 0, s * 0.52, -0.55, c);
   }
   c.rotation.y = rand(0, 1);
+  gfxBatchRig({ root: c });
   const cr = { mesh: c, x, z, r: 0.85, hp: 1, alive: true };
   crates.push(cr);
   return cr;
@@ -341,3 +618,95 @@ function spawnSpot(awayFrom) {
   }
   return new V3(ARENA - 3, 0, 0);
 }
+
+/* ---------- batching: merge the static city into a few big meshes ----------
+   The plaza is built from hundreds of small parts. Drawing each one separately costs a draw call
+   (twice, with shadows), so every static mesh that shares a material is baked into one mesh. */
+// Bake a list of meshes (same material) into one mesh. local = use each mesh's own matrix (siblings
+// under one joint) instead of its world matrix.
+function gfxMerge(list, local) {
+  let n = 0;
+  const parts = list.map((o) => {
+    const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(
+      local ? o.matrix : o.matrixWorld,
+    );
+    n += g.attributes.position.count;
+    return g;
+  });
+  const pos = new Float32Array(n * 3),
+    nor = new Float32Array(n * 3),
+    uv = new Float32Array(n * 2);
+  let k = 0;
+  for (const g of parts) {
+    pos.set(g.attributes.position.array, k * 3);
+    nor.set(g.attributes.normal.array, k * 3);
+    uv.set(g.attributes.uv.array, k * 2);
+    k += g.attributes.position.count;
+    g.dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.computeBoundingSphere();
+  const m = new THREE.Mesh(geo, list[0].material);
+  m.castShadow = list[0].castShadow;
+  m.receiveShadow = list[0].receiveShadow;
+  return m;
+}
+const gfxMergeable = (o) =>
+  o.isMesh &&
+  !o.isInstancedMesh &&
+  !o.userData.dynamic &&
+  !o.children.length &&
+  o.material.isMeshStandardMaterial &&
+  o.geometry.attributes.normal &&
+  o.geometry.attributes.uv;
+const gfxKey = (o) => o.material.uuid + (o.castShadow ? 'c' : '') + (o.receiveShadow ? 'r' : '');
+function gfxBatchStatic() {
+  scene.updateMatrixWorld(true);
+  const groups = new Map();
+  scene.traverse((o) => {
+    if (!gfxMergeable(o)) return;
+    const key = gfxKey(o);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(o);
+  });
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const m = gfxMerge(list, false);
+    m.matrixAutoUpdate = false;
+    scene.add(m);
+    for (const o of list) o.parent.remove(o);
+  }
+}
+// The same for a character: parts that share a material and hang from the same joint become one mesh,
+// so the rig still bends at every joint. Meshes the game code holds on to are left alone.
+function gfxBatchRig(r) {
+  for (const k in r) {
+    const v = r[k];
+    if (v && v.isMesh) v.userData.dynamic = true;
+    if (Array.isArray(v)) for (const x of v) if (x && x.isMesh) x.userData.dynamic = true;
+  }
+  const parents = [];
+  r.root.traverse((o) => {
+    if (!o.isMesh) parents.push(o);
+  });
+  for (const p of parents) {
+    const groups = new Map();
+    for (const o of p.children) {
+      if (!gfxMergeable(o)) continue;
+      o.updateMatrix();
+      const key = gfxKey(o);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(o);
+    }
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      p.add(gfxMerge(list, true));
+      for (const o of list) p.remove(o);
+    }
+  }
+  return r;
+}
+gfxBatchStatic();

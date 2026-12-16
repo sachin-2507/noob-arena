@@ -28,7 +28,8 @@ function hudForm() {
 function hudHealth() {
   const max = def().hp,
     hp = Math.max(0, playerHp());
-  $('hpFill').style.width = (hp / max) * 100 + '%';
+  $('hpFill').style.width = $('hpTrail').style.width = (hp / max) * 100 + '%';
+  document.body.classList.toggle('lowhp', game.state === 'play' && (hp / max < 0.3 || P.kiroHp < 30));
   $('hpTxt').textContent = Math.ceil(hp);
   $('hpFill').classList.toggle('low', hp / max < 0.3);
   $('kiroFill').style.width = (P.kiroHp / FORMS.kiro.hp) * 100 + '%';
@@ -44,7 +45,7 @@ function hudCombo() {
 function hudBoss() {
   const b = game.boss;
   $('bossBar').hidden = !b;
-  if (b) $('bossFill').style.width = (Math.max(0, b.hp) / b.max) * 100 + '%';
+  if (b) $('bossFill').style.width = $('bossTrail').style.width = (Math.max(0, b.hp) / b.max) * 100 + '%';
 }
 function hudWave() {
   const w = WAVES[game.wave];
@@ -90,8 +91,122 @@ function updateHud(dt) {
       $('combo').classList.remove('on');
     }
   }
+  hudTargets();
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').classList.remove('on');
+}
+
+/* ---------- lock-on reticle and arrows to robots off screen ---------- */
+const hudV = new V3();
+// Screen position (pixels) of a world point, plus whether it is in front of the camera.
+function toScreen(p) {
+  hudV.copy(p).project(camera);
+  const front = hudV.z < 1;
+  return {
+    x: (hudV.x * 0.5 + 0.5) * innerWidth,
+    y: (-hudV.y * 0.5 + 0.5) * innerHeight,
+    nx: hudV.x,
+    ny: hudV.y,
+    front,
+  };
+}
+const arrowEls = [];
+function hudTargets() {
+  // the reticle sits on the robot the next attack will turn towards
+  const ret = $('reticle'),
+    t = game.state === 'play' && P.state !== 'dead' ? softTarget(def().reach + 3) : null;
+  if (t) {
+    const s = toScreen(t.pos.clone().setY(t === game.boss ? 4.5 : 1.3));
+    ret.style.transform = `translate(${s.x}px, ${s.y}px)`;
+  }
+  ret.classList.toggle('on', !!t);
+  ret.classList.toggle('counter', P.counter > 0);
+  // arrows at the edge of the screen for robots we can't see
+  let n = 0;
+  const cx = innerWidth / 2,
+    cy = innerHeight / 2,
+    rx = cx - 34,
+    ry = cy - 34;
+  if (game.state === 'play')
+    for (const e of liveEnemies()) {
+      const s = toScreen(e.pos.clone().setY(1.2));
+      if (s.front && Math.abs(s.nx) < 0.95 && Math.abs(s.ny) < 0.95) continue;
+      let dx = s.nx,
+        dy = -s.ny;
+      if (!s.front) {
+        dx = -dx;
+        dy = Math.abs(dy) + 0.6; // behind us: point down-ish, toward the back
+      }
+      const a = Math.atan2(dy * ry, dx * rx);
+      let el = arrowEls[n];
+      if (!el) {
+        el = arrowEls[n] = document.createElement('div');
+        $('arrows').appendChild(el);
+      }
+      el.className = 'arr' + (e === game.boss ? ' boss' : e.type === 'zapper' ? ' zap' : '');
+      el.style.transform = `translate(${cx + Math.cos(a) * rx}px, ${cy + Math.sin(a) * ry}px) rotate(${a}rad)`;
+      el.hidden = false;
+      if (++n >= 10) break;
+    }
+  for (let i = n; i < arrowEls.length; i++) arrowEls[i].hidden = true;
+}
+
+// Hide the reticle and arrows (when the game is paused or over).
+function hudClearTargets() {
+  for (const a of arrowEls) a.hidden = true;
+  $('reticle').classList.remove('on');
+}
+
+/* ---------- settings ---------- */
+const SET_OPTS = [
+  ['sens', 'Camera speed', [0.5, 0.75, 1, 1.25, 1.5, 2], (v) => v + 'x'],
+  ['invertY', 'Invert camera up/down', [false, true], (v) => (v ? 'On' : 'Off')],
+  ['shake', 'Screen shake', [0, 0.5, 1, 1.5], (v) => (v ? Math.round(v * 100) + '%' : 'Off')],
+  ['music', 'Music volume', [0, 0.35, 0.7, 1], (v) => (v ? Math.round(v * 100) + '%' : 'Off')],
+  [
+    'quality',
+    'Graphics',
+    ['low', 'high'],
+    (v) => (v === 'high' ? 'High (bloom, sharper shadows)' : 'Low (faster)'),
+  ],
+  ['haptics', 'Vibration', [true, false], (v) => (v ? 'On' : 'Off')],
+];
+let setFrom = 'menu';
+function openSettings(from) {
+  setFrom = from;
+  $('setNote').textContent = '';
+  renderSettings();
+  showScreen('settings');
+}
+function renderSettings() {
+  $('setList').innerHTML = SET_OPTS.filter(
+    ([k]) => k !== 'haptics' || (inputMode === 'touch' && 'vibrate' in navigator),
+  )
+    .map(
+      ([k, label, vals, fmt]) =>
+        `<button class="btn sm" data-set="${k}"><span>${label}</span><b>${fmt(SETTINGS[k])}</b></button>`,
+    )
+    .join('');
+}
+$('setList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-set]');
+  if (!b) return;
+  const [k, , vals] = SET_OPTS.find((o) => o[0] === b.dataset.set);
+  const i = vals.indexOf(SETTINGS[k]);
+  SETTINGS[k] = vals[(i + 1) % vals.length];
+  saveSettings();
+  SFX.tick();
+  renderSettings();
+  const again = $('setList').querySelector(`[data-set="${k}"]`);
+  if (inputMode !== 'touch') again.focus({ preventScroll: true });
+  if (k === 'quality') $('setNote').textContent = 'Graphics change after the game reloads.';
+  if (k === 'haptics' && SETTINGS.haptics) buzz(40);
+});
+$('setBack').onclick = () => closeSettings();
+function closeSettings() {
+  if ($('setNote').textContent && SETTINGS.quality !== (HQ ? 'high' : 'low') && game.state === 'menu')
+    location.reload();
+  else showScreen(setFrom);
 }
 
 /* ---------- the Morphband dial ---------- */

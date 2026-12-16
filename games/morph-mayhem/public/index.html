@@ -69,7 +69,9 @@
         </button>
         <div class="bars">
           <div class="nm"><b id="formName">Kiro</b><small id="formSub">Morphband ready</small></div>
-          <div class="bar hp"><i id="hpFill"></i><span id="hpTxt">100</span></div>
+          <div class="bar hp">
+            <b class="trail" id="hpTrail"></b><i id="hpFill"></i><span id="hpTxt">100</span>
+          </div>
           <div class="kiroHp" id="kiroHp">
             Kiro <i><b id="kiroFill"></b></i>
           </div>
@@ -80,7 +82,9 @@
         <div id="leftTxt">6 robots left</div>
         <div id="bossBar" hidden>
           <b>JUNK TITAN</b>
-          <div class="bar"><i id="bossFill"></i></div>
+          <div class="bar">
+            <b class="trail" id="bossTrail"></b><i id="bossFill"></i><em class="mark"></em>
+          </div>
         </div>
       </div>
       <div class="tr">
@@ -91,7 +95,10 @@
       </div>
       <div id="combo"><b id="comboN">0</b><span>HIT COMBO</span></div>
       <div id="powerCd" class="powerCd"></div>
+      <div id="reticle" class="reticle"><i></i><i></i><i></i><i></i></div>
+      <div id="arrows"></div>
     </div>
+    <div id="lowhp"></div>
     <div id="banner"><b></b><small></small></div>
     <div id="toast"></div>
 
@@ -111,6 +118,7 @@
         <div class="row">
           <button class="btn sm" id="howBtn">How to play</button>
           <button class="btn sm" id="soundBtn">Sound: on</button>
+          <button class="btn sm" id="setBtn">Settings</button>
           <a class="btn sm" id="lobbyLink" href="https://lobby.noob-arena.workers.dev/">Lobby</a>
         </div>
         <p class="best" id="best"></p>
@@ -144,9 +152,18 @@
         <div class="row">
           <button class="btn sm" id="restartBtn">Restart</button>
           <button class="btn sm" id="soundBtn2">Sound: on</button>
+          <button class="btn sm" id="setBtn2">Settings</button>
           <button class="btn sm" id="quitBtn">Title screen</button>
         </div>
         <div class="ctl" id="ctlList2"></div>
+      </div>
+    </div>
+    <div id="settings" class="screen" hidden>
+      <div class="card">
+        <h2>Settings</h2>
+        <div class="setList" id="setList"></div>
+        <p class="setNote" id="setNote"></p>
+        <button class="btn" id="setBack">Done</button>
       </div>
     </div>
     <div id="end" class="screen" hidden>

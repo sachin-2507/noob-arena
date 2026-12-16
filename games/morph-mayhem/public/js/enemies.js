@@ -4,7 +4,7 @@ const SCRAP = ['#d9792f', '#2e2a3a', '#b8b3c6', '#8a6f9e', '#ffcc33'];
 
 function spawnBot(type) {
   const t = BOTS[type],
-    rig = makeBot(type);
+    rig = gfxBatchRig(makeBot(type));
   const p = spawnSpot(P.pos);
   const b = {
     type,
@@ -73,7 +73,7 @@ function hitEnemy(e, dmg, from, kb = 4, lift = 0, kind = 'melee') {
   e.hp -= d;
   e.flash = 0.12;
   pop(e.pos.clone().setY(2.2), d, d >= 25 ? 'big' : '');
-  SFX.clank();
+  sfxAt(e.pos, SFX.clank);
   const l = Math.hypot(hx, hz) || 1;
   e.vel.x = (-hx / l) * kb;
   e.vel.z = (-hz / l) * kb;
@@ -99,7 +99,7 @@ function breakShield(e) {
     scrap(p, ['#cfe3ff', '#2a8cff', '#ffffff'], 12);
   }
   pop(e.pos.clone().setY(3), 'SHIELD BROKEN!', 'big');
-  SFX.boom();
+  sfxAt(e.pos, SFX.boom);
 }
 function killBot(e) {
   e.state = 'dead';
@@ -110,7 +110,7 @@ function killBot(e) {
   scrap(c, SCRAP, 14);
   sparks(c, ['#ffcc33', '#ff7a1a', '#ffffff'], 16, 8);
   flash(c, '#ffd27a', 1.8, 0.22);
-  SFX.boom();
+  sfxAt(c, SFX.boom);
   scene.remove(e.rig.root);
   const r = Math.random();
   if (r < 0.3) dropPickup(c, 'energy');
@@ -188,6 +188,7 @@ function updateBot(b, dt) {
         b.st = 0;
         ring(b.pos, '#ffffff', 2.2, 0.3);
         sparks(b.pos.clone().setY(0.2), ['#d6d0e0', '#ffffff'], 8, 4);
+        dust(b.pos, 6, 0.8);
         SFX.hit(false);
         if (dist < 1) hurtPlayer(6, b.pos, 6);
       }
@@ -201,6 +202,7 @@ function updateBot(b, dt) {
         b.pos.y = 0;
         b.vel.y = 0;
         sparks(b.pos.clone().setY(0.2), ['#d6d0e0'], 5, 3);
+        dust(b.pos, 4, 0.7);
       }
       spd = 0;
       turn = 0;
@@ -231,11 +233,32 @@ function updateBot(b, dt) {
         }
       } else if (dist > t.range + 0.2 || !takeToken(b)) {
         // walk in, or circle around while waiting for a turn to attack
-        const circling = dist < 5 && !b.token;
+        const circling = dist < 7 && !b.token;
         if (circling) {
-          wantX = Math.cos(toP) * b.strafe + Math.sin(toP) * (dist < 3.5 ? -0.6 : 0);
-          wantZ = -Math.sin(toP) * b.strafe + Math.cos(toP) * (dist < 3.5 ? -0.6 : 0);
-          spd *= 0.6;
+          // spread out around the player: each waiting robot takes its own spot on a ring,
+          // the first ones going for the player's sides and back
+          const waiting = game.bots.filter((o) => o.state === 'chase' && !o.token && o.type !== 'zapper');
+          const idx = Math.max(0, waiting.indexOf(b)),
+            n = waiting.length;
+          const slot = P.yaw + Math.PI + (idx - (n - 1) / 2) * ((Math.PI * 2) / Math.max(3, n + 1));
+          b.slotAng = b.slotAng === undefined ? slot : turnTo(b.slotAng, slot, 1 - Math.exp(-1.5 * dt));
+          const tx = P.pos.x + Math.sin(b.slotAng) * 4.3 - b.pos.x,
+            tz = P.pos.z + Math.cos(b.slotAng) * 4.3 - b.pos.z,
+            tl = Math.hypot(tx, tz);
+          if (tl > 0.6) {
+            wantX = tx / tl;
+            wantZ = tz / tl;
+            // step around the player rather than through them
+            if (dist < 2.5) {
+              wantX += Math.cos(toP) * b.strafe;
+              wantZ -= Math.sin(toP) * b.strafe;
+            }
+          } else {
+            // in position: shuffle side to side, ready to pounce
+            wantX = Math.cos(toP) * b.strafe * 0.3;
+            wantZ = -Math.sin(toP) * b.strafe * 0.3;
+          }
+          spd *= 0.7;
         } else {
           wantX = Math.sin(toP);
           wantZ = Math.cos(toP);
@@ -257,7 +280,7 @@ function updateBot(b, dt) {
         else {
           b.vel.x = Math.sin(b.yaw) * 6;
           b.vel.z = Math.cos(b.yaw) * 6;
-          SFX.swing();
+          sfxAt(b.pos, SFX.swing);
         }
       }
       if (b.type !== 'zapper') turn = 4;
@@ -314,7 +337,7 @@ function updateBot(b, dt) {
 
 /* ---------- Zapper bolts ---------- */
 const boltGeo = new THREE.SphereGeometry(0.28, 12, 8);
-const boltMat = new THREE.MeshBasicMaterial({ color: '#7ff6ff', toneMapped: false });
+const boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#7ff6ff').multiplyScalar(2.5) });
 function shootBolt(b, from, dir, speed = 15, dmg) {
   const p = from || b.pos.clone().add(new V3(Math.sin(b.yaw) * 0.9, 1.1, Math.cos(b.yaw) * 0.9));
   let v;
@@ -331,7 +354,7 @@ function shootBolt(b, from, dir, speed = 15, dmg) {
   m.position.copy(p);
   scene.add(m);
   game.shots.push({ m, v, life: 3, dmg: dmg || (b ? b.t.dmg : 10) });
-  SFX.laser();
+  sfxAt(p, SFX.laser);
 }
 function updateShots(dt) {
   for (let i = game.shots.length - 1; i >= 0; i--) {
@@ -421,7 +444,7 @@ function collect(o) {
 
 /* ================= the Junk Titan ================= */
 function spawnBoss() {
-  const rig = makeTitan();
+  const rig = gfxBatchRig(makeTitan());
   scene.add(rig.root);
   const b = {
     isBoss: true,
@@ -454,7 +477,7 @@ function hitBoss(b, dmg, kind) {
   b.hp -= d;
   b.flash = 0.1;
   pop(b.pos.clone().setY(open ? 4.6 : 6), open ? d + '!' : d, open || d >= 25 ? 'big' : '');
-  SFX.clank();
+  sfxAt(b.pos, SFX.clank);
   if (open)
     sparks(
       b.pos.clone().add(new V3(Math.sin(b.yaw) * 1.2, 3.5, Math.cos(b.yaw) * 1.2)),
@@ -632,7 +655,7 @@ function updateBoss(dt) {
         }
         for (const pod of r.pods)
           sparks(pod.getWorldPosition(new V3()).setY(7.2), ['#ffcc33', '#ff7a1a', '#ffffff'], 10, 6);
-        SFX.boom();
+        sfxAt(b.pos, SFX.boom);
       }
       if (b.st > 1.4) {
         b.fired = false;
@@ -662,7 +685,7 @@ function updateBoss(dt) {
         armZ = -1.2 + Math.min(1, (b.st - T) / 0.25) * 2.6;
         if (!b.hitP && b.st > T + 0.08) {
           b.hitP = true;
-          SFX.swing();
+          sfxAt(b.pos, SFX.swing);
           shake(0.5);
           const a = Math.atan2(P.pos.x - b.pos.x, P.pos.z - b.pos.z);
           if (dist < 9 && Math.abs(angDiff(b.yaw, a)) < 1.8 && P.pos.y < 2.5) hurtPlayer(22, b.pos, 16);
@@ -703,7 +726,7 @@ function updateBoss(dt) {
         const p = b.pos.clone().add(new V3(rand(-2, 2), rand(1, 6), rand(-2, 2)));
         flash(p, '#ffcc33', 2, 0.3);
         scrap(p, SCRAP, 4);
-        SFX.boom();
+        sfxAt(p, SFX.boom);
         shake(0.4);
       }
       if (b.st > 2.6 && !b.exploded) {

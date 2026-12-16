@@ -335,7 +335,14 @@ export function buildCity(engine, layout) {
                 float k = (0.35 + 1.1 * r3) * (0.55 + 0.45 * smoothstep(0.0, 1.0, wf.y));
                 if (r2 > 0.3 && r2 < 0.45) k *= 0.6 + 0.4 * step(0.5, fract(wf.y * 12.0)); // blinds
                 if (r3 > 0.965) { lc = vec3(0.45, 0.6, 1.0); k *= 0.6 + 0.4 * sin(uTime * (6.0 + r1 * 20.0) + r2 * 9.0); } // TV
-                if (ground) { lc = mix(vec3(1.0, 0.86, 0.7), cool, step(0.5, r2)); k = 1.4 + r3 * 1.2; }
+                if (ground) {
+                  // a lit shop: warm or cool light, shelving silhouettes and a dark counter along the bottom
+                  lc = mix(vec3(1.0, 0.84, 0.66), vec3(0.82, 0.9, 1.0), step(0.5, r2));
+                  float shelf = 0.55 + 0.45 * step(0.12, abs(fract(wf.x * 4.0 + r1) - 0.5));
+                  float rows2 = 0.8 + 0.2 * step(0.5, fract(wf.y * 5.0));
+                  k = (0.55 + r3 * 0.45) * mix(shelf * rows2, 1.0, smoothstep(0.7, 0.95, wf.y));
+                  k *= mix(0.25, 1.0, smoothstep(0.18, 0.26, wf.y));
+                }
                 // a darker interior band at the back of the room fakes depth
                 k *= 0.75 + 0.25 * smoothstep(0.0, 0.25, min(wf.x, 1.0 - wf.x));
                 fEmis = lc * k;
@@ -443,10 +450,10 @@ export function buildCity(engine, layout) {
       emissiveIntensity: 1.6,
       roughness: 0.3,
     }),
-    bark: new THREE.MeshStandardMaterial({ color: 0x2a2119, roughness: 0.95 }),
+    bark: new THREE.MeshStandardMaterial({ color: 0x3a2d22, roughness: 0.92 }),
     leaf: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true }),
-    sodium: mats.emissive(0xffa04a, 7),
-    led: mats.emissive(0xd8e8ff, 7),
+    sodium: mats.emissive(0xffa04a, 4),
+    led: mats.emissive(0xd8e8ff, 4),
     red: mats.emissive(0xff2010, 6),
     green: mats.emissive(0x20ff70, 5),
     amber: mats.emissive(0xffa000, 5),
@@ -522,11 +529,27 @@ export function buildCity(engine, layout) {
   // --- containers, dumpsters, barriers
   {
     const T = PROP_TYPES.container;
-    const g = new THREE.BoxGeometry(T.w, T.h, T.d);
+    const g = new THREE.BoxGeometry(T.w - 0.08, T.h - 0.1, T.d - 0.08);
     g.translate(0, T.h / 2, 0);
+    // steel frame: corner posts, top and bottom rails, and locking bars on the doors
+    const bars = [];
+    const post = (x, z) => bars.push(new THREE.BoxGeometry(0.16, T.h, 0.16).translate(x, T.h / 2, z));
+    const railX = (y, z) => bars.push(new THREE.BoxGeometry(T.w, 0.14, 0.16).translate(0, y, z));
+    const railZ = (y, x) => bars.push(new THREE.BoxGeometry(0.16, 0.14, T.d).translate(x, y, 0));
+    for (const x of [-T.w / 2 + 0.08, T.w / 2 - 0.08])
+      for (const z of [-T.d / 2 + 0.08, T.d / 2 - 0.08]) post(x, z);
+    for (const y of [0.07, T.h - 0.07]) {
+      for (const z of [-T.d / 2 + 0.08, T.d / 2 - 0.08]) railX(y, z);
+      for (const x of [-T.w / 2 + 0.08, T.w / 2 - 0.08]) railZ(y, x);
+    }
+    for (const x of [-0.75, -0.3, 0.3, 0.75])
+      bars.push(new THREE.CylinderGeometry(0.03, 0.03, T.h - 0.3, 6).translate(x, T.h / 2, T.d / 2 + 0.02));
     instance(
       byType.container || [],
-      [{ geo: g, mat: M.container, color: (p) => [0x7a2a1e, 0x24456a, 0x3e5a2c, 0x8a6a2a][p.id % 4] }],
+      [
+        { geo: g, mat: M.container, color: (p) => [0x7a2a1e, 0x24456a, 0x3e5a2c, 0x8a6a2a][p.id % 4] },
+        { geo: mergeGeometries(bars.map((b) => b.toNonIndexed())), mat: M.gun },
+      ],
       { track: true },
     );
   }
@@ -642,29 +665,113 @@ export function buildCity(engine, layout) {
     );
   }
 
-  // --- trees
+  // --- trees: a branched trunk and a crown of leaf-cluster cards (alpha-cut, with normals bent
+  // outward from the crown's centre so the foliage shades like a soft volume, not like flat cards)
   {
     const list = byType.tree || [];
-    const trunk = new THREE.CylinderGeometry(0.12, 0.2, 3.4, 7);
-    trunk.translate(0, 1.7, 0);
-    const crown = [];
     const R = rnd(5);
-    for (let i = 0; i < 4; i++) {
-      const g = new THREE.IcosahedronGeometry(1.4 + R() * 0.6, 1);
-      const pos = g.attributes.position;
+    const trunk = new THREE.CylinderGeometry(0.1, 0.19, 4.2, 9, 4);
+    {
+      const pos = trunk.attributes.position;
       for (let k = 0; k < pos.count; k++) {
-        const s = 0.82 + R() * 0.36;
-        pos.setXYZ(k, pos.getX(k) * s, pos.getY(k) * s * 0.85, pos.getZ(k) * s);
+        const y = pos.getY(k) + 2.1;
+        pos.setX(k, pos.getX(k) + Math.sin(y * 0.9) * 0.06);
+        pos.setZ(k, pos.getZ(k) + Math.cos(y * 0.7) * 0.05);
       }
-      g.computeVertexNormals();
-      g.translate((R() - 0.5) * 1.6, 4.4 + R() * 1.6, (R() - 0.5) * 1.6);
-      crown.push(g);
+      trunk.translate(0, 2.1, 0);
+      trunk.computeVertexNormals();
+    }
+    const branches = [trunk];
+    for (let b = 0; b < 5; b++) {
+      const len = 1.4 + R() * 0.9;
+      const g = new THREE.CylinderGeometry(0.035, 0.075, len, 6);
+      g.translate(0, len / 2, 0);
+      g.rotateZ(0.6 + R() * 0.45);
+      g.rotateY((b / 5) * Math.PI * 2 + R() * 0.6);
+      g.translate(0, 2.9 + R() * 1.1, 0);
+      branches.push(g);
+    }
+    const leafTex = (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const g = c.getContext('2d');
+      const L = rnd(11);
+      for (let i = 0; i < 170; i++) {
+        const a = L() * Math.PI * 2;
+        const r = Math.sqrt(L()) * 104;
+        const x = 128 + Math.cos(a) * r;
+        const y = 128 + Math.sin(a) * r * 0.92;
+        const len = 9 + L() * 8;
+        const k = 0.55 + L() * 0.45;
+        g.save();
+        g.translate(x, y);
+        g.rotate(L() * Math.PI * 2);
+        g.fillStyle = `rgb(${Math.round(70 * k)},${Math.round(104 * k)},${Math.round(44 * k)})`;
+        g.beginPath();
+        g.ellipse(0, 0, len, len * 0.42, 0, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = 'rgba(20,30,10,0.35)';
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(-len, 0);
+        g.lineTo(len, 0);
+        g.stroke();
+        g.restore();
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 4;
+      return t;
+    })();
+    const leafMat = new THREE.MeshStandardMaterial({
+      map: leafTex,
+      alphaTest: 0.5,
+      roughness: 0.9,
+      metalness: 0,
+      envMapIntensity: 0.25,
+    });
+    const cards = [];
+    const centre = new THREE.Vector3(0, 5.2, 0);
+    for (let i = 0; i < 84; i++) {
+      // points in an ellipsoid, denser near the outside so the silhouette is full
+      const a = R() * Math.PI * 2;
+      const u = R() * 2 - 1;
+      const rr = 0.55 + Math.pow(R(), 0.5) * 0.45;
+      const sx = Math.sqrt(1 - u * u) * Math.cos(a) * rr * 2.3;
+      const sz = Math.sqrt(1 - u * u) * Math.sin(a) * rr * 2.3;
+      const sy = u * rr * 1.55;
+      const size = 1.3 + R() * 0.8;
+      const g = new THREE.PlaneGeometry(size, size);
+      g.rotateX((R() - 0.5) * Math.PI);
+      g.rotateY(R() * Math.PI);
+      g.rotateZ((R() - 0.5) * 0.8);
+      g.translate(centre.x + sx, centre.y + sy, centre.z + sz);
+      const pos = g.attributes.position;
+      const nor = g.attributes.normal;
+      const v = new THREE.Vector3();
+      for (let k = 0; k < pos.count; k++) {
+        v.set(pos.getX(k), pos.getY(k), pos.getZ(k)).sub(centre);
+        v.y *= 0.8;
+        v.normalize();
+        nor.setXYZ(k, v.x, v.y, v.z);
+      }
+      cards.push(g);
+      // the back face as real geometry (reversed winding, same outward normals): with DoubleSide the
+      // renderer would flip the normal and the undersides would catch the city's glow from below
+      const back = g.clone();
+      const idx = back.index.array;
+      for (let t = 0; t < idx.length; t += 3) {
+        const tmp = idx[t + 1];
+        idx[t + 1] = idx[t + 2];
+        idx[t + 2] = tmp;
+      }
+      cards.push(back);
     }
     const grate = new THREE.BoxGeometry(1.5, 0.04, 1.5);
     grate.translate(0, 0.02, 0);
     instance(list, [
-      { geo: mergeGeometries([trunk]), mat: M.bark },
-      { geo: mergeGeometries(crown), mat: M.leaf, color: (p) => [0x1c2a18, 0x22301a, 0x18261a][p.id % 3] },
+      { geo: mergeGeometries(branches), mat: M.bark },
+      { geo: mergeGeometries(cards), mat: leafMat, color: (p) => [0x5d6b48, 0x4f5e40, 0x6a6748][p.id % 3] },
       { geo: grate, mat: mats.get('grate', { repeat: [1, 1] }), shadow: false },
     ]);
   }
@@ -867,7 +974,7 @@ export function buildCity(engine, layout) {
     const metal = mats.get('metalPlate', { repeat: [1, 2] });
     const base = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3, 1.1, 8), metal);
     base.position.y = 0.55;
-    const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x40e0ff).multiplyScalar(5) });
+    const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x40e0ff).multiplyScalar(1.8) });
     const core = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 10, 16), coreMat);
     core.position.y = 6;
     const sleeve = new THREE.Mesh(
@@ -923,7 +1030,9 @@ export function buildCity(engine, layout) {
           r.position.y = 3 + i * 3.2 + Math.sin(t * 1.5 + i) * 0.25;
         });
         const flick = hp < 0.35 ? (Math.sin(t * 40) > 0 ? 1 : 0.3) : 1;
-        coreMat.color.setRGB(0.25 + (1 - hp) * 0.75, 0.88 * hp + 0.1, 1 * hp + 0.1).multiplyScalar(5 * flick);
+        coreMat.color
+          .setRGB(0.25 + (1 - hp) * 0.75, 0.88 * hp + 0.1, 1 * hp + 0.1)
+          .multiplyScalar(1.8 * flick);
         light.intensity = 120 * flick;
       },
     };

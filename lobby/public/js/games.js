@@ -17,7 +17,7 @@ const GAMES = [
     tags: ['online', 'players:1–4', 'phone', 'pad', 'kb'],
     added: '2026-12-16',
     about: {
-      goal: 'Clear four missions as a squad of four heroes: hold off robot waves, protect power pylons, guard an evac zone, then bring down the WARDEN-9 titan.',
+      goal: 'Clear four missions as a squad of four heroes: hold off robot waves, destroy the relay pylons draining the power grid, guard an evac zone, then bring down the WARDEN-9 titan.',
       how: [
         'Pick a hero. Volt is fast lightning, Bulwark is a hard-light tank, Gravia throws enemies and cars around, and Morph turns into a beast or a raptor.',
         'Every hero has a basic attack, two powers on cooldowns and an ultimate that charges as you deal damage.',

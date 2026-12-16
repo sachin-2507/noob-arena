@@ -1213,7 +1213,7 @@ export function createHeroModel(engine, heroId) {
       const target =
         baseEm * (h.down ? 0.25 : 1) * (ready ? 1.2 + 0.5 * Math.sin(st.t * 6) : 1) * (powerOn ? 1.8 : 1);
       accMat.emissiveIntensity += (target - accMat.emissiveIntensity) * Math.min(1, dt * 10);
-      glow.intensity = (powerOn ? 6 : 1.6) * (h.down ? 0.2 : 1);
+      glow.intensity = (powerOn ? 4 : 0.35) * (h.down ? 0.2 : 1);
       // gravia rings orbit
       const rg = human.root.userData.rings;
       if (rg) {

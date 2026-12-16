@@ -20,7 +20,7 @@ Powers have cooldowns. The ultimate charges as you deal damage.
 ## Missions
 
 1. **Nightfall:** hold the downtown plaza against three waves.
-2. **Blackout:** keep the power pylons standing while robots try to wreck them.
+2. **Blackout:** destroy the four relay pylons draining the city's power grid while robots guard them.
 3. **Last Line:** guard the evac zone until the transport arrives.
 4. **Iron Titan:** bring down WARDEN-9. Its plating shrugs off most damage until it staggers; watch the
    red rings for rockets and stomps, and get out of the beam.

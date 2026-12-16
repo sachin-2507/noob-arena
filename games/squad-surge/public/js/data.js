@@ -20,7 +20,7 @@ export const HEROES = {
     role: 'Speed · Lightning',
     tagline: 'Faster than a storm front. Hits like one, too.',
     color: '#3fb8ff', // suit accent / energy colour
-    suit: { base: '#2f3846', trim: '#56657a', accent: '#3fb8ff' },
+    suit: { base: '#1f56c4', trim: '#c4ccd6', accent: '#4fd0ff', under: '#10151f' },
     hp: 220,
     speed: 7.2, // m/s run
     sprint: 12.5, // m/s sprint
@@ -78,7 +78,7 @@ export const HEROES = {
     role: 'Shields · Protection',
     tagline: 'Hard light, harder will. Nothing gets past.',
     color: '#ffb02e',
-    suit: { base: '#45413a', trim: '#7a6d58', accent: '#ffb02e' },
+    suit: { base: '#c07a1c', trim: '#3c3f45', accent: '#ffb02e', under: '#1a1714' },
     hp: 360,
     speed: 6.0,
     sprint: 9.0,
@@ -138,7 +138,7 @@ export const HEROES = {
     role: 'Gravity · Control',
     tagline: 'Weight is a suggestion. She decides what falls.',
     color: '#b46bff',
-    suit: { base: '#2e2a3c', trim: '#5a5272', accent: '#b46bff' },
+    suit: { base: '#5a2fae', trim: '#c2c4d0', accent: '#c27bff', under: '#15111f' },
     hp: 230,
     speed: 6.6,
     sprint: 10.0,
@@ -198,7 +198,7 @@ export const HEROES = {
     role: 'Shapeshifter · Brawler',
     tagline: 'One body, many answers. Most of them have teeth.',
     color: '#3dff8f',
-    suit: { base: '#2a332c', trim: '#4f5f52', accent: '#3dff8f' },
+    suit: { base: '#1f7a45', trim: '#25282c', accent: '#3dff8f', under: '#0f1611' },
     hp: 260,
     speed: 6.8,
     sprint: 11.0,

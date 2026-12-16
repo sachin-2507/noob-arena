@@ -60,6 +60,7 @@ export function createSim({ missionId, seed = 1, layout, heroCount = 4 }) {
     kills: 0,
     loopT: 0,
     dmgLog: {},
+    heroDmg: {}, // damage that actually landed, per hero id (results use this, not each client's tally)
   };
 
   // ------------------------------------------------------------------------------- objective setup
@@ -210,7 +211,9 @@ export function createSim({ missionId, seed = 1, layout, heroCount = 4 }) {
     // the titan's plating shrugs off most damage until it staggers and exposes its core
     if (e.type === 'titan') dmg *= e.state === 'stagger' ? 1.6 : TITAN_ARMOR;
     const key = e.type + ':' + (extra.power || (by ? 'zone' : 'world'));
-    S.dmgLog[key] = (S.dmgLog[key] || 0) + Math.min(dmg, Math.max(0, e.hp));
+    const landed = Math.min(dmg, Math.max(0, e.hp));
+    S.dmgLog[key] = (S.dmgLog[key] || 0) + landed;
+    if (by) S.heroDmg[by] = (S.heroDmg[by] || 0) + landed;
     e.hp -= dmg;
     if (e.state !== 'stagger') e.dmgWin += dmg;
     if (e.hp <= 0) {
@@ -1314,6 +1317,7 @@ export function createSim({ missionId, seed = 1, layout, heroCount = 4 }) {
         kills: S.kills,
         area,
         dmgLog: S.dmgLog,
+        heroDmg: S.heroDmg,
       };
     },
     enemies: () => S.enemies,

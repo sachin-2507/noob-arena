@@ -3,6 +3,13 @@
 
 import * as THREE from 'three';
 import { clamp, damp, aimDir } from './vec.js';
+import { PROP_TYPES } from './city-layout.js';
+
+// props big enough to block the view (a lamp post or a hydrant should not yank the camera in)
+const blocksView = (type) => {
+  const t = PROP_TYPES[type];
+  return !!t && t.h >= 1.4 && t.w * t.d >= 4;
+};
 
 export function createCameraRig(engine, layout) {
   const cam = engine.camera;
@@ -60,8 +67,14 @@ export function createCameraRig(engine, layout) {
       // collision: raycast from the shoulder back to the wanted spot
       const back = { x: -d.x, y: -d.y, z: -d.z };
       let allowed = distNow;
+      const layout = rig.layout;
       if (layout) {
-        const hit = layout.raycast(shoulder, back, distNow + 0.4, { props: false });
+        let hit = layout.raycast(shoulder, back, distNow + 0.4, { props: false });
+        const ph = layout.raycast(shoulder, back, distNow + 0.4, { props: true });
+        if (ph && ph.propId != null && (!hit || ph.dist < hit.dist)) {
+          const p = layout.props.find((x) => x.id === ph.propId);
+          if (p && blocksView(p.type)) hit = ph;
+        }
         if (hit) allowed = Math.max(0.6, hit.dist - 0.35);
         // also keep the shoulder itself out of walls
       }
@@ -70,7 +83,7 @@ export function createCameraRig(engine, layout) {
       let cx = shoulder.x + back.x * dist;
       let cy = shoulder.y + back.y * dist;
       let cz = shoulder.z + back.z * dist;
-      if (layout) cy = Math.max(cy, layout.groundAt(cx, cz) + 0.35);
+      if (rig.layout) cy = Math.max(cy, rig.layout.groundAt(cx, cz) + 0.35);
       const sh = engine.fx.shakeOffset();
       cam.position.set(cx + right.x * sh.x, cy + sh.y, cz + right.z * sh.x);
       look.set(shoulder.x + d.x * 30, shoulder.y + d.y * 30, shoulder.z + d.z * 30);
@@ -86,7 +99,7 @@ export function createCameraRig(engine, layout) {
       const v = new THREE.Vector3();
       cam.getWorldDirection(v);
       const d = { x: v.x, y: v.y, z: v.z };
-      const hit = layout && layout.raycast(o, d, maxDist, { props: true });
+      const hit = rig.layout && rig.layout.raycast(o, d, maxDist, { props: true });
       const t = hit ? hit.dist : maxDist;
       return { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t };
     },

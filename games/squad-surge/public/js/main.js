@@ -10,6 +10,7 @@ import { createLayout } from './city-layout.js';
 import { buildCity } from './city.js';
 import { createCameraRig } from './camera.js';
 import { createHeroModel, createPowerFx } from './hero-models.js';
+import { makePortraits } from './portraits.js';
 import { createEnemyView } from './enemy-models.js';
 import { createSim, decodeSnap } from './sim.js';
 import { createBotBrain } from './bots.js';
@@ -125,9 +126,11 @@ function toTitle() {
   audio.music(null);
 }
 
+const loadPortraits = () => makePortraits(engine).then((m) => ui.setPortraits(m));
 ui.on('solo', () => {
   saveName();
   ui.show('solo');
+  loadPortraits();
 });
 ui.on('online', () => {
   saveName();
@@ -254,6 +257,7 @@ function pushLobby() {
 function showLobby() {
   if (!lobbyView || !net) return;
   mode = 'lobby';
+  loadPortraits();
   ui.show('lobby', {
     ...lobbyView,
     me: net.id,
@@ -307,6 +311,7 @@ function startMission({ missionId, seed, slots, solo = false, time = 0 }) {
   // a fresh copy of the city's collision for this mission (thrown cars, broken props)
   layout = createLayout(CITY_SEED);
   bindLayout();
+  rig.layout = layout;
   city.resetProps();
   const area = layout.areas[mission.area];
   const heroCount = slots.length;
@@ -666,7 +671,10 @@ function finishMission(won, reason) {
   if (!G || G.over) return;
   const time = G.sim ? G.sim.state.time : G.time;
   const stars = missionStars({ won, downs: G.downs, time, missionId: G.missionId });
-  const stats = Object.fromEntries(G.heroes.map((h) => [h.id, { ...h.stats }]));
+  const landed = G.sim ? G.sim.state.heroDmg : null;
+  const stats = Object.fromEntries(
+    G.heroes.map((h) => [h.id, { ...h.stats, ...(landed ? { dmg: Math.round(landed[h.id] || 0) } : {}) }]),
+  );
   const msg = P.endMsg({ won, stars, time, stats });
   msg.reason = reason;
   net.send(msg);
@@ -772,6 +780,36 @@ const esc = (s) =>
 function enemyList() {
   if (net.isHost && G.sim) return G.sim.views();
   return G.snap ? G.snap.enemies : [];
+}
+
+/** Teammates that walk between the camera and your hero (or right up to the lens) are hidden, so they
+ *  never fill the screen. Uses the model root; models are re-shown as soon as they move clear. */
+function hideOccluders(me) {
+  const c = engine.camera.position;
+  const tx = me.pos.x;
+  const ty = me.pos.y + 1.2;
+  const tz = me.pos.z;
+  const sx = tx - c.x;
+  const sy = ty - c.y;
+  const sz = tz - c.z;
+  const len2 = sx * sx + sy * sy + sz * sz || 1;
+  for (const h of G.heroes) {
+    if (h === me) continue;
+    const m = G.models.get(h.id);
+    if (!m) continue;
+    const p = m.root.position;
+    const px = p.x - c.x;
+    const py = p.y + 1.1 - c.y;
+    const pz = p.z - c.z;
+    const t = Math.max(0, Math.min(1, (px * sx + py * sy + pz * sz) / len2));
+    const dx = px - sx * t;
+    const dy = py - sy * t;
+    const dz = pz - sz * t;
+    const off = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const toCam = Math.sqrt(px * px + py * py + pz * pz);
+    const big = h.form === 'beast' ? 2 : 1;
+    m.root.visible = !(toCam < 2.1 * big || (t < 0.92 && off < 0.9 * big));
+  }
 }
 
 function step(dt, realDt) {
@@ -915,6 +953,7 @@ function step(dt, realDt) {
     big,
     down: me.down,
   });
+  hideOccluders(me);
   engine.shadowFocus(me.pos);
   audio.setListener(engine.camera.position, G.yaw);
   // ---- sound + music intensity

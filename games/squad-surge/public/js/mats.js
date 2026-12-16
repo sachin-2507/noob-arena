@@ -174,7 +174,7 @@ export function createMaterials(renderer, { quality = 'high', onProgress } = {})
           // light strips: emissive core over a dark glossy body so it still reads lit when off-angle
           const m = new Mat({ color: 0x050607, roughness: 0.3, metalness: 0.2 });
           m.emissive = new THREE.Color(c.accent);
-          m.emissiveIntensity = 5;
+          m.emissiveIntensity = 2.6;
           return m;
         }
         case 'visor': {
@@ -190,54 +190,51 @@ export function createMaterials(renderer, { quality = 'high', onProgress } = {})
           return m;
         }
         case 'under': {
+          // the flexible under-suit: dark, team-tinted technical fabric (grain from the leather scan's
+          // normals only; its brown diffuse would muddy the colour)
           const leather = SETS.leather.file;
           const m = new Mat({
-            color: new THREE.Color(c.base).lerp(new THREE.Color(0x0c0c0e), 0.25),
-            map: texFor(leather, 'diff', [3, 3]),
-            normalMap: texFor(leather, 'nor', [3, 3]),
-            roughnessMap: texFor(leather, 'arm', [3, 3]),
-            roughness: 0.9,
-            metalness: 0,
+            color: new THREE.Color(c.under || c.base).lerp(new THREE.Color(c.base), 0.12),
+            normalMap: texFor(leather, 'nor', [6, 6]),
+            roughness: 0.78,
+            metalness: 0.05,
           });
-          // leather diffuse is brown: we want only its grain, so tint hard toward the suit colour
-          m.color.multiplyScalar(2.2);
-          m.normalScale.set(0.8, 0.8);
+          m.normalScale.set(0.6, 0.6);
           if (physical) {
-            m.sheen = 0.4;
-            m.sheenRoughness = 0.6;
-            m.sheenColor = new THREE.Color(c.trim);
+            m.sheen = 0.6;
+            m.sheenRoughness = 0.45;
+            m.sheenColor = new THREE.Color(c.base).multiplyScalar(0.6);
           }
           return m;
         }
         case 'trim': {
+          // machined metal: joints, rims, belts
           const m = new Mat({
             color: new THREE.Color(c.trim),
             normalMap: texFor(plate, 'nor', [2, 2]),
-            roughnessMap: texFor(plate, 'arm', [2, 2]),
-            roughness: 0.55,
-            metalness: 0.95,
+            roughness: 0.32,
+            metalness: 0.9,
           });
-          m.normalScale.set(0.35, 0.35);
+          m.normalScale.set(0.2, 0.2);
           if (physical) {
-            m.anisotropy = 0.6; // brushed metal edges
-            m.clearcoat = 0.25;
-            m.clearcoatRoughness = 0.3;
+            m.anisotropy = 0.5; // brushed metal edges
           }
           return m;
         }
         case 'base':
         default: {
+          // painted composite armour: saturated hero colour under a deep clear coat, like a sports car
           const m = new Mat({
             color: new THREE.Color(c.base),
             normalMap: texFor(plate, 'nor', [3, 3]),
-            roughnessMap: texFor(plate, 'arm', [3, 3]),
-            roughness: 0.75,
-            metalness: 0.55,
+            roughness: 0.36,
+            metalness: 0.5,
           });
-          m.normalScale.set(0.25, 0.25);
+          m.normalScale.set(0.12, 0.12);
+          m.envMapIntensity = 1.3;
           if (physical) {
-            m.clearcoat = 0.7;
-            m.clearcoatRoughness = 0.18;
+            m.clearcoat = 1;
+            m.clearcoatRoughness = 0.08;
           }
           return m;
         }

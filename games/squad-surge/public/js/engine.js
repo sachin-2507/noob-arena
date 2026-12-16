@@ -15,6 +15,7 @@ import { createMaterials } from './mats.js';
 import { createFx } from './fx.js';
 
 export const FOG_COLOR = new THREE.Color(0x0b1119);
+const BLOOM = 0.36; // resting bloom strength; ult flashes push it up for a moment
 
 const TIERS = {
   low: { ratio: 1, shadow: 1024, ao: false, bloomScale: 0.5, msaa: 0, fxaa: true, skyline: 120 },
@@ -120,7 +121,7 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
       uFlashAmt: { value: 0 },
       uDesat: { value: 0 },
       uVignette: { value: 0.42 },
-      uGrain: { value: 0.035 },
+      uGrain: { value: 0.02 },
       uAberr: { value: 0.0016 },
     },
     vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
@@ -135,6 +136,8 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
         // filmic split-tone: cool shadows, warm highlights
         float l = dot(col, vec3(0.2126,0.7152,0.0722));
         col *= mix(vec3(0.93,1.0,1.08), vec3(1.07,1.0,0.92), smoothstep(0.05, 1.2, l));
+        // a touch of contrast around mid-grey (linear HDR, before tone mapping)
+        col = 0.18 * pow(max(col, 0.0) / 0.18, vec3(1.07));
         col = mix(col, vec3(l), uDesat);
         // impact flash hugs the screen edges
         col += uFlash * uFlashAmt * smoothstep(0.05, 0.5, r2 * 2.2);
@@ -162,7 +165,7 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
       composer.addPass(aoPass);
     }
     const bs = new THREE.Vector2(size.x * t.bloomScale, size.y * t.bloomScale);
-    bloomPass = new UnrealBloomPass(bs, 0.55, 0.55, 1.05);
+    bloomPass = new UnrealBloomPass(bs, BLOOM, 0.4, 1.5);
     composer.addPass(bloomPass);
     gradePass = new ShaderPass(grade);
     composer.addPass(gradePass);
@@ -282,7 +285,7 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
       u.uTime.value = engine.time;
       u.uFlashAmt.value = Math.max(0, u.uFlashAmt.value - dt * 2.2);
       if (engine.keepDesat == null) u.uDesat.value = Math.max(0, u.uDesat.value - dt * 0.8);
-      bloomPass.strength += (0.55 - bloomPass.strength) * Math.min(1, dt * 4);
+      bloomPass.strength += (BLOOM - bloomPass.strength) * Math.min(1, dt * 4);
       composer.render(dt);
       // stats
       fpsHist.push(dt);

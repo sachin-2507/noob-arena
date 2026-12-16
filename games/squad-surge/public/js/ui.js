@@ -65,6 +65,7 @@ const MISSION_ART = {
 };
 
 export function createUI(root, { store, audio }) {
+  const portraits = {};
   const handlers = new Map();
   const emit = (n, ...a) => (handlers.get(n) || []).forEach((f) => f(...a));
   const click = () => audio && audio.play('ui', null, { min: 0 });
@@ -108,6 +109,7 @@ export function createUI(root, { store, audio }) {
     const perks = heroLevelPerks(lv.level);
     return `<button class="hero-card ${selected ? 'sel' : ''} ${taken ? 'taken' : ''} ${small ? 'small' : ''}" data-act="pickHero" data-arg="${id}" style="--hc:${h.color}">
       <div class="hc-glow"></div>
+      ${portraits[id] ? `<img class="hc-art" alt="" src="${portraits[id]}">` : ''}
       <div class="hc-sigil">${POWER_ICON[id].ult}</div>
       <div class="hc-name">${esc(h.name)}</div>
       <div class="hc-role">${ROLE[id]}</div>
@@ -588,9 +590,24 @@ export function createUI(root, { store, audio }) {
     overlayEl.innerHTML = '';
   }
 
+  /** Hero portraits arrive after the menus are up: remember them and drop them into any visible card. */
+  function setPortraits(map) {
+    Object.assign(portraits, map);
+    for (const card of root.querySelectorAll('.hero-card[data-arg]')) {
+      const url = portraits[card.dataset.arg];
+      if (!url || card.querySelector('.hc-art')) continue;
+      const img = document.createElement('img');
+      img.className = 'hc-art';
+      img.alt = '';
+      img.src = url;
+      card.querySelector('.hc-glow').after(img);
+    }
+  }
+
   return {
     on,
     show,
+    setPortraits,
     hud,
     hitmarker,
     damageFrom,

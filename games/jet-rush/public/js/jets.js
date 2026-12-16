@@ -157,6 +157,38 @@ function billboard(x, y, z) {
   return g;
 }
 
+/* Panel lines, as on a real jet's skin: thin dark seams every ~0.85 m along the body and ~0.7 m across it
+   (in the jet's own metres, so they ride with it), a touch rougher than the paint, plus a faint satin
+   unevenness in the finish. Anti-aliased and faded with distance so they never shimmer. */
+function panelLines(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPanP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPanP = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPanP;\nfloat panSeam = 0.0;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          vec2 q = vec2(vPanP.z / 0.85, vPanP.x / 0.7 + 0.5);
+          vec2 w = fwidth(q);
+          vec2 d = abs(fract(q) - 0.5) * 2.0; // 1 at a seam
+          vec2 l = smoothstep(vec2(1.0) - w * 1.5 - 0.012, vec2(0.998), d);
+          float fade = 1.0 - smoothstep(0.08, 0.25, max(w.x, w.y));
+          panSeam = max(l.x, l.y) * fade;
+          diffuseColor.rgb *= 1.0 - panSeam * 0.42;
+        }`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor + panSeam * 0.3 + (fract(sin(dot(floor(vPanP * 1.7), vec3(12.9, 78.2, 37.7))) * 43758.5) - 0.5) * 0.08, 0.04, 1.0);`,
+      );
+  };
+  m.customProgramCacheKey = () => 'jetPanels';
+}
+
 /**
  * def: a jet from data.js, color: paint ('#rrggbb'), opts: { label, seed, quality: 'low'|'medium'|'high' }.
  * Returns { group, ship, flames, label, nozzles, tips, pads, len, setPaint(c), update(s) }; nozzles, tips
@@ -448,6 +480,7 @@ export function makeJet(def, color, opts = {}) {
   paint(color);
   for (const g of parts) g.dispose();
   const hullMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.3 });
+  if (!low) panelLines(hullMat);
   const hullMesh = new THREE.Mesh(hull, hullMat);
   hullMesh.castShadow = true;
   hullMesh.receiveShadow = !low;
@@ -455,7 +488,17 @@ export function makeJet(def, color, opts = {}) {
   const ck = new THREE.SphereGeometry(0.5, low ? 14 : 24, low ? 10 : 16);
   ck.scale(0.72, 0.52, 1.7 * len);
   ck.translate(0, 0.33, 1.05 * len);
-  const glass = new THREE.MeshStandardMaterial({ color: 0x0c1a2c, metalness: 1, roughness: 0.06 });
+  // a coated canopy, like a real jet's: dark glass whose thin-film coating throws a gold-violet sheen
+  const glass = low
+    ? new THREE.MeshStandardMaterial({ color: 0x0c1a2c, metalness: 1, roughness: 0.06 })
+    : new THREE.MeshPhysicalMaterial({
+        color: 0x14130c,
+        metalness: 0.9,
+        roughness: 0.05,
+        iridescence: 1,
+        iridescenceIOR: 1.6,
+        iridescenceThicknessRange: [260, 480],
+      });
   ship.add(new THREE.Mesh(ck, glass));
   ship.add(flames);
 

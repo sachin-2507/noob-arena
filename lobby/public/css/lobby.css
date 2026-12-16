@@ -612,13 +612,47 @@ body.scrolled .top {
   opacity: 0.8;
 }
 .ped {
+  /* a real round podium, not a flat glow: the lit top face with a bright rim where its edge catches the
+     light, a curved side that shades away at both ends with an LED strip around its foot, and the glow
+     it throws on the floor */
+  position: relative;
+  z-index: 0;
   width: 130%;
   height: 46px;
-  margin-top: -18px;
+  margin: -18px 0 14px; /* room under it for the podium's side */
   border-radius: 50%;
-  background: radial-gradient(closest-side, #bda6ff, #7b3cff 60%, transparent);
-  box-shadow: 0 0 60px #b18cffaa;
-  opacity: 0.9;
+  background:
+    radial-gradient(ellipse 60% 55% at 50% 42%, #d9ccff, transparent 70%),
+    radial-gradient(ellipse at 50% 45%, #a685ff, #7440f0 62%, #5a2ad0);
+  box-shadow:
+    inset 0 2px 1px #ffffff70,
+    inset 0 -3px 6px #2a0f8050;
+}
+.ped::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: calc(50% + 13px);
+  border-radius: 0 0 50% 50% / 0 0 23px 23px;
+  background: linear-gradient(90deg, #1d0a5c, #4a22b8 22%, #6b3ff0 50%, #4a22b8 78%, #1d0a5c);
+  box-shadow:
+    inset 0 -3px 0 #c9a8ff,
+    inset 0 -7px 9px -3px #b38cffaa;
+}
+.ped::after {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  left: -12%;
+  right: -12%;
+  top: 40%;
+  height: 120%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #a37bffaa, #7b3cff44 55%, transparent);
+  filter: blur(6px);
 }
 /* when the stage is narrow, drop the invite slots rather than overlap the lists */
 @media (min-width: 701px) {

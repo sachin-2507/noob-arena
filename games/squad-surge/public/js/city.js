@@ -452,11 +452,13 @@ export function buildCity(engine, layout) {
     plastic: mats.get('darkPlastic'),
     concrete: mats.get('concrete', { repeat: [1, 1] }),
     paint: mats.carPaint(0xffffff),
+    // tinted glass: darker than any paint so the windows read as windows (at 1.6 it mirrored the grey night
+    // sky and the cabin looked like a matte grey lump)
     carGlass: new THREE.MeshStandardMaterial({
-      color: 0x0a0d11,
-      roughness: 0.04,
-      metalness: 0.65,
-      envMapIntensity: 1.6,
+      color: 0x05070a,
+      roughness: 0.05,
+      metalness: 0.8,
+      envMapIntensity: 0.85,
     }),
     head: new THREE.MeshStandardMaterial({
       color: 0x9a9a94,
@@ -1319,6 +1321,33 @@ export function buildCity(engine, layout) {
         ),
       ),
     );
+    // body detail, merged into the trim (same draw call): dark wheel arches framing the tyres, a sill along
+    // each side between them, mirrors at the A-pillars and door handles, so a parked car stops reading as a
+    // slab with discs stuck on (cheap: ~200 triangles a car, all instanced)
+    for (const z of zs)
+      for (const sd of [-1, 1])
+        trim.push(
+          new THREE.TorusGeometry(r + 0.07, 0.05, 3, 7, Math.PI)
+            .scale(1, 1, 0.6)
+            .rotateY(Math.PI / 2)
+            .translate(sd * (W / 2 + 0.01), r, z),
+        );
+    const sill = zs[1] - zs[0] - 2 * (r + 0.14);
+    for (const sd of [-1, 1]) {
+      trim.push(
+        new THREE.BoxGeometry(0.05, 0.1, sill).translate(sd * (W / 2 + 0.005), 0.36, (zs[0] + zs[1]) / 2),
+      );
+      trim.push(
+        new THREE.BoxGeometry(0.16, 0.1, 0.18).translate(
+          sd * (W / 2 + 0.07),
+          van ? 1.55 : 1.0,
+          van ? -hf + 1.25 : -hf + 1.45,
+        ),
+      );
+      if (!van)
+        for (const z of [-0.15, 0.85])
+          trim.push(new THREE.BoxGeometry(0.03, 0.04, 0.2).translate(sd * (W / 2 + 0.012), 0.84, z));
+    }
     trim.push(new THREE.BoxGeometry(W - 0.1, 0.16, 0.12).translate(0, 0.38, -hf - 0.02));
     trim.push(new THREE.BoxGeometry(W - 0.1, 0.16, 0.12).translate(0, 0.38, hf + 0.02));
     trim.push(new THREE.BoxGeometry(W * 0.5, 0.18, 0.04).translate(0, van ? 0.75 : 0.55, -hf - 0.04));
@@ -1342,10 +1371,15 @@ export function buildCity(engine, layout) {
     for (const z of zs)
       for (const sd of [-1, 1]) {
         tires.push(new THREE.CylinderGeometry(r, r, w, 18).rotateZ(Math.PI / 2).translate(sd * ax, r, z));
+        // rim face stands proud of the tyre wall with a raised hub, so the chrome catches light (it sat
+        // 1 cm out before and the wheels read as plain black discs)
         rims.push(
-          new THREE.CylinderGeometry(r * 0.62, r * 0.62, w + 0.02, 12)
+          new THREE.CylinderGeometry(r * 0.64, r * 0.64, w + 0.05, 12)
             .rotateZ(Math.PI / 2)
             .translate(sd * ax, r, z),
+          new THREE.CylinderGeometry(r * 0.2, r * 0.26, 0.06, 8)
+            .rotateZ((-sd * Math.PI) / 2)
+            .translate(sd * (ax + w / 2 + 0.045), r, z),
         );
       }
     return {

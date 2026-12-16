@@ -565,6 +565,18 @@ TX.glow = canvasTex(64, 64, (g, w, h) => {
   g.fillStyle = gr;
   g.fillRect(0, 0, w, h);
 });
+/* street lamp light on the ground: a wide, gentle falloff (TX.glow's core is too tight for light thrown from
+   7 m up, so the lamps lit only a small spot at their feet) */
+TX.pool = canvasTex(64, 64, (g, w, h) => {
+  const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.25, 'rgba(255,255,255,0.8)');
+  gr.addColorStop(0.55, 'rgba(255,255,255,0.38)');
+  gr.addColorStop(0.8, 'rgba(255,255,255,0.1)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, w, h);
+});
 TX.frond = canvasTex(64, 256, (g, w, h) => {
   g.clearRect(0, 0, w, h);
   g.strokeStyle = '#3c6e2a';

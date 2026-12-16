@@ -803,7 +803,7 @@ function updateEnv(dt, gameHours, focus) {
   for (const k in FAC) FAC[k].emissiveIntensity = glow * (k === 'shop' ? 0.95 : 0.9) + rainy * day * 0.08;
   if (NIGHT.lampMat) {
     NIGHT.lampMat.emissiveIntensity = 0.05 + glow * 3;
-    NIGHT.poolMat.opacity = glow * (0.6 + rainy * 0.25);
+    NIGHT.poolMat.opacity = glow * (0.7 + rainy * 0.25);
   }
   for (const m of NIGHT.signs) m.emissiveIntensity = 0.06 + glow * 0.9;
   if (BEACH.lighthouse) BEACH.lighthouse.material.emissiveIntensity = 0.3 + glow * 3;

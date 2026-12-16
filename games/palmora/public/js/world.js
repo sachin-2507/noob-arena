@@ -2029,9 +2029,11 @@ function buildProps() {
     emissiveIntensity: 0,
   });
   const heads = new THREE.InstancedMesh(headG, LAMP_MAT, LAMPS.length);
-  const poolG = new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2).translate(0, 0.2, 2.1);
+  // 12 m across with its own soft falloff (TX.pool): with the tight glow texture on 9 m a lamp lit a dim spot
+  // about 3 m wide and the streets stayed dark under their lamps
+  const poolG = new THREE.PlaneGeometry(12, 12).rotateX(-Math.PI / 2).translate(0, 0.2, 2.1);
   const POOL_MAT = new THREE.MeshBasicMaterial({
-    map: TX.glow,
+    map: TX.pool,
     color: 0xffc77a,
     transparent: true,
     opacity: 0,

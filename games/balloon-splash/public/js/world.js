@@ -462,7 +462,8 @@ const FTN = new V3(TOWN.x, terrainH(TOWN.x, TOWN.z), TOWN.z);
   fw.position.set(FTN.x, y + 0.5, FTN.z);
   scene.add(fw);
 }
-const concrete = new THREE.MeshStandardMaterial({ color: 0xb7b2a8, roughness: 0.9 });
+// dark on purpose: this scene's sun is strong (2.4 under ACES), so a mid grey washed out to white
+const concrete = new THREE.MeshStandardMaterial({ color: 0x3e3c38, roughness: 0.92, vertexColors: true });
 const woodTex = canvasTex(128, 128, (c) => {
   c.fillStyle = '#a8743f';
   c.fillRect(0, 0, 128, 128);
@@ -483,6 +484,79 @@ const woodTex = canvasTex(128, 128, (c) => {
   c.stroke();
 });
 const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.85 });
+/* Concrete cover, as real Jersey barriers are (they were plain slabs): a wide foot, a short steep kerb face,
+   a sloped lower face and a near-vertical upper face up to a narrow top, cast in ~2.5 m sections with a
+   chamfered gap at each joint. All of them, and all the crates, are merged into one mesh per material
+   (they were a mesh, and a draw call, each). */
+const JERSEY = (() => {
+  const sh = new THREE.Shape();
+  const half = [
+    [0.3, -0.13],
+    [0.3, 0.1],
+    [0.19, 0.34],
+    [0.11, 1.08],
+    [0.08, 1.13],
+  ];
+  sh.moveTo(-half[0][0], half[0][1]);
+  for (const [x, y] of half.slice(1)) sh.lineTo(-x, y);
+  for (let i = half.length - 1; i >= 0; i--) sh.lineTo(half[i][0], half[i][1]);
+  return sh;
+})();
+function jerseyRun(len) {
+  const n = Math.max(1, Math.round(len / 2.5)),
+    seg = len / n,
+    parts = [];
+  for (let i = 0; i < n; i++) {
+    const g = new THREE.ExtrudeGeometry(JERSEY, {
+      depth: seg - 0.1,
+      bevelEnabled: true,
+      bevelThickness: 0.02,
+      bevelSize: 0.015,
+      bevelSegments: 1,
+    });
+    g.translate(0, 0, -len / 2 + i * seg + 0.03);
+    // grime: road dirt darkens the foot and fades out up the face, and each cast section is a slightly
+    // different grey
+    const gp = g.attributes.position,
+      col = new Float32Array(gp.count * 3),
+      tint = 0.92 + rng() * 0.1;
+    for (let k = 0; k < gp.count; k++) {
+      const t = Math.min(1, Math.max(0, (gp.getY(k) + 0.13) / 0.6));
+      const v = tint * (0.5 + 0.5 * t * t * (3 - 2 * t));
+      col.set([v, v * 0.98, v * 0.95], k * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    parts.push(g);
+  }
+  return parts;
+}
+const coverGeos = { concrete: [], wood: [] };
+function mergeFlat(list) {
+  let n = 0;
+  const flat = list.map((g) => {
+    const f = g.index ? g.toNonIndexed() : g;
+    n += f.attributes.position.count;
+    return f;
+  });
+  const out = new THREE.BufferGeometry();
+  const names = [
+    ['position', 3],
+    ['normal', 3],
+    ['uv', 2],
+  ];
+  if (flat.every((f) => f.attributes.color)) names.push(['color', 3]);
+  for (const [name, size] of names) {
+    const arr = new Float32Array(n * size);
+    let o = 0;
+    for (const f of flat) {
+      arr.set(f.attributes[name].array, o);
+      o += f.attributes[name].array.length;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, size));
+  }
+  out.computeBoundingSphere();
+  return out;
+}
 for (let n = 0, tries = 0; n < 55 && tries < 900; tries++) {
   const inTown = rng() < 0.6,
     x = inTown ? TOWN.x + rand(-75, 45) : rand(-W + 45, W - 45),
@@ -494,22 +568,19 @@ for (let n = 0, tries = 0; n < 55 && tries < 900; tries++) {
     const l = rand(4, 7),
       ax = rng() < 0.5,
       w = ax ? l : 0.5,
-      d = ax ? 0.5 : l,
-      m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.25, d), concrete);
-    m.position.set(x, y + 0.5, z);
-    m.castShadow = m.receiveShadow = true;
-    scene.add(m);
+      d = ax ? 0.5 : l;
+    for (const g of jerseyRun(l)) {
+      if (ax) g.rotateY(Math.PI / 2); // the run lies along x
+      coverGeos.concrete.push(g.translate(x, y, z));
+    }
     addCollider(x - w / 2, y - 0.5, z - d / 2, x + w / 2, y + 1.13, z + d / 2);
   } else {
     const s = 1.3,
       k = randi(1, 2);
-    for (let i = 0; i < k; i++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), woodMat);
-      m.position.set(x, y + s / 2 + i * s - 0.05, z);
-      m.rotation.y = i * 0.3;
-      m.castShadow = m.receiveShadow = true;
-      scene.add(m);
-    }
+    for (let i = 0; i < k; i++)
+      coverGeos.wood.push(
+        new THREE.BoxGeometry(s, s, s).rotateY(i * 0.3).translate(x, y + s / 2 + i * s - 0.05, z),
+      );
     addCollider(
       x - s / 2 - 0.1,
       y - 0.5,
@@ -520,6 +591,15 @@ for (let n = 0, tries = 0; n < 55 && tries < 900; tries++) {
     );
   }
   n++;
+}
+for (const [key, mat] of [
+  ['concrete', concrete],
+  ['wood', woodMat],
+]) {
+  if (!coverGeos[key].length) continue;
+  const m = new THREE.Mesh(mergeFlat(coverGeos[key]), mat);
+  m.castShadow = m.receiveShadow = true;
+  scene.add(m);
 }
 {
   const spots = [];

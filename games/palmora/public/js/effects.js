@@ -177,6 +177,8 @@ const FX_KIND = {
   spark: { c: [1, 0.8, 0.38], s0: 0.2, s1: 0.06, a: 1, g: 12, drag: 0.5, life: 0.55, cell: 1, add: 1 },
   chunk: { c: [0.16, 0.15, 0.14], s0: 0.4, s1: 0.35, a: 1, g: 16, drag: 0.3, life: 1.8, cell: 3, lit: 1 },
   exhaust: { c: [0.62, 0.62, 0.64], s0: 0.3, s1: 1.5, a: 0.16, g: -0.5, drag: 1.5, life: 1, cell: 0, lit: 1 },
+  // tailpipe puff when a healthy car pulls away: lighter and denser than damage exhaust so it shows on asphalt
+  puff: { c: [0.86, 0.86, 0.88], s0: 0.22, s1: 1.2, a: 0.34, g: -0.4, drag: 2.2, life: 0.9, cell: 0, lit: 1 },
   cash: { c: [0.35, 0.85, 0.4], s0: 0.5, s1: 0.5, a: 1, g: 6, drag: 0.5, life: 1.2, cell: 1 },
 };
 function FX_spawn(K, x, y, z, vx, vy, vz) {

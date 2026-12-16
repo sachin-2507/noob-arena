@@ -2672,11 +2672,34 @@ function updateVehicle(v, dt, t) {
       if (v.burn <= 0) blowUp(v);
     }
   }
+  // the player's healthy car puffs from the tailpipe when floored from slow (and on start, see enterVehicle),
+  // so pulling away has some life at the back (only damaged cars smoked before)
+  if (v === PL.veh && v.kind === 'car' && !v.dead && v.health >= 60 && v.ctl.thr > 0.6) {
+    const vF = Math.abs(v.vel.x * Math.sin(v.h) + v.vel.z * Math.cos(v.h));
+    if (vF < 9 && Math.random() < dt * 30 * (1 - vF / 9)) VH_puff(v, 1);
+  }
   if (v.lightbar && v.siren) {
     const on = Math.floor(t * 6) % 2;
     v.lightbar[0].material = on ? VMAT.red : VMAT.off;
     v.lightbar[1].material = on ? VMAT.off : VMAT.blue;
   }
+}
+/* a puff of exhaust from the tailpipe (rear, a little off centre, like the chrome pipe the builder adds) */
+function VH_puff(v, n) {
+  const sh = Math.sin(v.h),
+    ch = Math.cos(v.h);
+  const lx = -v.def.wid * 0.26,
+    lz = -(v.def.len / 2 + 0.15);
+  emit(
+    'puff',
+    v.pos.x + lx * ch + lz * sh,
+    v.pos.y + 0.32,
+    v.pos.z - lx * sh + lz * ch,
+    v.vel.x * 0.5 - sh * 1.4,
+    0.25,
+    v.vel.z * 0.5 - ch * 1.4,
+    n,
+  );
 }
 function blowUp(v) {
   v.dead = true;

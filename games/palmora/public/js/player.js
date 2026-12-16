@@ -354,6 +354,7 @@ function enterVehicle(v) {
   v.parked = false;
   if (v.parkSpot !== undefined) PARKED[v.parkSpot].taken = true;
   PL.veh = v;
+  if (v.kind === 'car' && !v.dead) VH_puff(v, 5); // the engine catches
   PL.state = 'vehicle';
   PL.swim = false;
   PL.para = PL.freefall = false;

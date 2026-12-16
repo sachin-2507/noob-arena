@@ -82,7 +82,14 @@ const input = createInput(canvas, uiRoot, { settings });
 const fx = engine.fx;
 await engine.mats.ready;
 ui.loading(0.9, 'Warming up shaders');
+// one of each hero in the scene for the warm-up, so a mission's first frame does not build their shaders
+const warmHeroes = Object.keys(HEROES).map((id) => {
+  const m = createHeroModel(engine, id);
+  engine.scene.add(m.root);
+  return m;
+});
 if (engine.warm) await engine.warm();
+for (const m of warmHeroes) m.dispose();
 ui.loading(1, 'Ready');
 
 // unlock audio on the first gesture

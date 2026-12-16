@@ -324,10 +324,20 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
     async warm() {
       // async where the browser can compile in parallel, so phones do not freeze for seconds here
       try {
+        // compile for where the scene really draws: the composer's linear buffer, not the screen (sRGB).
+        // Compiling for the screen built every material a second time on the first mission frame.
+        const prev = renderer.getRenderTarget();
+        renderer.setRenderTarget(composer.readBuffer);
+        let done = null;
+        try {
+          if (renderer.compileAsync)
+            done = renderer.compileAsync(scene, camera); // programs are created now
+          else renderer.compile(scene, camera);
+        } finally {
+          renderer.setRenderTarget(prev);
+        }
         // never wait more than 8 s: whatever is left compiles on first use
-        if (renderer.compileAsync)
-          await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 8000))]);
-        else renderer.compile(scene, camera);
+        if (done) await Promise.race([done, new Promise((r) => setTimeout(r, 8000))]);
       } catch (e) {
         console.warn('[engine] shader warm-up skipped', e);
       }

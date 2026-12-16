@@ -760,6 +760,94 @@ export function freeEntity(root) {
   });
 }
 
+const ROOF_R = 0.28; // radius of the cove where a car's roof turns down into its sides
+let KIT = null;
+/* Merge indexed geometries (position, normal, uv) into one. */
+function mergeParts(list) {
+  const pos = [],
+    nor = [],
+    uv = [],
+    idx = [];
+  let base = 0;
+  for (const q of list) {
+    const P = q.attributes.position,
+      N = q.attributes.normal,
+      U = q.attributes.uv;
+    for (let k = 0; k < P.count; k++) {
+      pos.push(P.getX(k), P.getY(k), P.getZ(k));
+      nor.push(N.getX(k), N.getY(k), N.getZ(k));
+      uv.push(U.getX(k), U.getY(k));
+    }
+    for (let k = 0; k < q.index.count; k++) idx.push(q.index.getX(k) + base);
+    base += P.count;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.setIndex(idx);
+  out.computeBoundingSphere();
+  return out;
+}
+/* The parts every train car shares, built once around the car's middle (+z is the cab end) and kept for good. */
+function trainKit() {
+  if (KIT) return KIT;
+  const L = TRAIN_LEN,
+    F = L / 2,
+    H = TRAIN_H;
+  const at = (geo, x, y, z, rz = 0) => geo.clone().rotateZ(rz).translate(x, y, z);
+  const dark = [],
+    bright = [];
+  for (const bz of [-6.2, 6.2]) {
+    dark.push(at(shared.bogieFrameGeo, 0, 0.32, bz));
+    for (const wz of [-0.72, 0.72]) {
+      dark.push(at(shared.axleGeo, 0, 0.24, bz + wz));
+      for (const wx of [-0.7, 0.7]) {
+        bright.push(at(shared.wheelGeo, wx, 0.24, bz + wz));
+        bright.push(at(shared.flangeGeo, wx * 0.92, 0.24, bz + wz));
+      }
+    }
+  }
+  for (const cz of [F + 0.16, -F - 0.16]) dark.push(at(shared.couplerGeo, 0, 0.42, cz));
+  // brow visor over the windscreen, kept inside the rounded roof corners
+  dark.push(new THREE.BoxGeometry(2.2, 0.14, 0.18).translate(0, H - 0.08, F + 0.04));
+  // rooftop conduit spine and the HVAC pods' fan grilles (low, so the runner's boots stay visible)
+  dark.push(new THREE.BoxGeometry(0.24, 0.08, L - 1.6).translate(0, H + 0.04, 0));
+  const pods = [];
+  for (const dz of [-4.8, 4.8]) {
+    pods.push(new THREE.BoxGeometry(1.36, 0.2, 2.5).translate(0, H + 0.1, dz));
+    for (const fz of [-0.65, 0.65])
+      dark.push(new THREE.CylinderGeometry(0.36, 0.36, 0.04, 12).translate(0, H + 0.2, dz + fz));
+  }
+  // the roof shell: a flat crown and a rounded cove along each side
+  const r = ROOF_R;
+  const roof = [new THREE.BoxGeometry(2.48 - 2 * r, r, L).translate(0, H - r / 2, 0)];
+  for (const sx of [-1, 1])
+    roof.push(
+      new THREE.CylinderGeometry(r, r, L, 12).rotateX(Math.PI / 2).translate(sx * (1.24 - r), H - r, 0),
+    );
+  const wipers = [-0.36, 0.42].map((wx) =>
+    new THREE.BoxGeometry(0.035, 0.56, 0.04).rotateZ(-0.35).translate(wx, 2.28, F + 0.03),
+  );
+  const bulbs = [-0.76, 0.76].map((hx) => at(shared.headlightBulbGeo, hx, 1.16, F + 0.02));
+  const beams = [-0.76, 0.76].map((hx) => at(shared.headlightBeamGeo, hx, 1.12, F + 4.8));
+  const markers = [-0.76, 0.76].map((hx) =>
+    new THREE.BoxGeometry(0.1, 0.14, 0.05).translate(hx * 1.38, 2.52, F + 0.02),
+  );
+  KIT = {
+    dark: mergeParts(dark),
+    bright: mergeParts(bright),
+    pods: mergeParts(pods),
+    roof: mergeParts(roof),
+    wipers: mergeParts(wipers),
+    bulbs: mergeParts(bulbs),
+    beams: mergeParts(beams),
+    markers: mergeParts(markers),
+  };
+  for (const v of Object.values(KIT)) SHARED_GEO.add(v);
+  return KIT;
+}
+
 export function createTrain(kind, colorIdx, tex, isOncoming = false) {
   const g = new THREE.Group();
   const bodyLen = TRAIN_LEN;
@@ -772,8 +860,10 @@ export function createTrain(kind, colorIdx, tex, isOncoming = false) {
   const frontM = tm.trainFronts[idx];
   const roofM = tm.trainRoof;
 
-  // Main car body sits on bogies (y = 0.46 to TRAIN_H = 3.20)
-  const carH = TRAIN_H - 0.46;
+  // Main car body sits on bogies (y = 0.46 to TRAIN_H = 3.20). Like a real metro car the roof curves down
+  // into the sides (the shell's rounded cove is in the kit), so the box stops short of the roof line.
+  const K = trainKit();
+  const carH = TRAIN_H - 0.46 - ROOF_R;
   const car = new THREE.Mesh(new THREE.BoxGeometry(2.48, carH, bodyLen), [
     sideM,
     sideM,
@@ -787,41 +877,25 @@ export function createTrain(kind, colorIdx, tex, isOncoming = false) {
   car.receiveShadow = true;
   g.add(car);
 
-  // Undercarriage bogie wheelsets & steel couplers (wheels sit at x = ±0.70 directly on track rails)
-  for (const bz of [-6.2, 6.2]) {
-    const bogie = new THREE.Group();
-    bogie.position.set(0, 0.24, zOffset + bz);
-    const frame = new THREE.Mesh(shared.bogieFrameGeo, shared.steelDarkM);
-    frame.position.y = 0.08;
-    bogie.add(frame);
-
-    for (const wz of [-0.72, 0.72]) {
-      const axle = new THREE.Mesh(shared.axleGeo, shared.steelDarkM);
-      axle.position.z = wz;
-      bogie.add(axle);
-      for (const wx of [-0.7, 0.7]) {
-        const wheel = new THREE.Mesh(shared.wheelGeo, shared.steelBrightM);
-        wheel.position.set(wx, 0, wz);
-        bogie.add(wheel);
-        const flange = new THREE.Mesh(shared.flangeGeo, shared.steelBrightM);
-        flange.position.set(wx * 0.92, 0, wz);
-        bogie.add(flange);
-      }
-    }
-    g.add(bogie);
-  }
-
-  // Front & rear steel couplers
-  for (const cz of [frontZ + 0.16, frontZ - bodyLen - 0.16]) {
-    const coupler = new THREE.Mesh(shared.couplerGeo, shared.steelDarkM);
-    coupler.position.set(0, 0.42, cz);
-    g.add(coupler);
-  }
-
-  // Front cab details on +Z face (brow visor, destination glow strip, twin wipers, headlights)
-  const brow = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.14, 0.18), shared.steelDarkM);
-  brow.position.set(0, TRAIN_H - 0.08, frontZ + 0.04);
-  g.add(brow);
+  // Everything else on a car is the same on every train, so it comes from the kit: one shared, merged mesh
+  // per material (bogies, wheels, axles, couplers, brow, roof spine and fans, pods, wipers, lamps). Each part
+  // used to be its own mesh, ~45 draw calls a train.
+  const kit = (geo, m, shadow = false) => {
+    const o = new THREE.Mesh(geo, m);
+    o.position.z = zOffset;
+    o.castShadow = shadow;
+    g.add(o);
+    return o;
+  };
+  kit(K.roof, roofM, true).receiveShadow = true;
+  kit(K.dark, shared.steelDarkM);
+  kit(K.bright, shared.steelBrightM);
+  kit(K.pods, shared.podM, true);
+  kit(K.wipers, shared.rubberM);
+  kit(K.bulbs, shared.bulbM);
+  // twin headlight beams on oncoming express trains; red tail markers on parked ones
+  if (isOncoming) kit(K.beams, shared.beamM);
+  else kit(K.markers, shared.markerRedM);
 
   const destLed = new THREE.Mesh(
     new THREE.BoxGeometry(1.16, 0.12, 0.05),
@@ -829,49 +903,6 @@ export function createTrain(kind, colorIdx, tex, isOncoming = false) {
   );
   destLed.position.set(0, TRAIN_H - 0.24, frontZ + 0.02);
   g.add(destLed);
-
-  // Twin windshield wipers
-  for (const wx of [-0.36, 0.42]) {
-    const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.56, 0.04), shared.rubberM);
-    wiper.position.set(wx, 2.28, frontZ + 0.03);
-    wiper.rotation.z = -0.35;
-    g.add(wiper);
-  }
-
-  // Twin recessed headlight bulbs + volumetric beams on oncoming express trains
-  for (const hx of [-0.76, 0.76]) {
-    const bulb = new THREE.Mesh(shared.headlightBulbGeo, shared.bulbM);
-    bulb.position.set(hx, 1.16, frontZ + 0.02);
-    g.add(bulb);
-
-    if (isOncoming) {
-      const beam = new THREE.Mesh(shared.headlightBeamGeo, shared.beamM);
-      beam.position.set(hx, 1.12, frontZ + 4.8);
-      g.add(beam);
-    } else {
-      // Subtle red tail marker lights on parked trains
-      const marker = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.05), shared.markerRedM);
-      marker.position.set(hx * 1.38, 2.52, frontZ + 0.02);
-      g.add(marker);
-    }
-  }
-
-  // Rooftop HVAC pods with intake fan grilles & central conduit spine (low <= 0.22m so runner boots stay visible)
-  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, bodyLen - 1.6), shared.steelDarkM);
-  spine.position.set(0, TRAIN_H + 0.04, zOffset);
-  g.add(spine);
-
-  for (const dz of [-4.8, 4.8]) {
-    const pod = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.2, 2.5), shared.podM);
-    pod.position.set(0, TRAIN_H + 0.1, zOffset + dz);
-    pod.castShadow = true;
-    g.add(pod);
-    for (const fz of [-0.65, 0.65]) {
-      const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.04, 12), shared.steelDarkM);
-      fan.position.set(0, TRAIN_H + 0.2, zOffset + dz + fz);
-      g.add(fan);
-    }
-  }
 
   // Realistic steel-grate + side-railed boarding ramp
   if (kind === 'ramp') {

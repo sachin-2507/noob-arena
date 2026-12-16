@@ -397,10 +397,30 @@ export function buildCity(engine, layout) {
     return out;
   }
 
+  // Props are batched per city block, not across the whole city: a batch that spans
+  // the city is always on screen, so every car and lamp was drawn every frame (~900k triangles on phones).
+  // a 3 x 3 grid over the city: few enough extra draw calls, while most of the city is culled
+  let ext = 1;
+  for (const p of layout.props) ext = Math.max(ext, Math.abs(p.x), Math.abs(p.z));
+  const BLOCK = (2 * ext + 1) / 3;
+  function byBlock(list) {
+    const cells = new Map();
+    for (const p of list) {
+      const k = Math.floor((p.x + ext) / BLOCK) + ',' + Math.floor((p.z + ext) / BLOCK);
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(p);
+    }
+    return [...cells.values()];
+  }
+
   /** parts: [{geo, mat, shadow?, color?: (prop) → hex}] in prop-local space (yaw 0 faces -Z, feet at y 0). */
   function instance(list, parts, { castShadow = shadowProps, track = false, scaleOf } = {}) {
     if (!list.length) return;
-    for (const part of parts) {
+    for (const part of parts)
+      for (const block of byBlock(list)) instanceBlock(block, part, castShadow, track, scaleOf);
+  }
+  function instanceBlock(list, part, castShadow, track, scaleOf) {
+    {
       const mesh = new THREE.InstancedMesh(part.geo, part.mat, list.length);
       mesh.castShadow = castShadow && part.shadow !== false;
       mesh.receiveShadow = part.receive !== false;
@@ -1151,6 +1171,15 @@ export function buildCity(engine, layout) {
     for (const { mesh, index } of slots) {
       mesh.setMatrixAt(index, _m);
       mesh.instanceMatrix.needsUpdate = true;
+      // a prop thrown out of its block: grow the block's bounds so it is never culled while in view
+      if (!st.broken) {
+        const bs = mesh.boundingSphere;
+        if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+        const need =
+          bs.center.distanceTo(_p.set(st.pos.x, st.pos.y, st.pos.z)) +
+          mesh.geometry.boundingSphere.radius * 2;
+        if (need > bs.radius) bs.radius = need;
+      }
     }
   }
 
@@ -1170,6 +1199,7 @@ export function buildCity(engine, layout) {
     },
     resetProps() {
       for (const [id, base] of propBase) setPropState(id, { pos: base, yaw: base.yaw });
+      for (const m of instanced) m.computeBoundingSphere(); // every prop is back in its block
     },
     update(dt, focus) {
       uTime.value += dt;

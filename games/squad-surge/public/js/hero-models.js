@@ -1255,9 +1255,14 @@ export function createHeroModel(engine, heroId) {
     },
     setHighlight() {},
     dispose() {
+      // skinned parts share one skeleton per rig; its bone texture lives on the GPU until disposed
+      // (a hero model is built for every mission: without this, four textures leaked per mission)
+      const skeletons = new Set();
       root.traverse((o) => {
         if (o.isMesh) o.geometry.dispose();
+        if (o.isSkinnedMesh && o.skeleton) skeletons.add(o.skeleton);
       });
+      for (const sk of skeletons) sk.dispose();
       root.removeFromParent();
       glow.removeFromParent();
     },

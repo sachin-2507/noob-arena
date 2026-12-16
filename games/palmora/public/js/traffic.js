@@ -221,10 +221,6 @@ function TR_reroute(v) {
   );
   return true;
 }
-function resetAIPath(v) {
-  if (!v.ai) v.ai = { mode: 'leave' };
-  TR_reroute(v);
-}
 
 /* follow the planned path: find where we are on it and the point `look` metres further on */
 function TR_follow(v, ai, look) {
@@ -394,22 +390,6 @@ function TR_pedOnPath(v, n, px, pz, pr, range, best) {
       TR_OB.ped = true;
       return TR_SD[k];
     }
-  }
-  return best;
-}
-// legacy helper: nearest obstacle straight ahead
-function obstacleAhead(v, range) {
-  const f = Math.sin(v.h),
-    c = Math.cos(v.h);
-  let best = range;
-  for (const o of VEHICLES) {
-    if (o === v) continue;
-    const dx = o.pos.x - v.pos.x,
-      dz = o.pos.z - v.pos.z;
-    const along = dx * f + dz * c;
-    if (along <= 0 || along > best) continue;
-    const side = Math.abs(-dx * c + dz * f);
-    if (side < 2.2 + (o.kind === 'plane' ? 5 : 0)) best = along - (o.def.len || 4) / 2 - (v.def.len || 4) / 2;
   }
   return best;
 }

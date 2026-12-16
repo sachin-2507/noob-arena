@@ -408,22 +408,6 @@ const VMAT = {
   white: new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.4 }),
 };
 const GEO_CACHE = {};
-function extrudeProfile(pts, L, H, W, bevel) {
-  const s = new THREE.Shape();
-  pts.forEach((p, i) => (i ? s.lineTo(p[0] * L, p[1] * H) : s.moveTo(p[0] * L, p[1] * H)));
-  const g = new THREE.ExtrudeGeometry(s, {
-    depth: W - bevel * 2,
-    bevelEnabled: true,
-    bevelThickness: bevel,
-    bevelSize: bevel,
-    bevelSegments: 2,
-    curveSegments: 4,
-  });
-  g.rotateY(-Math.PI / 2);
-  g.translate(W / 2 - bevel, 0, 0);
-  g.computeVertexNormals();
-  return g;
-}
 const WHEEL_G = new THREE.CylinderGeometry(1, 1, 1, 18).rotateZ(Math.PI / 2);
 const RIM_G = new THREE.CylinderGeometry(0.62, 0.62, 1.04, 10).rotateZ(Math.PI / 2);
 const BOX = new THREE.BoxGeometry(1, 1, 1);

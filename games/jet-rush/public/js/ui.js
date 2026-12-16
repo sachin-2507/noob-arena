@@ -208,13 +208,6 @@ function moveFocus(dx, dy) {
     sfx.click && sfx.click();
   }
 }
-function navBack() {
-  if (current === 'pause') return app.togglePause();
-  if (current === 'settings') return $('setBack').click();
-  if (current === 'online') return $('onBack').click();
-  const b = current && $(current).querySelector('button.back');
-  if (b) b.click();
-}
 function initNav() {
   addEventListener('pointerdown', () => (navMode = false), true);
   addEventListener('keydown', (e) => {

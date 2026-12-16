@@ -25,10 +25,9 @@ const STEP = 1 / 60; // longest physics step: slower frames are split so the han
 const CAM_WALL = HW + 6.2 - 1.3; // the camera stays this far (m) inside the barrier walls
 const BRAKE = 24; // air brakes, m/s² (on top of the drag; the engine idles while braking)
 const NEUTRAL = STYLES[2];
-let AI_LOOK = 0.75,
+const AI_LOOK = 0.75,
   AI_GAIN = 3,
   AI_WD = 0.0;
-export const _tune = (a, b, c) => ((AI_LOOK = a), (AI_GAIN = b), (AI_WD = c));
 const smooth = (a, b, x) => {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);

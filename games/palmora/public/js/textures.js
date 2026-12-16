@@ -22,214 +22,479 @@ function noise(g, w, h, n, a, light) {
   }
 }
 
-/* ---- building facades: each texture tile is 12 m wide and 10.5 m tall (3 windows x 3 floors) ---- */
+/* ---- building facades: each texture tile is 12 m wide and 10.5 m tall (3 windows x 3 floors) ----
+   Layout is worked out in a 256 x 224 frame; the colour map is drawn at 2x for crisp window frames and
+   the night (emissive) map at half size. Base colours are light so the per-building tint shows. */
+const W_GLASS_TONES = [
+  ['#a9cbe0', '#557a92', '#2b3d4b'],
+  ['#8fb2c9', '#40606f', '#22323c'],
+  ['#b8cfd8', '#5f7179', '#3b3a36'],
+  ['#9dbdd0', '#4b6a7e', '#2f3a44'],
+];
+function W_pane(g, x, y, w, h) {
+  // glass: sky reflection at the top, a darker room behind, and sometimes blinds or curtains
+  const t = W_GLASS_TONES[Math.floor(Math.random() * W_GLASS_TONES.length)];
+  const gr = g.createLinearGradient(x, y, x + w * 0.3, y + h);
+  gr.addColorStop(0, t[0]);
+  gr.addColorStop(0.45, t[1]);
+  gr.addColorStop(1, t[2]);
+  g.fillStyle = gr;
+  g.fillRect(x, y, w, h);
+  const r = Math.random();
+  if (r < 0.28) {
+    // venetian blinds part-way down
+    const bh = h * (0.25 + Math.random() * 0.6);
+    g.fillStyle = Math.random() < 0.6 ? '#e8e0cc' : '#cfd3d4';
+    g.fillRect(x, y, w, bh);
+    g.fillStyle = 'rgba(0,0,0,0.12)';
+    for (let k = y + 1.5; k < y + bh; k += 2.5) g.fillRect(x, k, w, 0.6);
+  } else if (r < 0.45) {
+    // curtains drawn to the sides
+    g.fillStyle = ['#e9d8c0', '#c9d6e0', '#e7c9c2', '#f2ede2'][Math.floor(Math.random() * 4)];
+    const cw = w * (0.18 + Math.random() * 0.15);
+    g.fillRect(x, y, cw, h);
+    g.fillRect(x + w - cw, y, cw, h);
+  }
+  // a soft diagonal glint
+  g.fillStyle = 'rgba(255,255,255,0.10)';
+  g.beginPath();
+  g.moveTo(x + w * 0.15, y);
+  g.lineTo(x + w * 0.45, y);
+  g.lineTo(x + w * 0.05, y + h);
+  g.lineTo(x, y + h);
+  g.lineTo(x, y + h * 0.6);
+  g.closePath();
+  g.fill();
+}
+function W_grime(g, W, H, a) {
+  // rain streaks and a darker base: no wall is perfectly clean
+  for (let k = 0; k < 40; k++) {
+    g.fillStyle = `rgba(60,55,50,${Math.random() * a})`;
+    g.fillRect(Math.random() * W, Math.random() * H, 1 + Math.random() * 2, 10 + Math.random() * 40);
+  }
+}
+function W_facadeLayout(kind) {
+  // window rectangles in the 256 x 224 frame, shared by the colour and the night maps
+  const W = 256,
+    H = 224,
+    cw = W / 3,
+    ch = H / 3,
+    out = [];
+  if (kind === 'glass') {
+    for (let fy = 0; fy < 3; fy++)
+      for (let fx = 0; fx < 6; fx++)
+        out.push({ x: fx * (W / 6) + 2, y: fy * ch + 3, w: W / 6 - 4, h: ch - 14 });
+  } else if (kind === 'glass2') {
+    for (let fy = 0; fy < 3; fy++)
+      for (let fx = 0; fx < 4; fx++)
+        out.push({ x: fx * (W / 4) + 3, y: fy * ch + 8, w: W / 4 - 6, h: ch - 26 });
+  } else if (kind === 'warehouse') {
+    for (let fx = 0; fx < 6; fx++) out.push({ x: fx * (W / 6) + 6, y: 12, w: W / 6 - 12, h: 12 });
+  } else
+    for (let fy = 0; fy < 3; fy++)
+      for (let fx = 0; fx < 3; fx++) {
+        const x = fx * cw,
+          y = fy * ch;
+        if (kind === 'office') out.push({ x: x + 6, y: y + 16, w: cw - 12, h: ch - 32 });
+        else if (kind === 'brick') out.push({ x: x + 22, y: y + 16, w: cw - 44, h: ch - 30 });
+        else if (kind === 'stucco') out.push({ x: x + 16, y: y + 14, w: cw - 32, h: ch - 32 });
+        else if (kind === 'house') {
+          if ((fy * 3 + fx) % 2 === 0) out.push({ x: x + 24, y: y + 18, w: cw - 48, h: ch - 38 });
+        } else if (kind === 'apart')
+          out.push(
+            fx === 1
+              ? { x: x + 22, y: y + 10, w: cw - 44, h: ch - 22 }
+              : { x: x + 18, y: y + 18, w: cw - 36, h: ch - 38 },
+          );
+        else if (kind === 'deco') out.push({ x: x + 20, y: y + 12, w: cw - 40, h: ch - 26 });
+      }
+  return out;
+}
 function facadePair(kind) {
   const W = 256,
     H = 224;
-  const lit = [];
-  for (let i = 0; i < 9; i++) lit.push(Math.random() < 0.42);
-  const win = (draw) => {
-    for (let fy = 0; fy < 3; fy++)
-      for (let fx = 0; fx < 3; fx++) draw(fx * (W / 3), fy * (H / 3), W / 3, H / 3, fy * 3 + fx);
-  };
-  const map = canvasTex(W, H, (g) => {
-    if (kind === 'glass') {
-      const gr = g.createLinearGradient(0, 0, W, H);
-      gr.addColorStop(0, '#8fb4cc');
-      gr.addColorStop(0.5, '#5d87a6');
-      gr.addColorStop(1, '#a9c6d8');
-      g.fillStyle = gr;
+  const rects = W_facadeLayout(kind);
+  const lit = rects.map(() => Math.random() < 0.4);
+  const map = canvasTex(W * 2, H * 2, (g) => {
+    g.scale(2, 2);
+    const base = (c, n, a) => {
+      g.fillStyle = c;
       g.fillRect(0, 0, W, H);
-      g.fillStyle = '#e8eef2';
-      for (let x = 0; x <= W; x += W / 6) g.fillRect(x - 2, 0, 4, H);
-      for (let y = 0; y <= H; y += H / 3) g.fillRect(0, y - 3, W, 6);
+      noise(g, W, H, n, a);
+    };
+    if (kind === 'glass' || kind === 'glass2') {
+      // curtain wall: mullions and spandrel bands between floors
+      g.fillStyle = kind === 'glass' ? '#dfe6ea' : '#c9d2d6';
+      g.fillRect(0, 0, W, H);
+      for (const r of rects) {
+        const gr = g.createLinearGradient(r.x, r.y, r.x + r.w, r.y + r.h);
+        const t = kind === 'glass' ? ['#a7c7dc', '#5f8aa8', '#8fb2c8'] : ['#7fa3a6', '#3e6268', '#6f9295'];
+        const v = Math.random() * 0.12 - 0.06;
+        gr.addColorStop(0, t[0]);
+        gr.addColorStop(0.5 + v, t[1]);
+        gr.addColorStop(1, t[2]);
+        g.fillStyle = gr;
+        g.fillRect(r.x, r.y, r.w, r.h);
+        if (Math.random() < 0.25) {
+          g.fillStyle = 'rgba(230,226,214,0.35)';
+          g.fillRect(r.x, r.y, r.w, r.h * (0.2 + Math.random() * 0.4));
+        }
+        g.fillStyle = 'rgba(255,255,255,0.08)';
+        g.fillRect(r.x, r.y, r.w * 0.35, r.h);
+      }
+      if (kind === 'glass2') {
+        g.fillStyle = '#b9c3c7';
+        for (let fy = 0; fy < 3; fy++) g.fillRect(0, fy * (H / 3) + H / 3 - 16, W, 12);
+      }
     } else if (kind === 'office') {
-      g.fillStyle = '#e9e5dc';
-      g.fillRect(0, 0, W, H);
-      noise(g, W, H, 900, 0.08);
-      win((x, y, w, h) => {
-        g.fillStyle = '#3e5568';
-        g.fillRect(x + 6, y + 14, w - 12, h - 30);
-        g.fillStyle = 'rgba(255,255,255,0.25)';
-        g.fillRect(x + 6, y + 14, w - 12, 6);
-      });
+      base('#ece8df', 900, 0.07);
+      for (let fy = 0; fy < 3; fy++) {
+        g.fillStyle = 'rgba(0,0,0,0.07)';
+        g.fillRect(0, fy * (H / 3) + H / 3 - 6, W, 3);
+      }
+      for (const r of rects) {
+        g.fillStyle = '#596670';
+        g.fillRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
+        W_pane(g, r.x, r.y, r.w, r.h);
+        g.fillStyle = '#596670';
+        g.fillRect(r.x + r.w / 2 - 1.5, r.y, 3, r.h);
+        g.fillRect(r.x, r.y + r.h * 0.7, r.w, 2);
+      }
+      W_grime(g, W, H, 0.05);
     } else if (kind === 'brick') {
-      g.fillStyle = '#9a5642';
-      g.fillRect(0, 0, W, H);
-      g.strokeStyle = 'rgba(60,30,20,0.35)';
-      for (let y = 0; y < H; y += 7) {
-        g.beginPath();
-        g.moveTo(0, y);
-        g.lineTo(W, y);
-        g.stroke();
-        for (let x = (y / 7) % 2 ? 0 : 8; x < W; x += 16) {
-          g.beginPath();
-          g.moveTo(x, y);
-          g.lineTo(x, y + 7);
-          g.stroke();
+      base('#a55a43', 0, 0);
+      for (let y = 0; y < H; y += 7)
+        for (let x = (y / 7) % 2 ? -8 : 0; x < W; x += 16) {
+          const v = Math.random() * 30 - 15;
+          g.fillStyle = `rgb(${165 + v},${88 + v * 0.6},${66 + v * 0.5})`;
+          g.fillRect(x + 1, y + 1, 14, 5);
+        }
+      g.fillStyle = 'rgba(70,40,30,0.25)';
+      noise(g, W, H, 1600, 0.12);
+      for (const r of rects) {
+        g.fillStyle = '#e6dccb';
+        g.fillRect(r.x - 5, r.y - 7, r.w + 10, 6); // lintel
+        g.fillRect(r.x - 4, r.y + r.h, r.w + 8, 5); // sill
+        g.fillStyle = 'rgba(0,0,0,0.25)';
+        g.fillRect(r.x - 4, r.y + r.h + 5, r.w + 8, 2);
+        g.fillStyle = '#efe8da';
+        g.fillRect(r.x - 2, r.y - 1, r.w + 4, r.h + 1);
+        W_pane(g, r.x, r.y, r.w, r.h);
+        g.fillStyle = '#efe8da';
+        g.fillRect(r.x + r.w / 2 - 1.5, r.y, 3, r.h);
+        g.fillRect(r.x, r.y + r.h * 0.45, r.w, 2.5);
+      }
+      W_grime(g, W, H, 0.08);
+    } else if (kind === 'stucco' || kind === 'deco' || kind === 'apart') {
+      base('#f6f1e8', 1400, 0.05);
+      if (kind === 'deco') {
+        // pilasters and horizontal grooves, a coastal art-deco look
+        g.fillStyle = 'rgba(255,255,255,0.55)';
+        for (let x = 0; x < W; x += W / 3) g.fillRect(x - 5, 0, 10, H);
+        g.fillStyle = 'rgba(0,0,0,0.08)';
+        for (let x = 0; x < W; x += W / 3) g.fillRect(x + 5, 0, 2, H);
+        for (let fy = 0; fy < 3; fy++) {
+          const y = fy * (H / 3) + H / 3 - 10;
+          g.fillStyle = 'rgba(0,0,0,0.09)';
+          g.fillRect(0, y, W, 2);
+          g.fillRect(0, y + 5, W, 2);
         }
       }
-      noise(g, W, H, 1500, 0.12);
-      win((x, y, w, h) => {
-        g.fillStyle = '#e7dfcf';
-        g.fillRect(x + 16, y + 12, w - 32, h - 22);
-        g.fillStyle = '#2f3f4c';
-        g.fillRect(x + 20, y + 16, w - 40, h - 30);
-        g.fillStyle = '#e7dfcf';
-        g.fillRect(x + w / 2 - 2, y + 16, 4, h - 30);
-      });
-    } else if (kind === 'stucco') {
-      g.fillStyle = '#f4efe6';
-      g.fillRect(0, 0, W, H);
-      noise(g, W, H, 1200, 0.06);
-      win((x, y, w, h) => {
-        g.fillStyle = 'rgba(0,0,0,0.12)';
-        g.fillRect(x + 10, y + h - 14, w - 20, 5);
-        g.fillStyle = '#4d7f95';
-        g.fillRect(x + 14, y + 14, w - 28, h - 34);
-        g.fillStyle = 'rgba(255,255,255,0.3)';
-        g.fillRect(x + 14, y + 14, w - 28, 5);
-        g.fillStyle = '#ffffff';
-        g.fillRect(x + 8, y + h - 18, w - 16, 4);
-      });
-    } else if (kind === 'house') {
-      g.fillStyle = '#f2ece1';
-      g.fillRect(0, 0, W, H);
-      g.fillStyle = 'rgba(0,0,0,0.07)';
-      for (let y = 0; y < H; y += 8) g.fillRect(0, y, W, 2);
-      win((x, y, w, h, i) => {
-        if (i % 2) return;
-        g.fillStyle = '#ffffff';
-        g.fillRect(x + 18, y + 14, w - 36, h - 30);
-        g.fillStyle = '#3a5566';
-        g.fillRect(x + 22, y + 18, w - 44, h - 38);
-      });
-    } else if (kind === 'warehouse') {
-      g.fillStyle = '#c9cdd1';
-      g.fillRect(0, 0, W, H);
-      for (let x = 0; x < W; x += 8) {
-        g.fillStyle = x % 16 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.15)';
-        g.fillRect(x, 0, 4, H);
+      for (let fy = 0; fy < 3; fy++) {
+        g.fillStyle = 'rgba(0,0,0,0.05)';
+        g.fillRect(0, fy * (H / 3) + H / 3 - 3, W, 3);
       }
-      noise(g, W, H, 700, 0.1);
-      g.fillStyle = '#6f7f8c';
-      g.fillRect(0, 10, W, 14);
+      for (const r of rects) {
+        const door = kind === 'apart' && r.h > 50;
+        // render surround, then frame, glass, mullions and a sill
+        g.fillStyle = 'rgba(255,255,255,0.9)';
+        g.fillRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8);
+        g.fillStyle = 'rgba(0,0,0,0.10)';
+        g.fillRect(r.x - 4, r.y + r.h + 4, r.w + 8, 3);
+        g.fillStyle = '#e9e6df';
+        g.fillRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
+        W_pane(g, r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+        g.fillStyle = '#e9e6df';
+        g.fillRect(r.x + r.w / 2 - 1, r.y, 2, r.h);
+        if (!door) g.fillRect(r.x, r.y + r.h * 0.35, r.w, 2);
+        if (kind === 'stucco' && Math.random() < 0.35) {
+          // louvred shutters
+          const sc = ['#4f8a8b', '#2f6f9f', '#c8743a', '#6c8e4e'][Math.floor(Math.random() * 4)];
+          for (const sx of [r.x - 12, r.x + r.w + 4]) {
+            g.fillStyle = sc;
+            g.fillRect(sx, r.y - 2, 8, r.h + 4);
+            g.fillStyle = 'rgba(0,0,0,0.2)';
+            for (let k = r.y; k < r.y + r.h; k += 3) g.fillRect(sx, k, 8, 1);
+          }
+        }
+        if (kind === 'apart' && !door && Math.random() < 0.35) {
+          // a little air-conditioner box under the window
+          g.fillStyle = '#d8d8d4';
+          g.fillRect(r.x + 4, r.y + r.h + 9, 18, 10);
+          g.fillStyle = 'rgba(0,0,0,0.3)';
+          g.fillRect(r.x + 6, r.y + r.h + 11, 8, 6);
+        }
+      }
+      W_grime(g, W, H, 0.04);
+    } else if (kind === 'house') {
+      base('#f4efe5', 300, 0.04);
+      g.fillStyle = 'rgba(0,0,0,0.08)';
+      for (let y = 0; y < H; y += 8) g.fillRect(0, y, W, 1.5); // lap siding
+      g.fillStyle = 'rgba(255,255,255,0.35)';
+      for (let y = 2; y < H; y += 8) g.fillRect(0, y, W, 1);
+      for (const r of rects) {
+        g.fillStyle = '#ffffff';
+        g.fillRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8);
+        W_pane(g, r.x, r.y, r.w, r.h);
+        g.fillStyle = '#ffffff';
+        g.fillRect(r.x + r.w / 2 - 1, r.y, 2, r.h);
+        g.fillRect(r.x, r.y + r.h / 2 - 1, r.w, 2);
+        g.fillStyle = ['#3d5a6c', '#6b4f3a', '#4c6b4a', '#7a3b3b'][Math.floor(Math.random() * 4)];
+        g.fillRect(r.x - 13, r.y - 3, 8, r.h + 6);
+        g.fillRect(r.x + r.w + 5, r.y - 3, 8, r.h + 6);
+      }
+    } else if (kind === 'warehouse') {
+      base('#cfd3d6', 0, 0);
+      for (let x = 0; x < W; x += 8) {
+        const gr = g.createLinearGradient(x, 0, x + 8, 0);
+        gr.addColorStop(0, 'rgba(255,255,255,0.18)');
+        gr.addColorStop(0.5, 'rgba(0,0,0,0.05)');
+        gr.addColorStop(1, 'rgba(0,0,0,0.16)');
+        g.fillStyle = gr;
+        g.fillRect(x, 0, 8, H);
+      }
+      noise(g, W, H, 900, 0.1);
+      for (const r of rects) {
+        g.fillStyle = '#8a969e';
+        g.fillRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
+        g.fillStyle = '#5c7484';
+        g.fillRect(r.x, r.y, r.w, r.h);
+      }
+      for (let k = 0; k < 30; k++) {
+        g.fillStyle = `rgba(120,80,50,${Math.random() * 0.12})`; // rust runs
+        g.fillRect(Math.random() * W, 30 + Math.random() * 40, 2, 20 + Math.random() * 60);
+      }
     } else if (kind === 'shop') {
-      // ground-floor storefront: one 12 m tile = big windows + a door
-      g.fillStyle = '#ece6da';
-      g.fillRect(0, 0, W, H);
-      g.fillStyle = '#2b3d4a';
-      g.fillRect(8, 60, W - 16, H - 60);
-      g.fillStyle = 'rgba(255,255,255,0.18)';
-      for (let x = 8; x < W - 8; x += 60) g.fillRect(x, 60, 3, H - 60);
-      g.fillStyle = '#1b262e';
-      g.fillRect(W / 2 - 22, 90, 44, H - 90);
-      g.fillStyle = '#c94f3d';
-      g.fillRect(0, 34, W, 22);
-      g.fillStyle = 'rgba(255,255,255,0.5)';
-      for (let x = 0; x < W; x += 20) g.fillRect(x, 34, 10, 22);
+      // ground-floor storefront, 12 m x 4.5 m: fascia for a sign, display windows, a door, a base
+      base('#efe9df', 400, 0.05);
+      g.fillStyle = '#3a3f44';
+      g.fillRect(0, 14, W, 40); // fascia
+      g.fillStyle = 'rgba(255,255,255,0.12)';
+      g.fillRect(0, 14, W, 3);
+      g.fillStyle = '#2a2f33';
+      g.fillRect(6, 62, W - 12, H - 72);
+      for (let k = 0; k < 3; k++) {
+        const x = 10 + k * ((W - 20) / 3),
+          w = (W - 20) / 3 - 4;
+        if (k === 1) {
+          // recessed glass door
+          g.fillStyle = '#1d2328';
+          g.fillRect(x + w / 2 - 22, 70, 44, H - 80);
+          W_pane(g, x + w / 2 - 18, 76, 36, H - 92);
+          g.fillStyle = '#c9ccd0';
+          g.fillRect(x + w / 2 + 10, 130, 3, 26);
+          continue;
+        }
+        W_pane(g, x, 66, w, H - 100);
+        // goods on display shelves
+        for (let s = 0; s < 2; s++) {
+          g.fillStyle = 'rgba(40,35,30,0.55)';
+          g.fillRect(x + 4, 110 + s * 34, w - 8, 3);
+          for (let i = 0; i < 6; i++) {
+            g.fillStyle = `hsla(${Math.random() * 360},45%,55%,0.7)`;
+            g.fillRect(x + 6 + i * ((w - 12) / 6), 98 + s * 34, (w - 12) / 6 - 3, 12);
+          }
+        }
+      }
+      g.fillStyle = '#8d8a84';
+      g.fillRect(0, H - 12, W, 12); // stone base
+      noise(g, W, H, 300, 0.08);
     }
   });
-  const emis = canvasTex(W, H, (g) => {
+  const emis = canvasTex(W / 2, H / 2, (g) => {
+    g.scale(0.5, 0.5);
     g.fillStyle = '#000';
     g.fillRect(0, 0, W, H);
-    if (kind === 'glass') {
-      for (let i = 0; i < 18; i++) {
-        if (Math.random() < 0.5) continue;
-        g.fillStyle = Math.random() < 0.7 ? '#ffe2a8' : '#cfe6ff';
-        g.fillRect((i % 6) * (W / 6) + 3, Math.floor(i / 6) * (H / 3) + 4, W / 6 - 6, H / 3 - 8);
+    if (kind === 'shop') {
+      // lit display windows and door glass only; frames, fascia and base stay dark
+      for (let k = 0; k < 3; k++) {
+        const x = 10 + k * ((W - 20) / 3),
+          w = (W - 20) / 3 - 4;
+        const gr = g.createLinearGradient(0, 66, 0, H - 34);
+        gr.addColorStop(0, k === 1 ? '#c99a5c' : '#f3d29c');
+        gr.addColorStop(1, k === 1 ? '#6e5130' : '#a8783e');
+        g.fillStyle = gr;
+        if (k === 1) g.fillRect(x + w / 2 - 18, 76, 36, H - 92);
+        else g.fillRect(x, 66, w, H - 100);
       }
-    } else if (kind === 'shop') {
-      g.fillStyle = '#ffd9a0';
-      g.fillRect(8, 60, W - 16, H - 60);
-    } else if (kind !== 'warehouse') {
-      win((x, y, w, h, i) => {
-        if (!lit[i] || (kind === 'house' && i % 2)) return;
-        g.fillStyle = Math.random() < 0.8 ? '#ffd79a' : '#bcd8ff';
-        if (kind === 'office') g.fillRect(x + 6, y + 14, w - 12, h - 30);
-        else if (kind === 'brick') g.fillRect(x + 20, y + 16, w - 40, h - 30);
-        else if (kind === 'stucco') g.fillRect(x + 14, y + 14, w - 28, h - 34);
-        else g.fillRect(x + 22, y + 18, w - 44, h - 38);
-      });
+      return;
     }
+    rects.forEach((r, i) => {
+      if (!lit[i]) return;
+      const v = Math.random();
+      g.fillStyle = v < 0.6 ? '#ffd598' : v < 0.85 ? '#ffe9c4' : '#b9d4ff';
+      g.fillRect(r.x, r.y, r.w, r.h);
+      if (Math.random() < 0.4) {
+        g.fillStyle = 'rgba(0,0,0,0.55)'; // half-drawn blind
+        g.fillRect(r.x, r.y, r.w, r.h * Math.random() * 0.6);
+      }
+    });
   });
   return { map, emis };
 }
 
 /* ---- ground ---- */
 const TX = {};
-TX.asphalt = canvasTex(256, 256, (g, w, h) => {
-  g.fillStyle = '#3b3e42';
+TX.asphalt = canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = '#4a4a4b';
   g.fillRect(0, 0, w, h);
-  noise(g, w, h, 5000, 0.25);
-  noise(g, w, h, 1500, 0.08, true);
-  for (let i = 0; i < 4; i++) {
-    g.strokeStyle = 'rgba(20,20,20,0.35)';
-    g.lineWidth = 1;
+  // large soft patches: older and newer tarmac (drawn wrapped so the tile has no seams)
+  for (let i = 0; i < 18; i++) {
+    const x = Math.random() * w,
+      y = Math.random() * h,
+      r = 30 + Math.random() * 90;
+    const d = Math.random() < 0.5;
+    for (let ox = -w; ox <= w; ox += w)
+      for (let oy = -h; oy <= h; oy += h) {
+        const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        gr.addColorStop(0, d ? 'rgba(20,20,22,0.14)' : 'rgba(120,120,118,0.09)');
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr;
+        g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+      }
+  }
+  noise(g, w, h, 16000, 0.3);
+  noise(g, w, h, 6000, 0.12, true);
+  // a few cracks (no hard-edged patches: the tile repeats and they would show as a grid)
+  g.strokeStyle = 'rgba(18,18,20,0.35)';
+  for (let i = 0; i < 6; i++) {
+    g.lineWidth = 1 + Math.random();
     g.beginPath();
     let x = Math.random() * w,
       y = Math.random() * h;
     g.moveTo(x, y);
-    for (let k = 0; k < 6; k++) g.lineTo((x += rand(-20, 20)), (y += rand(-20, 20)));
+    for (let k = 0; k < 8; k++) g.lineTo((x += rand(-24, 24)), (y += rand(-24, 24)));
     g.stroke();
   }
 });
 TX.sidewalk = canvasTex(256, 256, (g, w, h) => {
-  g.fillStyle = '#bdb8ae';
+  // concrete slabs, 2 m square, each a slightly different shade
+  g.fillStyle = '#8f8b83';
   g.fillRect(0, 0, w, h);
-  noise(g, w, h, 3000, 0.1);
-  g.fillStyle = 'rgba(0,0,0,0.18)';
-  for (let x = 0; x < w; x += 64) g.fillRect(x, 0, 2, h);
-  for (let y = 0; y < h; y += 64) g.fillRect(0, y, w, 2);
+  for (let y = 0; y < h; y += 64)
+    for (let x = 0; x < w; x += 64) {
+      const v = Math.random() * 18 - 9;
+      g.fillStyle = `rgb(${132 + v},${128 + v},${121 + v})`;
+      g.fillRect(x + 1, y + 1, 62, 62);
+    }
+  noise(g, w, h, 5000, 0.1);
+  noise(g, w, h, 1500, 0.08, true);
+  g.fillStyle = 'rgba(40,36,30,0.35)';
+  for (let x = 0; x < w; x += 64) g.fillRect(x, 0, 1.5, h);
+  for (let y = 0; y < h; y += 64) g.fillRect(0, y, w, 1.5);
+  for (let i = 0; i < 6; i++) {
+    // stains (gum, drips)
+    const x = Math.random() * w,
+      y = Math.random() * h,
+      r = 3 + Math.random() * 10;
+    g.fillStyle = `rgba(60,55,45,${0.05 + Math.random() * 0.1})`;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  }
 });
 TX.plaza = canvasTex(256, 256, (g, w, h) => {
-  g.fillStyle = '#d4cbbb';
+  // running-bond pavers
+  g.fillStyle = '#8c806e';
   g.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y += 32)
-    for (let x = 0; x < w; x += 32) {
-      g.fillStyle = `rgba(${Math.random() < 0.5 ? '120,100,80' : '255,255,255'},${Math.random() * 0.12})`;
-      g.fillRect(x + 1, y + 1, 30, 30);
+  for (let y = 0; y < h; y += 16)
+    for (let x = (y / 16) % 2 ? -16 : 0; x < w; x += 32) {
+      const v = Math.random() * 24 - 12;
+      g.fillStyle = `rgb(${156 + v},${144 + v},${126 + v})`;
+      g.fillRect(x + 1, y + 1, 30, 14);
     }
-  noise(g, w, h, 2000, 0.08);
+  noise(g, w, h, 3000, 0.08);
 });
 TX.grass = canvasTex(256, 256, (g, w, h) => {
-  g.fillStyle = '#5f8f3e';
+  g.fillStyle = '#4f7a30';
   g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 9000; i++) {
+  // soft clumps, drawn wrapped and faint so the 8 m tile does not show as a grid
+  for (let i = 0; i < 14; i++) {
+    const x = Math.random() * w,
+      y = Math.random() * h,
+      r = 12 + Math.random() * 26,
+      c = Math.random() < 0.5 ? 'rgba(110,130,40,0.12)' : 'rgba(30,70,25,0.12)';
+    for (let ox = -w; ox <= w; ox += w)
+      for (let oy = -h; oy <= h; oy += h) {
+        const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        gr.addColorStop(0, c);
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr;
+        g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+      }
+  }
+  for (let i = 0; i < 12000; i++) {
     const v = Math.random();
     g.fillStyle =
-      v < 0.5 ? 'rgba(40,80,20,0.35)' : v < 0.8 ? 'rgba(140,180,80,0.3)' : 'rgba(120,110,50,0.25)';
+      v < 0.45 ? 'rgba(30,62,18,0.4)' : v < 0.8 ? 'rgba(120,165,70,0.32)' : 'rgba(140,130,60,0.25)';
     g.fillRect(Math.random() * w, Math.random() * h, 1, 2 + Math.random() * 3);
   }
 });
 TX.sand = canvasTex(256, 256, (g, w, h) => {
-  g.fillStyle = '#d9c08e';
+  g.fillStyle = '#dcc18c';
   g.fillRect(0, 0, w, h);
-  noise(g, w, h, 8000, 0.12);
-  noise(g, w, h, 3000, 0.2, true);
+  // wind ripples
+  g.strokeStyle = 'rgba(150,115,60,0.12)';
+  g.lineWidth = 2;
+  for (let y = 0; y < h; y += 9) {
+    g.beginPath();
+    for (let x = 0; x <= w; x += 8) g.lineTo(x, y + Math.sin(x * 0.05 + y) * 3);
+    g.stroke();
+  }
+  noise(g, w, h, 9000, 0.14);
+  noise(g, w, h, 4000, 0.22, true);
 });
-TX.roof = canvasTex(128, 128, (g, w, h) => {
-  g.fillStyle = '#7b7d80';
+TX.roof = canvasTex(256, 256, (g, w, h) => {
+  // membrane roof: sheets with seams and a little dirt
+  g.fillStyle = '#8c8e8f';
   g.fillRect(0, 0, w, h);
-  noise(g, w, h, 4000, 0.25);
-  noise(g, w, h, 1500, 0.15, true);
+  for (let y = 0; y < h; y += 32) {
+    g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.06})`;
+    g.fillRect(0, y, w, 32);
+    g.fillStyle = 'rgba(0,0,0,0.18)';
+    g.fillRect(0, y, w, 1.5);
+  }
+  noise(g, w, h, 6000, 0.2);
+  noise(g, w, h, 2000, 0.12, true);
 });
 TX.tiles = canvasTex(128, 128, (g, w, h) => {
-  g.fillStyle = '#b5553b';
+  // curved clay tiles
+  g.fillStyle = '#a94f36';
   g.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y += 16) {
-    g.fillStyle = 'rgba(0,0,0,0.25)';
-    g.fillRect(0, y + 13, w, 3);
-    for (let x = (y / 16) % 2 ? 0 : 8; x < w; x += 16) g.fillRect(x, y, 2, 16);
-  }
-  noise(g, w, h, 1500, 0.15);
+  for (let y = 0; y < h; y += 16)
+    for (let x = (y / 16) % 2 ? -8 : 0; x < w; x += 16) {
+      const v = Math.random() * 26 - 13;
+      const gr = g.createLinearGradient(x, 0, x + 16, 0);
+      gr.addColorStop(0, `rgb(${150 + v},${64 + v},${44 + v})`);
+      gr.addColorStop(0.5, `rgb(${196 + v},${96 + v},${66 + v})`);
+      gr.addColorStop(1, `rgb(${140 + v},${58 + v},${40 + v})`);
+      g.fillStyle = gr;
+      g.fillRect(x, y, 16, 15);
+      g.fillStyle = 'rgba(0,0,0,0.3)';
+      g.fillRect(x, y + 13, 16, 3);
+    }
+  noise(g, w, h, 1500, 0.12);
 });
 TX.wood = canvasTex(128, 128, (g, w, h) => {
   g.fillStyle = '#8a6440';
   g.fillRect(0, 0, w, h);
   for (let y = 0; y < h; y += 16) {
-    g.fillStyle = 'rgba(0,0,0,0.3)';
-    g.fillRect(0, y, w, 2);
+    const v = Math.random() * 24 - 12;
+    g.fillStyle = `rgb(${138 + v},${100 + v},${64 + v * 0.6})`;
+    g.fillRect(0, y + 1, w, 14);
+    g.fillStyle = 'rgba(0,0,0,0.35)';
+    g.fillRect(0, y, w, 1.5);
+    g.fillRect(Math.random() * w, y, 1.5, 16); // plank ends
   }
   for (let i = 0; i < 300; i++) {
     g.fillStyle = `rgba(60,35,15,${Math.random() * 0.3})`;
@@ -311,7 +576,7 @@ TX.frond = canvasTex(64, 256, (g, w, h) => {
   for (let y = 6; y < h - 4; y += 5) {
     const len = (w / 2 - 2) * Math.sin((y / h) * Math.PI) + 4;
     g.strokeStyle = Math.random() < 0.5 ? '#4f8a35' : '#5f9c3e';
-    g.lineWidth = 2;
+    g.lineWidth = 3;
     g.beginPath();
     g.moveTo(w / 2, y);
     g.lineTo(w / 2 - len, y + 10);
@@ -355,3 +620,207 @@ function signTex(text, bg, fg) {
     g.fillText(text, w / 2, h / 2 + 4, w - 30);
   });
 }
+
+/* ---- street details ---- */
+TX.curb = canvasTex(128, 64, (g, w, h) => {
+  // granite-grey curb stones, 1 m long
+  g.fillStyle = '#9d9a94';
+  g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 32) {
+    const v = Math.random() * 20 - 10;
+    g.fillStyle = `rgb(${168 + v},${165 + v},${158 + v})`;
+    g.fillRect(x + 1, 0, 31, h);
+  }
+  noise(g, w, h, 1500, 0.15);
+  noise(g, w, h, 500, 0.12, true);
+});
+TX.manhole = canvasTex(64, 64, (g, w) => {
+  g.clearRect(0, 0, w, w);
+  g.fillStyle = '#2d2e30';
+  g.beginPath();
+  g.arc(w / 2, w / 2, w / 2 - 1, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#55575a';
+  g.lineWidth = 3;
+  g.beginPath();
+  g.arc(w / 2, w / 2, w / 2 - 4, 0, Math.PI * 2);
+  g.stroke();
+  g.lineWidth = 2;
+  for (let k = -3; k <= 3; k++) {
+    g.beginPath();
+    g.moveTo(10, w / 2 + k * 6);
+    g.lineTo(w - 10, w / 2 + k * 6);
+    g.stroke();
+  }
+});
+TX.foam = canvasTex(128, 64, (g, w, h) => {
+  // shoreline foam: bright at the water edge, broken towards the sea
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, 'rgba(255,255,255,0)');
+  gr.addColorStop(0.55, 'rgba(255,255,255,0.75)');
+  gr.addColorStop(0.7, 'rgba(255,255,255,0.35)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 260; i++) {
+    g.fillStyle = `rgba(0,0,0,${Math.random() * 0.7})`;
+    g.beginPath();
+    g.arc(Math.random() * w, Math.random() * h, 1 + Math.random() * 4, 0, Math.PI * 2);
+    g.fill();
+  }
+});
+TX.rock = canvasTex(128, 128, (g, w, h) => {
+  g.fillStyle = '#7d7a73';
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 60; i++) {
+    const v = Math.random() * 50 - 25;
+    g.fillStyle = `rgb(${125 + v},${121 + v},${112 + v})`;
+    g.beginPath();
+    const x = Math.random() * w,
+      y = Math.random() * h,
+      r = 6 + Math.random() * 14;
+    g.moveTo(x + r, y);
+    for (let a = 1; a < 7; a++)
+      g.lineTo(x + Math.cos(a) * r * rand(0.6, 1), y + Math.sin(a) * r * rand(0.6, 1));
+    g.fill();
+  }
+  noise(g, w, h, 3000, 0.2);
+  noise(g, w, h, 1000, 0.15, true);
+});
+TX.awning = canvasTex(64, 64, (g, w, h) => {
+  // canvas awning: wide stripes and a darker scalloped edge at the bottom (tinted by vertex colour)
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 8, h);
+  noise(g, w, h, 300, 0.08);
+});
+TX.hedge = canvasTex(128, 128, (g, w, h) => {
+  g.fillStyle = '#3f6a2a';
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 2600; i++) {
+    const v = Math.random();
+    g.fillStyle = v < 0.4 ? 'rgba(20,45,12,0.6)' : v < 0.8 ? 'rgba(95,140,55,0.55)' : 'rgba(150,180,80,0.5)';
+    g.beginPath();
+    g.ellipse(
+      Math.random() * w,
+      Math.random() * h,
+      1.5 + Math.random() * 2,
+      1 + Math.random(),
+      Math.random() * 3,
+      0,
+      Math.PI * 2,
+    );
+    g.fill();
+  }
+});
+TX.leaves = canvasTex(128, 128, (g, w, h) => {
+  // tree canopy: light and dark leaf clusters (grey-green so the per-tree tint shows)
+  g.fillStyle = '#b9c4ad';
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1800; i++) {
+    const v = Math.random();
+    g.fillStyle = v < 0.5 ? 'rgba(40,60,30,0.28)' : 'rgba(225,238,205,0.2)';
+    g.beginPath();
+    g.ellipse(
+      Math.random() * w,
+      Math.random() * h,
+      2 + Math.random() * 3,
+      1 + Math.random() * 1.5,
+      Math.random() * 3,
+      0,
+      Math.PI * 2,
+    );
+    g.fill();
+  }
+});
+
+/* ---- shop signs: one atlas of made-up shop names, 2 columns x 8 rows of 8:1 boards ---- */
+const W_SIGN_NAMES = [
+  ['CAFE LUNA', '#2b2d42', '#ffd166'],
+  ['SEASIDE BAKERY', '#f4e1c1', '#7a3e1d'],
+  ['PHARMACY', '#ffffff', '#1b9e5a'],
+  ['SURF SHACK', '#0a7ea4', '#ffffff'],
+  ['PAGE TURNER BOOKS', '#3d2c5e', '#f2e9e4'],
+  ['BLOOM FLOWERS', '#f7d6e0', '#b5179e'],
+  ['NOODLE BAR', '#c1121f', '#fff3b0'],
+  ['GELATO', '#a2d2ff', '#1d3557'],
+  ['CLEAR VIEW OPTICS', '#1d3557', '#a8dadc'],
+  ['SUDS LAUNDRY', '#90e0ef', '#03045e'],
+  ['BOLT HARDWARE', '#ffb703', '#222222'],
+  ['TACO CORNER', '#2a9d8f', '#ffffff'],
+  ['SALON SOL', '#111111', '#e9c46a'],
+  ['FRESH MARKET', '#386641', '#f2e8cf'],
+  ['HARBOR DELI', '#e76f51', '#ffffff'],
+  ['TOY CHEST', '#ffbe0b', '#3a0ca3'],
+];
+const W_SIGN_TEX = canvasTex(1024, 512, (g) => {
+  W_SIGN_NAMES.forEach((s, i) => {
+    const x = (i % 2) * 512,
+      y = Math.floor(i / 2) * 64;
+    g.fillStyle = s[1];
+    g.fillRect(x, y, 512, 64);
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    g.fillRect(x, y + 58, 512, 6);
+    g.fillStyle = 'rgba(255,255,255,0.18)';
+    g.fillRect(x, y, 512, 4);
+    g.fillStyle = s[2];
+    g.font = '800 40px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(s[0], x + 256, y + 33, 470);
+  });
+});
+W_SIGN_TEX.wrapS = W_SIGN_TEX.wrapT = THREE.ClampToEdgeWrapping;
+W_SIGN_TEX.generateMipmaps = true;
+
+/* ---- balcony railing: top rail, bottom rail and balusters; transparent between (alpha-tested) ---- */
+TX.rail = canvasTex(64, 32, (g, w, h) => {
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, w, 4);
+  g.fillRect(0, h - 3, w, 3);
+  for (let x = 2; x < w; x += 6) g.fillRect(x, 0, 2, h);
+});
+/* ---- tree bark ---- */
+TX.bark = canvasTex(64, 128, (g, w, h) => {
+  g.fillStyle = '#7a6650';
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 90; i++) {
+    g.fillStyle = `rgba(${Math.random() < 0.5 ? '40,30,20' : '170,150,120'},${0.15 + Math.random() * 0.25})`;
+    g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 8 + Math.random() * 24);
+  }
+});
+/* ---- palm trunk: stacked rings of old frond bases ---- */
+TX.palmBark = canvasTex(64, 128, (g, w, h) => {
+  g.fillStyle = '#8a7558';
+  g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 8) {
+    g.fillStyle = 'rgba(50,38,25,0.45)';
+    g.fillRect(0, y, w, 2);
+    g.fillStyle = 'rgba(200,180,140,0.25)';
+    g.fillRect(0, y + 2, w, 2);
+  }
+  noise(g, w, h, 600, 0.2);
+});
+/* ---- shipping container side: corrugated ribs with top and bottom rails (white, tinted per box) ---- */
+TX.container = canvasTex(64, 64, (g, w, h) => {
+  g.fillStyle = '#e6e6e6';
+  g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 8) {
+    const gr = g.createLinearGradient(x, 0, x + 8, 0);
+    gr.addColorStop(0, 'rgba(255,255,255,0.35)');
+    gr.addColorStop(0.5, 'rgba(0,0,0,0.0)');
+    gr.addColorStop(1, 'rgba(0,0,0,0.3)');
+    g.fillStyle = gr;
+    g.fillRect(x, 4, 8, h - 8);
+  }
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.fillRect(0, 0, w, 4);
+  g.fillRect(0, h - 4, w, 4);
+  for (let i = 0; i < 40; i++) {
+    g.fillStyle = `rgba(110,70,40,${Math.random() * 0.15})`; // rust and dirt
+    g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 2 + Math.random() * 10);
+  }
+});

@@ -1,11 +1,17 @@
-/* Palmora audio: every sound is synthesised with Web Audio (no files): engines, tyres, wind, sirens,
-   one-shot effects, ocean ambience and three generative radio stations that play in vehicles. */
+/* Palmora audio: every sound is synthesised with Web Audio (no files).
+   Buses: effects (engines, tyres, one-shots), ambience (city, birds, crickets, sea, wind, rain) and music
+   (three generative radio stations that play in vehicles), all through a gentle compressor. */
 'use strict';
 
 let AC = null,
   MASTER = null,
   NOISE = null;
 const SND = {};
+// extra volume settings (kept in SET so they save with the rest)
+if (SET.vSfx === undefined) SET.vSfx = 1;
+if (SET.vMusic === undefined) SET.vMusic = 0.7;
+if (SET.vAmb === undefined) SET.vAmb = 0.8;
+const UI_BUS = { sfx: null, amb: null, music: null, ambLP: null };
 function initAudio() {
   if (AC) {
     if (AC.state === 'suspended') AC.resume();
@@ -16,15 +22,43 @@ function initAudio() {
   } catch (e) {
     return;
   }
+  const comp = AC.createDynamicsCompressor();
+  comp.threshold.value = -16;
+  comp.knee.value = 12;
+  comp.ratio.value = 4;
+  comp.attack.value = 0.004;
+  comp.release.value = 0.25;
   MASTER = AC.createGain();
   MASTER.gain.value = SET.volume;
-  MASTER.connect(AC.destination);
+  MASTER.connect(comp).connect(AC.destination);
+  UI_BUS.sfx = AC.createGain();
+  UI_BUS.sfx.gain.value = SET.vSfx;
+  UI_BUS.sfx.connect(MASTER);
+  // ambience goes through a low-pass so it can be muffled indoors and inside cars
+  UI_BUS.ambLP = AC.createBiquadFilter();
+  UI_BUS.ambLP.type = 'lowpass';
+  UI_BUS.ambLP.frequency.value = 12000;
+  UI_BUS.amb = AC.createGain();
+  UI_BUS.amb.gain.value = SET.vAmb;
+  UI_BUS.ambLP.connect(UI_BUS.amb).connect(MASTER);
+  UI_BUS.music = AC.createGain();
+  UI_BUS.music.gain.value = SET.vMusic;
+  UI_BUS.music.connect(MASTER);
+
+  // two seconds of white noise and of soft brown noise, shared by everything
   NOISE = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate);
   const d = NOISE.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const loopNoise = (type, freq, q) => {
+  SND.brown = AC.createBuffer(1, AC.sampleRate * 3, AC.sampleRate);
+  const b = SND.brown.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < b.length; i++) {
+    last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+    b[i] = last * 3.5;
+  }
+  const loopNoise = (type, freq, q, out, buf) => {
     const s = AC.createBufferSource();
-    s.buffer = NOISE;
+    s.buffer = buf || NOISE;
     s.loop = true;
     const f = AC.createBiquadFilter();
     f.type = type;
@@ -32,57 +66,201 @@ function initAudio() {
     f.Q.value = q || 1;
     const g = AC.createGain();
     g.gain.value = 0;
-    s.connect(f).connect(g).connect(MASTER);
-    s.start();
+    s.connect(f)
+      .connect(g)
+      .connect(out || UI_BUS.sfx);
+    s.start(0, Math.random() * 1.5);
     return { s, f, g };
   };
-  // engine: saw + square an octave down through a low-pass
-  const eg = AC.createGain();
-  eg.gain.value = 0;
+  const lfo = (freq, type, depth, target) => {
+    const o = AC.createOscillator();
+    o.type = type || 'sine';
+    o.frequency.value = freq;
+    const g = AC.createGain();
+    g.gain.value = depth;
+    o.connect(g).connect(target);
+    o.start();
+    return { o, g };
+  };
+
+  /* engine: three detuned oscillators, a little distortion, a load-dependent low-pass and an exhaust
+     rasp (noise) whose loudness follows the throttle */
+  const shaper = AC.createWaveShaper();
+  const curve = new Float32Array(512);
+  for (let i = 0; i < 512; i++) {
+    const x = (i / 511) * 2 - 1;
+    curve[i] = Math.tanh(x * 2.2);
+  }
+  shaper.curve = curve;
   const ef = AC.createBiquadFilter();
   ef.type = 'lowpass';
   ef.frequency.value = 600;
+  ef.Q.value = 2.2;
+  const eg = AC.createGain();
+  eg.gain.value = 0;
+  const pre = AC.createGain();
+  pre.gain.value = 0.5;
   const o1 = AC.createOscillator(),
-    o2 = AC.createOscillator();
+    o2 = AC.createOscillator(),
+    o3 = AC.createOscillator();
   o1.type = 'sawtooth';
   o2.type = 'square';
-  o1.connect(ef);
-  o2.connect(ef);
-  ef.connect(eg).connect(MASTER);
-  o1.start();
-  o2.start();
-  SND.engine = { g: eg, f: ef, o1, o2 };
-  SND.tire = loopNoise('bandpass', 1800, 3);
-  SND.wind = loopNoise('lowpass', 500, 0.5);
-  SND.ocean = loopNoise('lowpass', 420, 0.7);
-  SND.rotor = loopNoise('lowpass', 180, 1);
+  o3.type = 'sawtooth';
+  const g2 = AC.createGain(),
+    g3 = AC.createGain();
+  g2.gain.value = 0.6;
+  g3.gain.value = 0.35;
+  o1.connect(pre);
+  o2.connect(g2).connect(pre);
+  o3.connect(g3).connect(pre);
+  pre.connect(shaper).connect(ef).connect(eg).connect(UI_BUS.sfx);
+  // firing pulses: the gain wobbles at the firing rate so idle sounds lumpy, not like a buzzer
+  const pulse = AC.createGain();
+  pulse.gain.value = 0.75;
+  eg.disconnect();
+  eg.connect(pulse).connect(UI_BUS.sfx);
+  const pl = lfo(10, 'sine', 0.25, pulse.gain);
+  [o1, o2, o3].forEach((o) => o.start());
+  const rasp = loopNoise('bandpass', 400, 1.4);
+  SND.engine = { g: eg, f: ef, o1, o2, o3, pulse: pl, rasp };
+  // a second, quieter engine for the nearest car driving past you
+  const tg = AC.createGain();
+  tg.gain.value = 0;
+  const tf = AC.createBiquadFilter();
+  tf.type = 'lowpass';
+  tf.frequency.value = 500;
+  const to = AC.createOscillator(),
+    to2 = AC.createOscillator();
+  to.type = 'sawtooth';
+  to2.type = 'square';
+  const to2g = AC.createGain();
+  to2g.gain.value = 0.5;
+  to.connect(tf);
+  to2.connect(to2g).connect(tf);
+  tf.connect(tg).connect(UI_BUS.sfx);
+  to.start();
+  to2.start();
+  SND.pass = { g: tg, f: tf, o: to, o2: to2, road: loopNoise('bandpass', 700, 0.8) };
+
+  SND.tire = loopNoise('bandpass', 1500, 6);
+  // a squeal tone on top of the tyre noise
+  const sq = AC.createOscillator(),
+    sqg = AC.createGain();
+  sq.type = 'triangle';
+  sq.frequency.value = 1150;
+  sqg.gain.value = 0;
+  sq.connect(sqg).connect(UI_BUS.sfx);
+  sq.start();
+  lfo(7, 'sine', 35, sq.frequency);
+  SND.squeal = { o: sq, g: sqg };
+  SND.road = loopNoise('lowpass', 140, 0.7, UI_BUS.sfx, SND.brown);
+  SND.wind = loopNoise('bandpass', 500, 0.6);
+  SND.water = loopNoise('bandpass', 900, 0.8);
+
+  // helicopter: low thumps from a rotor-rate LFO on filtered noise, plus a turbine whine
+  const rotor = loopNoise('lowpass', 240, 1.2);
+  const rmod = AC.createGain();
+  rmod.gain.value = 0;
+  rotor.g.disconnect();
+  rotor.g.gain.value = 1;
+  rotor.g.connect(rmod).connect(UI_BUS.sfx);
+  const rl = lfo(5, 'sawtooth', 0, rmod.gain);
+  const tw = AC.createOscillator(),
+    twg = AC.createGain();
+  tw.type = 'sine';
+  tw.frequency.value = 900;
+  twg.gain.value = 0;
+  tw.connect(twg).connect(UI_BUS.sfx);
+  tw.start();
+  SND.rotor = { g: rmod, lfo: rl, tw, twg };
+
+  // police siren: two voices (wail / yelp) with doppler done through detune
   const sg = AC.createGain();
   sg.gain.value = 0;
+  const sf = AC.createBiquadFilter();
+  sf.type = 'lowpass';
+  sf.frequency.value = 3000;
   const so = AC.createOscillator();
-  so.type = 'sine';
-  so.frequency.value = 800;
-  so.connect(sg).connect(MASTER);
+  so.type = 'sawtooth';
+  so.frequency.value = 950;
+  const sl = lfo(0.25, 'triangle', 380, so.frequency);
+  const sb = AC.createBiquadFilter();
+  sb.type = 'bandpass';
+  sb.frequency.value = 1100;
+  sb.Q.value = 0.7;
+  so.connect(sb).connect(sf).connect(sg).connect(UI_BUS.sfx);
   so.start();
-  SND.siren = { g: sg, o: so };
+  SND.siren = { g: sg, o: so, f: sf, lfo: sl, mode: 0, t: 0 };
+
+  /* ambience */
+  const amb = UI_BUS.ambLP;
+  SND.city = loopNoise('lowpass', 260, 0.6, amb, SND.brown);
+  SND.cityHi = loopNoise('bandpass', 1100, 0.5, amb);
+  SND.ocean = loopNoise('lowpass', 520, 0.7, amb, SND.brown);
+  SND.foam = loopNoise('highpass', 2200, 0.5, amb);
+  // waves: the sea swells and breaks on a slow, uneven cycle
+  const swell = AC.createGain();
+  swell.gain.value = 0;
+  SND.ocean.g.disconnect();
+  SND.foam.g.disconnect();
+  SND.ocean.g.gain.value = 1;
+  SND.foam.g.gain.value = 0.35;
+  SND.ocean.g.connect(swell);
+  SND.foam.g.connect(swell);
+  const swellMod = AC.createGain();
+  swellMod.gain.value = 0.6;
+  swell.connect(swellMod).connect(amb);
+  lfo(0.11, 'sine', 0.3, swellMod.gain);
+  lfo(0.067, 'sine', 0.15, swellMod.gain);
+  SND.sea = { g: swell };
+  SND.rain = loopNoise('bandpass', 2600, 0.35, amb);
+  SND.rainLow = loopNoise('lowpass', 500, 0.5, amb, SND.brown);
+  // crickets: a high tone chopped fast, then grouped into chirps
+  const cr = AC.createGain();
+  cr.gain.value = 0;
+  cr.connect(amb);
+  for (const [fr, rate, grp] of [
+    [4300, 31, 0.9],
+    [4700, 27, 1.3],
+  ]) {
+    const o = AC.createOscillator();
+    o.frequency.value = fr;
+    const a = AC.createGain(),
+      bg = AC.createGain();
+    a.gain.value = 0.5;
+    bg.gain.value = 0.5;
+    o.connect(a).connect(bg).connect(cr);
+    lfo(rate, 'square', 0.5, a.gain);
+    lfo(grp, 'square', 0.5, bg.gain);
+    o.start();
+  }
+  SND.crickets = { g: cr };
+
   RADIO.bus = AC.createGain();
   RADIO.bus.gain.value = 0;
   const rf = AC.createBiquadFilter();
   rf.type = 'lowpass';
   rf.frequency.value = 5000;
-  RADIO.bus.connect(rf).connect(MASTER);
+  RADIO.bus.connect(rf).connect(UI_BUS.music);
   RADIO.filter = rf;
 }
 function setVolume(v) {
   SET.volume = v;
-  if (MASTER) MASTER.gain.value = v;
+  if (MASTER) MASTER.gain.setTargetAtTime(v, AC.currentTime, 0.05);
+}
+function UI_setBusVolume(which, v) {
+  const key = { sfx: 'vSfx', music: 'vMusic', amb: 'vAmb' }[which];
+  if (!key) return;
+  SET[key] = v;
+  if (AC && UI_BUS[which]) UI_BUS[which].gain.setTargetAtTime(v, AC.currentTime, 0.05);
 }
 function env(g, t, a, peak, dec) {
   g.gain.cancelScheduledValues(t);
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(peak, t + a);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a);
   g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec);
 }
-function tone(type, f0, f1, dur, vol, when) {
+function tone(type, f0, f1, dur, vol, when, out) {
   if (!AC) return;
   const t = (when || AC.currentTime) + 0.005;
   const o = AC.createOscillator(),
@@ -91,135 +269,421 @@ function tone(type, f0, f1, dur, vol, when) {
   o.frequency.setValueAtTime(f0, t);
   if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
   env(g, t, 0.01, vol, dur);
-  o.connect(g).connect(MASTER);
+  o.connect(g).connect(out || UI_BUS.sfx);
   o.start(t);
   o.stop(t + dur + 0.05);
 }
-function burst(type, freq, dur, vol, when, out) {
+function burst(type, freq, dur, vol, when, out, q, f1) {
   if (!AC) return;
   const t = (when || AC.currentTime) + 0.005;
   const s = AC.createBufferSource();
   s.buffer = NOISE;
   const f = AC.createBiquadFilter();
   f.type = type;
-  f.frequency.value = freq;
+  f.frequency.setValueAtTime(freq, t);
+  if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  if (q) f.Q.value = q;
   const g = AC.createGain();
   env(g, t, 0.005, vol, dur);
   s.connect(f)
     .connect(g)
-    .connect(out || MASTER);
-  s.start(t, Math.random());
+    .connect(out || UI_BUS.sfx);
+  s.start(t, Math.random() * 1.5);
   s.stop(t + dur + 0.05);
+}
+// what the player is standing on, for footsteps
+function UI_surface() {
+  if (PL.indoor) return 'wood';
+  if (PL.swim || PL.y < WATER_Y + 0.2) return 'water';
+  if (onPier(PL.x, PL.z)) return 'wood';
+  if (inCity(PL.x, PL.z)) return onRoad(PL.x, PL.z) ? 'road' : 'stone';
+  if (WEATHER.wet > 0.4) return 'wet';
+  return 'sand';
 }
 function sfx(name, dist) {
   if (!AC) return;
-  const fall = dist === undefined ? 1 : clamp(1 - dist / 120, 0, 1);
+  const fall = dist === undefined ? 1 : clamp(1 - dist / 120, 0, 1) ** 1.5;
   if (fall <= 0) return;
   const t = AC.currentTime;
   switch (name) {
-    case 'horn':
-      tone('square', 392, 0, 0.35, 0.08 * fall);
-      tone('square', 494, 0, 0.35, 0.06 * fall);
+    case 'horn': {
+      // two slightly sour reeds, like a real car horn
+      const v = dist === undefined ? PL.veh : null;
+      const base = v ? (v.kind === 'bike' ? 520 : v.def.top < 40 ? 300 : 400) : pick([330, 380, 420, 460]);
+      for (const [f, a] of [
+        [base, 0.07],
+        [base * 1.26, 0.055],
+      ]) {
+        const o = AC.createOscillator(),
+          g = AC.createGain(),
+          bp = AC.createBiquadFilter();
+        o.type = 'sawtooth';
+        o.frequency.value = f;
+        bp.type = 'bandpass';
+        bp.frequency.value = f * 2.2;
+        bp.Q.value = 1.2;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(a * fall * 2.2, t + 0.02);
+        g.gain.setValueAtTime(a * fall * 2.2, t + 0.32);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+        o.connect(bp).connect(g).connect(UI_BUS.sfx);
+        o.start(t);
+        o.stop(t + 0.45);
+      }
       break;
+    }
     case 'thud':
-      burst('lowpass', 300, 0.25, 0.5 * fall);
-      tone('sine', 120, 50, 0.2, 0.3 * fall);
+      burst('lowpass', 260, 0.22, 0.55 * fall);
+      tone('sine', 110, 45, 0.22, 0.35 * fall);
       break;
     case 'crash':
-      burst('lowpass', 900, 0.4, 0.6 * fall);
-      burst('highpass', 3000, 0.25, 0.25 * fall);
+      // body thump, bent metal ringing and a little glass
+      burst('lowpass', 800, 0.45, 0.6 * fall, 0, 0, 0, 200);
+      tone('sine', 95, 40, 0.3, 0.4 * fall);
+      for (const f of [317, 529, 853, 1244])
+        tone('triangle', f * rand(0.9, 1.1), 0, rand(0.25, 0.5), 0.05 * fall);
+      for (let i = 0; i < 4; i++) burst('highpass', 5000, 0.06, 0.12 * fall, t + 0.05 + i * rand(0.03, 0.08));
       break;
     case 'boom':
-      burst('lowpass', 500, 1.6, 0.9 * fall);
-      tone('sine', 90, 30, 1.2, 0.6 * fall);
+      burst('lowpass', 700, 2.2, 0.9 * fall, 0, 0, 0, 90);
+      tone('sine', 80, 28, 1.6, 0.7 * fall);
+      burst('bandpass', 1800, 0.5, 0.25 * fall);
+      for (let i = 0; i < 5; i++) burst('highpass', 3000, 0.08, 0.1 * fall, t + 0.3 + i * rand(0.08, 0.25));
       break;
     case 'splash':
-      burst('highpass', 1200, 0.6, 0.35 * fall);
+      burst('bandpass', 2400, 0.7, 0.35 * fall, 0, 0, 0.8, 500);
+      burst('lowpass', 400, 0.35, 0.3 * fall);
       break;
     case 'cash':
-      tone('square', 1318, 0, 0.08, 0.06);
-      tone('square', 1760, 0, 0.12, 0.06, t + 0.08);
+      tone('sine', 1568, 0, 0.09, 0.07);
+      tone('sine', 2093, 0, 0.18, 0.07, t + 0.07);
+      burst('highpass', 6000, 0.05, 0.05);
       break;
     case 'click':
-      tone('triangle', 880, 0, 0.05, 0.05);
+      burst('bandpass', 3200, 0.025, 0.12, 0, 0, 3);
+      tone('sine', 1250, 900, 0.04, 0.035);
+      break;
+    case 'open':
+      burst('bandpass', 900, 0.18, 0.08, 0, 0, 1.2, 2600);
+      tone('sine', 660, 990, 0.09, 0.04, t + 0.03);
+      break;
+    case 'close':
+      burst('bandpass', 2400, 0.16, 0.07, 0, 0, 1.2, 700);
+      tone('sine', 880, 600, 0.08, 0.035, t + 0.02);
+      break;
+    case 'notify':
+      tone('sine', 1046, 0, 0.12, 0.035);
+      tone('sine', 1568, 0, 0.2, 0.03, t + 0.07);
+      break;
+    case 'waypoint':
+      tone('sine', 784, 0, 0.08, 0.05);
+      tone('sine', 1175, 0, 0.16, 0.05, t + 0.06);
+      break;
+    case 'error':
+      tone('square', 220, 180, 0.16, 0.03);
       break;
     case 'door':
-      burst('lowpass', 700, 0.12, 0.25);
-      tone('sine', 220, 140, 0.1, 0.12, t + 0.05);
+      burst('lowpass', 600, 0.1, 0.3);
+      tone('sine', 180, 90, 0.12, 0.18, t + 0.04);
+      burst('bandpass', 2500, 0.03, 0.08, t + 0.06, 0, 2);
       break;
     case 'check':
-      tone('sine', 988, 0, 0.12, 0.12);
-      tone('sine', 1318, 0, 0.2, 0.12, t + 0.1);
+      tone('sine', 988, 0, 0.12, 0.1);
+      tone('sine', 1318, 0, 0.25, 0.1, t + 0.1);
       break;
     case 'pass':
-      [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, 0, 0.3, 0.12, t + i * 0.12));
+      [523, 659, 784, 1046].forEach((f, i) => {
+        tone('triangle', f, 0, 0.45, 0.1, t + i * 0.11);
+        tone('sine', f * 2, 0, 0.3, 0.03, t + i * 0.11);
+      });
+      tone('triangle', 784, 0, 1.2, 0.06, t + 0.45);
+      tone('triangle', 1046, 0, 1.2, 0.06, t + 0.45);
       break;
     case 'fail':
-      [392, 330, 262].forEach((f, i) => tone('triangle', f, 0, 0.35, 0.12, t + i * 0.18));
+      [392, 349, 294, 262].forEach((f, i) => tone('triangle', f, f * 0.97, 0.45, 0.1, t + i * 0.2));
       break;
     case 'busted':
-      tone('sawtooth', 300, 150, 0.8, 0.1);
+      tone('sawtooth', 300, 150, 0.9, 0.06);
+      tone('sine', 150, 75, 1.2, 0.15);
       break;
     case 'jump':
-      tone('sine', 300, 600, 0.15, 0.05);
+      burst('lowpass', 500, 0.08, 0.12);
       break;
-    case 'step':
-      burst('lowpass', 500, 0.05, 0.04 * fall);
+    case 'land':
+      burst('lowpass', 300, 0.12, 0.3 * fall);
+      break;
+    case 'start': {
+      // starter motor cranking, then the engine catches
+      for (let i = 0; i < 4; i++) {
+        burst('bandpass', 260, 0.09, 0.2, t + i * 0.11, 0, 2);
+        tone('sawtooth', 70, 55, 0.08, 0.05, t + i * 0.11);
+      }
+      burst('lowpass', 500, 0.35, 0.3, t + 0.45);
+      break;
+    }
+    case 'shift':
+      burst('bandpass', 1800, 0.05, 0.05, 0, 0, 2);
+      break;
+    case 'step': {
+      const s = UI_surface(),
+        run = Math.hypot(PL.vx, PL.vz) > 5.5,
+        v = (run ? 1.4 : 1) * rand(0.8, 1.1);
+      if (s === 'water') burst('bandpass', 1300, 0.22, 0.12 * v, 0, 0, 0.8, 500);
+      else if (s === 'sand') burst('bandpass', 1800, 0.12, 0.07 * v, 0, 0, 0.6, 900);
+      else if (s === 'wood') {
+        burst('lowpass', 350, 0.06, 0.18 * v);
+        tone('triangle', rand(170, 200), 0, 0.07, 0.05 * v);
+      } else {
+        // heel then toe: a dull knock with a small scuff
+        burst('lowpass', rand(220, 300), 0.05, 0.16 * v);
+        burst('bandpass', rand(2500, 3500), 0.035, (s === 'wet' ? 0.06 : 0.03) * v, t + 0.03, 0, 1.5);
+      }
+      break;
+    }
+    case 'bird': {
+      // a short song: two to four rising chirps
+      const n = randi(2, 4),
+        f = rand(2600, 3800),
+        out = UI_BUS.ambLP,
+        a = 0.012 * fall;
+      for (let i = 0; i < n; i++)
+        tone('sine', f * rand(0.92, 1.05), f * rand(1.25, 1.5), 0.07, a, t + i * 0.13, out);
+      break;
+    }
+    case 'thunder':
+      burst('lowpass', 220, 3.5, 0.5 * fall, t + rand(0, 0.4), UI_BUS.ambLP, 0, 60);
+      burst('lowpass', 700, 0.6, 0.25 * fall, t, UI_BUS.ambLP);
+      break;
+    case 'gull':
+      tone('sawtooth', 1500, 1050, 0.25, 0.01 * fall, 0, UI_BUS.ambLP);
+      tone('sawtooth', 1450, 1000, 0.3, 0.01 * fall, t + 0.32, UI_BUS.ambLP);
       break;
   }
 }
-/* continuous sounds, set every frame from the player's situation */
-function updateAudio(dt, st) {
-  if (!AC) return;
-  const t = AC.currentTime,
-    k = 0.08;
-  const E = SND.engine;
-  const v = st.veh;
-  let eng = 0,
-    f = 50;
-  if (v && !v.dead) {
-    const rpm = v.rpm || 0;
-    if (v.kind === 'car') {
-      const gear = rpm * 5,
-        inG = gear - Math.floor(gear);
-      f = 45 + (Math.floor(gear) * 8 + inG * 70) * (v.def.top > 55 ? 1.25 : 1);
-      eng = 0.06 + rpm * 0.08 + (v.ctl.thr > 0 ? 0.04 : 0);
-    } else if (v.kind === 'bike') {
-      f = 70 + rpm * 260;
-      eng = 0.05 + rpm * 0.08;
-    } else if (v.kind === 'boat') {
-      f = 55 + rpm * 120;
-      eng = 0.05 + rpm * 0.08;
-    } else if (v.kind === 'plane') {
-      f = 70 + rpm * 110;
-      eng = 0.05 + rpm * 0.1;
-    } else {
-      f = 40;
-      eng = 0.02;
-    }
+
+/* ---------------- engines ---------------- */
+// how each vehicle sounds: firing frequency at idle and at the red line, gears, tone
+function UI_engineProfile(v) {
+  const d = v.def,
+    id = v.id;
+  if (v.kind === 'plane') return { lo: 32, hi: 98, gears: 0, bright: 1.2, vol: 0.12, saw: 0.35, rasp: 0.5 };
+  if (v.kind === 'heli') return { lo: 20, hi: 40, gears: 0, bright: 0.4, vol: 0.04, saw: 0.2, rasp: 0.2 };
+  if (v.kind === 'boat')
+    return d.top < 35
+      ? { lo: 60, hi: 250, gears: 0, bright: 1.3, vol: 0.1, saw: 0.5, rasp: 0.8 }
+      : { lo: 36, hi: 170, gears: 0, bright: 1, vol: 0.12, saw: 0.4, rasp: 0.7 };
+  if (v.kind === 'bike') {
+    if (d.top < 30) return { lo: 70, hi: 230, gears: 0, bright: 1.4, vol: 0.08, saw: 0.6, rasp: 0.9 };
+    if (d.top > 60) return { lo: 46, hi: 360, gears: 6, bright: 1.5, vol: 0.11, saw: 0.5, rasp: 0.8 };
+    return { lo: 26, hi: 150, gears: 5, bright: 0.8, vol: 0.12, saw: 0.9, rasp: 0.6 };
   }
+  if (id === 'hauler' || id === 'van' || d.top < 40)
+    return { lo: 22, hi: 118, gears: 5, bright: 0.6, vol: 0.12, saw: 0.8, rasp: 1 };
+  if (d.top > 55) return { lo: 38, hi: 270, gears: 6, bright: 1.4, vol: 0.13, saw: 0.6, rasp: 0.9 };
+  return { lo: 28, hi: 185, gears: 5, bright: 1, vol: 0.11, saw: 0.6, rasp: 0.6 };
+}
+const UI_ENG = { v: null, p: null, rpm: 0, gear: 1, shiftT: 0, prevKind: '' };
+function UI_engineTick(dt, v, paused) {
+  const E = SND.engine,
+    t = AC.currentTime;
+  if (paused && v) {
+    E.g.gain.setTargetAtTime(0, t, 0.1);
+    E.rasp.g.gain.setTargetAtTime(0, t, 0.1);
+    return;
+  }
+  if (!v || v.dead) {
+    E.g.gain.setTargetAtTime(0, t, 0.15);
+    E.rasp.g.gain.setTargetAtTime(0, t, 0.15);
+    UI_ENG.v = null;
+    return;
+  }
+  if (UI_ENG.v !== v) {
+    UI_ENG.v = v;
+    UI_ENG.p = UI_engineProfile(v);
+    UI_ENG.rpm = 0;
+    UI_ENG.gear = 1;
+    if (v.kind !== 'plane' && v.kind !== 'heli') sfx('start');
+    UI_ENG.startT = 0.5;
+  }
+  const P = UI_ENG.p,
+    C = v.ctl || {};
+  const thr = v.kind === 'plane' || v.kind === 'heli' ? v.thr || 0 : Math.max(C.thr || 0, 0);
+  const brk = C.brk || 0;
+  const sf = clamp(Math.abs(v.kind === 'boat' ? v.speed : v.spd || v.speed) / (v.def.top || 40), 0, 1.1);
+  let target;
+  if (P.gears) {
+    // a simple automatic gearbox with hysteresis
+    const n = P.gears,
+      top = (g) => (g / n) ** 0.85 * 1.02;
+    const lo = UI_ENG.gear > 1 ? top(UI_ENG.gear - 1) : 0,
+      hi = top(UI_ENG.gear);
+    if (sf > hi && UI_ENG.gear < n) {
+      UI_ENG.gear++;
+      UI_ENG.shiftT = 0.16;
+      if (thr > 0.3) sfx('shift');
+    } else if (sf < lo - 0.04 && UI_ENG.gear > 1) UI_ENG.gear--;
+    const g0 = UI_ENG.gear > 1 ? top(UI_ENG.gear - 1) : 0,
+      g1 = top(UI_ENG.gear);
+    const inG = clamp((sf - g0) / (g1 - g0), 0, 1);
+    target = UI_ENG.gear === 1 ? 0.08 + inG * 0.85 : 0.42 + inG * 0.53;
+    if (sf < 0.04) target = 0.06 + thr * 0.4; // free revving at a standstill
+    if ((!v.ground || C.hb > 0) && thr > 0) target = Math.max(target, 0.4 + thr * 0.5);
+    if ((v.spd || 0) < -0.5) {
+      UI_ENG.gear = 1;
+      target = 0.1 + sf * 2.2;
+    }
+  } else if (v.kind === 'plane' || v.kind === 'heli') target = 0.1 + thr * 0.9;
+  else target = clamp(0.05 + sf * 0.55 + thr * 0.4, 0, 1); // boats and scooters: no gears
+  if (UI_ENG.shiftT > 0) {
+    UI_ENG.shiftT -= dt;
+    target *= 0.82;
+  }
+  if (v.sink > 0) target = 0;
+  UI_ENG.rpm = damp(UI_ENG.rpm, target, UI_ENG.shiftT > 0 ? 18 : thr > 0 ? 7 : 4, dt);
+  const rpm = UI_ENG.rpm,
+    f = P.lo + rpm * (P.hi - P.lo);
+  const load = clamp(thr * 0.8 + (UI_ENG.shiftT > 0 ? -0.5 : 0) + (brk > 0 ? -0.2 : 0), 0, 1);
+  let vol = P.vol * (0.5 + rpm * 0.35 + load * 0.45) * (v.sink > 0 ? 0 : 1);
+  if (UI_ENG.startT > 0) {
+    UI_ENG.startT -= dt;
+    vol *= 0.2;
+  }
+  const k = 0.04;
   E.o1.frequency.setTargetAtTime(f, t, k);
   E.o2.frequency.setTargetAtTime(f * 0.5, t, k);
-  E.f.frequency.setTargetAtTime(300 + f * 4, t, k);
-  E.g.gain.setTargetAtTime(eng, t, k);
-  SND.tire.g.gain.setTargetAtTime(v && v.skidding ? 0.12 : 0, t, 0.05);
-  SND.wind.g.gain.setTargetAtTime(clamp((st.speed - 8) / 60, 0, 1) * 0.12 + (st.falling ? 0.15 : 0), t, 0.2);
-  SND.ocean.g.gain.setTargetAtTime(
-    clamp(1 - st.shoreDist / 120, 0, 1) * (0.05 + 0.03 * Math.sin(performance.now() / 1300)),
+  E.o3.frequency.setTargetAtTime(f * 1.006, t, k);
+  E.pulse.o.frequency.setTargetAtTime(Math.max(4, f * 0.5), t, k);
+  E.pulse.g.gain.setTargetAtTime(clamp(0.4 - rpm * 0.35, 0.05, 0.4), t, 0.1);
+  E.f.frequency.setTargetAtTime(clamp((180 + f * (2 + load * 5)) * P.bright, 120, 9000), t, k);
+  E.g.gain.setTargetAtTime(vol, t, 0.06);
+  E.rasp.f.frequency.setTargetAtTime(clamp(f * 3, 150, 4000), t, k);
+  E.rasp.g.gain.setTargetAtTime(vol * P.rasp * (0.15 + load * 0.6), t, 0.06);
+}
+
+/* ---------------- continuous sounds, set every frame ---------------- */
+const UI_AMB = { bird: 4, thunder: 20, gull: 8, horn: 10, sirenT: 0 };
+function updateAudio(dt, st) {
+  if (!AC) return;
+  const t = AC.currentTime;
+  const v = st.veh && !st.veh.dead ? st.veh : null;
+  const paused = !!st.paused;
+  UI_engineTick(dt, v, paused);
+  const ground = v && (v.kind === 'car' || v.kind === 'bike') && v.ground;
+  const spd = st.speed || 0;
+  // tyres: slide noise and a squeal, also when braking hard
+  const C = v ? v.ctl : null;
+  let slide = 0;
+  if (ground && !paused) {
+    if (v.skidding) slide = clamp(spd / 20, 0.3, 1);
+    else if (C.brk > 0.6 && v.spd > 12) slide = 0.45;
+  }
+  SND.tire.g.gain.setTargetAtTime(slide * 0.1, t, 0.05);
+  SND.tire.f.frequency.setTargetAtTime(1200 + spd * 25, t, 0.1);
+  SND.squeal.g.gain.setTargetAtTime(slide * 0.018, t, 0.05);
+  SND.squeal.o.frequency.setTargetAtTime(900 + spd * 12, t, 0.1);
+  // rolling road noise and engine-off coasting
+  const offroad = ground && !onRoad(v.pos.x, v.pos.z);
+  SND.road.g.gain.setTargetAtTime(
+    ground && !paused ? clamp(spd / 40, 0, 1) * (offroad ? 0.5 : 0.28) : 0,
     t,
-    0.3,
+    0.2,
   );
-  SND.rotor.g.gain.setTargetAtTime(
-    v && v.kind === 'heli' && !v.dead ? 0.25 * (0.5 + 0.5 * Math.sin(performance.now() / 45)) * v.thr : 0,
+  // boats: water rushing along the hull
+  const boat = v && v.kind === 'boat';
+  SND.water.g.gain.setTargetAtTime(boat && !paused ? clamp(spd / 25, 0, 1) * 0.12 : 0, t, 0.2);
+  SND.water.f.frequency.setTargetAtTime(500 + spd * 30, t, 0.2);
+  // wind rises with speed (and when falling); open vehicles and flying get more
+  const open = !v || v.kind === 'bike' || v.kind === 'boat';
+  const wspd = paused ? 0 : spd + (st.falling ? 30 : 0);
+  const w = clamp((wspd - 6) / 55, 0, 1);
+  SND.wind.g.gain.setTargetAtTime(w * w * (open || st.inAir ? 0.22 : 0.08), t, 0.25);
+  SND.wind.f.frequency.setTargetAtTime(300 + w * 1400, t, 0.3);
+  // helicopter
+  const heli = v && v.kind === 'heli' && !paused;
+  const thr = heli ? v.thr || 0 : 0;
+  SND.rotor.lfo.o.frequency.setTargetAtTime(3 + thr * 3.5, t, 0.3);
+  SND.rotor.lfo.g.gain.setTargetAtTime(heli ? 0.22 * (0.3 + thr) : 0, t, 0.1);
+  SND.rotor.g.gain.setTargetAtTime(heli ? 0.2 * (0.3 + thr) : 0, t, 0.1);
+  SND.rotor.twg.gain.setTargetAtTime(heli ? 0.006 + thr * 0.006 : 0, t, 0.3);
+  SND.rotor.tw.frequency.setTargetAtTime(700 + thr * 500, t, 0.5);
+  // a car driving past
+  const pv = paused ? null : st.passer;
+  if (pv) {
+    const d = st.passerDist,
+      a = clamp(1 - d / 45, 0, 1) ** 2;
+    const pf = 28 + clamp(pv.speed / (pv.def.top || 40), 0, 1) * 120;
+    const dop = 1200 * Math.log2(clamp(343 / (343 - (st.passerVr || 0)), 0.8, 1.25));
+    SND.pass.o.frequency.setTargetAtTime(pf, t, 0.1);
+    SND.pass.o2.frequency.setTargetAtTime(pf * 0.5, t, 0.1);
+    SND.pass.o.detune.setTargetAtTime(dop, t, 0.1);
+    SND.pass.o2.detune.setTargetAtTime(dop, t, 0.1);
+    SND.pass.f.frequency.setTargetAtTime(250 + pf * 3, t, 0.1);
+    SND.pass.g.gain.setTargetAtTime(a * 0.06 * (st.indoor ? 0 : 1), t, 0.1);
+    SND.pass.road.g.gain.setTargetAtTime(a * clamp(pv.speed / 25, 0, 1) * 0.06, t, 0.1);
+  } else {
+    SND.pass.g.gain.setTargetAtTime(0, t, 0.2);
+    SND.pass.road.g.gain.setTargetAtTime(0, t, 0.2);
+  }
+  // sirens: switch between a slow wail and a fast yelp every few seconds
+  const S2 = SND.siren;
+  S2.t -= dt;
+  if (S2.t <= 0) {
+    S2.mode = 1 - S2.mode;
+    S2.t = S2.mode ? rand(2, 3.5) : rand(4, 7);
+    S2.lfo.o.frequency.setTargetAtTime(S2.mode ? 3.6 : 0.24, t, 0.05);
+    S2.lfo.g.gain.setTargetAtTime(S2.mode ? 300 : 380, t, 0.05);
+  }
+  const sd = st.sirenDist;
+  const sv = !paused && sd < 220 ? (1 - sd / 220) ** 1.6 : 0;
+  S2.g.gain.setTargetAtTime(sv * 0.09, t, 0.15);
+  S2.f.frequency.setTargetAtTime(1200 + sv * 4000, t, 0.2);
+  S2.o.detune.setTargetAtTime(1200 * Math.log2(clamp(343 / (343 - (st.sirenVr || 0)), 0.8, 1.25)), t, 0.1);
+
+  /* ambience */
+  const outdoor = !st.indoor;
+  const day = 1 - (typeof NIGHTF === 'number' ? NIGHTF : 0);
+  // the patter follows rain that is falling now, not puddles still drying after it stops
+  const wet = typeof WEATHER === 'object' ? (WEATHER.rain !== undefined ? WEATHER.rain : WEATHER.wet) : 0;
+  const city = clamp(st.cityF === undefined ? 1 : st.cityF, 0, 1);
+  const cabin = v && (v.kind === 'car' || v.kind === 'plane' || v.kind === 'heli');
+  UI_BUS.ambLP.frequency.setTargetAtTime(st.indoor ? 450 : cabin ? 1600 : 12000, t, 0.3);
+  const ambK = paused ? 0.35 : 1;
+  SND.city.g.gain.setTargetAtTime(
+    (outdoor ? 0.1 : 0.05) * city * (0.45 + day * 0.55) * (st.inAir ? 0.3 : 1) * ambK,
     t,
-    0.02,
+    0.6,
   );
-  SND.siren.g.gain.setTargetAtTime(st.sirenDist < 150 ? 0.05 * (1 - st.sirenDist / 150) : 0, t, 0.2);
-  SND.siren.o.frequency.setTargetAtTime(700 + 400 * Math.sin(performance.now() / 300), t, 0.05);
+  SND.cityHi.g.gain.setTargetAtTime(outdoor ? 0.012 * city * day * ambK : 0, t, 0.6);
+  const sea = outdoor ? clamp(1 - st.shoreDist / 190, 0, 1) : 0;
+  SND.sea.g.gain.setTargetAtTime(sea * sea * 0.2 * ambK, t, 0.5);
+  SND.rain.g.gain.setTargetAtTime(wet * (outdoor ? 0.09 : 0.03) * ambK, t, 0.8);
+  SND.rainLow.g.gain.setTargetAtTime(wet * (outdoor ? 0.08 : 0.04) * ambK, t, 0.8);
+  const night = 1 - day;
+  SND.crickets.g.gain.setTargetAtTime(
+    outdoor && !st.inAir ? night * (1 - wet) * (1 - city * 0.6) * 0.006 * ambK : 0,
+    t,
+    1,
+  );
+  if (!paused && outdoor && !st.inAir) {
+    if ((UI_AMB.bird -= dt) <= 0) {
+      UI_AMB.bird = rand(3, 9) * (1 + city);
+      if (day > 0.6 && wet < 0.3) sfx('bird', rand(10, 60));
+    }
+    if ((UI_AMB.gull -= dt) <= 0) {
+      UI_AMB.gull = rand(8, 20);
+      if (day > 0.5 && sea > 0.4) sfx('gull', rand(30, 80));
+    }
+    if ((UI_AMB.horn -= dt) <= 0) {
+      UI_AMB.horn = rand(12, 35);
+      if (city > 0.6 && day > 0.3) sfx('horn', rand(70, 110));
+    }
+  }
+  // thunder comes from the lightning in env.js, so every rumble has a flash before it
   // radio only in vehicles
-  const on = !!v && SET.radio > 0 && !st.indoor;
-  RADIO.bus.gain.setTargetAtTime(on ? 0.5 : 0, t, 0.3);
+  const on = !!v && SET.radio > 0 && !st.indoor && !paused;
+  RADIO.bus.gain.setTargetAtTime(on ? (cabin ? 0.5 : 0.35) : 0, t, 0.3);
   if (on) radioTick();
+  else RADIO.st = -1;
 }
 
 /* ---------------- radio ---------------- */
@@ -263,6 +727,8 @@ function radioTick() {
     RADIO.step = 0;
     RADIO.next = AC.currentTime + 0.1;
   }
+  // after a long pause, skip ahead instead of playing a pile of notes at once
+  if (RADIO.next < AC.currentTime - 0.5) RADIO.next = AC.currentTime + 0.05;
   const sp = 60 / S.bpm / 4;
   while (RADIO.next < AC.currentTime + 0.25) {
     const s = RADIO.step,

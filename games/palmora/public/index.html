@@ -23,14 +23,61 @@
     <div id="game"></div>
 
     <div id="loading">
-      <h1>PALMORA</h1>
+      <div class="logo">
+        <svg class="emblem" viewBox="0 0 120 80" aria-hidden="true">
+          <defs>
+            <linearGradient id="UI_gSun" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#fff3b0" />
+              <stop offset="1" stop-color="#ff8a5c" />
+            </linearGradient>
+          </defs>
+          <circle cx="60" cy="46" r="30" fill="url(#UI_gSun)" />
+          <g fill="#2a1240" opacity="0.9">
+            <rect x="26" y="50" width="68" height="4" rx="2" />
+            <rect x="32" y="58" width="56" height="3.5" rx="1.75" />
+            <rect x="40" y="65" width="40" height="3" rx="1.5" />
+          </g>
+          <path
+            d="M74 78c1-12 0-24-4-34M70 44c-6-6-15-6-20-2 7-1 13 0 20 2zM70 44c3-8 11-12 18-10-6 2-12 5-18 10zM70 44c-8-1-14 3-17 9 5-4 11-6 17-9zM70 44c7-2 14 1 17 7-5-3-11-5-17-7z"
+            fill="#2a1240"
+            stroke="#2a1240"
+            stroke-width="2.4"
+            stroke-linecap="round"
+          />
+        </svg>
+        <h1>PALMORA</h1>
+      </div>
       <div class="bar"><i></i></div>
       <p id="loadmsg">Building the city…</p>
+      <p class="tip">Tip: open your phone to set a waypoint, change settings or save.</p>
     </div>
 
     <div id="title" hidden>
       <div class="titleCard">
-        <h1>PALMORA</h1>
+        <div class="logo">
+          <svg class="emblem" viewBox="0 0 120 80" aria-hidden="true">
+            <defs>
+              <linearGradient id="UI_gSun2" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#fff3b0" />
+                <stop offset="1" stop-color="#ff8a5c" />
+              </linearGradient>
+            </defs>
+            <circle cx="60" cy="46" r="30" fill="url(#UI_gSun2)" />
+            <g fill="#2a1240" opacity="0.9">
+              <rect x="26" y="50" width="68" height="4" rx="2" />
+              <rect x="32" y="58" width="56" height="3.5" rx="1.75" />
+              <rect x="40" y="65" width="40" height="3" rx="1.5" />
+            </g>
+            <path
+              d="M74 78c1-12 0-24-4-34M70 44c-6-6-15-6-20-2 7-1 13 0 20 2zM70 44c3-8 11-12 18-10-6 2-12 5-18 10zM70 44c-8-1-14 3-17 9 5-4 11-6 17-9zM70 44c7-2 14 1 17 7-5-3-11-5-17-7z"
+              fill="#2a1240"
+              stroke="#2a1240"
+              stroke-width="2.4"
+              stroke-linecap="round"
+            />
+          </svg>
+          <h1>PALMORA</h1>
+        </div>
         <p class="tag">Sun. Sea. Your city.</p>
         <div class="rotTip">
           <svg viewBox="0 0 24 24" class="spin">
@@ -47,13 +94,19 @@
             <circle cx="12" cy="18.5" r="1" fill="currentColor" /></svg
           >Turn your phone sideways to play
         </div>
-        <button id="btnContinue" class="big" hidden>Continue</button>
-        <button id="btnNew" class="big alt">New game</button>
+        <div class="menu">
+          <button id="btnContinue" class="big" hidden>
+            <span>Continue</span><small id="UI_saveInfo"></small>
+          </button>
+          <button id="btnNew" class="big alt"><span>New game</span></button>
+          <button id="UI_btnSettings" class="ghost" data-ic="sliders"><span>Settings</span></button>
+        </div>
         <p class="hint">
           Drive, fly, sail, shop, change your style, buy homes and take on missions. Your game saves on this
-          device.
+          device. Best with sound on.
         </p>
       </div>
+      <p class="ver">Palmora · an original open-world game</p>
     </div>
 
     <div id="creator" hidden>
@@ -61,7 +114,7 @@
         <h2>Create your character</h2>
         <div id="crBody"></div>
         <div class="foot">
-          <button id="crRandom" class="ghost">🎲 Random</button>
+          <button id="crRandom" class="ghost" data-ic="dice"><span>Random</span></button>
           <button id="crStart" class="big">Start playing</button>
         </div>
       </div>
@@ -72,19 +125,28 @@
         <div id="money">$0</div>
         <div id="moneyPops"></div>
         <div id="wanted"></div>
-        <div id="clock"></div>
+        <div id="clock"><span id="UI_wx"></span><span id="UI_time"></span></div>
       </div>
       <div id="topL">
-        <button id="tPhone" class="hb" aria-label="Phone">📱</button>
-        <button id="tMap" class="hb" aria-label="Map">🗺️</button>
+        <button id="tPhone" class="hb" aria-label="Phone" data-ic="phone"></button>
+        <button id="tMap" class="hb" aria-label="Map" data-ic="map"></button>
       </div>
       <div id="mmWrap">
-        <canvas id="mm"></canvas>
+        <div class="mmRing"><canvas id="mm"></canvas><span id="UI_wpd" hidden></span></div>
         <div id="hp"><i id="hpfill"></i></div>
         <div id="stamWrap"><i id="stam"></i></div>
       </div>
-      <div id="speedo" hidden></div>
-      <div id="obj" hidden></div>
+      <div id="speedo" hidden>
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <path class="trk" d="M21.7 80.3A40 40 0 1 1 78.3 80.3" pathLength="100" />
+          <path id="UI_spArc" class="val" d="M21.7 80.3A40 40 0 1 1 78.3 80.3" pathLength="100" />
+        </svg>
+        <div class="num"><b id="UI_spN">0</b><span>km/h</span></div>
+        <em id="UI_spG" hidden></em>
+        <small id="UI_spX"></small>
+        <div class="dmg"><i id="UI_spD"></i></div>
+      </div>
+      <div id="obj" hidden><i></i><span id="UI_objT"></span></div>
       <div id="timer" hidden></div>
       <div id="prompt" hidden></div>
       <div id="sub" hidden></div>
@@ -95,18 +157,22 @@
     <div id="touch" hidden data-mode="none">
       <button id="tAct" class="tb act" data-k="act" hidden>Use</button>
       <div class="cluster">
-        <button class="tb foot" data-k="sprint">RUN</button>
-        <button class="tb foot" data-k="jump">JUMP</button>
-        <button class="tb any" data-k="enter">IN/OUT</button>
-        <button class="tb car boat" data-k="gas">GAS</button>
-        <button class="tb car boat" data-k="brake">BRAKE</button>
-        <button class="tb car" data-k="hb">DRIFT</button>
-        <button class="tb car" data-k="horn">📣</button>
-        <button class="tb plane heli" data-k="up">UP / THR+</button>
-        <button class="tb plane heli" data-k="down">DOWN / THR−</button>
-        <button class="tb plane" data-k="yawL">⟲</button>
-        <button class="tb plane" data-k="yawR">⟳</button>
-        <button class="tb any small" data-k="cam">🎥</button>
+        <button class="tb car boat gas" data-k="gas"><span>GAS</span></button>
+        <button class="tb car boat brake" data-k="brake"><span>BRAKE</span></button>
+        <button class="tb plane heli" data-k="up">
+          <span>UP<br />THR+</span>
+        </button>
+        <button class="tb plane heli" data-k="down">
+          <span>DOWN<br />THR−</span>
+        </button>
+        <button class="tb foot" data-k="jump" data-ic="jump"><span>JUMP</span></button>
+        <button class="tb foot" data-k="sprint" data-ic="run"><span>RUN</span></button>
+        <button class="tb car" data-k="hb"><span>DRIFT</span></button>
+        <button class="tb any" data-k="enter" data-ic="door"><span>IN/OUT</span></button>
+        <button class="tb plane" data-k="yawR" aria-label="Rudder right"><span>⟳</span></button>
+        <button class="tb plane" data-k="yawL" aria-label="Rudder left"><span>⟲</span></button>
+        <button class="tb car" data-k="horn" data-ic="horn" aria-label="Horn"></button>
+        <button class="tb any small" data-k="cam" data-ic="camera" aria-label="Camera"></button>
       </div>
     </div>
 
@@ -114,18 +180,26 @@
 
     <div id="bigmap" hidden>
       <canvas id="bmc"></canvas>
+      <div class="bmTop">
+        <h3>Palmora</h3>
+        <div id="UI_legend"></div>
+      </div>
       <div class="bmBar">
-        <span>Tap the map to set a waypoint</span>
-        <button id="bmZin">＋</button>
-        <button id="bmZout">－</button>
-        <button id="bmMe">◎</button>
+        <span>Tap the map to set a waypoint · tap a place type above for the nearest one</span>
+        <button id="bmZin" data-ic="plus" aria-label="Zoom in"></button>
+        <button id="bmZout" data-ic="minus" aria-label="Zoom out"></button>
+        <button id="bmMe" data-ic="locate" aria-label="Find me"></button>
         <button id="bmClose" class="big">Close</button>
       </div>
     </div>
 
     <div id="phone" hidden>
       <div class="phoneShell">
-        <button id="phoneClose" aria-label="Close">✕</button>
+        <div class="pStatus">
+          <span id="UI_pClock"></span><i class="notch"></i
+          ><span class="pIcons"><i class="sig"></i><i class="bat"></i></span>
+        </div>
+        <button id="phoneClose" aria-label="Close" data-ic="close"></button>
         <div id="phoneBody"></div>
       </div>
     </div>
@@ -133,6 +207,8 @@
     <div id="dead" hidden>
       <h2></h2>
       <p></p>
+      <small id="UI_deadFee"></small>
+      <div class="bar"><i></i></div>
     </div>
     <div id="hurt"></div>
     <div id="fade"></div>

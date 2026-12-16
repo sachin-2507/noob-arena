@@ -35,8 +35,23 @@ function showTitle() {
   $('hud').hidden = true;
   setTouchMode('none');
   $('btnContinue').hidden = !hasSave();
+  $('UI_saveInfo').textContent = UI_saveSummary();
   PL.P.root.visible = false;
 }
+// "Day 4 · $12,300" for the Continue button, read without touching the live game
+function UI_saveSummary() {
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (!d) return '';
+    return `${d.name && d.name !== 'You' ? d.name + ' · ' : ''}Day ${d.day || 1} · ${money(d.money || 0)}`;
+  } catch (e) {
+    return '';
+  }
+}
+$('UI_btnSettings').addEventListener('click', () => {
+  initAudio();
+  openPhone('settings');
+});
 $('btnContinue').addEventListener('click', () => {
   initAudio();
   if (!loadGame()) return toast('Could not read the saved game.');
@@ -65,6 +80,7 @@ function openCreator() {
 }
 function renderCreator() {
   const L = CR.look;
+  const keep = $('crBody').scrollTop;
   const sw = (list, key, cur) =>
     list
       .map(
@@ -81,24 +97,26 @@ function renderCreator() {
       )
       .join('');
   $('crBody').innerHTML = `
-    <label class="row">Name <input id="crName" maxlength="14" value="${esc(S.name === 'You' ? '' : S.name)}" placeholder="Your name" autocomplete="off"></label>
+    <label class="row name"><span>Name</span><input id="crName" maxlength="14" value="${esc(S.name === 'You' ? '' : S.name)}" placeholder="Your name" autocomplete="off" enterkeyhint="done"></label>
+    <h4>Looks</h4>
     <div class="row"><span>Body</span><button class="chip${L.body === 'm' ? ' on' : ''}" data-body="m">Build A</button><button class="chip${L.body === 'f' ? ' on' : ''}" data-body="f">Build B</button></div>
     <div class="row"><span>Skin</span>${sw(SKINS, 'skin', L.skin)}</div>
     <div class="row wrap"><span>Hair</span>${opts('hair', L.hair)}</div>
     <div class="row"><span>Hair colour</span>${sw(HAIR_COLS, 'hairCol', L.hairCol)}</div>
     <div class="row"><span>Eyes</span>${sw(EYE_COLS, 'eyeCol', L.eyeCol === undefined ? EYE_COLS[0] : L.eyeCol)}</div>
     <div class="row wrap"><span>Beard</span>${opts('beard', L.beard)}</div>
+    <h4>Clothes</h4>
     <div class="row wrap"><span>Top</span>${opts('top', L.top, ['tee', 'tank', 'polo', 'hawaii', 'hoodie', 'dress'])}</div>
-    <div class="row"><span></span>${sw(CLOTH_COLS, 'topCol', L.topCol)}</div>
+    <div class="row"><span>Colour</span>${sw(CLOTH_COLS, 'topCol', L.topCol)}</div>
     <div class="row wrap"><span>Bottom</span>${opts('bottom', L.bottom, ['jeans', 'shorts', 'cargo', 'skirt', 'swim'])}</div>
-    <div class="row"><span></span>${sw(CLOTH_COLS, 'botCol', L.botCol)}</div>
+    <div class="row"><span>Colour</span>${sw(CLOTH_COLS, 'botCol', L.botCol)}</div>
     <div class="row wrap"><span>Shoes</span>${opts('shoes', L.shoes, ['sneakers', 'sandals', 'boots'])}</div>
     <p class="sub">You can buy many more clothes, haircuts and jewellery in the city.</p>`;
   const B = $('crBody');
+  B.scrollTop = keep;
   const upd = () => {
     setLook(PL.P, CR.look);
     renderCreator();
-    sfx('click');
   };
   B.querySelectorAll('[data-body]').forEach((b) =>
     b.addEventListener('click', () => ((CR.look.body = b.dataset.body), upd())),
@@ -111,6 +129,7 @@ function renderCreator() {
     b.addEventListener('click', () => ((CR.look[b.dataset.cat] = b.dataset.id), upd())),
   );
   $('crName').addEventListener('input', (e) => (S.name = e.target.value.trim().slice(0, 14) || 'You'));
+  $('crName').addEventListener('keydown', (e) => e.key === 'Enter' && e.target.blur());
 }
 $('crRandom').addEventListener('click', () => {
   CR.look = randomLook();
@@ -123,10 +142,25 @@ $('crStart').addEventListener('click', () => {
   $('creator').hidden = true;
   startPlay(true);
 });
+// frame the character in the part of the screen the creator panel leaves free
+function UI_creatorView(on) {
+  if (!on) return camera.clearViewOffset();
+  const W = innerWidth,
+    H = innerHeight;
+  if (W > H) camera.setViewOffset(W, H, Math.min(460, W * 0.52) / 2, 0, W, H);
+  else camera.setViewOffset(W, H, 0, H * 0.27, W, H);
+}
 
 /* ---------------- playing ---------------- */
 function startPlay(fresh) {
   STATE = 'play';
+  UI_creatorView(false);
+  // come in from black
+  const fd = $('fade');
+  fd.classList.add('UI_cut', 'on');
+  void fd.offsetWidth;
+  fd.classList.remove('UI_cut');
+  setTimeout(() => fd.classList.remove('on'), 60);
   $('title').hidden = true;
   $('hud').hidden = false;
   if (!S.look) S.look = defaultLook();
@@ -181,7 +215,7 @@ function startPlay(fresh) {
   }
 }
 function onWanted(level, why) {
-  if (level > 0 && why) toast('🚨 ' + why, 2200);
+  if (level > 0 && why) toast('Wanted: ' + why, 2200);
   if (level === 0 && STATE === 'play') toast('You lost the cops.', 2200);
 }
 function onDeath(why) {
@@ -199,6 +233,13 @@ function goDown(kind, why) {
   const el = $('dead');
   el.querySelector('h2').textContent = kind;
   el.querySelector('p').textContent = why;
+  const busted = kind === 'BUSTED';
+  const fee = Math.min(S.money, Math.round(busted ? 300 + S.money * 0.05 : 150 + S.money * 0.03));
+  $('UI_deadFee').textContent = busted
+    ? `Bail ${money(fee)} · you will be released at the police station`
+    : `Hospital bill ${money(fee)} · you will wake up at the hospital`;
+  el.className = busted ? 'busted' : 'ko';
+  document.body.classList.add('UI_down');
   el.hidden = false;
   el.classList.remove('show');
   void el.offsetWidth;
@@ -217,19 +258,26 @@ function respawn() {
   PL.state = 'foot';
   placePlayer(p.door.x, p.door.z - 2.5, Math.PI);
   $('dead').hidden = true;
+  document.body.classList.remove('UI_down');
   STATE = 'play';
   toast(busted ? `Bail paid: ${money(fee)}.` : `Hospital bill: ${money(fee)}.`, 4000);
 }
 
 /* ---------------- keys for the menus ---------------- */
 function onKeyUI(e) {
+  if (STATE === 'title' && PHONE.open && e.code === 'Escape') return closePhone();
   if (STATE !== 'play') return;
+  // the same key press must not reopen what it just closed
+  const done = () => {
+    IN.pressed.phone = false;
+    IN.pressed.map = false;
+  };
   if (e.code === 'Escape' || e.code === 'KeyP') {
-    if (SHOP.open) return closeShop(false);
-    if (BM.open) return closeMap();
-    if (PHONE.open) return closePhone();
+    if (SHOP.open) return (closeShop(false), done());
+    if (BM.open) return (closeMap(), done());
+    if (PHONE.open) return (closePhone(), done());
   }
-  if ((e.code === 'KeyM' || e.code === 'Tab') && BM.open) return closeMap();
+  if ((e.code === 'KeyM' || e.code === 'Tab') && BM.open) return (closeMap(), done());
 }
 $('tPhone').addEventListener('click', () => STATE === 'play' && !SHOP.open && openPhone());
 $('tMap').addEventListener('click', () => STATE === 'play' && !SHOP.open && openMap());
@@ -256,11 +304,23 @@ function menuTick(dt) {
     camera.lookAt(80, 30, -150);
     updateEnv(dt, 18.6, { x: 0, y: 0, z: -150 });
   } else if (STATE === 'create') {
-    camera.position.set(PL.x + (innerWidth > innerHeight ? -1.1 : 0), PL.y + 1.4, PL.z - 3.4);
-    camera.lookAt(PL.x + (innerWidth > innerHeight ? -1.1 : 0), PL.y + 1.0, PL.z);
+    UI_creatorView(true);
+    const far = innerWidth > innerHeight ? 3.6 : 3.9;
+    camera.position.set(PL.x, PL.y + 1.25, PL.z - far);
+    camera.lookAt(PL.x, PL.y + 0.92, PL.z);
     PL.P.root.rotation.y = Math.PI + Math.sin(T * 0.6) * 0.5;
     animPerson(PL.P, dt, 'idle', 0);
     updateEnv(dt, 10.5, { x: PL.x, y: PL.y, z: PL.z });
+    // gentle street ambience behind the character creator
+    UI_AUD.veh = null;
+    UI_AUD.speed = 0;
+    UI_AUD.paused = false;
+    UI_AUD.shoreDist = 300;
+    UI_AUD.sirenDist = 999;
+    UI_AUD.indoor = false;
+    UI_AUD.passer = null;
+    UI_AUD.cityF = 0.8;
+    updateAudio(dt, UI_AUD);
   }
   if ((envTick -= dt) <= 0) {
     envTick = 3;
@@ -314,7 +374,13 @@ function playTick(rdt) {
     const sdt = dt / steps;
     for (const veh of VEHICLES) {
       if (veh.driver === null && veh.parked && veh.speed < 0.01 && veh.ground && !veh.burn) continue;
-      if (d2(veh.pos.x, veh.pos.z, focus.x, focus.z) > 450 * 450 && veh !== PL.veh) continue;
+      // far-away cars sleep, except race rivals: they must keep racing even when you fall behind
+      if (
+        d2(veh.pos.x, veh.pos.z, focus.x, focus.z) > 450 * 450 &&
+        veh !== PL.veh &&
+        !(veh.ai && veh.ai.mode === 'race')
+      )
+        continue;
       for (let k = 0; k < steps; k++) updateVehicle(veh, sdt, T);
       vehiclePeds(veh);
     }
@@ -401,22 +467,95 @@ function playTick(rdt) {
   hudTick(rdt);
   if (!paused) drawMinimap(rdt);
   // sound
-  let sirenDist = 999;
-  for (const c of WANTED.cops) sirenDist = Math.min(sirenDist, Math.hypot(c.pos.x - q.x, c.pos.z - q.z));
-  const shore = Math.min(
-    Math.abs(q.x - LAND.x1),
-    Math.abs(q.z - LAND.z1),
-    Math.abs(q.x - LAND.x0),
-    Math.abs(q.z - LAND.z0),
-  );
-  updateAudio(rdt, {
-    veh: PL.veh,
-    speed: PL.veh ? PL.veh.speed : 0,
-    falling: PL.state === 'foot' && !PL.ground && PL.vy < -10,
-    shoreDist: PL.indoor ? 999 : shore,
-    sirenDist,
-    indoor: !!PL.indoor,
-  });
+  UI_audioState(rdt, q, paused);
+  updateAudio(rdt, UI_AUD);
+}
+/* everything the sound engine needs to know this frame (reused object, no garbage) */
+const UI_AUD = {
+  veh: null,
+  speed: 0,
+  falling: false,
+  shoreDist: 999,
+  sirenDist: 999,
+  sirenVr: 0,
+  indoor: false,
+  paused: false,
+  inAir: false,
+  cityF: 1,
+  passer: null,
+  passerDist: 999,
+  passerVr: 0,
+};
+const UI_CITYF = {
+  downtown: 1,
+  midtown: 0.9,
+  industrial: 0.7,
+  suburb: 0.45,
+  airport: 0.4,
+  beach: 0.35,
+  park: 0.3,
+};
+// speed at which a source closes in on the listener (positive = approaching), for the doppler shift
+function UI_closing(src, sv, lx, lz, lvx, lvz) {
+  const dx = lx - src.x,
+    dz = lz - src.z,
+    d = Math.hypot(dx, dz) || 1;
+  return ((sv.x - lvx) * dx + (sv.z - lvz) * dz) / d;
+}
+function UI_audioState(dt, q, paused) {
+  const A = UI_AUD,
+    v = PL.veh;
+  const lvx = v ? v.vel.x : PL.vx,
+    lvz = v ? v.vel.z : PL.vz;
+  A.veh = v;
+  A.speed = v ? v.speed : 0;
+  A.falling = PL.state === 'foot' && !PL.ground && PL.vy < -10;
+  A.indoor = !!PL.indoor;
+  A.paused = !!paused || STATE === 'dead';
+  A.inAir = !!(v && (v.kind === 'plane' || v.kind === 'heli') && !v.ground);
+  // nearest police car with its doppler
+  let sd = 999,
+    cop = null;
+  for (const c of WANTED.cops) {
+    const d = Math.hypot(c.pos.x - q.x, c.pos.z - q.z);
+    if (d < sd) {
+      sd = d;
+      cop = c;
+    }
+  }
+  A.sirenDist = sd;
+  A.sirenVr = cop ? UI_closing(cop.pos, cop.vel, q.x, q.z, lvx, lvz) : 0;
+  // nearest moving car that is not yours
+  let pd = 45,
+    pv = null;
+  if (!PL.indoor)
+    for (const o of VEHICLES) {
+      if (o === v || o.dead || o.speed < 2 || (o.kind !== 'car' && o.kind !== 'bike')) continue;
+      const d = Math.hypot(o.pos.x - q.x, o.pos.z - q.z);
+      if (d < pd) {
+        pd = d;
+        pv = o;
+      }
+    }
+  A.passer = pv;
+  A.passerDist = pd;
+  A.passerVr = pv ? UI_closing(pv.pos, pv.vel, q.x, q.z, lvx, lvz) : 0;
+  // how busy the streets around you are
+  let cf = 0;
+  if (inCity(q.x, q.z)) {
+    const i = Math.floor((q.x - RX[0]) / SPC),
+      j = Math.floor((q.z - RZ[0]) / SPC);
+    cf = UI_CITYF[zone(i, j)] || 0.6;
+  }
+  A.cityF = damp(A.cityF, cf, 0.5, dt);
+  // distance to the water's edge (zero out on the water), plus height: the sea fades as you climb
+  const isl = Math.hypot(q.x - ISLAND.x, q.z - ISLAND.z);
+  let shore;
+  if (q.x > LAND.x0 && q.x < LAND.x1 && q.z > LAND.z0 && q.z < LAND.z1)
+    shore = Math.min(q.x - LAND.x0, LAND.x1 - q.x, q.z - LAND.z0, LAND.z1 - q.z);
+  else if (isl < ISLAND.r) shore = ISLAND.r - isl;
+  else shore = 0;
+  A.shoreDist = PL.indoor ? 999 : shore + Math.max(0, (q.y || 0) - 4) * 1.5;
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && STATE === 'play') {
@@ -434,4 +573,14 @@ addEventListener('pagehide', () => {
 });
 
 // let the loading screen paint before the heavy city build
-requestAnimationFrame(() => setTimeout(boot, 30));
+requestAnimationFrame(() =>
+  setTimeout(() => {
+    try {
+      boot();
+    } catch (e) {
+      $('loadmsg').textContent = 'Palmora could not start. Please reload the page.';
+      $('loading').querySelector('.bar').hidden = true;
+      throw e;
+    }
+  }, 30),
+);

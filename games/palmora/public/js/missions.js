@@ -21,6 +21,61 @@ const RICO_LOOK = {
   glasses: 'aviator',
   jewel: 'chain',
 };
+/* the cast: people who give missions or show up in them */
+const MS_LOOKS = {
+  rico: RICO_LOOK,
+  tony: {
+    body: 'm',
+    skin: 1,
+    hair: 'curly',
+    hairCol: 0,
+    beard: 'mustache',
+    top: 'tee',
+    topCol: 0xffffff,
+    bottom: 'trousers',
+    botCol: 0x1d1f22,
+    shoes: 'loafers',
+    shoeCol: 0x1d1f22,
+    hat: 'cap',
+    hatCol: 0xd62f3f,
+    glasses: 'none',
+    jewel: 'none',
+  },
+  lou: {
+    body: 'm',
+    skin: 0,
+    hair: 'short',
+    hairCol: 5,
+    beard: 'mustache',
+    top: 'polo',
+    topCol: 0xffffff,
+    bottom: 'trousers',
+    botCol: 0x1d2f6f,
+    shoes: 'loafers',
+    shoeCol: 0x1d1f22,
+    hat: 'cap',
+    hatCol: 0x1d2f6f,
+    glasses: 'aviator',
+    jewel: 'none',
+  },
+  dee: {
+    body: 'f',
+    skin: 4,
+    hair: 'ponytail',
+    hairCol: 0,
+    beard: 'none',
+    top: 'hoodie',
+    topCol: 0x1d1f22,
+    bottom: 'jeans',
+    botCol: 0x1d2f6f,
+    shoes: 'sneakers',
+    shoeCol: 0x1d1f22,
+    hat: 'beanie',
+    hatCol: 0x1d1f22,
+    glasses: 'none',
+    jewel: 'none',
+  },
+};
 
 /* ---------------- helpers ---------------- */
 function nodeXZ(i, j) {
@@ -38,15 +93,42 @@ function sidewalkSpot(fx, fz, min, max) {
   }
   return { x: PED_BLOCKS[0].x0, z: PED_BLOCKS[0].z0 };
 }
+// height a marker should stand at: the sea surface over water, the ground (or a pier) elsewhere
+function MS_floorAt(x, z) {
+  return isWater(x, z) ? WATER_Y : groundAt(x, z);
+}
 function markAt(p, color, r, h) {
   const m = makeMarker(color || 0xffd23f, r || 2.4, h || 3);
-  m.position.set(p.x, p.y !== undefined ? p.y : groundAt(p.x, p.z), p.z);
+  m.position.set(p.x, p.y !== undefined ? p.y : MS_floorAt(p.x, p.z), p.z);
   MS.markers.push(m);
   WAYPOINT = { x: p.x, z: p.z };
   return m;
 }
+// a floating arrow over a vehicle (no column through the roof)
+function MS_markVeh(v, color) {
+  const m = makeMarker(color || 0x37b6ff, 0.5, (v.def.hgt || 1.5) + 0.8);
+  m.children[0].visible = false;
+  m.children[1].visible = false;
+  m.position.copy(v.pos);
+  m.userData.follow = v;
+  MS.markers.push(m);
+  WAYPOINT = { x: v.pos.x, z: v.pos.z };
+  return m;
+}
+// markers build their own geometry: free it when they go, or every checkpoint leaks GPU memory
+function MS_dispose(m) {
+  scene.remove(m);
+  m.traverse((o) => {
+    if (o.geometry && o.geometry !== CHEV_G) o.geometry.dispose();
+    if (o.material && !MS_shared(o.material)) o.material.dispose();
+  });
+}
+function MS_shared(mt) {
+  for (const k in MARK_MAT) if (MARK_MAT[k] === mt) return true;
+  return false;
+}
 function clearMarks() {
-  for (const m of MS.markers) scene.remove(m);
+  for (const m of MS.markers) MS_dispose(m);
   MS.markers = [];
   WAYPOINT = null;
 }
@@ -58,7 +140,7 @@ function near(p, r) {
   const q = me();
   return (
     d2(q.x, q.z, p.x, p.z) < r * r &&
-    Math.abs((q.y || 0) - (p.y !== undefined ? p.y : groundAt(p.x, p.z))) < 8
+    Math.abs((q.y || 0) - (p.y !== undefined ? p.y : MS_floorAt(p.x, p.z))) < 8
   );
 }
 function inVeh(want) {
@@ -70,19 +152,148 @@ function inVeh(want) {
 function say(who, text, sec) {
   if (typeof subtitle === 'function') subtitle(who, text, sec);
 }
+// objective and timer only touch the page when they change
+let MS_objNow = null,
+  MS_timerNow = null;
+function MS_obj(t) {
+  t = t || '';
+  if (t === MS_objNow) return;
+  MS_objNow = t;
+  setObjective(t);
+}
+function MS_timer(sec) {
+  const k = sec === null || sec === undefined ? null : Math.max(0, Math.ceil(sec));
+  if (k === MS_timerNow) return;
+  MS_timerNow = k;
+  setTimer(k);
+}
+function MS_inOn(v) {
+  return v.kind === 'bike' || v.kind === 'boat' ? 'on' : 'in';
+}
+function MS_vehName(v) {
+  return v.kind === 'bike' && v.def.body === 'scooter' ? 'scooter' : v.def.name;
+}
+// why a mission vehicle can no longer be used, or null
+function MS_lost(v, what) {
+  if (!v) return null;
+  if (v.dead) return what + ' was destroyed';
+  if (v.kind !== 'boat' && v.sink > 1.2) return what + ' ended up in the sea';
+  return null;
+}
+// a spot beside a place's door, a little out on the pavement
+function MS_beside(p, side, out) {
+  const f = p.face || 0,
+    d = p.door;
+  return {
+    x: d.x + Math.sin(f) * (out || 1.4) + Math.cos(f) * (side || 1.8),
+    z: d.z + Math.cos(f) * (out || 1.4) - Math.sin(f) * (side || 1.8),
+    h: f,
+  };
+}
 
-/* step builders */
-const talk = (lines) => ({
+/* ---------------- the cast: people standing at mission spots ---------------- */
+const MS_ACT = {};
+function MS_actor(key) {
+  let a = MS_ACT[key];
+  if (!a) {
+    a = MS_ACT[key] = {
+      P: makePerson(MS_LOOKS[key] || randomLook()),
+      on: false,
+      home: null,
+      go: null,
+      cheer: 0,
+    };
+    a.P.root.visible = false;
+    scene.add(a.P.root);
+  }
+  return a;
+}
+function MS_put(key, p, fx, fz) {
+  const a = MS_actor(key),
+    r = a.P.root;
+  a.on = true;
+  a.go = null;
+  r.visible = true;
+  r.position.set(p.x, groundAt(p.x, p.z), p.z);
+  if (fx !== undefined) r.rotation.y = Math.atan2(fx - p.x, fz - p.z);
+  else if (p.h !== undefined) r.rotation.y = p.h;
+  return a;
+}
+function MS_hide(key) {
+  const a = MS_ACT[key];
+  if (!a) return;
+  a.on = false;
+  a.go = null;
+  a.P.root.visible = false;
+}
+function MS_walk(key, x, z, run, done) {
+  const a = MS_actor(key);
+  if (!a.on) MS_put(key, { x, z });
+  a.go = { x, z, run, done };
+}
+function MS_updateActors(dt) {
+  const q = me();
+  for (const key in MS_ACT) {
+    const a = MS_ACT[key],
+      r = a.P.root;
+    if (!MS.cur && !a.go) {
+      // between missions: givers wait at their spot; everyone else leaves once you are out of sight
+      if (a.home) {
+        const away = d2(r.position.x, r.position.z, a.home.x, a.home.z) > 4;
+        if (!a.on || (away && d2(q.x, q.z, r.position.x, r.position.z) > 90 * 90)) {
+          if (!a.on || d2(q.x, q.z, a.home.x, a.home.z) > 90 * 90) MS_put(key, a.home);
+        }
+      } else if (a.on && d2(q.x, q.z, r.position.x, r.position.z) > 90 * 90) MS_hide(key);
+    }
+    if (!a.on) continue;
+    const dq = d2(q.x, q.z, r.position.x, r.position.z);
+    if (dq > 150 * 150 && !a.go) continue;
+    if (a.go) {
+      const g = a.go,
+        dx = g.x - r.position.x,
+        dz = g.z - r.position.z,
+        d = Math.hypot(dx, dz);
+      const sp = g.run ? 5.2 : 1.6;
+      if (d < 0.4) {
+        a.go = null;
+        if (g.done) g.done(a);
+      } else {
+        const s = Math.min(d, sp * dt);
+        r.position.x += (dx / d) * s;
+        r.position.z += (dz / d) * s;
+        r.position.y = groundAt(r.position.x, r.position.z);
+        r.rotation.y = Math.atan2(dx, dz);
+        animPerson(a.P, dt, g.run ? 'run' : 'walk', sp);
+        continue;
+      }
+    }
+    if (a.cheer > 0) {
+      a.cheer -= dt;
+      animPerson(a.P, dt, 'cheer', 0);
+    } else animPerson(a.P, dt, 'idle', 0);
+    // look at the player when they come close
+    if (dq < 14 * 14 && !PL.indoor) {
+      const want = Math.atan2(q.x - r.position.x, q.z - r.position.z);
+      r.rotation.y += wrapA(want - r.rotation.y) * Math.min(1, dt * 4);
+    }
+  }
+}
+
+/* ---------------- step builders ---------------- */
+// lines: [[who, text], ...]; cast(D) can place the people who speak
+const talk = (lines, cast) => ({
   text: '',
   start(D) {
     D.li = 0;
     D.lt = 0;
+    if (cast) cast(D);
     say(lines[0][0], lines[0][1], 99);
   },
   update(dt, D) {
     D.lt += dt;
-    const need = Math.max(2.5, lines[D.li][1].length * 0.055);
-    if (D.lt > need || IN.pressed.act || IN.pressed.skip || IN.pressed.jump) {
+    const need = Math.max(2.6, lines[D.li][1].length * 0.058);
+    const skip = D.lt > 0.6 && (IN.pressed.act || IN.pressed.skip || IN.pressed.jump);
+    if (D.lt > need || skip) {
       D.li++;
       D.lt = 0;
       if (D.li >= lines.length) {
@@ -95,34 +306,75 @@ const talk = (lines) => ({
   },
   talk: true,
 });
+// keeps you with the mission vehicle: while you are out of it the objective and marker point back to it
+function MS_guard(D, key, text) {
+  const v = D[key];
+  const ok = typeof key === 'function' ? inVeh(key) : PL.veh === v;
+  if (ok) {
+    if (D.away) {
+      D.away = false;
+      clearMarks();
+      if (D.showAgain) D.showAgain();
+      MS_obj(text);
+    }
+    return true;
+  }
+  if (!D.away && v && !v.dead) {
+    D.away = true;
+    clearMarks();
+    MS_markVeh(v);
+    MS_obj(`Get back ${MS_inOn(v)} the ${MS_vehName(v)}`);
+  }
+  return false;
+}
 const goTo = (text, posFn, r, o) => {
   o = o || {};
   return {
     text,
     start(D) {
       D.tp = typeof posFn === 'function' ? posFn(D) : posFn;
-      markAt(D.tp, o.color, r || 3);
+      D.away = false;
+      D.heat = false;
+      D.slow = null;
+      D.showAgain = () => markAt(D.tp, o.color, o.mr || Math.min(r || 3, 4), o.h);
+      D.showAgain();
+      if (o.onStart) o.onStart(D);
     },
     update(dt, D) {
-      if (o.veh && !inVeh(o.veh === 'D' ? D.veh : o.veh)) return false;
+      if (o.veh && !MS_guard(D, o.veh, text)) return false;
       if (o.foot && PL.veh) return false;
-      if (o.stop && PL.veh && PL.veh.speed > 3) return false;
+      if (o.noCops) {
+        // do not lead the police to the garage
+        if (WANTED.level > 0 && !D.heat) {
+          D.heat = true;
+          MS_obj('Lose the cops first');
+        } else if (!WANTED.level && D.heat) {
+          D.heat = false;
+          MS_obj(text);
+        }
+        if (D.heat) return false;
+      }
       if (near(D.tp, r || 3)) {
+        if (o.stop && PL.veh && PL.veh.speed > 3) {
+          if (!D.slow) MS_obj((D.slow = 'Stop here'));
+          return false;
+        }
         clearMarks();
         sfx('check');
         return true;
       }
+      if (D.slow) {
+        D.slow = null;
+        MS_obj(text);
+      }
       return false;
     },
-    objective: o.objective,
   };
 };
 const getIn = (text, key) => ({
   text,
   start(D) {
-    const v = D[key || 'veh'];
-    const m = markAt(v.pos, 0x37b6ff, 1.2, 1.5);
-    m.userData.follow = v;
+    MS_markVeh(D[key || 'veh']);
   },
   update(dt, D) {
     if (PL.veh === D[key || 'veh']) {
@@ -150,42 +402,88 @@ const loseCops = (text) => ({
   start() {},
   update: () => WANTED.level === 0,
 });
+// 3-2-1-GO with the car held on the line
+function MS_countdown(key) {
+  return {
+    text: 'Get ready…',
+    start(D) {
+      D.tleft = 3;
+      D.cd = 0;
+      const v = D[key || 'veh'];
+      D.hold = { x: v.pos.x, z: v.pos.z, h: v.h };
+    },
+    update(dt, D) {
+      D.tleft -= dt;
+      const v = D[key || 'veh'];
+      if (PL.veh === v) {
+        v.pos.x = D.hold.x;
+        v.pos.z = D.hold.z;
+        v.h = D.hold.h;
+        v.vel.set(0, 0, 0);
+      }
+      const n = Math.ceil(D.tleft);
+      if (n !== D.cd && n > 0) {
+        D.cd = n;
+        bigMessage(String(n), '', 800);
+        sfx('click');
+      }
+      if (D.tleft <= 0) {
+        bigMessage('GO!', '', 900);
+        sfx('check');
+        return true;
+      }
+      return false;
+    },
+  };
+}
 function checkpoints(text, ptsFn, o) {
   o = o || {};
+  const label = (D) => (o.count ? `${text} (${Math.min(D.ci + 1, D.cps.length)}/${D.cps.length})` : text);
   return {
     text,
     start(D) {
       D.cps = ptsFn(D);
       D.ci = 0;
+      D.away = false;
+      D.out = 0;
       if (o.time) D.tleft = o.time;
-      showCP(D);
+      D.showAgain = () => showCP(D, o);
+      showCP(D, o);
+      if (o.count) MS_obj(label(D));
     },
     update(dt, D) {
       if (o.time) {
         D.tleft -= dt;
         if (D.tleft <= 0) return failMission('Out of time');
       }
-      if (o.veh && !inVeh(o.veh === 'D' ? D.veh : o.veh)) {
-        D.out = (D.out || 0) + dt;
-        if (D.out > 15) return failMission('You left your vehicle');
-        return false;
+      if (o.veh) {
+        const ok = MS_guard(D, o.veh, label(D));
+        if (!ok) {
+          D.out += dt;
+          const left = 30 - D.out;
+          if (left <= 0) return failMission('You left your ' + MS_vehName(D[o.veh]));
+          if (left < 10)
+            MS_obj(`Get back ${MS_inOn(D[o.veh])} the ${MS_vehName(D[o.veh])}! ${Math.ceil(left)}`);
+          return false;
+        }
+        D.out = 0;
       }
-      D.out = 0;
       const cp = D.cps[D.ci];
       const q = me();
       const hit =
         cp.y !== undefined
           ? Math.hypot(q.x - cp.x, (q.y || 0) - cp.y, q.z - cp.z) < (o.ring || 15)
-          : d2(q.x, q.z, cp.x, cp.z) < (o.r || 7) ** 2;
+          : d2(q.x, q.z, cp.x, cp.z) < (o.r || 7) ** 2 && Math.abs((q.y || 0) - MS_floorAt(cp.x, cp.z)) < 8;
       if (hit) {
         D.ci++;
         sfx('check');
-        if (o.onCP) o.onCP(D);
+        if (o.onCP) o.onCP(D, cp);
         if (D.ci >= D.cps.length) {
           clearMarks();
           return true;
         }
-        showCP(D);
+        showCP(D, o);
+        if (o.count) MS_obj(label(D));
       }
       return false;
     },
@@ -193,28 +491,35 @@ function checkpoints(text, ptsFn, o) {
     race: !!o.race,
   };
 }
-function showCP(D) {
+function showCP(D, o) {
   clearMarks();
-  const cp = D.cps[D.ci];
+  const cp = D.cps[D.ci],
+    last = D.ci === D.cps.length - 1;
   if (cp.y !== undefined) {
-    const r = makeRing(D.ci === D.cps.length - 1 ? 0xffd23f : 0x37b6ff, 13);
+    const r = makeRing(last ? 0xffd23f : 0x37b6ff, 13);
     r.position.set(cp.x, cp.y, cp.z);
-    const nx = D.cps[D.ci + 1] || cp,
+    // rings face along the route (or a set direction, like the approach to the runway)
+    const nx = cp.face || D.cps[D.ci + 1] || null,
       pv = D.cps[D.ci - 1] || { x: cp.x - 10, y: cp.y, z: cp.z };
-    r.lookAt(
-      nx.x !== cp.x || nx.z !== cp.z
-        ? new V3(nx.x, nx.y, nx.z)
-        : new V3(cp.x * 2 - pv.x, cp.y, cp.z * 2 - pv.z),
-    );
+    r.lookAt(nx ? new V3(nx.x, nx.y, nx.z) : new V3(cp.x * 2 - pv.x, cp.y, cp.z * 2 - pv.z));
     MS.markers.push(r);
     WAYPOINT = { x: cp.x, z: cp.z };
-  } else markAt(cp, D.ci === D.cps.length - 1 ? 0xffd23f : 0x37b6ff, 5, 6);
+  } else markAt(cp, last ? 0xffd23f : 0x37b6ff, (o && o.mr) || 5, 6);
   if (D.cps[D.ci + 1] && cp.y === undefined) {
     const n = D.cps[D.ci + 1];
     const m = makeMarker(0x37b6ff, 2, 2);
-    m.position.set(n.x, groundAt(n.x, n.z), n.z);
+    m.position.set(n.x, MS_floorAt(n.x, n.z), n.z);
     m.children[0].material = markerMat(0x1a4f7a);
     MS.markers.push(m);
+  }
+  if (o && o.npc && D.npcFor !== D.ci) {
+    D.npcFor = D.ci;
+    // someone waits at the address, waving you down
+    const key = D.ci % 2 ? 'custB' : 'custA';
+    const a = MS_actor(key);
+    setLook(a.P, randomLook());
+    const fx = cp.x + (Math.random() - 0.5) * 2;
+    MS_put(key, { x: cp.x + 0.8, z: cp.z + 0.8 }, fx, cp.z);
   }
 }
 function spawnMissionVeh(D, key, id, spot, o) {
@@ -227,8 +532,19 @@ function spawnMissionVeh(D, key, id, spot, o) {
   MS.ents.push(v);
   return v;
 }
+// put a vehicle somewhere, standing still
+function MS_moveVeh(v, x, z, h) {
+  v.pos.set(x, v.kind === 'boat' ? WATER_Y : groundAt(x, z), z);
+  v.h = h;
+  v.vel.set(0, 0, 0);
+  v.spd = 0;
+  v.vy = 0;
+  if (v.q) v.q.setFromAxisAngle(UPV, h);
+  v.root.position.copy(v.pos);
+  v.root.rotation.set(0, h, 0);
+}
 
-/* ---------------- the story ---------------- */
+/* ---------------- races ---------------- */
 const RACES = [
   {
     id: 'race1',
@@ -254,6 +570,7 @@ const RACES = [
       [15, 14],
       [15, 9],
       [15, 2],
+      [13, 2],
       [13, 0],
       [9, 0],
       [9, 3],
@@ -268,6 +585,7 @@ const RACES = [
     name: 'Suburb Scramble',
     nodes: [
       [5, 6],
+      [5, 4],
       [4, 4],
       [1, 4],
       [1, 1],
@@ -290,8 +608,10 @@ const FLIGHT_RINGS = [
   [100, 140, -780],
   [-450, 100, -620],
   [-760, 70, -100],
-  [-760, 45, 350],
-].map((p) => ({ x: p[0], y: p[1], z: p[2] }));
+  [-860, 55, 400],
+  // final approach gate, lined up with the runway
+  [-880, 34, 640, 1],
+].map((p) => ({ x: p[0], y: p[1], z: p[2], face: p[3] ? { x: p[0] + 100, y: p[1] - 6, z: p[2] } : null }));
 const BOAT_PTS = [
   [860, 500],
   [950, 380],
@@ -305,13 +625,28 @@ const BOAT_PTS = [
   [790, 560],
 ].map((p) => ({ x: p[0], z: p[1] }));
 function raceStart(r) {
-  const a = nodeXZ(r.nodes[0][0], r.nodes[0][1]),
-    b = nodeXZ(r.nodes[1][0], r.nodes[1][1]);
+  // 14 m past the first corner, in the right-hand lane, facing along the first leg of the route
+  const L = racePolyline(r);
+  const a = L[0],
+    b = L[1];
   const dx = Math.sign(b.x - a.x),
     dz = Math.sign(b.z - a.z);
-  return { x: a.x + dx * 14 - dz * 1.8, z: a.z + dz * 14 + dx * 1.8, h: Math.atan2(dx, dz) };
+  return { x: a.x + dx * 14 - dz * LANES[0], z: a.z + dz * 14 + dx * LANES[0], h: Math.atan2(dx, dz) };
 }
+// where you walk up to sign on: the pavement beside the start line
+function MS_raceGiver(r) {
+  const st = raceStart(r),
+    dx = Math.sin(st.h),
+    dz = Math.cos(st.h);
+  return {
+    x: st.x - dz * (HW + 2 - LANES[0]) + dx * 4,
+    z: st.z + dx * (HW + 2 - LANES[0]) + dz * 4,
+    h: st.h,
+  };
+}
+const MS_lineCache = {};
 function racePolyline(r) {
+  if (MS_lineCache[r.id]) return MS_lineCache[r.id];
   const pts = [];
   for (let k = 0; k < r.nodes.length - 1; k++) {
     const a = nodeXZ(r.nodes[k][0], r.nodes[k][1]),
@@ -321,10 +656,38 @@ function racePolyline(r) {
       if (!pts.length || d2(pts[pts.length - 1].x, pts[pts.length - 1].z, p.x, p.z) > 1)
         pts.push({ x: p.x, z: p.z });
   }
-  return pts;
+  // distance along the route at each point, for race positions
+  let s = 0;
+  pts[0].s = 0;
+  for (let k = 1; k < pts.length; k++) {
+    s += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z);
+    pts[k].s = s;
+  }
+  return (MS_lineCache[r.id] = pts);
 }
 function raceCPs(r) {
   return r.nodes.slice(1).map((n) => nodeXZ(n[0], n[1]));
+}
+// distance along the race line nearest to (x,z), searching near the segment index `hint`
+function MS_lineProg(L, x, z, hint) {
+  let best = 1e18,
+    bs = 0,
+    bi = hint;
+  for (let i = Math.max(0, hint - 2); i < Math.min(L.length - 1, hint + 6); i++) {
+    const a = L[i],
+      b = L[i + 1],
+      ex = b.x - a.x,
+      ez = b.z - a.z,
+      len2 = ex * ex + ez * ez || 1;
+    const t = clamp(((x - a.x) * ex + (z - a.z) * ez) / len2, 0, 1);
+    const d = d2(x, z, a.x + ex * t, a.z + ez * t);
+    if (d < best) {
+      best = d;
+      bi = i;
+      bs = a.s + Math.sqrt(len2) * t;
+    }
+  }
+  return { s: bs, i: bi };
 }
 function setupRacers(D, r, n, ids) {
   const st = raceStart(r),
@@ -332,40 +695,74 @@ function setupRacers(D, r, n, ids) {
     dz = Math.cos(st.h);
   D.racers = [];
   D.line = racePolyline(r);
+  D.pi = 0;
+  D.place = 1;
+  D.capTop = D.veh ? D.veh.def.top : 60;
+  // a two-wide grid: you on the inside lane up front, the rivals beside and behind you
+  const lane = LANES[1] - LANES[0];
+  const grid = [
+    [0, lane],
+    [9, 0],
+    [9, lane],
+    [18, 0],
+  ];
   for (let k = 0; k < n; k++) {
-    const back = 7 * (k + 1),
-      side = k % 2 ? 3.6 : 0;
+    const g = grid[k % grid.length];
     const v = spawnMissionVeh(D, 'r' + k, ids[k % ids.length], {
-      x: st.x - dx * back + dz * side,
-      z: st.z - dz * back - dx * side,
+      x: st.x - dx * g[0] - dz * g[1],
+      z: st.z - dz * g[0] + dx * g[1],
       h: st.h,
     });
     v.driver = 'ai';
     v.driverLook = randomLook();
-    v.ai = { mode: 'race', li: 1, done: false, lap: 0 };
+    v.ai = { mode: 'race', li: 1, done: false, lap: 0, s: 0, lane: LANES[k % 2] };
     D.racers.push(v);
   }
 }
 function driveRacers(dt, D) {
-  // racers follow the race line, slow for corners, and catch up a little when far behind
-  const myIdx = D.ci || 0;
+  // racers follow the race line, slow for corners, and stay within reach of the player
+  const L = D.line,
+    q = me(),
+    my = MS_lineProg(L, q.x, q.z, D.pi);
+  D.pi = my.i;
+  D.ps = my.s;
   for (const v of D.racers) {
     if (v.dead || !v.ai) continue;
-    const L = D.line,
-      ai = v.ai;
+    const ai = v.ai;
     while (ai.li < L.length - 1 && d2(v.pos.x, v.pos.z, L[ai.li].x, L[ai.li].z) < 14 * 14) ai.li++;
-    const tg = L[ai.li];
+    ai.s = MS_lineProg(L, v.pos.x, v.pos.z, Math.max(0, ai.li - 1)).s;
+    // aim at our own lane on the right of the line (like traffic), not at the road's centre line,
+    // so rivals do not race head-on into oncoming cars
+    const pv = L[Math.max(0, ai.li - 1)],
+      c = L[ai.li];
+    let sx = c.x - pv.x,
+      sz = c.z - pv.z;
+    const sl = Math.hypot(sx, sz) || 1;
+    sx /= sl;
+    sz /= sl;
+    const lo = ai.li >= L.length - 1 ? 0 : ai.lane || 0;
+    const tg = { x: c.x - sz * lo, z: c.z + sx * lo };
     const ang = wrapA(Math.atan2(tg.x - v.pos.x, tg.z - v.pos.z) - v.h);
     const nx = L[Math.min(L.length - 1, ai.li + 1)];
-    const turn = Math.abs(
-      wrapA(Math.atan2(nx.x - tg.x, nx.z - tg.z) - Math.atan2(tg.x - v.pos.x, tg.z - v.pos.z)),
-    );
+    const turn =
+      nx === c
+        ? 0
+        : Math.abs(wrapA(Math.atan2(nx.x - tg.x, nx.z - tg.z) - Math.atan2(tg.x - v.pos.x, tg.z - v.pos.z)));
     const dist = Math.hypot(tg.x - v.pos.x, tg.z - v.pos.z);
-    let target = v.def.top * 0.92;
-    if (turn > 0.8 && dist < 45) target = 14;
-    const myProg = myIdx,
-      theirProg = D.cps.findIndex((c) => d2(c.x, c.z, tg.x, tg.z) < 400);
-    if (theirProg >= 0 && theirProg < myProg) target *= 1.08;
+    // never much faster than the car you are in, and brake in time for the corners
+    let target = Math.min(v.def.top, D.capTop || 1e9) * (D.pace || 0.9);
+    if (turn > 0.8) {
+      const need = Math.max(0, (v.spd * v.spd - 196) / (2 * (v.def.brake || 16) * 0.7)) + 12;
+      if (dist < need) target = 14;
+    }
+    // rivals are tough: a crash slows them down but does not blow them up
+    if (v.health < 45 || v.burn > 0) {
+      v.health = 45;
+      v.burn = 0;
+    }
+    const gap = ai.s - D.ps;
+    if (gap < -60) target *= 1.12;
+    else if (gap > 140) target *= 0.88;
     v.ctl.steer = clamp(ang * 2.4, -1, 1);
     v.ctl.thr = v.spd < target ? 1 : 0;
     v.ctl.brk = v.spd > target + 3 ? 1 : 0;
@@ -380,32 +777,58 @@ function driveRacers(dt, D) {
     if (ai.li >= L.length - 1 && dist < 10 && !ai.done) {
       ai.done = true;
       D.finished = (D.finished || 0) + 1;
+      D.winner = D.winner || v;
     }
   }
 }
+function MS_raceObjective(D) {
+  let place = 1;
+  for (const r of D.racers) if (!r.dead && (r.ai.done || (r.ai.s || 0) > (D.ps || 0) + 2)) place++;
+  D.place = place;
+  const suf = ['st', 'nd', 'rd', 'th'][Math.min(3, place - 1)];
+  MS_obj(`Race · ${place}${suf} of ${D.racers.length + 1} · checkpoint ${D.ci + 1}/${D.cps.length}`);
+}
+// race steps shared by the story race and the street races
+function MS_raceSteps(r) {
+  return [
+    MS_countdown('veh'),
+    checkpoints('Win the race', () => raceCPs(r), { veh: 'veh', r: 10, race: true }),
+  ];
+}
+function MS_raceCheck(D) {
+  if (D.winner && MS.cur.steps[MS.i] && MS.cur.steps[MS.i].race)
+    return `A ${D.winner.def.name} crossed the line first`;
+  return null;
+}
 
+/* ---------------- the story ---------------- */
+const MS_BANK_STOP = () => ({ x: PLACE.bank.door.x, z: RZ[PLACE.bank.j] + 5 });
+const MS_MARINA = () => ({ x: LAND.x1 - 6, z: PLACE.boats.dock[0].z - 3 });
 const MISSIONS = [
   {
     id: 'm1',
     order: 0,
     name: 'Welcome to Palmora',
+    giver: 'rico',
     at: () => PLACE.diner.door,
+    spot: () => MS_beside(PLACE.diner),
     reward: 1000,
     steps: [
       talk([
-        ['Rico', 'Cousin! You made it! Welcome to Palmora, the sunniest city on the coast.'],
-        ['Rico', 'First thing: you look like you just got off a twelve-hour bus ride. Because you did.'],
-        ['Rico', 'Go get yourself some new clothes at Fresh Threads. Here, take a little cash.'],
+        ['Rico', 'Cousin! You made it! Welcome to Palmora, sunniest city on the whole coast.'],
+        [
+          'Rico',
+          'No offense, but you look like twelve hours on a bus. Because it was twelve hours on a bus.',
+        ],
+        ['Rico', 'Here, a little cash. Go to Fresh Threads and get something that says "I live here now".'],
       ]),
       {
-        text: 'Buy something at Fresh Threads',
+        text: 'Buy some new clothes at Fresh Threads',
         start(D) {
           earn(300, 'Rico');
-          const p = PLACE.cloth2;
-          markAt(p.door, 0xffd23f, 1.6);
-          D.bought = false;
+          markAt(PLACE.cloth2.door, 0xffd23f, 1.6);
         },
-        update(dt, D) {
+        update() {
           if (MS.events.includes('clothes')) {
             clearMarks();
             return true;
@@ -414,13 +837,13 @@ const MISSIONS = [
         },
       },
       { text: 'Leave the shop', start() {}, update: () => !PL.indoor },
-      goTo('Meet Rico at his garage', () => PLACE.garage.door, 3),
+      goTo('Meet Rico at his garage', () => PLACE.garage.door, 3.5, {
+        onStart: () => MS_put('rico', MS_beside(PLACE.garage)),
+      }),
       talk([
-        ['Rico', 'Now that is a look. Welcome to the family business.'],
-        [
-          'Rico',
-          'I fix cars, I find cars, sometimes I... borrow cars. Come back when you are ready to work.',
-        ],
+        ['Rico', 'Now THAT is a Palmora look. Somebody call a photographer.'],
+        ['Rico', 'This is my garage. I fix cars, I find cars, and sometimes cars... find me.'],
+        ['Rico', 'Rest up. When you are ready to work, I will be right here.'],
       ]),
     ],
   },
@@ -428,7 +851,9 @@ const MISSIONS = [
     id: 'm2',
     order: 1,
     name: 'Wheels',
+    giver: 'rico',
     at: () => PLACE.garage.door,
+    spot: () => MS_beside(PLACE.garage),
     reward: 1500,
     setup(D) {
       const r = PLACE.garage.road;
@@ -439,39 +864,79 @@ const MISSIONS = [
         { x: r.x + 8, z: r.z, h: Math.PI / 2 },
         { color: 0x8a6f4e },
       );
-      v.health = 35;
+      v.health = 34;
     },
-    fail: (D) => (D.veh.dead ? 'The car was destroyed' : null),
+    fail: (D) => MS_lost(D.veh, 'The Breeze'),
     steps: [
       talk([
-        ['Rico', 'Every Palmoran needs wheels. I saved you this beauty. Well... "beauty".'],
+        ['Rico', 'Every Palmoran needs wheels. So I saved you this beauty. Well... "beauty".'],
         [
           'Rico',
-          'Take it to Fresh Coat and get it fixed up. Tell them Rico sent you, they will give you a deal.',
+          'She smokes a little. And rattles. And the radio only plays polka. Fresh Coat will sort her out.',
         ],
+        ['Rico', 'Tell them Rico sent you. They owe me a favor. Several, actually.'],
       ]),
       getIn('Get in the Breeze'),
-      goTo('Take the car to Fresh Coat Garage', () => PLACE.spray2.door, 6, { veh: 'D' }),
+      goTo('Drive into Fresh Coat Garage', () => PLACE.spray2.door, 7, { veh: 'veh' }),
       {
-        text: 'Wait while they fix it up',
+        text: 'Hold still while they work their magic',
         start(D) {
           D.w = 0;
+          D.left = false;
+          D.at = PLACE.spray2.door;
         },
         update(dt, D) {
+          const v = D.veh;
+          if (d2(v.pos.x, v.pos.z, D.at.x, D.at.z) > 9 * 9 || PL.veh !== v) {
+            // drove off half done: the marker sends you back to the shop
+            if (!D.left) {
+              D.left = true;
+              markAt(D.at, 0xffd23f, 4);
+              MS_obj('Drive back into Fresh Coat Garage');
+            }
+            return false;
+          }
+          if (D.left) {
+            D.left = false;
+            clearMarks();
+          }
+          if (v.speed > 1.5) {
+            MS_obj('Stop the car so they can work');
+            return false;
+          }
+          MS_obj(this.text);
           D.w += dt;
-          if (D.w > 2) {
-            D.veh.health = 100;
-            D.veh.paint.color.setHex(0x22a6b3);
-            D.veh.color = 0x22a6b3;
+          if (Math.random() < 0.5)
+            emit(
+              'spray',
+              v.pos.x + rand(-1.5, 1.5),
+              v.pos.y + rand(0.5, 1.6),
+              v.pos.z + rand(-1.5, 1.5),
+              0,
+              1,
+              0,
+              1,
+            );
+          if (D.w > 1.5 && !D.painted) {
+            D.painted = true;
+            v.health = 100;
+            v.paint.color.setHex(0x22a6b3);
+            v.color = 0x22a6b3;
+            sfx('click');
+          }
+          if (D.w > 3) {
             sfx('cash');
-            toast('Fixed and painted, on Rico.');
+            toast('Fixed, tuned and painted. On the house, for Rico.');
             return true;
           }
           return false;
         },
       },
-      goTo('Bring it back to Rico', () => PLACE.garage.door, 7, { veh: 'D' }),
-      talk([['Rico', 'Look at that shine! It is yours now. Call it in from your phone any time.']]),
+      goTo('Show Rico the new paint job', () => PLACE.garage.road, 8, { veh: 'veh', stop: true }),
+      talk([
+        ['Rico', 'Look at that shine! I can see my own handsome face in it.'],
+        ['Rico', 'She is all yours. Lose her? Call her up from your phone, any time.'],
+      ]),
     ],
     pass(D) {
       const g = { id: 'breeze', color: 0x22a6b3, uid: Date.now() % 1e9 };
@@ -486,143 +951,192 @@ const MISSIONS = [
     id: 'm3',
     order: 2,
     name: 'Hot Delivery',
+    giver: 'tony',
     at: () => PLACE.pizza.door,
+    spot: () => MS_beside(PLACE.pizza),
     reward: 2000,
     setup(D) {
       const r = PLACE.pizza.road;
-      spawnMissionVeh(D, 'veh', 'zipper', { x: r.x, z: r.z, h: Math.PI / 2 }, { color: 0xc92a2a });
+      spawnMissionVeh(D, 'veh', 'zipper', { x: r.x + 6, z: r.z, h: Math.PI / 2 }, { color: 0xc92a2a });
     },
-    fail: (D) => (D.veh.dead ? 'The scooter was wrecked' : null),
+    fail: (D) => MS_lost(D.veh, 'The scooter'),
     steps: [
       talk([
-        ['Tony', 'You are Rico’s cousin? Good. My driver quit. Four pizzas, all hot, all now.'],
-        ['Tony', 'Take the scooter. Cold pizza, no pay. Go go go!'],
+        ['Tony', 'You are Rico’s cousin? Good. My driver quit to become a DJ. A DJ!'],
+        ['Tony', 'Four pizzas, four addresses, all hot. Take the scooter. Cold pizza, no pay. Go!'],
       ]),
-      getIn('Get on the scooter'),
-      checkpoints(
-        'Deliver the pizzas',
-        () => {
-          const out = [];
-          let p = PLACE.pizza.door;
-          for (let k = 0; k < 4; k++) {
-            p = sidewalkSpot(p.x, p.z, 140, 380);
-            out.push(p);
-          }
-          return out;
-        },
-        { time: 240, veh: 'D', r: 6 },
-      ),
-      talk([['Tony', 'Still hot! You are hired. Come by any time for more deliveries.']]),
+      getIn('Hop on the scooter'),
+      checkpoints('Deliver the pizzas', MS_deliveries(4), {
+        time: 240,
+        veh: 'veh',
+        r: 6,
+        npc: true,
+        count: true,
+        onCP: MS_delivered,
+      }),
+      goTo('Bring the scooter back to Tony', () => PLACE.pizza.road, 7, { veh: 'veh', stop: true }),
+      talk([
+        ['Tony', 'All four, still hot? Kid, you are a natural.'],
+        ['Tony', 'Come back any time. Somebody in Palmora is always hungry.'],
+      ]),
     ],
   },
   {
     id: 'm4',
     order: 3,
     name: 'Borrowed Horsepower',
+    giver: 'rico',
     at: () => PLACE.garage.door,
+    spot: () => MS_beside(PLACE.garage),
     reward: 5000,
     setup(D) {
       spawnMissionVeh(D, 'veh', 'stallion', { x: CITY.x1 + 18, z: 80, h: 0 }, { color: 0xd62f3f });
     },
-    fail: (D) => (D.veh.dead ? 'The Stallion was destroyed' : null),
+    fail: (D) => MS_lost(D.veh, 'The Stallion'),
     steps: [
       talk([
-        ['Rico', 'A client wants a red Stallion GT. There is one parked on the beach boardwalk.'],
         [
           'Rico',
-          'The owner owes him money. Long story. The cops will not like it, so lose them before you come back.',
+          'A client wants a red Stallion GT. There is one parked on the beachfront, right by the sand.',
         ],
+        ['Rico', 'The owner owes my client a lot of money. Think of this as a very loud reminder.'],
+        ['Rico', 'The cops will notice. Shake them off before you come back. No heat on my garage!'],
       ]),
-      goTo('Find the red Stallion GT on the beachfront', (D) => D.veh.pos, 12),
+      goTo('Find the red Stallion GT on the beachfront', (D) => D.veh.pos, 14, { mr: 2.5 }),
       getIn('Take the Stallion'),
       {
         text: 'Lose the cops',
         start() {
           setWanted(2);
+          say('Rico', 'Ha! Hear those sirens? Lose them, cousin.', 3);
         },
         update: () => WANTED.level === 0,
       },
-      goTo('Deliver the car to Rico’s garage', () => PLACE.garage.door, 7, { veh: 'D' }),
-      talk([['Rico', 'Not a scratch! Well, a few scratches. Here is your cut.']]),
+      goTo('Bring the Stallion to Rico’s garage', () => PLACE.garage.road, 8, {
+        veh: 'veh',
+        stop: true,
+        noCops: true,
+      }),
+      waitFor('Get out and leave the keys in it', () => !PL.veh),
+      talk([
+        ['Rico', 'Not a scratch! Well... a few scratches. We will call it character.'],
+        ['Rico', 'My client will be thrilled. Here is your cut.'],
+      ]),
     ],
+    pass(D) {
+      // the car stays here for Rico's client
+      const v = D.veh;
+      if (v && PL.veh !== v && !v.dead) {
+        MS.ents = MS.ents.filter((e) => e !== v);
+        v.mission = false;
+        v.parked = true;
+        // the client collects it once you have walked away, so it is not a free car to take back
+        const iv = setInterval(() => {
+          if (!VEHICLES.includes(v)) return clearInterval(iv);
+          const q = me();
+          if (PL.veh !== v && d2(q.x, q.z, v.pos.x, v.pos.z) > 70 * 70) {
+            clearInterval(iv);
+            v.remove();
+          }
+        }, 2000);
+      }
+    },
   },
   {
     id: 'm5',
     order: 4,
     name: 'Street Kings',
-    at: () => raceStart(RACES[0]),
+    giver: 'rico',
+    at: () => MS_raceGiver(RACES[0]),
+    spot: () => {
+      const g = MS_raceGiver(RACES[0]);
+      return { x: g.x + Math.sin(g.h) * 2, z: g.z + Math.cos(g.h) * 2, h: g.h + Math.PI / 2 };
+    },
     reward: 8000,
     setup(D) {
       const st = raceStart(RACES[0]);
-      spawnMissionVeh(D, 'veh', 'stallion', { x: st.x, z: st.z, h: st.h }, { color: 0x1d1f22 });
+      spawnMissionVeh(D, 'veh', 'stallion', st, { color: 0x1d1f22 });
       setupRacers(D, RACES[0], 3, ['vortex', 'stallion', 'coaster']);
       D.racers[0].def = Object.assign({}, D.racers[0].def, { top: 62, accel: 12.5 });
+      D.pace = 0.85;
     },
-    fail: (D) => (D.veh.dead ? 'Your car was wrecked' : null),
+    fail: (D) => MS_lost(D.veh, 'Rico’s Stallion'),
     steps: [
       talk([
-        ['Rico', 'The Street Kings think they own this town. Beat them and they will show you respect.'],
-        ['Rico', 'Hop in my Stallion. First across the line wins. No pressure.'],
+        ['Rico', 'The Street Kings think they own these streets. Time to take them back.'],
+        ['Rico', 'Race them through downtown in my Stallion. Scratch the paint and you walk home.'],
+        ['Rico', 'First across the line wins. Second place is just the first one to lose.'],
       ]),
-      getIn('Get in the Stallion'),
-      timerStep('Get ready…', 3, (dt, D) => {
-        if (!D.cd || Math.ceil(D.tleft) !== D.cd) {
-          D.cd = Math.ceil(D.tleft);
-          bigMessage(String(D.cd), '', 800);
-          sfx('click');
-        }
-        PL.veh.ctl.thr = 0;
-        PL.veh.vel.multiplyScalar(0.5);
-      }),
-      checkpoints('Win the race', () => raceCPs(RACES[0]), { veh: 'D', r: 9, race: true }),
+      getIn('Get in Rico’s Stallion'),
+      ...MS_raceSteps(RACES[0]),
     ],
     during(dt, D) {
-      if (MS.i >= 3) driveRacers(dt, D);
+      if (MS.cur.steps[MS.i].race) driveRacers(dt, D);
     },
-    check(D) {
-      if (MS.i === 3 && (D.finished || 0) > 0) return 'You did not finish first';
-      return null;
-    },
+    check: MS_raceCheck,
+    outro: ['Rico', 'Ha! The Street Kings are crying into their hair gel. Respect, cousin.'],
   },
   {
     id: 'm6',
     order: 5,
     name: 'Flight School',
+    giver: 'lou',
     at: () => PLACE.planes.door,
+    spot: () => MS_beside(PLACE.planes),
     reward: 10000,
     noCops: true,
     setup(D) {
-      const r = PLACE.planes.runway;
-      spawnMissionVeh(D, 'veh', 'skylark', r, { color: 0x0a6fb8 });
+      spawnMissionVeh(D, 'veh', 'skylark', PLACE.planes.runway, { color: 0x0a6fb8 });
     },
-    fail: (D) => (D.veh.dead ? 'You crashed the plane' : null),
+    fail: (D) => MS_lost(D.veh, 'The Skylark'),
     steps: [
       talk([
-        ['Captain Lou', 'So you want to fly? Hop in the Skylark at the end of the runway.'],
         [
           'Captain Lou',
-          'Throttle up, keep it straight, and pull back gently once you are fast. Fly through every ring, then land back here.',
+          'So you want to fly? Forty years I have been teaching. Lost only two students. Kidding!',
         ],
+        [
+          'Captain Lou',
+          'The Skylark is on the runway. Throttle up, keep her straight, and pull back gently once she is fast.',
+        ],
+        ['Captain Lou', 'Fly through every ring, then bring her home on the runway. Gently!'],
       ]),
-      getIn('Get in the Skylark'),
-      checkpoints('Fly through the rings', () => FLIGHT_RINGS, { veh: 'D', ring: 16 }),
+      getIn('Get in the Skylark on the runway'),
+      checkpoints('Fly through the rings', () => FLIGHT_RINGS, { veh: 'veh', ring: 16, count: true }),
       {
         text: 'Land on the runway and stop',
-        start() {
+        start(D) {
           const r = AIRPORT.rwy;
-          markAt({ x: (r.x0 + r.x1) / 2, z: r.z }, 0xffd23f, 18, 4);
+          D.away = false;
+          D.showAgain = () => markAt({ x: (r.x0 + r.x1) / 2, z: r.z }, 0xffd23f, 18, 4);
+          D.showAgain();
+          say(
+            'Captain Lou',
+            'Nice flying! Line up with the runway, throttle down, and ease her onto the ground.',
+            6,
+          );
         },
         update(dt, D) {
+          if (!MS_guard(D, 'veh', this.text)) return false;
           const r = AIRPORT.rwy,
             v = D.veh;
-          if (v.ground && v.spd < 3 && v.pos.x > r.x0 && v.pos.x < r.x1 && Math.abs(v.pos.z - r.z) < r.w) {
+          if (
+            v.ground &&
+            v.spd < 3 &&
+            v.pos.x > r.x0 &&
+            v.pos.x < r.x1 &&
+            Math.abs(v.pos.z - r.z) < r.w / 2 + 4
+          ) {
             clearMarks();
             return true;
           }
           return false;
         },
       },
-      talk([['Captain Lou', 'Smooth landing! You are a natural. The Skylark is yours, kid.']]),
+      talk([
+        ['Captain Lou', 'Greased it! I have seen worse landings from airline pilots.'],
+        ['Captain Lou', 'The Skylark is yours, kid. Keep the shiny side up.'],
+      ]),
     ],
     pass(D) {
       const g = { id: 'skylark', color: 0x0a6fb8, uid: Date.now() % 1e9 };
@@ -637,48 +1151,121 @@ const MISSIONS = [
     id: 'm7',
     order: 6,
     name: 'The Big Splash',
+    giver: 'rico',
     at: () => PLACE.garage.door,
+    spot: () => MS_beside(PLACE.garage),
     reward: 50000,
     setup(D) {
       const r = PLACE.garage.road;
-      spawnMissionVeh(D, 'veh', 'venturo', { x: r.x + 10, z: r.z, h: Math.PI / 2 }, { color: 0x1d1f22 });
+      spawnMissionVeh(D, 'veh', 'venturo', { x: r.x - 12, z: r.z, h: Math.PI / 2 }, { color: 0x1d1f22 });
       const dk = PLACE.boats.dock[0];
       spawnMissionVeh(D, 'boat', 'speedboat', dk, { color: 0xffd23f });
+      const s = MS_beside(PLACE.garage, -1.6);
+      MS_put('dee', s, PLACE.garage.door.x, PLACE.garage.door.z + 6);
     },
-    fail: (D) =>
-      D.veh.dead && MS.i < 6
-        ? 'The getaway car was destroyed'
-        : D.boat.dead
-          ? 'The boat was destroyed'
-          : null,
+    fail: (D) => (!D.inBoat && MS_lost(D.veh, 'The getaway car')) || MS_lost(D.boat, 'The speedboat'),
     steps: [
       talk([
-        ['Rico', 'This is it, cousin. The big one. Palmora Savings is moving a load of gold bars tonight.'],
+        ['Rico', 'This is it, cousin. The big one. Palmora Savings is moving a vault full of gold tonight.'],
+        ['Dee', 'I open the safe, Rico carries the bags, you drive. Nice to meet you. Do not stall.'],
+        ['Rico', 'Then we leave by sea. Police cars float about as well as I sing.'],
+      ]),
+      {
+        text: 'Get in the getaway car',
+        start(D) {
+          MS_markVeh(D.veh);
+          const v = D.veh;
+          for (const k of ['rico', 'dee'])
+            MS_walk(k, v.pos.x - Math.cos(v.h) * 2, v.pos.z + Math.sin(v.h) * 2, false, () => MS_hide(k));
+        },
+        update(dt, D) {
+          if (PL.veh !== D.veh) return false;
+          MS_hide('rico');
+          MS_hide('dee');
+          clearMarks();
+          return true;
+        },
+      },
+      goTo('Drive the crew to Palmora Savings Bank', MS_BANK_STOP, 8, { veh: 'veh', stop: true }),
+      {
+        text: 'Keep the engine running…',
+        start(D) {
+          D.ht = 0;
+          D.crewIn = 0;
+          D.stop = MS_BANK_STOP();
+          const v = D.veh,
+            door = PLACE.bank.door;
+          // the crew hop out and stroll in like customers
+          ['rico', 'dee'].forEach((k, n) => {
+            MS_put(k, { x: v.pos.x + (n ? 1.5 : -1.5), z: v.pos.z + 2.6 });
+            MS_walk(k, door.x + (n ? 0.8 : -0.8), door.z, false, () => MS_hide(k));
+          });
+          say('Rico', 'Two minutes. Maybe three. Do not go anywhere.', 4);
+        },
+        update(dt, D) {
+          D.ht += dt;
+          const v = D.veh;
+          if (d2(v.pos.x, v.pos.z, D.stop.x, D.stop.z) > 30 * 30)
+            return failMission('You left the crew behind');
+          if (D.ht > 9 && !D.alarm) {
+            D.alarm = true;
+            say('Rico', 'Alarm! ALARM! Go, go, go!', 3);
+            setWanted(3);
+            const door = PLACE.bank.door;
+            ['rico', 'dee'].forEach((k, n) => {
+              MS_put(k, { x: door.x + (n ? 0.8 : -0.8), z: door.z - 1 });
+              MS_walk(k, v.pos.x + (n ? 1.6 : -1.6), v.pos.z, true, () => {
+                MS_hide(k);
+                D.crewIn++;
+              });
+            });
+            MS_obj('Wait for the crew!');
+          }
+          // the crew run to wherever the car is now
+          if (D.alarm)
+            for (const k of ['rico', 'dee']) {
+              const a = MS_ACT[k];
+              if (a.go) ((a.go.x = v.pos.x + (k === 'dee' ? 1.6 : -1.6)), (a.go.z = v.pos.z));
+            }
+          if (D.crewIn >= 2) {
+            say('Dee', 'Drive! To the marina, now!', 3);
+            return true;
+          }
+          return false;
+        },
+      },
+      goTo('Race to the marina', MS_MARINA, 9, {}),
+      {
+        text: 'Get in the speedboat',
+        start(D) {
+          MS_markVeh(D.boat);
+        },
+        update(dt, D) {
+          if (PL.veh !== D.boat) return false;
+          D.inBoat = true;
+          clearMarks();
+          say('Rico', 'Out to sea! Head for the island.', 3);
+          return true;
+        },
+      },
+      goTo('Escape to the island', () => PLACE.villa.dock[0], 16, { veh: 'boat' }),
+      {
+        text: 'Lie low on the island until the heat is gone',
+        start(D) {
+          const sx = ISLAND.x - ISLAND.r + 5;
+          MS_put('rico', { x: sx, z: ISLAND.z - 1.5 }, sx - 10, ISLAND.z);
+          MS_put('dee', { x: sx, z: ISLAND.z + 1.5 }, sx - 10, ISLAND.z);
+          MS_ACT.rico.cheer = MS_ACT.dee.cheer = 3;
+        },
+        update: () => WANTED.level === 0,
+      },
+      talk([
+        ['Rico', 'We did it! Gold, sun and sea!'],
+        ['Dee', 'And you did not stall once. I am impressed.'],
         [
           'Rico',
-          'My crew does the inside work. You drive. Then we leave by sea, where the cops cannot follow.',
+          'This villa belonged to the bank manager. Turns out he owed my client money too. It is yours now.',
         ],
-      ]),
-      getIn('Get in the getaway car'),
-      goTo(
-        'Drive the crew to Palmora Savings Bank',
-        () => ({ x: PLACE.bank.door.x, z: RZ[PLACE.bank.j] + 5 }),
-        8,
-        { veh: 'D' },
-      ),
-      timerStep('Keep the engine running…', 12, (dt, D) => {
-        if (!D.alarm && D.tleft < 6) {
-          D.alarm = true;
-          say('Rico', 'Alarm! Alarm! Go, go, go!', 3);
-          setWanted(3);
-        }
-      }),
-      goTo('Get to the marina', () => PLACE.boats.dock[0], 10, {}),
-      getIn('Get in the speedboat', 'boat'),
-      goTo('Escape to the island', () => PLACE.villa.dock[0], 14, { veh: (v) => v.kind === 'boat' }),
-      loseCops('Lose the cops'),
-      talk([
-        ['Rico', 'We did it! Gold, sun and sea. This villa belonged to the bank manager. Now it is yours.'],
         ['Rico', 'Welcome to the good life, cousin. Palmora is ours.'],
       ]),
     ],
@@ -688,6 +1275,21 @@ const MISSIONS = [
     },
   },
 ];
+// a chain of delivery addresses starting at the pizzeria
+function MS_deliveries(n) {
+  return () => {
+    const out = [];
+    let p = PLACE.pizza.door;
+    for (let k = 0; k < n; k++) out.push((p = sidewalkSpot(p.x, p.z, 140, 380)));
+    return out;
+  };
+}
+function MS_delivered(D) {
+  const a = MS_ACT[(D.ci - 1) % 2 ? 'custB' : 'custA'];
+  if (a) a.cheer = 2.5;
+  const left = D.cps.length - D.ci;
+  toast(left ? `Delivered! ${left} to go.` : 'Last pizza delivered!', 1800);
+}
 
 /* ---------------- side activities ---------------- */
 const SIDE = [
@@ -695,7 +1297,7 @@ const SIDE = [
     id: r.id,
     kind: 'race',
     name: 'Street race: ' + r.name,
-    at: () => raceStart(r),
+    at: () => MS_raceGiver(r),
     race: r,
     needStory: 5,
     fee: 200,
@@ -737,36 +1339,20 @@ function sideMission(a) {
       setup(D) {
         spend(a.fee);
         const st = raceStart(r);
-        spawnMissionVeh(D, 'veh', PL.veh && PL.veh.kind === 'car' ? PL.veh.id : 'stallion', st, {
-          color: PL.veh ? PL.veh.color : 0x2d6cdf,
-        });
-        if (PL.veh && PL.veh.kind === 'car') {
-          const old = PL.veh;
-          exitVehicle(false);
-          old.remove();
-        }
+        const mine = PL.veh && (PL.veh.kind === 'car' || PL.veh.kind === 'bike') && !PL.veh.dead;
+        if (mine) {
+          // race in your own ride: it rolls up to the line
+          D.veh = PL.veh;
+          MS_moveVeh(D.veh, st.x, st.z, st.h);
+        } else spawnMissionVeh(D, 'veh', 'stallion', st, { color: 0x2d6cdf });
         setupRacers(D, r, 3, ['stallion', 'vortex', 'coaster', 'razor']);
       },
-      fail: (D) => (D.veh.dead ? 'Your car was wrecked' : null),
-      steps: [
-        getIn('Get in your car'),
-        timerStep('Get ready…', 3, (dt, D) => {
-          if (!D.cd || Math.ceil(D.tleft) !== D.cd) {
-            D.cd = Math.ceil(D.tleft);
-            bigMessage(String(D.cd), '', 800);
-            sfx('click');
-          }
-          PL.veh.vel.multiplyScalar(0.5);
-        }),
-        checkpoints('Win the race', () => raceCPs(r), { veh: 'D', r: 9, race: true }),
-      ],
+      fail: (D) => MS_lost(D.veh, 'Your ride'),
+      steps: [getIn('Get in your car'), ...MS_raceSteps(r)],
       during(dt, D) {
-        if (MS.i >= 2) driveRacers(dt, D);
+        if (MS.cur.steps[MS.i].race) driveRacers(dt, D);
       },
-      check(D) {
-        if (MS.i === 2 && (D.finished || 0) > 0) return 'Someone beat you to the line';
-        return null;
-      },
+      check: MS_raceCheck,
     };
   }
   if (a.kind === 'flight')
@@ -779,13 +1365,14 @@ function sideMission(a) {
       setup(D) {
         spawnMissionVeh(D, 'veh', 'skylark', PLACE.planes.runway, { color: 0xffffff });
       },
-      fail: (D) => (D.veh.dead ? 'You crashed' : null),
+      fail: (D) => MS_lost(D.veh, 'The plane'),
       steps: [
         getIn('Get in the Skylark on the runway'),
-        checkpoints('Fly through the rings before time runs out', () => FLIGHT_RINGS, {
-          veh: 'D',
+        checkpoints('Fly through the rings', () => FLIGHT_RINGS, {
+          veh: 'veh',
           ring: 16,
-          time: 210,
+          time: 240,
+          count: true,
         }),
       ],
     };
@@ -800,10 +1387,11 @@ function sideMission(a) {
           color: 0xff5a5f,
         });
       },
-      fail: (D) => (D.veh.dead ? 'Your boat was wrecked' : null),
+      fail: (D) => MS_lost(D.veh, 'Your boat'),
       steps: [
         getIn('Get in the speedboat'),
-        checkpoints('Hit every buoy before time runs out', () => BOAT_PTS, { veh: 'D', r: 12, time: 150 }),
+        MS_countdown('veh'),
+        checkpoints('Hit every buoy', () => BOAT_PTS, { veh: 'veh', r: 12, mr: 3, time: 140, count: true }),
       ],
     };
   return {
@@ -813,21 +1401,22 @@ function sideMission(a) {
     reward: 0,
     setup(D) {
       const r = PLACE.pizza.road;
-      spawnMissionVeh(D, 'veh', 'zipper', { x: r.x, z: r.z, h: Math.PI / 2 }, { color: 0xc92a2a });
+      spawnMissionVeh(D, 'veh', 'zipper', { x: r.x + 6, z: r.z, h: Math.PI / 2 }, { color: 0xc92a2a });
     },
-    fail: (D) => (D.veh.dead ? 'The scooter was wrecked' : null),
+    fail: (D) => MS_lost(D.veh, 'The scooter'),
     steps: [
-      getIn('Get on the scooter'),
-      checkpoints(
-        'Deliver the pizzas while they are hot',
-        () => {
-          const out = [];
-          let p = PLACE.pizza.door;
-          for (let k = 0; k < 5; k++) out.push((p = sidewalkSpot(p.x, p.z, 120, 400)));
-          return out;
+      getIn('Hop on the scooter'),
+      checkpoints('Deliver the pizzas', MS_deliveries(5), {
+        time: 270,
+        veh: 'veh',
+        r: 6,
+        npc: true,
+        count: true,
+        onCP: (D) => {
+          MS_delivered(D);
+          earn(60, 'Delivery');
         },
-        { time: 270, veh: 'D', r: 6, onCP: () => earn(60, 'Delivery') },
-      ),
+      }),
     ],
     pass() {
       earn(200, 'Tips');
@@ -844,6 +1433,7 @@ function missionNoCops() {
 }
 function startMission(m) {
   if (MS.cur) return;
+  if (TAXI.on) stopTaxi();
   MS.cur = m;
   MS.i = -1;
   MS.D = {};
@@ -852,7 +1442,7 @@ function startMission(m) {
   clearMarks();
   if (m.setup) m.setup(MS.D);
   refreshGivers();
-  bigMessage(m.side ? m.name.toUpperCase() : m.name.toUpperCase(), m.side ? '' : 'Story mission', 2200);
+  bigMessage(m.name.toUpperCase(), m.side ? '' : 'Story mission', 2200);
   nextStep();
 }
 function nextStep() {
@@ -861,8 +1451,9 @@ function nextStep() {
   if (MS.i >= m.steps.length) return passMission();
   const st = m.steps[MS.i];
   MS.t = 0;
+  MS.D.tleft = undefined;
+  MS_obj(st.text);
   st.start(MS.D);
-  setObjective(st.text);
 }
 function passMission() {
   const m = MS.cur,
@@ -875,17 +1466,25 @@ function passMission() {
     S.stats.missions++;
   } else S.stats.jobs++;
   sfx('pass');
-  bigMessage(m.side ? 'COMPLETE' : 'MISSION PASSED', m.reward ? '+' + money(m.reward) : '', 3500);
+  const place = D.racers ? '1st place · ' : '';
+  bigMessage(m.side ? 'COMPLETE' : 'MISSION PASSED', place + (m.reward ? '+' + money(m.reward) : ''), 3500);
+  // everyone nearby celebrates
+  const q = me();
+  for (const k in MS_ACT) {
+    const a = MS_ACT[k];
+    if (a.on && d2(q.x, q.z, a.P.root.position.x, a.P.root.position.z) < 40 * 40) a.cheer = 2.5;
+  }
   endMission();
   writeSave();
+  if (m.outro) setTimeout(() => say(m.outro[0], m.outro[1], 5), 1200);
   if (!m.side) {
     const nx = storyMission();
     setTimeout(
       () =>
         toast(
           nx
-            ? `New mission available: ${nx.name}. Check the map for the ★.`
-            : 'You finished the story! Keep exploring Palmora.',
+            ? `New mission: ${nx.name}. Look for the ★ on your map.`
+            : 'You finished the story! Palmora is yours to explore.',
           5000,
         ),
       3600,
@@ -894,22 +1493,32 @@ function passMission() {
 }
 function failMission(reason) {
   if (!MS.cur) return false;
+  const m = MS.cur;
   sfx('fail');
   bigMessage('MISSION FAILED', reason || '', 3500);
   endMission();
+  if (reason !== 'You quit')
+    setTimeout(
+      () =>
+        toast(m.side ? 'Try again at the blue marker.' : 'Try again any time at the ★ on your map.', 3500),
+      3600,
+    );
   return false;
 }
 function endMission() {
   const D = MS.D;
   clearMarks();
-  setObjective('');
+  MS_obj('');
+  MS_timer(null);
   say('', '', 0);
   for (const e of MS.ents) if (e && VEHICLES.includes(e) && e !== PL.veh) e.remove();
-  if (D.racers) for (const r of D.racers) if (VEHICLES.includes(r)) r.remove();
+  if (D.racers) for (const r of D.racers) if (VEHICLES.includes(r) && r !== PL.veh) r.remove();
   if (D.veh && PL.veh === D.veh && !D.veh.owned) {
     D.veh.mission = false;
     D.veh.parked = false;
   }
+  if (D.boat && PL.veh === D.boat) D.boat.mission = false;
+  for (const k in MS_ACT) MS_ACT[k].go = null;
   MS.ents = [];
   MS.cur = null;
   refreshGivers();
@@ -920,7 +1529,11 @@ function updateMission(dt, t) {
     if (m.userData.follow) m.position.copy(m.userData.follow.pos);
     if (m.geometry && m.geometry.type === 'TorusGeometry') m.material.opacity = 0.6 + Math.sin(t * 4) * 0.2;
   }
-  if (!MS.cur) return;
+  MS_updateActors(dt);
+  if (!MS.cur) {
+    if (!TAXI.on) MS_timer(null);
+    return;
+  }
   const m = MS.cur,
     st = m.steps[MS.i];
   MS.t += dt;
@@ -930,23 +1543,12 @@ function updateMission(dt, t) {
   if (st.update(dt, MS.D)) {
     if (MS.cur === m) nextStep();
   }
-  const tl =
-    MS.cur && MS.D.tleft !== undefined && (st.timer || (MS.cur.steps[MS.i] && MS.cur.steps[MS.i].timer))
-      ? MS.D.tleft
-      : null;
-  setTimer(tl);
-  if (st.race && MS.D.racers) {
-    let place = 1;
-    const my = MS.D.ci;
-    for (const r of MS.D.racers) {
-      const prog = r.ai.done
-        ? 99
-        : MS.D.cps.findIndex((c) => d2(c.x, c.z, MS.D.line[r.ai.li].x, MS.D.line[r.ai.li].z) < 900);
-      if (prog > my || r.ai.done) place++;
-    }
-    setObjective(
-      `Win the race · position ${place}/${MS.D.racers.length + 1} · checkpoint ${my + 1}/${MS.D.cps.length}`,
-    );
+  if (!MS.cur) return;
+  const cs = MS.cur.steps[MS.i];
+  MS_timer(cs && cs.timer && MS.D.tleft !== undefined ? MS.D.tleft : null);
+  if (cs && cs.race && MS.D.racers && !MS.D.away && (MS.D.objT = (MS.D.objT || 0) - dt) <= 0) {
+    MS.D.objT = 0.25;
+    MS_raceObjective(MS.D);
   }
   MS.events = [];
 }
@@ -956,10 +1558,10 @@ function onBought(type) {
 
 /* ---------------- what can be started here ---------------- */
 let giverMarks = [];
-let RICO = null;
 function refreshGivers() {
-  for (const g of giverMarks) scene.remove(g.m);
+  for (const g of giverMarks) MS_dispose(g.m);
   giverMarks = [];
+  if (!MS.cur) for (const k in MS_ACT) MS_ACT[k].home = null;
   if (MS.cur) return;
   const sm = storyMission();
   if (sm) {
@@ -967,6 +1569,8 @@ function refreshGivers() {
     const m = makeMarker(0xffd23f, 1.4, 2.2);
     m.position.set(p.x, groundAt(p.x, p.z), p.z);
     giverMarks.push({ m, mission: sm, p, story: true });
+    // whoever gives the mission waits beside the marker
+    if (sm.giver) MS_actor(sm.giver).home = sm.spot ? sm.spot() : { x: p.x + 1.6, z: p.z };
   }
   for (const a of SIDE) {
     if (S.story < a.needStory) continue;
@@ -975,24 +1579,12 @@ function refreshGivers() {
     m.position.set(p.x, groundAt(p.x, p.z), p.z);
     giverMarks.push({ m, side: a, p });
   }
-  // Rico waits at the start of his missions
-  if (!RICO) {
-    RICO = makePerson(RICO_LOOK);
-    scene.add(RICO.root);
-  }
-  const rm = sm && ['m1', 'm2', 'm4', 'm7'].includes(sm.id) ? sm.at() : null;
-  RICO.root.visible = !!rm;
-  if (rm) {
-    RICO.root.position.set(rm.x + 1.6, groundAt(rm.x + 1.6, rm.z), rm.z);
-    RICO.root.rotation.y = Math.PI;
-  }
 }
 function missionActions(list, dt, t) {
   for (const g of giverMarks) {
     g.m.visible = !MS.cur;
     animMarker(g.m, t);
   }
-  if (RICO && RICO.root.visible) animPerson(RICO, dt, MS.cur ? 'idle' : 'idle', 0);
   if (MS.cur || PL.indoor) {
     if (MS.cur)
       list.push({
@@ -1004,15 +1596,16 @@ function missionActions(list, dt, t) {
       });
     return;
   }
+  const q = me(),
+    reach = PL.veh ? 7 : 3.2;
   for (const g of giverMarks) {
-    const q = me();
-    if (d2(q.x, q.z, g.p.x, g.p.z) > 3.2 * 3.2) continue;
+    if (d2(q.x, q.z, g.p.x, g.p.z) > reach * reach) continue;
     if (g.story)
       list.push({ label: 'Start mission: ' + g.mission.name, run: () => startMission(g.mission), pri: 5 });
     else {
       const a = g.side;
       list.push({
-        label: `${a.name}${a.fee ? ' · entry ' + money(a.fee) : a.prize ? ' · prize ' + money(a.prize) : ''}`,
+        label: `${a.name}${a.fee ? ' · entry ' + money(a.fee) : ''}${a.prize ? ' · prize ' + money(a.prize) : ''}`,
         run: () => {
           if (a.fee && S.money < a.fee) return toast('Not enough money for the entry fee.');
           startMission(sideMission(a));
@@ -1027,7 +1620,7 @@ function missionActions(list, dt, t) {
 }
 
 /* ---------------- taxi job ---------------- */
-const TAXI = { on: false, stage: '', fare: null, ped: null, dest: null, tl: 0, mark: null };
+const TAXI = { on: false, stage: '', fare: null, ped: null, dest: null, tl: 0, mark: null, out: null };
 function toggleTaxi() {
   if (TAXI.on) return stopTaxi('Taxi job ended.');
   TAXI.on = true;
@@ -1037,11 +1630,14 @@ function toggleTaxi() {
 }
 function stopTaxi(msg) {
   TAXI.on = false;
-  if (TAXI.mark) scene.remove(TAXI.mark);
+  if (TAXI.mark) MS_dispose(TAXI.mark);
   if (TAXI.ped) (PED_GROUP.remove(TAXI.ped.root), disposePerson(TAXI.ped));
   TAXI.ped = TAXI.mark = null;
-  if (!MS.cur) WAYPOINT = null;
-  setTimer(null);
+  if (!MS.cur) {
+    WAYPOINT = null;
+    MS_obj('');
+  }
+  MS_timer(null);
   if (msg) toast(msg);
 }
 function newFare() {
@@ -1049,52 +1645,106 @@ function newFare() {
   const p = sidewalkSpot(v.pos.x, v.pos.z, 90, 320);
   TAXI.stage = 'pickup';
   TAXI.at = p;
-  if (TAXI.mark) scene.remove(TAXI.mark);
+  if (TAXI.mark) MS_dispose(TAXI.mark);
   TAXI.mark = makeMarker(0x37b6ff, 2.5, 2);
   TAXI.mark.position.set(p.x, CURB, p.z);
   TAXI.ped = makePerson(randomLook());
   TAXI.ped.root.position.set(p.x, CURB, p.z);
   PED_GROUP.add(TAXI.ped.root);
   WAYPOINT = { x: p.x, z: p.z };
-  setObjective('Taxi: pick up the passenger');
+  MS_obj('Taxi: pick up the passenger');
+}
+// the last passenger walks off down the pavement, then goes home
+function MS_taxiOut(dt) {
+  const o = TAXI.out;
+  if (!o) return;
+  o.t += dt;
+  const r = o.P.root,
+    dx = o.x - r.position.x,
+    dz = o.z - r.position.z,
+    d = Math.hypot(dx, dz);
+  if (d > 0.3) {
+    const s = Math.min(d, 1.5 * dt);
+    r.position.x += (dx / d) * s;
+    r.position.z += (dz / d) * s;
+    r.rotation.y = Math.atan2(dx, dz);
+    animPerson(o.P, dt, 'walk', 1.5);
+  } else animPerson(o.P, dt, 'idle', 0);
+  if (o.t > 7) {
+    PED_GROUP.remove(o.P.root);
+    disposePerson(o.P);
+    TAXI.out = null;
+  }
 }
 function updateTaxi(dt, t) {
+  MS_taxiOut(dt);
   if (!TAXI.on) return;
   const v = PL.veh;
   if (!v || !v.def.taxi) return stopTaxi('Taxi job ended.');
   if (TAXI.mark) animMarker(TAXI.mark, t);
-  if (TAXI.ped) {
+  if (TAXI.ped && TAXI.stage === 'pickup') {
     TAXI.ped.root.lookAt(v.pos.x, TAXI.ped.root.position.y, v.pos.z);
     animPerson(TAXI.ped, dt, Math.sin(t * 2) > 0.6 ? 'cheer' : 'idle', 0);
   }
   if (TAXI.stage === 'pickup') {
-    if (d2(v.pos.x, v.pos.z, TAXI.at.x, TAXI.at.z) < 9 * 9 && v.speed < 2.5) {
-      PED_GROUP.remove(TAXI.ped.root);
+    if (d2(v.pos.x, v.pos.z, TAXI.at.x, TAXI.at.z) < 10 * 10 && v.speed < 2.5) {
+      TAXI.stage = 'board';
+      TAXI.bt = 0;
+      MS_obj('Taxi: wait while the passenger gets in');
+    }
+  } else if (TAXI.stage === 'board') {
+    // the passenger walks to the car door
+    TAXI.bt += dt;
+    const r = TAXI.ped.root,
+      sx = v.pos.x + Math.cos(v.h) * 1.6,
+      sz = v.pos.z - Math.sin(v.h) * 1.6;
+    const dx = sx - r.position.x,
+      dz = sz - r.position.z,
+      d = Math.hypot(dx, dz);
+    if (v.speed > 3 || d > 14) {
+      TAXI.stage = 'pickup';
+      MS_obj('Taxi: pick up the passenger');
+      r.position.set(TAXI.at.x, CURB, TAXI.at.z);
+      return;
+    }
+    if (d > 0.5) {
+      const s = Math.min(d, 2.6 * dt);
+      r.position.x += (dx / d) * s;
+      r.position.z += (dz / d) * s;
+      r.position.y = groundAt(r.position.x, r.position.z);
+      r.rotation.y = Math.atan2(dx, dz);
+      animPerson(TAXI.ped, dt, 'walk', 2.6);
+    }
+    if (d <= 0.5 || TAXI.bt > 5) {
+      PED_GROUP.remove(r);
       disposePerson(TAXI.ped);
       TAXI.ped = null;
-      const d = sidewalkSpot(v.pos.x, v.pos.z, 300, 900);
-      const dist = Math.hypot(d.x - v.pos.x, d.z - v.pos.z);
-      TAXI.dest = d;
+      sfx('door');
+      const dd = sidewalkSpot(v.pos.x, v.pos.z, 300, 900);
+      const dist = Math.hypot(dd.x - v.pos.x, dd.z - v.pos.z);
+      TAXI.dest = dd;
       TAXI.tl = dist / 9 + 25;
       TAXI.fare = Math.round(15 + dist * 0.07);
       TAXI.stage = 'drive';
-      TAXI.mark.position.set(d.x, CURB, d.z);
-      WAYPOINT = { x: d.x, z: d.z };
-      setObjective(`Taxi: drive the passenger to the marker · fare ${money(TAXI.fare)}`);
+      TAXI.mark.position.set(dd.x, CURB, dd.z);
+      WAYPOINT = { x: dd.x, z: dd.z };
+      MS_obj(`Taxi: drive the passenger to the marker · fare ${money(TAXI.fare)}`);
       say(
         'Passenger',
         pick([
           'Downtown, and step on it!',
           'Take me to my friend’s place, please.',
-          'I am late! Hurry!',
+          'I am so late. Hurry!',
           'Nice ride. Let’s go.',
+          'Follow that... no, never mind. Just drive.',
+          'Can we take the scenic route? Kidding. Fast, please.',
         ]),
         3,
       );
     }
   } else if (TAXI.stage === 'drive') {
     TAXI.tl -= dt;
-    setTimer(Math.max(0, TAXI.tl));
+    MS_timer(Math.max(0, TAXI.tl));
     if (d2(v.pos.x, v.pos.z, TAXI.dest.x, TAXI.dest.z) < 10 * 10 && v.speed < 3) {
       const tip = TAXI.tl > 0 ? Math.round(TAXI.fare * 0.5) : 0;
       earn(TAXI.fare + tip, 'Taxi fare');
@@ -1102,7 +1752,18 @@ function updateTaxi(dt, t) {
       TAXI.count++;
       S.stats.jobs++;
       toast(`Fare ${money(TAXI.fare)}${tip ? ' + tip ' + money(tip) : ''} · ${TAXI.count} fares today`);
-      setTimer(null);
+      say(
+        'Passenger',
+        tip ? pick(['Wow, that was fast! Keep the change.', 'Perfect, thanks!']) : 'Finally. Bye.',
+        2.5,
+      );
+      // they get out and walk off
+      if (TAXI.out) (PED_GROUP.remove(TAXI.out.P.root), disposePerson(TAXI.out.P));
+      const P = makePerson(randomLook());
+      P.root.position.set(v.pos.x + Math.cos(v.h) * 1.6, CURB, v.pos.z - Math.sin(v.h) * 1.6);
+      PED_GROUP.add(P.root);
+      TAXI.out = { P, t: 0, x: TAXI.dest.x + rand(-4, 4), z: TAXI.dest.z + rand(-4, 4) };
+      MS_timer(null);
       newFare();
     }
   }
@@ -1124,11 +1785,11 @@ function updateJumps(dt) {
   }
   if (JUMP.on) {
     JUMP.on.t += dt;
-    if (v.ground) {
+    if (v.ground || v.sink > 0) {
       const k = JUMP.on.k,
         air = JUMP.on.t;
       JUMP.on = null;
-      if (air > 0.9) {
+      if (air > 0.9 && !v.sink) {
         const first = !S.jumps.includes(k);
         if (first) {
           S.jumps.push(k);
@@ -1140,7 +1801,7 @@ function updateJumps(dt) {
           2600,
         );
         sfx('pass');
-      }
+      } else if (!v.sink) toast('Stunt jump: not enough air. Hit the ramp faster!', 2200);
       return 1;
     }
     return JUMP.on.t < 2.5 ? 0.45 : 1;
@@ -1151,7 +1812,47 @@ function onLanding() {}
 
 /* ---------------- golden shells ---------------- */
 const SHELLS = [];
-const SHELL_G = new THREE.TorusKnotGeometry(0.28, 0.1, 48, 8, 2, 3);
+// a scallop shell: a ribbed fan, cupped a little, standing up so it reads from any side as it spins
+function MS_shellGeo() {
+  const U = 6,
+    V = 20,
+    pos = [],
+    idx = [];
+  for (let i = 0; i <= U; i++) {
+    const u = i / U;
+    for (let j = 0; j <= V; j++) {
+      const v = (j / V) * 2 - 1,
+        a = v * 1.2,
+        r = 0.06 + u * 0.48 * (1 - 0.12 * v * v);
+      const rib = 0.045 * u * Math.abs(Math.sin(v * 4.5 * Math.PI));
+      pos.push(Math.sin(a) * r, Math.cos(a) * r - 0.24, 0.14 * u * u * (1 - 0.5 * v * v) + rib);
+    }
+  }
+  for (let i = 0; i < U; i++)
+    for (let j = 0; j < V; j++) {
+      const a = i * (V + 1) + j,
+        b = a + V + 1;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  // the little "ears" at the hinge
+  const base = pos.length / 3;
+  pos.push(0, -0.3, 0.02, -0.16, -0.2, 0.02, -0.12, -0.3, 0.02, 0.16, -0.2, 0.02, 0.12, -0.3, 0.02);
+  idx.push(base, base + 1, base + 2, base, base + 4, base + 3);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+const SHELL_G = MS_shellGeo();
+const MS_SHELL_MAT = new THREE.MeshStandardMaterial({
+  color: 0xffc83d,
+  metalness: 0.45,
+  roughness: 0.32,
+  emissive: 0xc98a10,
+  emissiveIntensity: 0.45,
+  side: THREE.DoubleSide,
+});
 function buildShells() {
   const r = seeded(99);
   const spots = [];
@@ -1170,9 +1871,10 @@ function buildShells() {
   for (const rp of RAMPS.slice(0, 3))
     spots.push({ x: rp.jumpAt.x + rp.dx * 18, z: rp.jumpAt.z + rp.dz * 18, y: 6 });
   spots.slice(0, 30).forEach((p, k) => {
-    const m = new THREE.Mesh(SHELL_G, GOLD);
+    const m = new THREE.Mesh(SHELL_G, MS_SHELL_MAT);
     const y = p.y !== undefined ? p.y : groundAt(p.x, p.z);
     m.position.set(p.x, y + 1.1, p.z);
+    m.scale.setScalar(1.25);
     m.castShadow = true;
     scene.add(m);
     SHELLS.push({ m, k, x: p.x, y: y + 1.1, z: p.z });
@@ -1183,13 +1885,16 @@ function updateShells(dt, t) {
   const q = me();
   for (const s of SHELLS) {
     if (!s.m.visible) continue;
-    s.m.rotation.y = t * 2;
+    // only spin the ones close enough to see
+    if (d2(q.x, q.z, s.x, s.z) > 160 * 160) continue;
+    s.m.rotation.y = t * 2 + s.k;
     s.m.position.y = s.y + Math.sin(t * 2 + s.k) * 0.2;
     if (d2(q.x, q.z, s.x, s.z) < 2.6 * 2.6 && Math.abs((q.y || 0) + 1 - s.y) < 3) {
       s.m.visible = false;
       S.shells.push(s.k);
       earn(250, 'Golden shell');
       emit('cash', s.x, s.y, s.z, 0, 3, 0, 12);
+      emit('spark', s.x, s.y, s.z, 0, 4, 0, 10);
       sfx('cash');
       bigMessage('GOLDEN SHELL', `${S.shells.length}/${SHELLS.length} found · +$250`, 2200);
       if (S.shells.length === SHELLS.length) {

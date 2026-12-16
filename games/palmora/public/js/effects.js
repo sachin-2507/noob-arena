@@ -1,69 +1,280 @@
-/* Palmora effects: one particle system for smoke, dust, spray, sparks and fire, skid marks, explosions,
-   and the glowing markers used by shops and missions. */
+/* Palmora effects: one particle system for smoke, dust, spray, sparks and fire, skid marks and scorch
+   marks, explosions, and the glowing markers used by shops and missions. */
 'use strict';
 
+/* ---- particle atlas, made once: four 64px cells = smoke puff, round glow, water droplet, debris chip ---- */
+const FX_ATLAS = (() => {
+  const C = 64;
+  const c = document.createElement('canvas');
+  c.width = C * 4;
+  c.height = C;
+  const g = c.getContext('2d');
+  const rng = seeded(4242);
+  // 0: a lumpy smoke puff, lit a little from above so it reads as a volume
+  for (let i = 0; i < 22; i++) {
+    const a = rng() * Math.PI * 2,
+      r = Math.sqrt(rng()) * C * 0.2;
+    const x = C / 2 + Math.cos(a) * r,
+      y = C / 2 + Math.sin(a) * r,
+      R = C * (0.12 + rng() * 0.16);
+    const sh = Math.round(clamp(262 - (y / C) * 90, 175, 255));
+    const gr = g.createRadialGradient(x, y, 0, x, y, R);
+    gr.addColorStop(0, `rgba(${sh},${sh},${sh},0.42)`);
+    gr.addColorStop(1, `rgba(${sh},${sh},${sh},0)`);
+    g.fillStyle = gr;
+    g.fillRect(x - R, y - R, R * 2, R * 2);
+  }
+  g.globalCompositeOperation = 'destination-in';
+  let gr = g.createRadialGradient(C / 2, C / 2, C * 0.12, C / 2, C / 2, C * 0.48);
+  gr.addColorStop(0, 'rgba(0,0,0,1)');
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, C, C);
+  g.globalCompositeOperation = 'source-over';
+  // 1: round glow
+  gr = g.createRadialGradient(C * 1.5, C / 2, 0, C * 1.5, C / 2, C / 2);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.3, 'rgba(255,255,255,0.45)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr;
+  g.fillRect(C, 0, C, C);
+  // 2: a water droplet: small bright core with a soft rim
+  gr = g.createRadialGradient(C * 2.5, C / 2, 0, C * 2.5, C / 2, C * 0.3);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.45, 'rgba(235,245,255,0.75)');
+  gr.addColorStop(1, 'rgba(220,235,255,0)');
+  g.fillStyle = gr;
+  g.fillRect(C * 2, 0, C, C);
+  // 3: a jagged debris chip
+  g.fillStyle = '#d8d8d8';
+  g.beginPath();
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2,
+      r = C * (0.16 + rng() * 0.16);
+    g.lineTo(C * 3.5 + Math.cos(a) * r, C / 2 + Math.sin(a) * r);
+  }
+  g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 1;
+  return t;
+})();
+
+/* ---------------- particles ----------------
+   One Points draw call. Colours are premultiplied in the shader, so the same draw can do soft smoke
+   (normal blending) and glowing fire and sparks (additive) side by side. */
 const FX_N = MOBILE ? 700 : 1600;
 const fxGeo = new THREE.BufferGeometry();
 const fxPos = new Float32Array(FX_N * 3),
   fxCol = new Float32Array(FX_N * 3),
-  fxSize = new Float32Array(FX_N),
-  fxAlpha = new Float32Array(FX_N);
-fxGeo.setAttribute('position', new THREE.BufferAttribute(fxPos, 3));
-fxGeo.setAttribute('color', new THREE.BufferAttribute(fxCol, 3));
-fxGeo.setAttribute('size', new THREE.BufferAttribute(fxSize, 1));
-fxGeo.setAttribute('alpha', new THREE.BufferAttribute(fxAlpha, 1));
+  FX_SA = new Float32Array(FX_N * 4); // size, alpha, rotation, cell + 4 x (how much it glows, in tenths)
+fxGeo.setAttribute('position', new THREE.BufferAttribute(fxPos, 3).setUsage(THREE.DynamicDrawUsage));
+fxGeo.setAttribute('color', new THREE.BufferAttribute(fxCol, 3).setUsage(THREE.DynamicDrawUsage));
+fxGeo.setAttribute('fxS', new THREE.BufferAttribute(FX_SA, 4).setUsage(THREE.DynamicDrawUsage));
+const FX_PT_MAX = (() => {
+  const gl = renderer.getContext();
+  const r = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE);
+  return r && r[1] ? r[1] : 64;
+})();
 const fxMat = new THREE.ShaderMaterial({
-  uniforms: { map: { value: TX.glow }, scale: { value: innerHeight / 2 } },
+  uniforms: {
+    map: { value: FX_ATLAS },
+    scale: { value: 500 },
+    maxPx: { value: 256 },
+    fogNear: { value: 100 },
+    fogFar: { value: 1000 },
+  },
   transparent: true,
   depthWrite: false,
-  vertexShader: `attribute float size; attribute float alpha; attribute vec3 color; varying float vA; varying vec3 vC;
-    uniform float scale;
-    void main(){ vA = alpha; vC = color; vec4 mv = modelViewMatrix * vec4(position,1.0);
-      gl_PointSize = size * scale / max(0.1, -mv.z); gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `uniform sampler2D map; varying float vA; varying vec3 vC;
-    void main(){ vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vC, t.a * vA); if (gl_FragColor.a < 0.01) discard; }`,
+  blending: THREE.CustomBlending,
+  blendSrc: THREE.OneFactor,
+  blendDst: THREE.OneMinusSrcAlphaFactor,
+  vertexShader: `attribute vec4 fxS; attribute vec3 color;
+    uniform float scale; uniform float maxPx; uniform float fogNear; uniform float fogFar;
+    varying vec3 vC; varying float vA; varying float vAdd; varying float vCell; varying vec2 vRot;
+    void main(){
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      float z = -mv.z;
+      float ab = floor(fxS.w / 4.0 + 0.01);
+      vAdd = ab * 0.1;
+      vCell = fxS.w - ab * 4.0;
+      vC = color;
+      vA = fxS.y * (1.0 - smoothstep(fogNear, fogFar, z)) * smoothstep(0.3, 1.6, z);
+      vRot = vec2(cos(fxS.z), sin(fxS.z));
+      gl_PointSize = min(maxPx, fxS.x * scale / max(0.1, z));
+      gl_Position = vA < 0.004 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
+    }`,
+  fragmentShader: `uniform sampler2D map;
+    varying vec3 vC; varying float vA; varying float vAdd; varying float vCell; varying vec2 vRot;
+    void main(){
+      vec2 p = gl_PointCoord - 0.5;
+      p = clamp(vec2(p.x * vRot.x - p.y * vRot.y, p.x * vRot.y + p.y * vRot.x) + 0.5, 0.02, 0.98);
+      vec4 t = texture2D(map, vec2((vCell + p.x) * 0.25, p.y));
+      float a = t.a * vA;
+      if (a < 0.004) discard;
+      gl_FragColor = vec4(vC * t.rgb * a, a * (1.0 - vAdd));
+    }`,
 });
 const FXP = new THREE.Points(fxGeo, fxMat);
 FXP.frustumCulled = false;
 FXP.renderOrder = 5;
 scene.add(FXP);
 const fxP = [];
-for (let k = 0; k < FX_N; k++) fxP.push({ life: 0 });
-let fxHead = 0;
+for (let k = 0; k < FX_N; k++)
+  fxP.push({
+    life: 0,
+    max: 1,
+    k: null,
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    rot: 0,
+    spin: 0,
+    s: 1,
+    b: 1,
+    gy: -1e9,
+    wait: 0,
+  });
+let fxHead = 0,
+  FX_alive = 0;
+/* c colour, s0/s1 start/end size in metres, a alpha, g gravity (negative rises), drag, life in seconds,
+   cell in the atlas, add = how much it glows (0 = soft smoke, 1 = pure light), lit = takes the colour of the
+   daylight, ramp = fire colours */
 const FX_KIND = {
-  smoke: { c: [0.55, 0.55, 0.55], s0: 1.2, s1: 5, a: 0.35, g: -1.2, drag: 1.2, life: 2.5 },
-  black: { c: [0.08, 0.08, 0.08], s0: 1.5, s1: 7, a: 0.55, g: -2.5, drag: 0.8, life: 3 },
-  dust: { c: [0.72, 0.66, 0.55], s0: 0.8, s1: 3.5, a: 0.3, g: -0.3, drag: 2, life: 1.4 },
-  tire: { c: [0.85, 0.85, 0.85], s0: 0.8, s1: 4, a: 0.35, g: -0.5, drag: 2, life: 1.6 },
-  spray: { c: [0.85, 0.93, 1], s0: 0.5, s1: 1.8, a: 0.55, g: 9, drag: 0.6, life: 0.9 },
-  fire: { c: [1, 0.55, 0.15], s0: 1.4, s1: 0.4, a: 0.9, g: -3, drag: 1, life: 0.7 },
-  spark: { c: [1, 0.85, 0.4], s0: 0.25, s1: 0.1, a: 1, g: 12, drag: 0.4, life: 0.5 },
-  exhaust: { c: [0.6, 0.6, 0.62], s0: 0.3, s1: 1.4, a: 0.18, g: -0.5, drag: 1.5, life: 0.9 },
-  cash: { c: [0.35, 0.85, 0.4], s0: 0.5, s1: 0.5, a: 1, g: 6, drag: 0.5, life: 1.2 },
+  smoke: { c: [0.62, 0.62, 0.62], s0: 0.8, s1: 4.2, a: 0.34, g: -1.0, drag: 1.2, life: 2.6, cell: 0, lit: 1 },
+  black: { c: [0.09, 0.085, 0.08], s0: 1.2, s1: 6.5, a: 0.6, g: -2.2, drag: 0.8, life: 3.4, cell: 0, lit: 1 },
+  dust: { c: [0.78, 0.7, 0.57], s0: 0.6, s1: 3.2, a: 0.3, g: -0.2, drag: 2.2, life: 1.6, cell: 0, lit: 1 },
+  tire: { c: [0.9, 0.9, 0.92], s0: 0.7, s1: 3.8, a: 0.36, g: -0.4, drag: 2.2, life: 1.9, cell: 0, lit: 1 },
+  spray: { c: [0.92, 0.96, 1], s0: 0.3, s1: 0.85, a: 0.8, g: 9.8, drag: 0.6, life: 0.95, cell: 2, lit: 1 },
+  mist: { c: [0.93, 0.96, 1], s0: 0.8, s1: 3.4, a: 0.3, g: -0.1, drag: 2.5, life: 1.3, cell: 0, lit: 1 },
+  fire: {
+    c: [1, 0.55, 0.15],
+    s0: 1.3,
+    s1: 0.5,
+    a: 0.9,
+    g: -3,
+    drag: 1,
+    life: 0.7,
+    cell: 0,
+    add: 0.7,
+    ramp: 1,
+  },
+  fireball: {
+    c: [1, 0.6, 0.2],
+    s0: 2.2,
+    s1: 6.5,
+    a: 1,
+    g: -2.5,
+    drag: 2.6,
+    life: 1.1,
+    cell: 0,
+    add: 0.4,
+    ramp: 1,
+  },
+  flash: { c: [1, 0.86, 0.62], s0: 7, s1: 18, a: 1, g: 0, drag: 0, life: 0.26, cell: 1, add: 1 },
+  spark: { c: [1, 0.8, 0.38], s0: 0.2, s1: 0.06, a: 1, g: 12, drag: 0.5, life: 0.55, cell: 1, add: 1 },
+  chunk: { c: [0.16, 0.15, 0.14], s0: 0.4, s1: 0.35, a: 1, g: 16, drag: 0.3, life: 1.8, cell: 3, lit: 1 },
+  exhaust: { c: [0.62, 0.62, 0.64], s0: 0.3, s1: 1.5, a: 0.16, g: -0.5, drag: 1.5, life: 1, cell: 0, lit: 1 },
+  cash: { c: [0.35, 0.85, 0.4], s0: 0.5, s1: 0.5, a: 1, g: 6, drag: 0.5, life: 1.2, cell: 1 },
 };
+function FX_spawn(K, x, y, z, vx, vy, vz) {
+  const p = fxP[fxHead];
+  fxHead = (fxHead + 1) % FX_N;
+  p.k = K;
+  p.x = x;
+  p.y = y;
+  p.z = z;
+  p.vx = vx;
+  p.vy = vy;
+  p.vz = vz;
+  p.life = p.max = K.life * rand(0.7, 1.2);
+  p.rot = Math.random() * 6.283;
+  p.spin = rand(-1, 1) * (K.cell === 3 ? 8 : 0.8);
+  p.s = rand(0.8, 1.2);
+  p.b = rand(0.88, 1.08);
+  p.gy = -1e9;
+  p.wait = 0;
+  return p;
+}
 function emit(kind, x, y, z, vx, vy, vz, n) {
   const K = FX_KIND[kind];
-  for (let i = 0; i < (n || 1); i++) {
-    const p = fxP[fxHead];
-    fxHead = (fxHead + 1) % FX_N;
-    p.k = K;
-    p.x = x;
-    p.y = y;
-    p.z = z;
-    p.vx = vx + rand(-1, 1) * (n > 1 ? 2 : 0.4);
-    p.vy = vy + rand(-0.5, 1) * (n > 1 ? 2 : 0.4);
-    p.vz = vz + rand(-1, 1) * (n > 1 ? 2 : 0.4);
-    p.life = p.max = K.life * rand(0.7, 1.2);
+  if (!K) return;
+  const m = n || 1,
+    sp = m > 1 ? 2 : 0.4;
+  for (let i = 0; i < m; i++)
+    FX_spawn(K, x, y, z, vx + rand(-1, 1) * sp, vy + rand(-0.5, 1) * sp, vz + rand(-1, 1) * sp);
+  // a big splash also throws up a soft cloud of mist
+  if (kind === 'spray' && m >= 8)
+    for (let i = 0; i < m / 4; i++)
+      FX_spawn(
+        FX_KIND.mist,
+        x + rand(-1, 1),
+        y + 0.5,
+        z + rand(-1, 1),
+        rand(-2, 2),
+        rand(0.5, 2),
+        rand(-2, 2),
+      );
+}
+/* throw n particles out in all directions (upper half when up is set), speed metres per second */
+function FX_burst(kind, x, y, z, speed, n, up, gy, wait) {
+  const K = FX_KIND[kind];
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.283,
+      c = up ? Math.random() : rand(-1, 1),
+      s = Math.sqrt(1 - c * c),
+      v = speed * rand(0.4, 1);
+    const p = FX_spawn(K, x, y, z, Math.cos(a) * s * v, c * v, Math.sin(a) * s * v);
+    if (gy !== undefined) p.gy = gy;
+    if (wait) p.wait = Math.random() * wait;
   }
 }
+/* sparks and a puff of dust where something hits hard (any file may call this) */
+function FX_crash(x, y, z, nx, nz, power) {
+  const n = Math.min(24, Math.round(power * 0.8));
+  for (let i = 0; i < n; i++)
+    FX_spawn(
+      FX_KIND.spark,
+      x,
+      y,
+      z,
+      nx * rand(2, 7) + rand(-3, 3),
+      rand(1, 5),
+      nz * rand(2, 7) + rand(-3, 3),
+    ).gy = y - 0.9;
+  if (power > 10) emit('dust', x, y - 0.4, z, nx, 0.6, nz, 3);
+}
+const FX_RAMP = [
+  [1, 0.9, 0.6],
+  [1, 0.55, 0.15],
+  [0.7, 0.2, 0.05],
+  [0.16, 0.06, 0.03],
+];
 function updateFX(dt) {
+  const L = typeof FX_LIGHT !== 'undefined' ? FX_LIGHT : null;
+  const lr = L ? Math.min(1.2, L.r) : 1,
+    lg = L ? Math.min(1.2, L.g) : 1,
+    lb = L ? Math.min(1.2, L.b) : 1;
+  let alive = 0;
   for (let k = 0; k < FX_N; k++) {
     const p = fxP[k];
-    if (p.life <= 0) {
-      fxAlpha[k] = 0;
+    if (p.life <= 0) continue;
+    const o = k * 4;
+    if (p.wait > 0) {
+      // not born yet (explosions stagger their smoke behind the fire)
+      p.wait -= dt;
+      FX_SA[o + 1] = 0;
+      alive++;
       continue;
     }
     p.life -= dt;
+    if (p.life <= 0) {
+      FX_SA[o + 1] = 0;
+      continue;
+    }
+    alive++;
     const K = p.k,
       t = 1 - p.life / p.max;
     const dr = Math.exp(-K.drag * dt);
@@ -73,80 +284,287 @@ function updateFX(dt) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.z += p.vz * dt;
-    fxPos[k * 3] = p.x;
-    fxPos[k * 3 + 1] = p.y;
-    fxPos[k * 3 + 2] = p.z;
-    const fire = K === FX_KIND.fire;
-    fxCol[k * 3] = fire ? lerp(1, 0.3, t) : K.c[0];
-    fxCol[k * 3 + 1] = fire ? lerp(0.75, 0.1, t) : K.c[1];
-    fxCol[k * 3 + 2] = fire ? lerp(0.3, 0.05, t) : K.c[2];
-    fxSize[k] = lerp(K.s0, K.s1, t);
-    fxAlpha[k] = K.a * (t < 0.1 ? t * 10 : 1 - (t - 0.1) / 0.9);
+    if (p.y < p.gy) {
+      // debris and sparks bounce off the ground
+      p.y = p.gy;
+      p.vy *= -0.3;
+      p.vx *= 0.55;
+      p.vz *= 0.55;
+      p.spin *= 0.5;
+    }
+    p.rot += p.spin * dt;
+    const i3 = k * 3;
+    fxPos[i3] = p.x;
+    fxPos[i3 + 1] = p.y;
+    fxPos[i3 + 2] = p.z;
+    let r, g, b;
+    if (K.ramp) {
+      const f = Math.min(2.999, t * 3),
+        j = Math.floor(f),
+        u = f - j,
+        A = FX_RAMP[j],
+        B = FX_RAMP[j + 1];
+      r = A[0] + (B[0] - A[0]) * u;
+      g = A[1] + (B[1] - A[1]) * u;
+      b = A[2] + (B[2] - A[2]) * u;
+    } else {
+      r = K.c[0] * p.b;
+      g = K.c[1] * p.b;
+      b = K.c[2] * p.b;
+      if (K.lit) {
+        r *= lr;
+        g *= lg;
+        b *= lb;
+      }
+    }
+    fxCol[i3] = r;
+    fxCol[i3 + 1] = g;
+    fxCol[i3 + 2] = b;
+    const grow = 1 - (1 - t) * (1 - t);
+    FX_SA[o] = (K.s0 + (K.s1 - K.s0) * grow) * p.s;
+    FX_SA[o + 1] = K.a * (t < 0.08 ? t * 12.5 : Math.pow(1 - (t - 0.08) / 0.92, 1.3));
+    FX_SA[o + 2] = p.rot;
+    FX_SA[o + 3] = K.cell + (K.add ? Math.round(K.add * 10) * 4 : 0);
   }
-  fxGeo.attributes.position.needsUpdate = true;
-  fxGeo.attributes.color.needsUpdate = true;
-  fxGeo.attributes.size.needsUpdate = true;
-  fxGeo.attributes.alpha.needsUpdate = true;
-  fxMat.uniforms.scale.value = innerHeight * 0.6;
+  // only upload when something is (or just was) on screen
+  if (alive || FX_alive) {
+    fxGeo.attributes.position.needsUpdate = true;
+    fxGeo.attributes.color.needsUpdate = true;
+    fxGeo.attributes.fxS.needsUpdate = true;
+  }
+  FX_alive = alive;
+  FXP.visible = alive > 0;
+  const H = renderer.domElement.height || innerHeight;
+  fxMat.uniforms.scale.value = camera.projectionMatrix.elements[5] * H * 0.5;
+  fxMat.uniforms.maxPx.value = Math.min(FX_PT_MAX, H * 0.45);
+  fxMat.uniforms.fogNear.value = scene.fog ? scene.fog.near : 100;
+  fxMat.uniforms.fogFar.value = scene.fog ? scene.fog.far : 1000;
+  FX_updateMarks(dt);
 }
-fxMat.blending = THREE.NormalBlending;
 
-/* skid marks: a ring buffer of dark quads on the road */
-const SKID_N = 600;
+/* ---------------- skid marks and scorch marks: one ring buffer of quads on the ground ----------------
+   Tyre marks fade out after a minute or so, scorch marks after two. */
+const FX_MARK_TEX = (() => {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const g = c.getContext('2d');
+  const img = g.createImageData(128, 64);
+  const rng = seeded(777);
+  for (let y = 0; y < 64; y++)
+    for (let x = 0; x < 128; x++) {
+      const i = (y * 128 + x) * 4;
+      let a;
+      if (x < 64) {
+        // tyre mark: soft edges and lengthwise grooves
+        const u = (x + 0.5) / 64;
+        const edge = sstep(0.0, 0.18, u) * sstep(1.0, 0.82, u);
+        const groove = 0.78 + 0.22 * Math.abs(Math.sin(u * Math.PI * 5));
+        a = edge * groove * (0.85 + rng() * 0.15);
+      } else {
+        // scorch: dark blot with a ragged edge
+        const dx = (x - 95.5) / 32,
+          dy = (y - 31.5) / 32,
+          d = Math.hypot(dx, dy),
+          ang = Math.atan2(dy, dx);
+        const rim = 0.72 + 0.12 * Math.sin(ang * 5 + 1) + 0.08 * Math.sin(ang * 11);
+        a = sstep(rim, rim * 0.35, d) * (0.75 + rng() * 0.25);
+      }
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = a * 255;
+    }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.generateMipmaps = false;
+  t.minFilter = THREE.LinearFilter;
+  return t;
+})();
+const SKID_N = 700;
 const skGeo = new THREE.BufferGeometry();
 const skPos = new Float32Array(SKID_N * 4 * 3);
+const FX_SK_UV = new Float32Array(SKID_N * 4 * 2),
+  FX_SK_B = new Float32Array(SKID_N * 4 * 2);
 const skIdx = [];
 for (let k = 0; k < SKID_N; k++) skIdx.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3);
-skGeo.setAttribute('position', new THREE.BufferAttribute(skPos, 3));
+skGeo.setAttribute('position', new THREE.BufferAttribute(skPos, 3).setUsage(THREE.DynamicDrawUsage));
+skGeo.setAttribute('uv', new THREE.BufferAttribute(FX_SK_UV, 2).setUsage(THREE.DynamicDrawUsage));
+skGeo.setAttribute('fxB', new THREE.BufferAttribute(FX_SK_B, 2).setUsage(THREE.DynamicDrawUsage));
 skGeo.setIndex(skIdx);
+const FX_SK_U = {
+  map: { value: FX_MARK_TEX },
+  time: { value: 0 },
+  fogNear: { value: 100 },
+  fogFar: { value: 1000 },
+};
 const SKID = new THREE.Mesh(
   skGeo,
-  new THREE.MeshBasicMaterial({
-    color: 0x111111,
+  new THREE.ShaderMaterial({
+    uniforms: FX_SK_U,
     transparent: true,
-    opacity: 0.55,
     depthWrite: false,
+    side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -4,
     polygonOffsetUnits: -8,
+    vertexShader: `attribute vec2 fxB; uniform float time; uniform float fogNear; uniform float fogFar;
+      varying vec2 vUv; varying float vA;
+      void main(){
+        vUv = uv;
+        float age = time - fxB.x;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vA = (1.0 - smoothstep(fxB.y * 0.5, fxB.y, age)) * step(0.001, fxB.y) * (1.0 - smoothstep(fogNear, fogFar * 0.6, -mv.z));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying float vA;
+      void main(){ float a = texture2D(map, vUv).a * vA * 0.62; if (a < 0.01) discard; gl_FragColor = vec4(0.03, 0.03, 0.03, a); }`,
   }),
 );
 SKID.frustumCulled = false;
+SKID.renderOrder = 1;
 scene.add(SKID);
-let skHead = 0;
+let skHead = 0,
+  FX_skDirty = false;
+function FX_markQuad(ax, az, bx, bz, cx, cz, dx, dz, y, u0, u1, life) {
+  const o = skHead * 12,
+    ou = skHead * 8;
+  skPos[o] = ax;
+  skPos[o + 1] = y;
+  skPos[o + 2] = az;
+  skPos[o + 3] = bx;
+  skPos[o + 4] = y;
+  skPos[o + 5] = bz;
+  skPos[o + 6] = cx;
+  skPos[o + 7] = y;
+  skPos[o + 8] = cz;
+  skPos[o + 9] = dx;
+  skPos[o + 10] = y;
+  skPos[o + 11] = dz;
+  FX_SK_UV[ou] = u0;
+  FX_SK_UV[ou + 1] = 0;
+  FX_SK_UV[ou + 2] = u1;
+  FX_SK_UV[ou + 3] = 0;
+  FX_SK_UV[ou + 4] = u1;
+  FX_SK_UV[ou + 5] = 1;
+  FX_SK_UV[ou + 6] = u0;
+  FX_SK_UV[ou + 7] = 1;
+  const t = FX_SK_U.time.value;
+  for (let i = 0; i < 4; i++) {
+    FX_SK_B[ou + i * 2] = t;
+    FX_SK_B[ou + i * 2 + 1] = life;
+  }
+  skHead = (skHead + 1) % SKID_N;
+  FX_skDirty = true;
+}
 function skid(ax, az, bx, bz, y, w) {
   const dx = bx - ax,
     dz = bz - az,
     l = Math.hypot(dx, dz);
   if (l < 0.05 || l > 3) return;
+  // wet roads hardly take marks
+  const wet = typeof WEATHER === 'object' ? WEATHER.wet : 0;
+  if (wet > 0.6 && Math.random() < wet) return;
   const px = (-dz / l) * w,
     pz = (dx / l) * w;
-  const o = skHead * 12;
-  skPos.set([ax - px, y, az - pz, ax + px, y, az + pz, bx + px, y, bz + pz, bx - px, y, bz - pz], o);
-  skHead = (skHead + 1) % SKID_N;
-  skGeo.attributes.position.needsUpdate = true;
+  FX_markQuad(ax - px, az - pz, ax + px, az + pz, bx + px, bz + pz, bx - px, bz - pz, y, 0.01, 0.49, 70);
+}
+function FX_scorch(x, y, z, r) {
+  const a = Math.random() * 6.283,
+    c = Math.cos(a) * r,
+    s = Math.sin(a) * r;
+  FX_markQuad(
+    x - c + s,
+    z - s - c,
+    x + c + s,
+    z + s - c,
+    x + c - s,
+    z + s + c,
+    x - c - s,
+    z - s + c,
+    y + 0.03,
+    0.51,
+    0.99,
+    150,
+  );
+}
+function FX_updateMarks(dt) {
+  FX_SK_U.time.value += dt;
+  if (scene.fog) {
+    FX_SK_U.fogNear.value = scene.fog.near;
+    FX_SK_U.fogFar.value = scene.fog.far;
+  }
+  if (FX_skDirty) {
+    FX_skDirty = false;
+    skGeo.attributes.position.needsUpdate = true;
+    skGeo.attributes.uv.needsUpdate = true;
+    skGeo.attributes.fxB.needsUpdate = true;
+  }
+  // the shock ring of the last explosion
+  if (FX_RING.visible) {
+    FX_ringT += dt;
+    const f = FX_ringT / 0.55;
+    if (f >= 1) FX_RING.visible = false;
+    else {
+      const s = 1 + (1 - (1 - f) * (1 - f)) * 15;
+      FX_RING.scale.set(s, s, s);
+      FX_RING.material.opacity = 0.35 * (1 - f) * (1 - f);
+    }
+  }
 }
 
-/* explosions */
-const BOOM_LIGHT = new THREE.PointLight(0xffa040, 0, 60);
+/* ---------------- explosions ---------------- */
+const BOOM_LIGHT = new THREE.PointLight(0xffa040, 0, 60, 1.6);
 scene.add(BOOM_LIGHT);
+const FX_RING = new THREE.Mesh(
+  new THREE.RingGeometry(0.75, 1, 40).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({
+    color: 0xffe0b0,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  }),
+);
+FX_RING.visible = false;
+FX_RING.renderOrder = 5;
+scene.add(FX_RING);
+let FX_ringT = 0;
 let boomT = 0;
 function explode(x, y, z) {
-  emit('fire', x, y + 1, z, 0, 4, 0, 40);
-  emit('black', x, y + 2, z, 0, 3, 0, 25);
-  emit('spark', x, y + 1, z, 0, 6, 0, 30);
+  const gy = typeof groundAt === 'function' ? groundAt(x, z, y + 1) : y;
+  const g = Math.abs(gy - y) < 3 ? gy : y;
+  // smoke first so the fire (drawn later in the same batch) glows on top of it
+  FX_burst('black', x, y + 2, z, 3.5, MOBILE ? 14 : 22, true, undefined, 0.6);
+  FX_burst('smoke', x, y + 1, z, 2, 6, true, undefined, 1.2);
+  FX_spawn(FX_KIND.flash, x, y + 1.5, z, 0, 0, 0);
+  FX_burst('fireball', x, y + 1.3, z, 7, MOBILE ? 14 : 22, true);
+  FX_burst('fire', x, y + 1, z, 5, 14, true);
+  FX_burst('spark', x, y + 1, z, 16, MOBILE ? 24 : 40, true, g + 0.05);
+  FX_burst('chunk', x, y + 1, z, 11, MOBILE ? 8 : 14, true, g + 0.1);
+  // a ring of dust rolling out along the ground
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * 6.283;
+    FX_spawn(FX_KIND.dust, x, g + 0.4, z, Math.cos(a) * 9, 0.4, Math.sin(a) * 9).s = 1.6;
+  }
+  FX_RING.position.set(x, g + 0.15, z);
+  FX_RING.scale.set(1, 1, 1);
+  FX_RING.visible = true;
+  FX_ringT = 0;
+  FX_scorch(x, g, z, 3.4);
   BOOM_LIGHT.position.set(x, y + 3, z);
-  BOOM_LIGHT.intensity = 8;
-  boomT = 0.6;
-  if (typeof sfx === 'function') sfx('boom', Math.hypot(x - camera.position.x, z - camera.position.z));
-  if (typeof shake === 'function')
-    shake(Math.max(0, 1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 80));
+  BOOM_LIGHT.intensity = 10;
+  boomT = 0.8;
+  const dist = Math.hypot(x - camera.position.x, z - camera.position.z);
+  if (typeof sfx === 'function') sfx('boom', dist);
+  if (typeof CAM === 'object' && CAM) CAM.shake = Math.min(1, (CAM.shake || 0) + Math.max(0, 1 - dist / 80));
 }
 function updateBoom(dt) {
   if (boomT > 0) {
     boomT -= dt;
-    BOOM_LIGHT.intensity = Math.max(0, boomT / 0.6) * 8;
-  }
+    // a bright flash, then a flicker as it burns down
+    const f = Math.max(0, boomT / 0.8);
+    BOOM_LIGHT.intensity = f * f * 10 * (0.8 + Math.random() * 0.4);
+  } else BOOM_LIGHT.intensity = 0;
 }
 
 /* markers: a soft glowing column with a bobbing chevron */

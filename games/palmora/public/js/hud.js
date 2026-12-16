@@ -1,57 +1,189 @@
 /* Palmora HUD: minimap with GPS route, the full city map, money, wanted stars, clock, speedometer,
-   objectives, prompts, subtitles, big messages, and the phone (garage, missions, stats, settings). */
+   objectives, prompts, subtitles, big messages, and the phone (garage, missions, stats, settings).
+   All icons are simple line drawings defined once below and used both as inline SVG and on canvas. */
 'use strict';
+
+/* ---------------- icons (24 x 24 line drawings, stroked) ---------------- */
+const UI_ICONS = {
+  phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18.5h2',
+  map: 'M3 6.5l6-3 6 3 6-3v14l-6 3-6-3-6 3zM9 3.5v14M15 6.5v14',
+  star: 'M12 2.8l2.8 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17l-5.7 3.1 1.2-6.3-4.6-4.4 6.3-.8z',
+  car: 'M5 11l1.6-4.4A2 2 0 0 1 8.5 5.3h7a2 2 0 0 1 1.9 1.3L19 11M4 11h16v6H4zM6 17v2.5M18 17v2.5M7 14h1.5M15.5 14H17',
+  home: 'M3 11.5l9-8 9 8M5.5 9.5V21h13V9.5M10 21v-6h4v6',
+  stats: 'M3 21h18M6 18v-6M11 18V6M16 18v-9M20.5 18v-3.5',
+  sliders:
+    'M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1M18.5 6a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0M12.5 12a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0M20.5 18a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0',
+  pad: 'M7.5 8h9a5 5 0 0 1 4.8 6.3l-.8 3a2.4 2.4 0 0 1-4.2.9L15 16.5H9l-1.3 1.7a2.4 2.4 0 0 1-4.2-.9l-.8-3A5 5 0 0 1 7.5 8zM7.5 11v3.5M5.8 12.7h3.5M15.5 12h.01M18 13.5h.01',
+  save: 'M12 3v11M7.5 9.5L12 14l4.5-4.5M4 16v4h16v-4',
+  close: 'M6 6l12 12M18 6L6 18',
+  back: 'M15 5l-7 7 7 7',
+  next: 'M9 5l7 7-7 7',
+  horn: 'M3 10v4h3l7 4.5v-13L6 10zM16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11',
+  camera: 'M3 7.5h11.5v9H3zM14.5 11l6-3.5v9l-6-3.5',
+  dice: 'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01',
+  sun: 'M16 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0M12 2.5v2M12 19.5v2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M2.5 12h2M19.5 12h2M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4',
+  moon: 'M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
+  cloud: 'M7 18.5h10a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.6A3.4 3.4 0 0 0 7 18.5z',
+  rain: 'M7 14h10a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.6A3.4 3.4 0 0 0 7 14zM8.5 17l-1 3M12.5 17l-1 3M16.5 17l-1 3',
+  plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
+  locate: 'M16 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3',
+  play: 'M7.5 4.5l12 7.5-12 7.5z',
+  exit: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9.5',
+  pin: 'M12 21.5s-7-6.3-7-11.5a7 7 0 0 1 14 0c0 5.2-7 11.5-7 11.5zM14.5 10a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0',
+  run: 'M14.5 4.5a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0M10 21l2.5-5.5L10 12l1.5-4 4 3 3 .5M7.5 11l2.5-3.5M12.5 15.5l3.5 1.5 1 4',
+  jump: 'M12 20V7M6.5 12.5L12 7l5.5 5.5M5 3.5h14',
+  door: 'M5 21V4a1 1 0 0 1 1-1h9v18M3 21h18M12 12h.01M15 5.5l4 1.5v14',
+  hand: 'M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10V4a1.5 1.5 0 0 1 3 0v7M14 10.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5a6 6 0 0 1-5-2.7L3 15.5a1.6 1.6 0 0 1 2.6-1.8L8 16',
+  radio: 'M4 9h16v11H4zM7 9l10-5M9 14.5a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0M12.5 12.5h5M12.5 16.5h5',
+  // places
+  clothes: 'M8.5 3.5L3 6.5l2 4.5 2.5-1V21h9V10l2.5 1 2-4.5-5.5-3a3.5 3.5 0 0 1-7 0z',
+  barber:
+    'M9 6.5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0zM9 17.5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0zM8.4 8.2L20 19.5M8.4 15.8L20 4.5',
+  mart: 'M2.5 3.5H5l2.4 11.5h10.8l2.2-8H6.3M10.5 19.5a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0M18.5 19.5a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0',
+  diner:
+    'M4 10.5a8 6.5 0 0 1 16 0zM3 14h18M4.5 17.5h15a0 0 0 0 1 0 0 2.5 2.5 0 0 1-2.5 2.5H7a2.5 2.5 0 0 1-2.5-2.5z',
+  pizza:
+    'M12 21.5L3 6.5a14.5 14.5 0 0 1 18 0zM4.9 9.4a11.5 11.5 0 0 1 14.2 0M10 12h.01M14 13.5h.01M12 17h.01',
+  jewel: 'M6.5 3.5h11l4 6-9.5 11.5-9.5-11.5zM2.5 9.5h19M9.5 3.5l-1.5 6 4 11.5 4-11.5-1.5-6',
+  cars: 'M5 11l1.6-4.4A2 2 0 0 1 8.5 5.3h7a2 2 0 0 1 1.9 1.3L19 11M4 11h16v6H4zM6 17v2.5M18 17v2.5M7 14h1.5M15.5 14H17',
+  boats: 'M12 3v13M12 4l6.5 10.5H12M3 17.5h18l-2.5 3.5h-13z',
+  planes:
+    'M12 2.5c.9 0 1.4.9 1.4 2v5l7.6 4.3V16l-7.6-2.3V19l2.2 1.7v1.5L12 21.3l-3.6.9v-1.5l2.2-1.7v-5.3L3 16v-2.2l7.6-4.3v-5c0-1.1.5-2 1.4-2z',
+  spray: 'M8 9.5h8V21H8zM9.5 9.5V6.5h5v3M11 6.5V3.5h2M17.5 3.5h.01M20 5.5h.01M20 2.5h.01',
+  hospital: 'M9 3.5h6v5.5h5.5v6H15v5.5H9V15H3.5V9H9z',
+  police:
+    'M12 2.5l8 3v6c0 5-3.5 8.8-8 10.5-4.5-1.7-8-5.5-8-10.5v-6zM12 8l1.2 2.5 2.8.3-2 1.9.5 2.8-2.5-1.4-2.5 1.4.5-2.8-2-1.9 2.8-.3z',
+  bank: 'M3 9.5l9-6 9 6M5.5 10v8M10 10v8M14 10v8M18.5 10v8M3 21h18',
+  rico: 'M14.7 3.4a5 5 0 0 0-4.5 6.8L3.4 17a2.2 2.2 0 0 0 3.1 3.1l6.8-6.8a5 5 0 0 0 6.8-4.5l-3.1 3.1-3-1-1-3z',
+  wardrobe: 'M5 3h14v18H5zM12 3v18M10 11v2M14 11v2',
+};
+// colour of each kind of place on the maps
+const UI_BLIP_COL = {
+  clothes: '#e85d9e',
+  barber: '#b06bf0',
+  mart: '#2fb36b',
+  diner: '#ff8a2a',
+  pizza: '#ff8a2a',
+  jewel: '#3fc8e8',
+  cars: '#3a7bff',
+  boats: '#2a9fd6',
+  planes: '#5a6cff',
+  spray: '#e0b020',
+  hospital: '#ff4b4b',
+  police: '#2c4fc9',
+  home: '#26b47a',
+  bank: '#d9a31a',
+  rico: '#f2c230',
+};
+const UI_BLIP_NAME = {
+  home: 'Homes',
+  rico: "Rico's Garage",
+  clothes: 'Clothes',
+  barber: 'Barber',
+  mart: 'Corner Mart',
+  diner: 'Burgers',
+  pizza: 'Pizza',
+  jewel: 'Jewellery',
+  cars: 'Car dealer',
+  boats: 'Boat sales',
+  planes: 'Aircraft',
+  spray: 'Respray',
+  hospital: 'Hospital',
+  police: 'Police',
+  bank: 'Bank',
+};
+function UI_icon(name, cls) {
+  const d = UI_ICONS[name];
+  if (!d) return '';
+  return `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+}
+// fill every <… data-ic="name"> in the page once
+document.querySelectorAll('[data-ic]').forEach((el) => {
+  el.insertAdjacentHTML('afterbegin', UI_icon(el.dataset.ic));
+});
+// a round coloured map badge with a white icon, drawn once per size
+const UI_SPRITES = new Map();
+function UI_blipSprite(type, px) {
+  const key = type + px;
+  let c = UI_SPRITES.get(key);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = c.height = px;
+  const g = c.getContext('2d'),
+    r = px / 2;
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath();
+  g.arc(r, r + px * 0.04, r - 1, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = UI_BLIP_COL[type] || '#888';
+  g.beginPath();
+  g.arc(r, r, r - 1.5, 0, Math.PI * 2);
+  g.fill();
+  g.lineWidth = Math.max(1, px / 18);
+  g.strokeStyle = '#fff';
+  g.stroke();
+  if (UI_ICONS[type] && window.Path2D) {
+    const s = (px * 0.56) / 24;
+    g.save();
+    g.translate(r - 12 * s, r - 12 * s);
+    g.scale(s, s);
+    g.lineWidth = 2.4;
+    g.lineCap = g.lineJoin = 'round';
+    g.strokeStyle = '#fff';
+    g.stroke(new Path2D(UI_ICONS[type]));
+    g.restore();
+  }
+  UI_SPRITES.set(key, c);
+  return c;
+}
 
 /* ---------------- map image, drawn once ---------------- */
 const MAPB = { x0: -880, z0: -1120, size: 2240, px: 1400 };
 const MAP_IMG = document.createElement('canvas');
-const BLIP_ICON = {
-  clothes: '👕',
-  barber: '✂️',
-  mart: '🛒',
-  diner: '🍔',
-  pizza: '🍕',
-  jewel: '💎',
-  cars: '🚗',
-  boats: '⛵',
-  planes: '✈️',
-  spray: '🎨',
-  hospital: '🏥',
-  police: '🚓',
-  home: '🏠',
-  bank: '🏦',
-  rico: '🔧',
-};
 function drawMapImage() {
   MAP_IMG.width = MAP_IMG.height = MAPB.px;
   const g = MAP_IMG.getContext('2d'),
     k = MAPB.px / MAPB.size;
   const X = (x) => (x - MAPB.x0) * k,
     Z = (z) => (z - MAPB.z0) * k;
-  g.fillStyle = '#1c6a86';
+  // sea with a soft lighter band along the coast
+  g.fillStyle = '#1a5f7e';
   g.fillRect(0, 0, MAPB.px, MAPB.px);
-  g.fillStyle = '#e3d3a6';
+  g.save();
+  g.shadowColor = '#3fa3bf';
+  g.shadowBlur = 40 * k * 3;
+  g.fillStyle = '#2b88a6';
+  g.fillRect(
+    X(LAND.x0) - 30 * k,
+    Z(LAND.z0) - 30 * k,
+    (LAND.x1 - LAND.x0 + 60) * k,
+    (LAND.z1 - LAND.z0 + 60) * k,
+  );
+  g.beginPath();
+  g.arc(X(ISLAND.x), Z(ISLAND.z), (ISLAND.r + 30) * k, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  g.fillStyle = '#e8d8ad';
   g.fillRect(X(LAND.x0), Z(LAND.z0), (LAND.x1 - LAND.x0) * k, (LAND.z1 - LAND.z0) * k);
-  g.fillStyle = '#a9c58c';
-  g.fillRect(X(LAND.x0), Z(LAND.z0), (CITY.x1 - LAND.x0) * k, (CITY.z1 - LAND.z0) * k);
   g.beginPath();
   g.arc(X(ISLAND.x), Z(ISLAND.z), ISLAND.r * k, 0, Math.PI * 2);
   g.fill();
-  g.fillStyle = '#e3d3a6';
+  g.fillStyle = '#a9c58c';
+  g.fillRect(X(LAND.x0), Z(LAND.z0), (CITY.x1 - LAND.x0) * k, (CITY.z1 - LAND.z0) * k);
   g.beginPath();
-  g.arc(X(ISLAND.x), Z(ISLAND.z), ISLAND.r * k, 0, Math.PI * 2);
-  g.lineWidth = 6;
-  g.strokeStyle = '#e3d3a6';
-  g.stroke();
-  g.fillStyle = '#3f4448';
+  g.arc(X(ISLAND.x), Z(ISLAND.z), ISLAND.r * k * 0.72, 0, Math.PI * 2);
+  g.fill();
+  // roads: the city base colour, with blocks drawn on top
+  g.fillStyle = '#41474d';
   g.fillRect(X(CITY.x0), Z(CITY.z0), (CITY.x1 - CITY.x0) * k, (CITY.z1 - CITY.z0) * k);
   const ZC = {
-    downtown: '#9fa4ab',
-    midtown: '#c7c2b8',
-    suburb: '#b6cf98',
-    park: '#86ba63',
-    beach: '#ddd0b0',
-    industrial: '#aaa49a',
+    downtown: '#a3a8af',
+    midtown: '#c9c4ba',
+    suburb: '#b8d19a',
+    park: '#7fb65c',
+    beach: '#e2d4b0',
+    industrial: '#aca69c',
     airport: '#a8c08e',
   };
   for (let i = 0; i < NX - 1; i++)
@@ -65,8 +197,21 @@ function drawMapImage() {
       if (MERGED[z] && zone(i, j + 1) === z) z1 = RZ[j + 1] + HW;
       g.fillRect(X(r.x0), Z(r.z0), (x1 - r.x0) * k + 0.5, (z1 - r.z0) * k + 0.5);
     }
+  // lane centre lines, faint
+  g.strokeStyle = 'rgba(255,220,120,0.22)';
+  g.lineWidth = 1;
+  g.beginPath();
+  for (const x of RX) {
+    g.moveTo(X(x), Z(CITY.z0));
+    g.lineTo(X(x), Z(CITY.z1));
+  }
+  for (const z of RZ) {
+    g.moveTo(X(CITY.x0), Z(z));
+    g.lineTo(X(CITY.x1), Z(z));
+  }
+  g.stroke();
   // buildings as darker footprints
-  g.fillStyle = 'rgba(40,40,50,0.22)';
+  g.fillStyle = 'rgba(40,40,55,0.24)';
   for (const c of COLS)
     if (!c.r && c.y1 > 5 && c.x0 > MAPB.x0 && c.x1 - c.x0 > 4)
       g.fillRect(X(c.x0), Z(c.z0), (c.x1 - c.x0) * k, (c.z1 - c.z0) * k);
@@ -74,18 +219,32 @@ function drawMapImage() {
     const r = AIRPORT.rwy;
     g.fillStyle = '#4a4f55';
     g.fillRect(X(r.x0), Z(r.z - r.w / 2), (r.x1 - r.x0) * k, r.w * k);
+    g.strokeStyle = 'rgba(255,255,255,0.6)';
+    g.setLineDash([6, 6]);
+    g.beginPath();
+    g.moveTo(X(r.x0) + 8, Z(r.z));
+    g.lineTo(X(r.x1) - 8, Z(r.z));
+    g.stroke();
+    g.setLineDash([]);
   }
-  g.fillStyle = '#7a5a3a';
+  g.fillStyle = '#8a6440';
   for (const p of PIERS) g.fillRect(X(p.x0), Z(p.z0), (p.x1 - p.x0) * k + 1, (p.z1 - p.z0) * k + 1);
-  g.font = `700 ${Math.round(MAPB.px / 70)}px system-ui`;
-  g.fillStyle = 'rgba(255,255,255,0.55)';
+  g.font = `800 ${Math.round(MAPB.px / 72)}px system-ui, sans-serif`;
   g.textAlign = 'center';
-  g.fillText('DOWNTOWN', X(0), Z(-420));
-  g.fillText('PALM HEIGHTS', X(-560), Z(-200));
-  g.fillText('OCEAN BEACH', X(690), Z(-500));
-  g.fillText('AIRPORT', X(-490), Z(700));
-  g.fillText('PORTSIDE', X(360), Z(780));
-  g.fillText('SANDBAR ISLAND', X(ISLAND.x), Z(ISLAND.z - ISLAND.r - 12));
+  g.textBaseline = 'middle';
+  g.lineWidth = 3;
+  g.strokeStyle = 'rgba(0,0,0,0.25)';
+  g.fillStyle = 'rgba(255,255,255,0.7)';
+  const label = (t, x, z) => {
+    g.strokeText(t, X(x), Z(z));
+    g.fillText(t, X(x), Z(z));
+  };
+  label('DOWNTOWN', 0, -420);
+  label('PALM HEIGHTS', -560, -200);
+  label('OCEAN BEACH', 690, -500);
+  label('AIRPORT', -490, 700);
+  label('PORTSIDE', 360, 780);
+  label('SANDBAR ISLAND', ISLAND.x, ISLAND.z - ISLAND.r - 14);
 }
 const mm = $('mm'),
   mmg = mm.getContext('2d');
@@ -98,6 +257,23 @@ function worldToMap(x, z, cx, cy, px, pz, s, rot) {
     sn = Math.sin(rot);
   return [cx + dx * c - dz * sn, cy + dx * sn + dz * c];
 }
+const UI_MM = { view: 90, wpd: '' };
+function UI_drawRoute(g, q, s, v) {
+  const air = v && (v.kind === 'plane' || v.kind === 'heli' || v.kind === 'boat');
+  g.lineJoin = g.lineCap = 'round';
+  for (const [col, w] of [
+    ['rgba(40,0,70,0.55)', 9],
+    ['#c25cff', 5.5],
+  ]) {
+    g.strokeStyle = col;
+    g.lineWidth = w / s;
+    g.beginPath();
+    g.moveTo(q.x, q.z);
+    if (gpsPath && !air) for (const p of gpsPath) g.lineTo(p.x, p.z);
+    g.lineTo(WAYPOINT.x, WAYPOINT.z);
+    g.stroke();
+  }
+}
 function drawMinimap(dt) {
   const dpr = Math.min(2, devicePixelRatio || 1);
   const size = mm.clientWidth;
@@ -107,17 +283,18 @@ function drawMinimap(dt) {
     R = W / 2;
   const q = me(),
     v = PL.veh;
-  const view = v ? clamp(110 + v.speed * 3, 110, 380) : 90;
-  const s = R / view;
+  // zoom out smoothly with speed
+  UI_MM.view = damp(UI_MM.view, v ? clamp(110 + v.speed * 3, 110, 380) : 90, 2, dt || 0.016);
+  const s = R / UI_MM.view;
   const rot = -Math.PI / 2 - Math.atan2(Math.cos(CAM.yaw), Math.sin(CAM.yaw));
   const g = mmg;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, W, W);
   g.save();
   g.beginPath();
-  g.arc(R, R, R - 2 * dpr, 0, Math.PI * 2);
+  g.arc(R, R, R, 0, Math.PI * 2);
   g.clip();
-  g.fillStyle = '#1c6a86';
+  g.fillStyle = '#1a5f7e';
   g.fillRect(0, 0, W, W);
   g.translate(R, R);
   g.rotate(rot);
@@ -131,24 +308,24 @@ function drawMinimap(dt) {
       gpsT = 1.2;
       gpsPath = PL.indoor ? null : roadPath(q.x, q.z, WAYPOINT.x, WAYPOINT.z);
     }
-    g.strokeStyle = '#b44dff';
-    g.lineWidth = 7 / s;
-    g.lineJoin = 'round';
-    g.beginPath();
-    g.moveTo(q.x, q.z);
-    if (gpsPath && !(v && (v.kind === 'plane' || v.kind === 'heli' || v.kind === 'boat')))
-      for (const p of gpsPath) g.lineTo(p.x, p.z);
-    g.lineTo(WAYPOINT.x, WAYPOINT.z);
-    g.stroke();
+    UI_drawRoute(g, q, s / dpr, v);
   }
   g.restore();
+  // a soft inner shadow so the edge reads as a lens
+  const grd = g.createRadialGradient(R, R, R * 0.72, R, R, R);
+  grd.addColorStop(0, 'rgba(0,0,0,0)');
+  grd.addColorStop(1, 'rgba(0,0,0,0.38)');
+  g.fillStyle = grd;
+  g.beginPath();
+  g.arc(R, R, R, 0, Math.PI * 2);
+  g.fill();
   // blips (drawn unrotated so icons stay upright)
   const blip = (x, z, draw, keepEdge) => {
     let [bx, by] = worldToMap(x, z, R, R, q.x, q.z, s, rot);
     const dx = bx - R,
       dy = by - R,
       d = Math.hypot(dx, dy),
-      max = R - 10 * dpr;
+      max = R - 11 * dpr;
     if (d > max) {
       if (!keepEdge) return;
       bx = R + (dx / d) * max;
@@ -156,53 +333,86 @@ function drawMinimap(dt) {
     }
     draw(bx, by);
   };
-  g.font = `${13 * dpr}px system-ui`;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
+  const bp = Math.round(20 * dpr);
   for (const p of PLACES)
-    if (p.door && BLIP_ICON[p.type]) blip(p.door.x, p.door.z, (x, y) => g.fillText(BLIP_ICON[p.type], x, y));
+    if (p.door && UI_BLIP_COL[p.type])
+      blip(p.door.x, p.door.z, (x, y) => g.drawImage(UI_blipSprite(p.type, bp), x - bp / 2, y - bp / 2));
   for (const gm of giverMarks)
     blip(
       gm.p.x,
       gm.p.z,
-      (x, y) => dot(g, x, y, 6 * dpr, gm.story ? '#ffd23f' : '#37b6ff', gm.story ? '★' : '•'),
+      (x, y) => dot(g, x, y, 7 * dpr, gm.story ? '#ffd23f' : '#37b6ff', gm.story ? '★' : '!'),
       gm.story,
     );
+  const flash = Math.floor(performance.now() / 250) % 2;
   for (const o of VEHICLES) {
     if (o.def.police && !o.dead)
-      blip(o.pos.x, o.pos.z, (x, y) =>
-        dot(g, x, y, 4 * dpr, Math.floor(performance.now() / 250) % 2 ? '#ff3b3b' : '#3b6bff'),
-      );
-    else if (o.owned && o !== v) blip(o.pos.x, o.pos.z, (x, y) => dot(g, x, y, 4 * dpr, '#4be08a'));
+      blip(o.pos.x, o.pos.z, (x, y) => dot(g, x, y, 4.5 * dpr, flash ? '#ff3b3b' : '#3b6bff'));
+    else if (o.owned && o !== v) blip(o.pos.x, o.pos.z, (x, y) => dot(g, x, y, 4.5 * dpr, '#4be08a'));
   }
   if (TAXI.on && TAXI.mark)
     blip(TAXI.mark.position.x, TAXI.mark.position.z, (x, y) => dot(g, x, y, 6 * dpr, '#37b6ff'), true);
-  if (WAYPOINT) blip(WAYPOINT.x, WAYPOINT.z, (x, y) => dot(g, x, y, 6 * dpr, '#b44dff', '◆'), true);
+  if (WAYPOINT) blip(WAYPOINT.x, WAYPOINT.z, (x, y) => UI_pinMark(g, x, y, dpr), true);
   // player arrow: heading relative to the map rotation
   const h = (v ? v.h : PL.h) - CAM.yaw;
   g.save();
   g.translate(R, R);
   g.rotate(-h);
   g.fillStyle = '#fff';
-  g.strokeStyle = '#000';
+  g.strokeStyle = 'rgba(0,0,0,0.7)';
   g.lineWidth = 1.5 * dpr;
+  g.lineJoin = 'round';
   g.beginPath();
   g.moveTo(0, -9 * dpr);
-  g.lineTo(6 * dpr, 7 * dpr);
-  g.lineTo(0, 3 * dpr);
-  g.lineTo(-6 * dpr, 7 * dpr);
+  g.lineTo(6.5 * dpr, 7 * dpr);
+  g.lineTo(0, 3.5 * dpr);
+  g.lineTo(-6.5 * dpr, 7 * dpr);
   g.closePath();
   g.fill();
   g.stroke();
   g.restore();
-  // north marker
-  const [nx, ny] = (() => {
-    const a = rot - Math.PI / 2;
-    return [R + Math.cos(a) * (R - 9 * dpr), R + Math.sin(a) * (R - 9 * dpr)];
-  })();
+  // north marker on the rim
+  const a = rot - Math.PI / 2;
+  const nx = R + Math.cos(a) * (R - 10 * dpr),
+    ny = R + Math.sin(a) * (R - 10 * dpr);
+  g.fillStyle = 'rgba(10,16,24,0.85)';
+  g.beginPath();
+  g.arc(nx, ny, 8 * dpr, 0, Math.PI * 2);
+  g.fill();
   g.fillStyle = '#fff';
-  g.font = `900 ${11 * dpr}px system-ui`;
-  g.fillText('N', nx, ny);
+  g.font = `900 ${10 * dpr}px system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('N', nx, ny + 0.5 * dpr);
+  // distance to the waypoint
+  let txt = '';
+  if (WAYPOINT) {
+    const d = Math.hypot(WAYPOINT.x - q.x, WAYPOINT.z - q.z);
+    txt = d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.max(10, Math.round(d / 10) * 10) + ' m';
+  }
+  if (txt !== UI_MM.wpd) {
+    UI_MM.wpd = txt;
+    const el = $('UI_wpd');
+    el.textContent = txt;
+    el.hidden = !txt;
+  }
+}
+// waypoint pin on the maps
+function UI_pinMark(g, x, y, dpr) {
+  const r = 6.5 * dpr;
+  g.fillStyle = '#c25cff';
+  g.strokeStyle = '#fff';
+  g.lineWidth = 1.6 * dpr;
+  g.beginPath();
+  g.arc(x, y - r * 0.9, r, Math.PI * 0.85, Math.PI * 0.15);
+  g.lineTo(x, y + r * 0.6);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.arc(x, y - r * 0.9, r * 0.38, 0, Math.PI * 2);
+  g.fill();
 }
 function dot(g, x, y, r, c, ch) {
   g.fillStyle = c;
@@ -214,7 +424,9 @@ function dot(g, x, y, r, c, ch) {
   g.stroke();
   if (ch) {
     g.fillStyle = '#000';
-    g.font = `900 ${r * 1.4}px system-ui`;
+    g.font = `900 ${r * 1.4}px system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
     g.fillText(ch, x, y + 0.5);
   }
 }
@@ -226,16 +438,55 @@ function openMap() {
   const q = me();
   BM.cx = q.x;
   BM.cz = q.z;
-  BM.zoom = 0.7;
+  BM.zoom = 0.8;
   $('bigmap').hidden = false;
   blockInput(true);
+  UI_renderLegend();
   drawBigMap();
+  sfx('open');
 }
 function closeMap() {
+  if (!BM.open) return;
   BM.open = false;
   $('bigmap').hidden = true;
   blockInput(false);
+  sfx('close');
 }
+function UI_renderLegend() {
+  const types = [];
+  for (const p of PLACES) if (p.door && UI_BLIP_COL[p.type] && !types.includes(p.type)) types.push(p.type);
+  $('UI_legend').innerHTML = types
+    .map(
+      (t) =>
+        `<button class="lg" data-lg="${t}"><i style="background:${UI_BLIP_COL[t]}">${UI_icon(t)}</i>${esc(UI_BLIP_NAME[t] || t)}</button>`,
+    )
+    .join('');
+}
+// tapping a legend entry routes you to the nearest place of that kind
+$('UI_legend').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lg]');
+  if (!b) return;
+  const q = me();
+  let best = null,
+    bd = Infinity;
+  for (const p of PLACES)
+    if (p.door && p.type === b.dataset.lg) {
+      const d = d2(p.door.x, p.door.z, q.x, q.z);
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+  if (!best) return;
+  WAYPOINT = { x: best.door.x, z: best.door.z };
+  gpsT = 0;
+  gpsPath = roadPath(q.x, q.z, WAYPOINT.x, WAYPOINT.z);
+  BM.cx = best.door.x;
+  BM.cz = best.door.z;
+  BM.zoom = Math.max(BM.zoom, 1.6);
+  drawBigMap();
+  toast('Route set to ' + best.name + '.');
+});
 function drawBigMap() {
   const c = $('bmc'),
     dpr = Math.min(2, devicePixelRatio || 1);
@@ -245,42 +496,52 @@ function drawBigMap() {
     W = c.width,
     H = c.height;
   const s = (Math.min(W, H) / 900) * BM.zoom;
-  g.fillStyle = '#1c6a86';
+  g.fillStyle = '#1a5f7e';
   g.fillRect(0, 0, W, H);
   g.save();
   g.translate(W / 2, H / 2);
   g.scale(s, s);
   g.translate(-BM.cx, -BM.cz);
+  g.imageSmoothingEnabled = true;
   g.drawImage(MAP_IMG, MAPB.x0, MAPB.z0, MAPB.size, MAPB.size);
-  if (WAYPOINT && gpsPath) {
-    g.strokeStyle = '#b44dff';
-    g.lineWidth = 6 / s;
-    g.beginPath();
-    const q = me();
-    g.moveTo(q.x, q.z);
-    for (const p of gpsPath) g.lineTo(p.x, p.z);
-    g.lineTo(WAYPOINT.x, WAYPOINT.z);
-    g.stroke();
-  }
+  if (WAYPOINT) UI_drawRoute(g, me(), s / dpr, PL.veh);
   g.restore();
   const P = (x, z) => [W / 2 + (x - BM.cx) * s, H / 2 + (z - BM.cz) * s];
+  const bp = Math.round(26 * dpr);
+  const names = BM.zoom >= 1.5;
   g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = `${18 * dpr}px system-ui`;
+  g.textBaseline = 'top';
+  g.font = `700 ${11 * dpr}px system-ui, sans-serif`;
   for (const p of PLACES)
-    if (p.door && BLIP_ICON[p.type]) g.fillText(BLIP_ICON[p.type], ...P(p.door.x, p.door.z));
+    if (p.door && UI_BLIP_COL[p.type]) {
+      const [x, y] = P(p.door.x, p.door.z);
+      if (x < -bp || y < -bp || x > W + bp || y > H + bp) continue;
+      g.drawImage(UI_blipSprite(p.type, bp), x - bp / 2, y - bp / 2);
+      if (names) {
+        g.lineWidth = 3 * dpr;
+        g.strokeStyle = 'rgba(0,0,0,0.65)';
+        g.strokeText(p.name, x, y + bp / 2 + 2 * dpr);
+        g.fillStyle = '#fff';
+        g.fillText(p.name, x, y + bp / 2 + 2 * dpr);
+      }
+    }
   for (const gm of giverMarks)
-    dot(g, ...P(gm.p.x, gm.p.z), 8 * dpr, gm.story ? '#ffd23f' : '#37b6ff', gm.story ? '★' : '•');
+    dot(g, ...P(gm.p.x, gm.p.z), 9 * dpr, gm.story ? '#ffd23f' : '#37b6ff', gm.story ? '★' : '!');
   for (const o of VEHICLES) if (o.owned) dot(g, ...P(o.pos.x, o.pos.z), 5 * dpr, '#4be08a');
-  if (WAYPOINT) dot(g, ...P(WAYPOINT.x, WAYPOINT.z), 8 * dpr, '#b44dff', '◆');
+  if (WAYPOINT) UI_pinMark(g, ...P(WAYPOINT.x, WAYPOINT.z), dpr * 1.4);
   const q = me();
   const [px, py] = P(q.x, q.z);
   g.save();
   g.translate(px, py);
   g.rotate(-(PL.veh ? PL.veh.h : PL.h) + Math.PI);
+  g.fillStyle = 'rgba(255,255,255,0.18)';
+  g.beginPath();
+  g.arc(0, 0, 20 * dpr, 0, Math.PI * 2);
+  g.fill();
   g.fillStyle = '#fff';
   g.strokeStyle = '#000';
   g.lineWidth = 2;
+  g.lineJoin = 'round';
   g.beginPath();
   g.moveTo(0, -12 * dpr);
   g.lineTo(8 * dpr, 9 * dpr);
@@ -295,6 +556,7 @@ function drawBigMap() {
   BM.H = H;
   BM.dpr = dpr;
 }
+addEventListener('resize', () => BM.open && drawBigMap());
 (() => {
   const c = $('bmc');
   let moved = 0,
@@ -320,13 +582,16 @@ function drawBigMap() {
       if (WAYPOINT && Math.hypot(WAYPOINT.x - wx, WAYPOINT.z - wz) < 30 / BM.zoom) {
         WAYPOINT = null;
         toast('Waypoint cleared');
+        sfx('close');
       } else {
         WAYPOINT = { x: wx, z: wz };
         gpsT = 0;
+        const q = me();
+        gpsPath = roadPath(q.x, q.z, wx, wz);
         toast('Waypoint set. Follow the purple line.');
+        sfx('waypoint');
       }
-      sfx('click');
-      setTimeout(drawBigMap, 50);
+      setTimeout(drawBigMap, 30);
     }
     BM.drag = null;
   };
@@ -394,112 +659,239 @@ function drawBigMap() {
 /* ---------------- HUD values ---------------- */
 let shownMoney = -1,
   shownStars = -1;
+const UI_H = {
+  money: -1,
+  target: 0,
+  blink: -1,
+  clock: '',
+  wx: '',
+  hp: -1,
+  low: null,
+  stam: -1,
+  stamOn: null,
+  sp: '',
+  spArc: -1,
+  spX: '',
+  spD: -1,
+  spG: '',
+  spOn: null,
+  obj: null,
+};
 function onMoney(n, why) {
   const el = document.createElement('div');
   el.className = 'moneyPop ' + (n >= 0 ? 'plus' : 'minus');
-  el.textContent = (n >= 0 ? '+' : '−') + money(Math.abs(n)).slice(1).replace(/^/, '$');
-  $('moneyPops').appendChild(el);
+  el.textContent = (n >= 0 ? '+' : '−') + money(Math.abs(n));
+  const box = $('moneyPops');
+  // never stack up more than a few
+  while (box.children.length > 2) box.firstChild.remove();
+  box.appendChild(el);
   setTimeout(() => el.remove(), 2200);
+  const m = $('money');
+  m.classList.remove('bump', 'drop');
+  void m.offsetWidth;
+  m.classList.add(n >= 0 ? 'bump' : 'drop');
   void why;
 }
+// five star outlines built once; the level fills them
+(() => {
+  $('wanted').innerHTML = Array.from({ length: 5 }, () => UI_icon('star', 'st')).join('');
+})();
 function updateHUD(dt) {
-  if (shownMoney !== Math.round(S.money)) {
-    shownMoney = Math.round(S.money);
+  // money counts up/down to the new value like a ticker
+  const target = Math.round(S.money);
+  if (UI_H.money < 0) UI_H.money = target;
+  if (UI_H.money !== target) {
+    const diff = target - UI_H.money;
+    const step = Math.max(1, Math.abs(diff) * Math.min(1, dt * 8));
+    UI_H.money = Math.abs(diff) <= step ? target : Math.round(UI_H.money + Math.sign(diff) * step);
+  }
+  if (shownMoney !== UI_H.money) {
+    shownMoney = UI_H.money;
     $('money').textContent = money(shownMoney);
   }
-  if (shownStars !== WANTED.level || WANTED.level) {
+  // wanted stars
+  const blink = WANTED.level && !WANTED.seen ? 1 : 0;
+  if (shownStars !== WANTED.level || UI_H.blink !== blink) {
     shownStars = WANTED.level;
-    const blink = WANTED.level && !WANTED.seen && Math.floor(performance.now() / 300) % 2;
-    $('wanted').innerHTML = WANTED.level
-      ? '★'
-          .repeat(WANTED.level)
-          .split('')
-          .map((s) => `<b class="${blink ? 'dim' : ''}">${s}</b>`)
-          .join('') +
-        '<i>' +
-        '★'.repeat(5 - WANTED.level) +
-        '</i>'
-      : '';
+    UI_H.blink = blink;
+    const w = $('wanted');
+    w.querySelectorAll('svg').forEach((s, i) => s.classList.toggle('on', i < WANTED.level));
+    w.classList.toggle('active', WANTED.level > 0);
+    w.classList.toggle('hidden', blink === 1);
   }
+  // clock with a weather icon
   const h = Math.floor(S.time) % 24,
     m = Math.floor((S.time % 1) * 60);
-  $('clock').textContent =
-    `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${WEATHER.kind === 'rain' ? '🌧' : WEATHER.kind === 'cloudy' ? '⛅' : NIGHTF > 0.5 ? '🌙' : '☀️'}`;
-  $('hpfill').style.width = S.health + '%';
-  $('hpfill').className = S.health < 30 ? 'low' : '';
+  const ck = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  if (ck !== UI_H.clock) {
+    UI_H.clock = ck;
+    $('UI_time').textContent = ck;
+  }
+  // the icon shows rain only while it is really coming down
+  const wx =
+    WEATHER.rain > 0.3
+      ? 'rain'
+      : WEATHER.kind === 'cloudy' || WEATHER.kind === 'rain'
+        ? 'cloud'
+        : NIGHTF > 0.5
+          ? 'moon'
+          : 'sun';
+  if (wx !== UI_H.wx) {
+    UI_H.wx = wx;
+    $('UI_wx').innerHTML = UI_icon(wx);
+  }
+  // health and stamina
+  const hp = Math.round(clamp(S.health, 0, 100));
+  if (hp !== UI_H.hp) {
+    UI_H.hp = hp;
+    $('hpfill').style.transform = `scaleX(${hp / 100})`;
+    const low = hp < 30;
+    if (low !== UI_H.low) {
+      UI_H.low = low;
+      $('hpfill').className = low ? 'low' : '';
+    }
+  }
+  const st = Math.round(PL.stamina * 100);
+  if (st !== UI_H.stam) {
+    UI_H.stam = st;
+    $('stam').style.transform = `scaleX(${st / 100})`;
+  }
+  const stOn = PL.stamina < 0.98 && !PL.veh;
+  if (stOn !== UI_H.stamOn) {
+    UI_H.stamOn = stOn;
+    $('stamWrap').style.opacity = stOn ? 1 : 0;
+  }
+  // speedometer
   const v = PL.veh;
-  const sp = $('speedo');
+  if (!!v !== UI_H.spOn) {
+    UI_H.spOn = !!v;
+    $('speedo').hidden = !v;
+  }
   if (v) {
-    sp.hidden = false;
-    const kmh = Math.round(Math.abs(v.kind === 'plane' ? v.spd : v.spd || v.speed) * 3.6);
+    const ms = Math.abs(v.kind === 'plane' ? v.spd : v.spd || v.speed);
+    const kmh = Math.round(ms * 3.6);
+    if (String(kmh) !== UI_H.sp) {
+      UI_H.sp = String(kmh);
+      $('UI_spN').textContent = kmh;
+    }
+    const arc = Math.round(clamp(ms / ((v.def.top || 40) * 1.1), 0, 1) * 75);
+    if (arc !== UI_H.spArc) {
+      UI_H.spArc = arc;
+      $('UI_spArc').style.strokeDasharray = `${arc} 100`;
+    }
     let extra = '';
-    if (v.kind === 'plane')
-      extra = `<small>ALT ${Math.round(v.pos.y)} m · THR ${Math.round(v.thr * 100)}%</small>`;
+    if (v.kind === 'plane') extra = `ALT ${Math.round(v.pos.y)} m · THR ${Math.round(v.thr * 100)}%`;
     else if (v.kind === 'heli')
-      extra = `<small>ALT ${Math.round(v.pos.y - Math.max(0, groundAt(v.pos.x, v.pos.z)))} m</small>`;
-    sp.innerHTML = `<b>${kmh}</b><span>km/h</span>${extra}<div class="dmg"><i style="width:${Math.max(0, v.health)}%"></i></div>`;
-  } else sp.hidden = true;
-  $('stam').style.width = PL.stamina * 100 + '%';
-  $('stamWrap').style.opacity = PL.stamina < 0.98 && !PL.veh ? 1 : 0;
+      extra = `ALT ${Math.round(v.pos.y - Math.max(0, groundAt(v.pos.x, v.pos.z)))} m`;
+    if (extra !== UI_H.spX) {
+      UI_H.spX = extra;
+      $('UI_spX').textContent = extra;
+    }
+    // gear from the engine sound's gearbox
+    let gear = '';
+    if ((v.kind === 'car' || v.kind === 'bike') && typeof UI_ENG === 'object' && UI_ENG.v === v && UI_ENG.p) {
+      if (UI_ENG.p.gears)
+        gear = (v.spd || 0) < -0.5 ? 'R' : ms < 0.5 && !(v.ctl && v.ctl.thr > 0) ? 'N' : UI_ENG.gear;
+    }
+    if (String(gear) !== UI_H.spG) {
+      UI_H.spG = String(gear);
+      const ge = $('UI_spG');
+      ge.textContent = gear;
+      ge.hidden = !gear;
+    }
+    const dm = Math.round(clamp(v.health, 0, 100));
+    if (dm !== UI_H.spD) {
+      UI_H.spD = dm;
+      const el = $('UI_spD');
+      el.style.transform = `scaleX(${dm / 100})`;
+      el.className = dm < 30 ? 'low' : dm < 60 ? 'mid' : '';
+    }
+  }
 }
 function setObjective(t) {
+  t = t || '';
+  if (t === UI_H.obj) return;
+  UI_H.obj = t;
   const el = $('obj');
-  el.textContent = t || '';
   el.hidden = !t;
+  if (!t) return;
+  $('UI_objT').textContent = t;
 }
 function setTimer(sec) {
   const el = $('timer');
   if (sec === null || sec === undefined) {
-    el.hidden = true;
+    if (!el.hidden) el.hidden = true;
     return;
   }
   el.hidden = false;
   const s = Math.max(0, Math.ceil(sec));
-  el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  el.className = s <= 15 ? 'warn' : '';
+  const txt = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  if (el.textContent !== txt) {
+    el.textContent = txt;
+    el.className = s <= 15 ? 'warn' : '';
+    if (s <= 10 && s > 0) sfx('click');
+  }
 }
 let subT = 0;
 function subtitle(who, text, sec) {
   const el = $('sub');
   if (!text) {
+    el.classList.remove('show');
     el.hidden = true;
     return;
   }
   el.hidden = false;
-  el.innerHTML = (who ? `<b>${esc(who)}:</b> ` : '') + esc(text);
+  el.innerHTML = (who ? `<b>${esc(who)}</b>` : '') + `<span>${esc(text)}</span>`;
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
   subT = sec || 4;
 }
 let bigT = null;
 function bigMessage(title, sub, ms) {
   const el = $('big');
+  const cls = /FAILED|BUSTED|KNOCKED/.test(title) ? 'bad' : /^\d+$/.test(title) ? 'count' : '';
+  el.className = cls;
   el.innerHTML = `<h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}`;
-  el.classList.remove('show');
   void el.offsetWidth;
   el.classList.add('show');
   clearTimeout(bigT);
   bigT = setTimeout(() => el.classList.remove('show'), ms || 3000);
 }
+const UI_P = { key: null, label: null, mode: null };
 function setPrompt(a) {
   const el = $('prompt');
   if (!a) {
-    el.hidden = true;
-    $('tAct').hidden = true;
+    if (UI_P.label !== null) {
+      UI_P.label = null;
+      el.hidden = true;
+      $('tAct').hidden = true;
+    }
     return;
   }
+  if (a.label === UI_P.label && a.key === UI_P.key && IN.mode === UI_P.mode) return;
+  UI_P.label = a.label;
+  UI_P.key = a.key;
+  UI_P.mode = IN.mode;
   const key =
     IN.mode === 'pad'
       ? a.key === 'enter'
-        ? 'Ⓨ'
-        : '◀▶'
+        ? 'Y'
+        : '◀ ▶'
       : IN.mode === 'touch'
         ? ''
         : a.key === 'enter'
           ? 'F'
           : 'E';
   el.hidden = IN.mode === 'touch';
-  el.innerHTML = key ? `<kbd>${key}</kbd> ${esc(a.label)}` : esc(a.label);
-  $('tAct').hidden = false;
-  $('tAct').textContent = a.label.length > 22 ? a.label.split(':')[0].split('·')[0].slice(0, 22) : a.label;
+  el.innerHTML = key ? `<kbd>${key}</kbd><span>${esc(a.label)}</span>` : `<span>${esc(a.label)}</span>`;
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  const b = $('tAct');
+  b.hidden = false;
+  const short = a.label.length > 22 ? a.label.split(':')[0].split('·')[0].slice(0, 22) : a.label;
+  b.innerHTML = UI_icon(a.key === 'enter' ? 'door' : 'hand') + `<span>${esc(short)}</span>`;
 }
 function flashHurt() {
   const el = $('hurt');
@@ -512,69 +904,107 @@ function hudTick(dt) {
     subT -= dt;
     if (subT <= 0) $('sub').hidden = true;
   }
+  // low health: a slow red pulse at the screen edges
+  const low = STATE === 'play' && S.health < 30;
+  if (low !== UI_H.lowPulse) {
+    UI_H.lowPulse = low;
+    $('hurt').classList.toggle('low', low);
+  }
 }
 
 /* ---------------- phone ---------------- */
 const PHONE = { open: false, app: 'home' };
+const UI_APPS = [
+  ['map', 'map', 'Map', '#2bb3a0', '#1d7f9e'],
+  ['missions', 'star', 'Missions', '#ffb347', '#ff6f59'],
+  ['garage', 'car', 'Garage', '#4f8bff', '#3653c9'],
+  ['homes', 'home', 'Property', '#38c98a', '#1e8f6a'],
+  ['stats', 'stats', 'Stats', '#a678ff', '#6a43d6'],
+  ['settings', 'sliders', 'Settings', '#7f8ea3', '#4c5a6e'],
+  ['help', 'pad', 'Controls', '#ff7aa8', '#d0457c'],
+  ['save', 'save', 'Save', '#3cc8e8', '#2183b8'],
+];
+const UI_APP_TITLE = {
+  missions: 'Missions',
+  garage: 'Garage',
+  homes: 'Property',
+  stats: 'Stats',
+  settings: 'Settings',
+  help: 'Controls',
+};
 function openPhone(app) {
   PHONE.open = true;
   PHONE.app = app || 'home';
   $('phone').hidden = false;
   blockInput(true);
   renderPhone();
+  sfx('open');
 }
 function closePhone() {
+  if (!PHONE.open) return;
   PHONE.open = false;
   $('phone').hidden = true;
-  blockInput(false);
+  // menus outside the game keep the game's controls switched off
+  blockInput(STATE !== 'play');
+  sfx('close');
 }
+function UI_slider(id, label, val, min, max, step, fmt) {
+  return `<label class="set"><span>${label}</span><span class="rng"><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${val}"><output data-for="${id}">${fmt(val)}</output></span></label>`;
+}
+function UI_switch(id, label, on) {
+  return `<label class="set"><span>${label}</span><span class="sw2"><input id="${id}" type="checkbox" ${on ? 'checked' : ''}><i></i></span></label>`;
+}
+const UI_pct = (v) => Math.round(v * 100) + '%';
 function renderPhone() {
   const el = $('phoneBody');
   const app = PHONE.app;
+  const inGame = STATE === 'play' || STATE === 'dead';
   let h = '';
   if (app === 'home') {
-    const apps = [
-      ['map', '🗺️', 'Map'],
-      ['missions', '★', 'Missions'],
-      ['garage', '🚗', 'Garage'],
-      ['homes', '🏠', 'Property'],
-      ['stats', '📊', 'Stats'],
-      ['settings', '⚙️', 'Settings'],
-      ['help', '❓', 'Controls'],
-      ['save', '💾', 'Save'],
-    ];
-    h = `<div class="phoneTop"><span>${$('clock').textContent}</span><b>${money(S.money)}</b></div><div class="apps">${apps.map((a) => `<button class="app" data-app="${a[0]}"><i>${a[1]}</i><span>${a[2]}</span></button>`).join('')}</div><button class="ghost wide" data-act="resume">Back to the game</button><button class="ghost wide" data-act="quit">Quit to title</button>`;
+    const sm = typeof storyMission === 'function' ? storyMission() : null;
+    const card = sm
+      ? `<div class="pcard"><small>Next story mission</small><b>${esc(sm.name)}</b><button data-wp="m">${UI_icon('pin')}Show on map</button></div>`
+      : `<div class="pcard"><small>Story</small><b>All story missions done. Enjoy Palmora!</b></div>`;
+    h = `<div class="pHello"><div class="pTime">${esc(UI_H.clock || '')}</div><div class="pDay">Day ${S.day} · <b>${money(S.money)}</b></div></div>
+      ${card}
+      <div class="apps">${UI_APPS.map((a) => `<button class="app" data-app="${a[0]}"><i style="background:linear-gradient(150deg,${a[3]},${a[4]})">${UI_icon(a[1])}</i><span>${a[2]}</span></button>`).join('')}</div>
+      <div class="pActs"><button class="prow" data-act="resume">${UI_icon('play')}<span>Back to the game</span></button><button class="prow warn" data-act="quit">${UI_icon('exit')}<span>Save and quit to title</span></button></div>`;
   } else if (app === 'missions') {
-    h = '<h3>Story</h3><ol class="mlist">';
-    for (const m of MISSIONS)
-      h += `<li class="${S.done[m.id] ? 'done' : m.order === S.story ? 'next' : 'locked'}">${S.done[m.id] ? '✓ ' : m.order === S.story ? '★ ' : ''}${m.order <= S.story ? esc(m.name) : '???'}${m.order === S.story ? ' <button data-wp="m">Show on map</button>' : ''}</li>`;
-    h += '</ol><h3>Things to do</h3><ul class="mlist">';
-    for (const a of SIDE)
-      h += `<li class="${S.story >= a.needStory ? '' : 'locked'}">${esc(a.name)}${S.story >= a.needStory ? ` <button data-wp="${a.id}">Show</button>` : ' (unlocks later)'}</li>`;
-    h += `<li>Taxi fares: get in any yellow taxi</li><li>Golden shells found: ${S.shells.length}/${SHELLS.length}</li><li>Stunt jumps done: ${S.jumps.length}/${RAMPS.length}</li></ul>`;
+    h = '<h4>Story</h4><ol class="mlist">';
+    for (const m of MISSIONS) {
+      const done = S.done[m.id],
+        next = m.order === S.story;
+      h += `<li class="${done ? 'done' : next ? 'next' : 'locked'}"><i>${done ? '✓' : next ? '★' : m.order + 1}</i><span>${m.order <= S.story ? esc(m.name) : 'Locked'}</span>${next ? ` <button data-wp="m">Show</button>` : ''}</li>`;
+    }
+    h += '</ol><h4>Things to do</h4><ul class="mlist">';
+    for (const a of SIDE) {
+      const open = S.story >= a.needStory;
+      h += `<li class="${open ? '' : 'locked'}"><i>•</i><span>${esc(a.name)}${open ? '' : '<small>Unlocks later in the story</small>'}</span>${open ? ` <button data-wp="${a.id}">Show</button>` : ''}</li>`;
+    }
+    h += `<li><i>•</i><span>Taxi fares<small>Get in any yellow taxi</small></span></li><li><i>•</i><span>Golden shells<small>${S.shells.length}/${SHELLS.length} found</small></span></li><li><i>•</i><span>Stunt jumps<small>${S.jumps.length}/${RAMPS.length} done</small></span></li></ul>`;
   } else if (app === 'garage') {
-    h = '<h3>Your vehicles</h3>';
     if (!S.garage.length)
       h +=
         '<p class="sub">You do not own anything yet. Buy one at Palmora Motors, the marina or Skylark Aviation, or finish missions.</p>';
     h += '<div class="glist">';
     S.garage.forEach((g, i) => {
       const d = VDEFS[g.id];
-      h += `<div class="gi"><i class="sw" style="background:#${g.color.toString(16).padStart(6, '0')}"></i><span>${esc(d.name)}<small>${d.kind === 'boat' ? 'delivered to the marina' : d.kind === 'plane' ? 'delivered to the airport runway' : d.kind === 'heli' ? 'delivered to a helipad' : 'delivered to the nearest road'}</small></span><button data-deliver="${i}">Deliver</button></div>`;
+      h += `<div class="gi"><i class="sw" style="background:#${g.color.toString(16).padStart(6, '0')}"></i><span>${esc(d.name)}<small>${d.kind === 'boat' ? 'Delivered to the marina' : d.kind === 'plane' ? 'Delivered to the airport runway' : d.kind === 'heli' ? 'Delivered to a helipad' : 'Delivered to the nearest road'}</small></span><button data-deliver="${i}">Deliver</button></div>`;
     });
     h += '</div>';
   } else if (app === 'homes') {
-    h = '<h3>Property</h3><div class="glist">';
+    h = '<div class="glist">';
     for (const p of PLACES.filter((x) => x.type === 'home')) {
       const own = S.homes.includes(p.id);
-      h += `<div class="gi"><span>${esc(p.name)}<small>${own ? (S.home === p.id ? 'Your home · you wake up here' : 'Owned') : 'For sale · ' + money(p.price) + (p.id === 'villa' ? ' (or earn it in the story)' : '')}</small></span><button data-wpx="${p.door.x}" data-wpz="${p.door.z}">Show</button></div>`;
+      h += `<div class="gi"><i class="hi${own ? ' own' : ''}">${UI_icon('home')}</i><span>${esc(p.name)}<small>${own ? (S.home === p.id ? 'Your home · you wake up here' : 'Owned') : 'For sale · ' + money(p.price) + (p.id === 'villa' ? ' (or earn it in the story)' : '')}</small></span><button data-wpx="${p.door.x}" data-wpz="${p.door.z}">Show</button></div>`;
     }
     h +=
       '</div><p class="sub">Walk up to a home’s door to buy it. Sleep in your bed to save the game and skip time.</p>';
   } else if (app === 'stats') {
     const st = S.stats;
     const km = (m) => (m / 1000).toFixed(1) + ' km';
-    h = `<h3>Stats · day ${S.day}</h3><table class="stats">
+    h = `<table class="stats">
+      <tr><td>Day</td><td>${S.day}</td></tr>
       <tr><td>Story progress</td><td>${S.story}/${MISSIONS.length}</td></tr>
       <tr><td>Side jobs done</td><td>${st.jobs}</td></tr>
       <tr><td>Golden shells</td><td>${S.shells.length}/${SHELLS.length}</td></tr>
@@ -584,34 +1014,68 @@ function renderPhone() {
       <tr><td>Times busted</td><td>${st.busted}</td></tr><tr><td>Times knocked out</td><td>${st.wasted}</td></tr>
       <tr><td>Vehicles owned</td><td>${S.garage.length}</td></tr><tr><td>Homes owned</td><td>${S.homes.length}</td></tr></table>`;
   } else if (app === 'settings') {
-    h = `<h3>Settings</h3>
-      <label class="set">Graphics <select id="sQual"><option value="low">Low (fastest)</option><option value="medium">Medium</option><option value="high">High (best looking)</option></select></label>
-      <label class="set">Look sensitivity <input id="sSens" type="range" min="0.3" max="2.5" step="0.1" value="${SET.sens}"></label>
-      <label class="set">Invert look up/down <input id="sInv" type="checkbox" ${SET.invert ? 'checked' : ''}></label>
-      <label class="set">Volume <input id="sVol" type="range" min="0" max="1" step="0.05" value="${SET.volume}"></label>
-      <label class="set">Radio station <select id="sRadio">${STATIONS.map((s, i) => `<option value="${i}">${s ? esc(s.name) : 'Off'}</option>`).join('')}</select></label>`;
+    const q = SET.quality;
+    h = `<h4>Graphics</h4>
+      <div class="seg" id="sQual">${[
+        ['low', 'Fast'],
+        ['medium', 'Balanced'],
+        ['high', 'Best'],
+      ]
+        .map((o) => `<button data-q="${o[0]}" class="${q === o[0] ? 'on' : ''}">${o[1]}</button>`)
+        .join('')}</div>
+      <h4>Sound</h4>
+      ${UI_slider('sVol', 'Master', SET.volume, 0, 1, 0.05, UI_pct)}
+      ${UI_slider('sSfx', 'Effects', SET.vSfx, 0, 1, 0.05, UI_pct)}
+      ${UI_slider('sAmb', 'Ambience', SET.vAmb, 0, 1, 0.05, UI_pct)}
+      ${UI_slider('sMus', 'Radio', SET.vMusic, 0, 1, 0.05, UI_pct)}
+      <label class="set"><span>Station</span><select id="sRadio">${STATIONS.map((s, i) => `<option value="${i}">${s ? esc(s.name) : 'Off'}</option>`).join('')}</select></label>
+      <h4>Controls</h4>
+      ${UI_slider('sSens', 'Look speed', SET.sens, 0.3, 2.5, 0.1, (v) => (+v).toFixed(1) + '×')}
+      ${UI_switch('sInv', 'Invert look up/down', SET.invert)}
+      ${UI_switch('sHelp', 'Show tips', SET.help)}`;
   } else if (app === 'help') {
-    h = `<h3>Controls</h3><table class="stats keys">
+    const touch = MOBILE || IN.mode === 'touch';
+    h = touch
+      ? `<table class="stats keys">
+      <tr><td>Move</td><td>Drag on the left side, past the ring to run</td></tr>
+      <tr><td>Look</td><td>Drag on the right side</td></tr>
+      <tr><td>Get in or out</td><td>IN/OUT button</td></tr>
+      <tr><td>Use, shop, talk</td><td>The orange button that appears</td></tr>
+      <tr><td>Drive</td><td>GAS, BRAKE, stick to steer, DRIFT for the handbrake</td></tr>
+      <tr><td>Plane</td><td>THR+ / THR− for throttle, stick to steer, pull down to lift off</td></tr>
+      <tr><td>Helicopter</td><td>UP / DOWN, stick to fly and turn</td></tr>
+      <tr><td>Parachute</td><td>Jump out high up, then tap JUMP</td></tr></table>`
+      : `<table class="stats keys">
       <tr><th></th><th>Keyboard</th><th>Controller</th></tr>
       <tr><td>Move / steer</td><td>WASD</td><td>Left stick</td></tr>
       <tr><td>Look</td><td>Mouse</td><td>Right stick</td></tr>
       <tr><td>Sprint / jump</td><td>Shift / Space</td><td>X / A</td></tr>
+      <tr><td>Climb a low wall</td><td>Space at the wall</td><td>A</td></tr>
       <tr><td>Get in or out</td><td>F</td><td>Y</td></tr>
       <tr><td>Use, shop, talk</td><td>E</td><td>D-pad left/right</td></tr>
       <tr><td>Gas / brake</td><td>W / S</td><td>RT / LT</td></tr>
       <tr><td>Handbrake / horn</td><td>Space / H</td><td>A / B</td></tr>
-      <tr><td>Camera / radio</td><td>C / R</td><td>D-pad down / up</td></tr>
+      <tr><td>Camera views / radio</td><td>C / R</td><td>D-pad down / up</td></tr>
+      <tr><td>Look behind</td><td>Hold B</td><td></td></tr>
       <tr><td>Map / phone</td><td>M / P or Esc</td><td>Back / Start</td></tr>
       <tr><td>Plane</td><td colspan="2">W/S pitch, A/D roll, Q/E rudder, Shift throttle up, Z throttle down</td></tr>
       <tr><td>Helicopter</td><td colspan="2">W/S forward/back, A/D turn, Shift or Space up, Z down</td></tr>
       <tr><td>Parachute</td><td colspan="2">Jump out high up, then press F or Space</td></tr>
       <tr><td>Quit a mission</td><td>G</td><td></td></tr></table>`;
   }
-  if (app !== 'home') h = `<button class="back" data-app="home">‹ Back</button>` + h;
+  // a header bar on every app page; outside the game only settings can be opened, so no way back
+  if (app !== 'home')
+    h =
+      `<div class="pHead">${inGame ? `<button class="back" data-app="home" aria-label="Back">${UI_icon('back')}</button>` : '<span></span>'}<h3>${UI_APP_TITLE[app] || ''}</h3><span></span></div><div class="pPage">` +
+      h +
+      '</div>';
   el.innerHTML = h;
+  el.scrollTop = 0;
+  $('UI_pClock').textContent =
+    UI_H.clock ||
+    `${String(Math.floor(S.time) % 24).padStart(2, '0')}:${String(Math.floor((S.time % 1) * 60)).padStart(2, '0')}`;
   el.querySelectorAll('[data-app]').forEach((b) =>
     b.addEventListener('click', () => {
-      sfx('click');
       if (b.dataset.app === 'map') {
         closePhone();
         openMap();
@@ -632,7 +1096,8 @@ function renderPhone() {
       else if (b.dataset.act === 'quit') {
         S.pos = savePos();
         writeSave();
-        location.reload();
+        $('fade').classList.add('on');
+        setTimeout(() => location.reload(), 320);
       }
     }),
   );
@@ -642,6 +1107,7 @@ function renderPhone() {
       if (PL.indoor) return toast('Step outside first.');
       const v = deliverVehicle(g, null);
       WAYPOINT = { x: v.pos.x, z: v.pos.z };
+      gpsT = 0;
       toast(`${VDEFS[g.id].name} delivered. Follow the purple line.`);
       closePhone();
     }),
@@ -651,30 +1117,59 @@ function renderPhone() {
       const id = b.dataset.wp;
       const p = id === 'm' ? storyMission().at() : SIDE.find((a) => a.id === id).at();
       WAYPOINT = { x: p.x, z: p.z };
+      gpsT = 0;
       closePhone();
       toast('Waypoint set.');
+      sfx('waypoint');
     }),
   );
   el.querySelectorAll('[data-wpx]').forEach((b) =>
     b.addEventListener('click', () => {
       WAYPOINT = { x: +b.dataset.wpx, z: +b.dataset.wpz };
+      gpsT = 0;
       closePhone();
       toast('Waypoint set.');
+      sfx('waypoint');
     }),
   );
   if (app === 'settings') {
-    $('sQual').value = SET.quality;
     $('sRadio').value = SET.radio;
-    $('sQual').addEventListener('change', (e) => {
-      SET.quality = e.target.value;
+    $('sQual')
+      .querySelectorAll('[data-q]')
+      .forEach((b) =>
+        b.addEventListener('click', () => {
+          SET.quality = b.dataset.q;
+          saveSettings();
+          applyQuality();
+          refreshEnv(true);
+          $('sQual')
+            .querySelectorAll('[data-q]')
+            .forEach((x) => x.classList.toggle('on', x === b));
+          if (SET.quality === 'high') toast('Reload the game for the smoothest edges.');
+        }),
+      );
+    const out = (id, txt) => {
+      const o = el.querySelector(`output[data-for="${id}"]`);
+      if (o) o.textContent = txt;
+    };
+    const vol = (id, fn) =>
+      $(id).addEventListener('input', (e) => {
+        fn(+e.target.value);
+        out(id, UI_pct(+e.target.value));
+        saveSettings();
+      });
+    vol('sVol', setVolume);
+    vol('sSfx', (v) => UI_setBusVolume('sfx', v));
+    vol('sAmb', (v) => UI_setBusVolume('amb', v));
+    vol('sMus', (v) => UI_setBusVolume('music', v));
+    $('sSfx').addEventListener('change', () => sfx('notify'));
+    $('sSens').addEventListener('input', (e) => {
+      SET.sens = +e.target.value;
+      out('sSens', SET.sens.toFixed(1) + '×');
       saveSettings();
-      applyQuality();
-      refreshEnv(true);
-      toast('Graphics: ' + SET.quality + (SET.quality === 'high' ? ' (reload for smoother edges)' : ''));
     });
-    $('sSens').addEventListener('input', (e) => ((SET.sens = +e.target.value), saveSettings()));
     $('sInv').addEventListener('change', (e) => ((SET.invert = e.target.checked), saveSettings()));
-    $('sVol').addEventListener('input', (e) => (setVolume(+e.target.value), saveSettings()));
+    $('sHelp').addEventListener('change', (e) => ((SET.help = e.target.checked), saveSettings()));
     $('sRadio').addEventListener('change', (e) => ((SET.radio = +e.target.value), saveSettings()));
   }
 }
@@ -685,3 +1180,8 @@ function savePos() {
   if (PL.veh && (PL.veh.kind === 'boat' || PL.veh.kind === 'plane' || PL.veh.kind === 'heli')) return null;
   return { x: q.x, z: q.z, h: PL.veh ? PL.veh.h : PL.h };
 }
+// a soft click for every menu button (the shop plays its own sounds)
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('button, .set input');
+  if (b && !b.closest('#shop') && !b.closest('#touch')) sfx('click');
+});

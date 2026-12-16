@@ -1309,6 +1309,12 @@ function animPerson(P, dt, mode, spd) {
     set(AR.elbow, -0.12);
     set(P.spine, Math.sin(P.ph) * 0.015);
   }
+  // only the bike and lying poses spread the legs sideways: every other pose brings them back
+  // together, or they stay splayed after a ride or a fall
+  if (mode !== 'ride' && mode !== 'lie') {
+    L.g.rotation.z -= L.g.rotation.z * k;
+    R.g.rotation.z -= R.g.rotation.z * k;
+  }
   // skirts flare with the legs, eyes blink now and then (and stay shut when knocked out)
   const swing = Math.max(Math.abs(L.g.rotation.x), Math.abs(R.g.rotation.x));
   P.skirtG.scale.z = 1 + Math.min(0.8, swing * 0.9);
@@ -1325,183 +1331,918 @@ function animPerson(P, dt, mode, spd) {
 }
 
 /* ---------------- pedestrians ---------------- */
+/* People walk the sidewalk loops around the blocks, each at their own pace and distance from the kerb,
+   in both directions: some in pairs, some jogging, some glued to their phone. They stop to take a call,
+   chat or look at shop windows, wait at crossings until the traffic has a red light, run from danger or
+   cower, get knocked down and climb back up. Police officers on foot chase you and walk back to their
+   car. All the walking stays on sidewalks and crossings. */
 const PEDS = [];
 const PED_GROUP = new THREE.Group();
 scene.add(PED_GROUP);
-function spawnPed(fx, fz) {
-  // pick a sidewalk loop near the focus point, but not right on top of it
-  const near = PED_BLOCKS.filter((b) => {
-    const d = Math.hypot((b.x0 + b.x1) / 2 - fx, (b.z0 + b.z1) / 2 - fz);
-    return d < 170 && d > 25;
-  });
-  if (!near.length) return;
-  const b = pick(near);
-  const corners = [
+const TR_CS = [
+  [1, 1],
+  [-1, 1],
+  [-1, -1],
+  [1, -1],
+]; // inward direction at each loop corner
+const TR_PT = { x: 0, z: 0 };
+const TR_OPTS = [];
+let TR_BLOCKMAP = null,
+  TR_hazT = 0;
+// share of the usual crowd and traffic out at this hour
+function TR_timeFactor() {
+  const h = typeof S !== 'undefined' && S.time !== undefined ? S.time : 12;
+  return h < 5 || h > 23.5 ? 0.35 : h < 6.5 || h > 22 ? 0.6 : 1;
+}
+function TR_blockAt(i, j) {
+  if (!TR_BLOCKMAP) {
+    TR_BLOCKMAP = new Map();
+    for (const b of PED_BLOCKS) TR_BLOCKMAP.set(b.i * 1000 + b.j, b);
+  }
+  return TR_BLOCKMAP.get(i * 1000 + j) || null;
+}
+function TR_cornersOf(b) {
+  return [
     [b.x0, b.z0],
     [b.x1, b.z0],
     [b.x1, b.z1],
     [b.x0, b.z1],
   ];
+}
+const TR_pedZoneOK = (b) => zone(b.i, b.j) !== 'airport';
+// the walking point at loop corner ci for this person (their own distance from the kerb), kept off the fountain
+function TR_cornerPt(p, ci) {
+  const c = p.corners[ci],
+    s = TR_CS[ci];
+  let x = c[0] + s[0] * p.ins,
+    z = c[1] + s[1] * p.ins;
+  if (typeof PARK !== 'undefined' && PARK.fountain) {
+    const fp = PARK.fountain.position,
+      r = 18.4;
+    const dx = x - fp.x,
+      dz = z - fp.z,
+      d = Math.hypot(dx, dz);
+    if (d < r && d > 0.01) {
+      x = fp.x + (dx / d) * r;
+      z = fp.z + (dz / d) * r;
+    }
+  }
+  TR_PT.x = x;
+  TR_PT.z = z;
+  return TR_PT;
+}
+function TR_newPed(P, x, z, b, o) {
+  const p = Object.assign(
+    {
+      P,
+      x,
+      z,
+      y: groundAt(x, z),
+      vy: 0,
+      b,
+      corners: TR_cornersOf(b),
+      ci: 0,
+      dir: 1,
+      h: 0,
+      spd: rand(1.1, 1.6),
+      state: 'walk',
+      t: 0,
+      idleT: rand(8, 30),
+      vx: 0,
+      vz: 0,
+      hp: 100,
+    },
+    o,
+  );
+  TR_pedInit(p);
+  P.root.position.set(p.x, p.y, p.z);
+  PED_GROUP.add(P.root);
+  PEDS.push(p);
+  return p;
+}
+// people made elsewhere (carjacked drivers, officers) get the extra fields lazily
+function TR_pedInit(p) {
+  if (p.dir === undefined) p.dir = 1;
+  if (p.ins === undefined) p.ins = rand(-0.6, 1.2);
+  if (!p.kind) p.kind = 'walk';
+  p.pw = 0;
+  p.pk = null;
+  p.ls = null;
+  p.seed = Math.random() * 10;
+  p.thx = p.x;
+  p.thz = p.z;
+  p.noCross = 0;
+}
+function spawnPed(fx, fz) {
+  // pick a sidewalk loop near the focus point, but not right on top of it, and out of sight when close
+  const near = PED_BLOCKS.filter((b) => {
+    const d = Math.hypot((b.x0 + b.x1) / 2 - fx, (b.z0 + b.z1) / 2 - fz);
+    return d < 125 && TR_pedZoneOK(b);
+  });
+  if (!near.length) return;
+  const b = pick(near);
+  const zn = zone(b.i, b.j);
+  if ((zn === 'industrial' || zn === 'suburb') && Math.random() < 0.45) return;
+  const corners = TR_cornersOf(b);
   const ci = randi(0, 3),
     nc = (ci + 1) % 4,
     t = Math.random();
   const x = lerp(corners[ci][0], corners[nc][0], t),
     z = lerp(corners[ci][1], corners[nc][1], t);
-  if (d2(x, z, fx, fz) < 30 * 30) return;
-  const P = makePerson(randomLook());
-  P.root.position.set(x, CURB, z);
-  PED_GROUP.add(P.root);
-  PEDS.push({
-    P,
-    x,
-    z,
-    y: CURB,
-    vy: 0,
-    b,
-    corners,
-    ci: nc,
-    dir: 1,
-    h: 0,
-    spd: rand(1.1, 1.6),
-    state: 'walk',
-    t: 0,
-    idleT: rand(8, 30),
-    vx: 0,
-    vz: 0,
-    hp: 100,
-  });
+  const dd = Math.hypot(x - fx, z - fz);
+  if (dd < 30) return;
+  if (dd < 90 && typeof TR_inView === 'function' && TR_inView(x, z, 0.35)) return;
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  const r = Math.random();
+  const o = { dir, ci: dir > 0 ? nc : ci };
+  if (r < 0.1) Object.assign(o, { kind: 'jog', spd: rand(2.6, 3.3) });
+  else if (r < 0.22) Object.assign(o, { kind: 'text', spd: rand(0.85, 1.1) });
+  else if (r < 0.3) Object.assign(o, { kind: 'slow', spd: rand(0.7, 0.95) });
+  const p = TR_newPed(makePerson(randomLook()), x, z, b, o);
+  p.h = Math.atan2(corners[p.ci][0] - x, corners[p.ci][1] - z);
+  // some people walk in pairs
+  if (p.kind === 'walk' && Math.random() < 0.2 && PEDS.length < Q().peds) {
+    const q = TR_newPed(makePerson(randomLook()), x, z, b, {
+      dir,
+      ci: p.ci,
+      spd: p.spd,
+      ins: p.ins < 0.3 ? p.ins + 0.75 : p.ins - 0.75,
+      lead: p,
+      h: p.h,
+    });
+    q.x -= Math.sin(p.h) * 0.3;
+    q.z -= Math.cos(p.h) * 0.3;
+    p.buddy = q;
+  }
 }
 function removePed(i) {
   const p = PEDS[i];
+  p.gone = true;
   PED_GROUP.remove(p.P.root);
   disposePerson(p.P);
   PEDS.splice(i, 1);
 }
-let pedPhase = 0;
+
+/* ---- poses layered over the base animation ---- */
+const TR_PHONE_GEO = new THREE.BoxGeometry(0.065, 0.13, 0.016);
+const TR_PHONE_MAT = new THREE.MeshStandardMaterial({ color: 0x1c1f24, roughness: 0.35, metalness: 0.4 });
+function TR_phone(p, on) {
+  if (!on && !p.phoneM) return;
+  if (!p.phoneM) {
+    p.phoneM = new THREE.Mesh(TR_PHONE_GEO, TR_PHONE_MAT);
+    p.phoneM.position.set(0, -RIG.fo - 0.03, 0.035);
+    p.P.armR.elbow.add(p.phoneM);
+  }
+  p.phoneM.visible = on;
+}
+function TR_mix(o, x, z, w) {
+  o.rotation.x += (x - o.rotation.x) * w;
+  if (z !== null) o.rotation.z += (z - o.rotation.z) * w;
+}
+// bend both legs so the feet stay planted with the hips at height hy and hz forward of the feet
+function TR_legIK(P, hy, hz, w) {
+  const t = RIG.thigh,
+    s = RIG.shin,
+    ay = 0.08;
+  const dy = hy - ay,
+    dz = -hz;
+  const D = clamp(Math.hypot(dy, dz), 0.12, t + s - 0.001);
+  const phi = Math.atan2(dz, dy);
+  const al = Math.acos(clamp((t * t + D * D - s * s) / (2 * t * D), -1, 1));
+  const be = Math.acos(clamp((t * t + s * s - D * D) / (2 * t * s), -1, 1));
+  TR_mix(P.legL.g, -(phi + al), null, w);
+  TR_mix(P.legR.g, -(phi + al), null, w);
+  TR_mix(P.legL.knee, Math.PI - be, null, w);
+  TR_mix(P.legR.knee, Math.PI - be, null, w);
+  P.body.position.y += (hy - RIG.hipY - P.body.position.y) * w;
+  P.body.position.z += (hz - P.body.position.z) * w;
+}
+function TR_pose(p, dt, mode, spd, kind) {
+  const P = p.P;
+  animPerson(P, dt, mode, spd);
+  if (kind) {
+    if (kind !== p.pk && p.pw > 0.05 && p.pk) p.pw = Math.max(0, p.pw - dt * 6);
+    else {
+      p.pk = kind;
+      p.pw = Math.min(1, p.pw + dt * 4);
+    }
+  } else p.pw = Math.max(0, p.pw - dt * 4);
+  if (p.pw <= 0) {
+    if (p.pk) {
+      P.head.rotation.set(0, 0, 0);
+      p.pk = null;
+    }
+    return;
+  }
+  const w = p.pw,
+    k = p.pk,
+    t = p.t + p.seed;
+  const AL = P.armL,
+    AR = P.armR;
+  let hx = 0,
+    hy = 0;
+  TR_phone(p, (k === 'phone' || k === 'text') && w > 0.6);
+  if (k === 'phone') {
+    TR_mix(AR.g, -0.2, -0.78, w);
+    TR_mix(AR.elbow, -2.65, null, w);
+    hx = 0.06;
+    hy = 0.12 + Math.sin(t * 0.6) * 0.12;
+  } else if (k === 'text') {
+    TR_mix(AL.g, -0.55, 0.18, w);
+    TR_mix(AR.g, -0.55, -0.18, w);
+    TR_mix(AL.elbow, -1.35, null, w);
+    TR_mix(AR.elbow, -1.35, null, w);
+    hx = 0.42;
+  } else if (k === 'chat') {
+    const a = Math.sin(t * 2.3) * 0.5 + Math.sin(t * 3.7) * 0.25;
+    const talk = Math.sin(t * 0.35) > 0; // take turns talking
+    TR_mix(AR.g, talk ? -0.45 + a * 0.35 : 0.05, -0.18, w);
+    TR_mix(AR.elbow, talk ? -1.2 + a * 0.3 : -0.2, null, w);
+    TR_mix(AL.g, talk ? -0.15 : 0.02, 0.12, w);
+    hx = Math.sin(t * 1.7) * 0.06;
+    hy = Math.sin(t * 0.45) * 0.1;
+  } else if (k === 'look') {
+    // window shopping, hands behind the back
+    TR_mix(AL.g, 0.38, 0.12, w);
+    TR_mix(AR.g, 0.38, -0.12, w);
+    TR_mix(AL.elbow, -0.7, null, w);
+    TR_mix(AR.elbow, -0.7, null, w);
+    hy = Math.sin(t * 0.5) * 0.45;
+    hx = 0.08;
+  } else if (k === 'wait') {
+    hy = Math.sin(t * 0.8) * 0.55;
+  } else if (k === 'gawk') {
+    TR_mix(AL.g, -0.85, 0.3, w);
+    TR_mix(AR.g, -0.85, -0.3, w);
+    TR_mix(AL.elbow, -2.1, null, w);
+    TR_mix(AR.elbow, -2.1, null, w);
+    hx = -0.05;
+  } else if (k === 'arrest') {
+    TR_mix(AR.g, -1.45, -0.1, w);
+    TR_mix(AR.elbow, -0.15, null, w);
+    TR_mix(AL.g, -0.3, 0.2, w);
+  } else if (k === 'cower') {
+    TR_legIK(P, 0.44 + Math.sin(t * 20) * 0.004, -0.14, w);
+    TR_mix(AL.g, -2.6, 0.55, w);
+    TR_mix(AR.g, -2.6, -0.55, w);
+    TR_mix(AL.elbow, -1.9, null, w);
+    TR_mix(AR.elbow, -1.9, null, w);
+    TR_mix(P.spine, 0.55, null, w);
+    hx = 0.4;
+  } else if (k === 'getup') {
+    // sit up from lying flat (hips stay put), then pull the feet in and push up to standing
+    const u = clamp(p.t / 1.3, 0, 1);
+    if (u < 0.45) {
+      const a = sstep(0, 1, u / 0.45),
+        tilt = (-Math.PI / 2) * (1 - a);
+      P.body.rotation.x = tilt;
+      P.body.position.y = 0.12 - RIG.hipY * Math.cos(tilt);
+      P.body.position.z = -RIG.hipY - RIG.hipY * Math.sin(tilt);
+      P.legL.g.rotation.x = P.legR.g.rotation.x = -Math.PI / 2 - tilt;
+      P.legL.knee.rotation.x = P.legR.knee.rotation.x = 0.12;
+      TR_mix(AL.g, 0.55 * a, 0.35, 1);
+      TR_mix(AR.g, 0.55 * a, -0.35, 1);
+      TR_mix(AL.elbow, -0.15, null, 1);
+      TR_mix(AR.elbow, -0.15, null, 1);
+      TR_mix(P.spine, 0.15 * a, null, 1);
+      hx = 0.25 * (1 - a);
+    } else {
+      const b = sstep(0, 1, (u - 0.45) / 0.55);
+      P.body.rotation.x = 0;
+      // hips swing forward over the feet first, then rise
+      const hz = -RIG.hipY * (1 - sstep(0, 0.55, b)),
+        hy = 0.12 + (RIG.hipY - 0.12) * sstep(0.25, 1, b);
+      TR_legIK(P, hy, hz, 1);
+      const m = Math.sin(Math.PI * b);
+      TR_mix(AL.g, 0.55 * (1 - b) - 0.7 * m, 0.25, 1);
+      TR_mix(AR.g, 0.55 * (1 - b) - 0.7 * m, -0.25, 1);
+      TR_mix(P.spine, 0.15 + 0.45 * m - 0.15 * b, null, 1);
+      hx = 0.2 * m;
+    }
+  }
+  P.head.rotation.x = hx * w;
+  P.head.rotation.y = hy * w;
+}
+
+/* ---- crossings ---- */
+function TR_pedCross(p) {
+  const b = p.b,
+    ci = p.ci;
+  const east = ci === 1 || ci === 2,
+    south = ci === 2 || ci === 3;
+  TR_OPTS.length = 0;
+  const hb = TR_blockAt(b.i + (east ? 1 : -1), b.j),
+    vb = TR_blockAt(b.i, b.j + (south ? 1 : -1));
+  if (hb && TR_pedZoneOK(hb)) TR_OPTS.push(0);
+  if (vb && TR_pedZoneOK(vb)) TR_OPTS.push(1);
+  if (!TR_OPTS.length) return false;
+  const o = pick(TR_OPTS);
+  let ax, az, bx, bz, nb, nci, rx, rz;
+  if (o === 0) {
+    nb = hb;
+    const s = east ? 1 : -1;
+    const edge = east ? b.x1 + 2 : b.x0 - 2,
+      far = east ? nb.x0 - 2 : nb.x1 + 2;
+    az = bz = south ? b.z1 + 2 - rand(0.7, 2.3) : b.z0 - 2 + rand(0.7, 2.3);
+    ax = edge - s * 0.8;
+    bx = far + s * 0.5;
+    rx = (edge + far) / 2;
+    rz = south ? b.z1 + 2 + HW : b.z0 - 2 - HW;
+    nci = east ? (ci === 1 ? 0 : 3) : ci === 0 ? 1 : 2;
+  } else {
+    nb = vb;
+    const s = south ? 1 : -1;
+    const edge = south ? b.z1 + 2 : b.z0 - 2,
+      far = south ? nb.z0 - 2 : nb.z1 + 2;
+    ax = bx = east ? b.x1 + 2 - rand(0.7, 2.3) : b.x0 - 2 + rand(0.7, 2.3);
+    az = edge - s * 0.8;
+    bz = far + s * 0.5;
+    rz = (edge + far) / 2;
+    rx = east ? b.x1 + 2 + HW : b.x0 - 2 - HW;
+    nci = south ? (ci === 3 ? 0 : 1) : ci === 0 ? 3 : 2;
+  }
+  const n = nearestNode(rx, rz);
+  p.cross = {
+    ax,
+    az,
+    bx,
+    bz,
+    nb,
+    nci,
+    ns: o === 0, // crossing a north-south road: safe while north-south traffic has red
+    node: n && Math.abs(n.x - rx) < 2 && Math.abs(n.z - rz) < 2 ? n : null,
+    road: onRoad((ax + bx) / 2, (az + bz) / 2),
+    len: Math.hypot(bx - ax, bz - az),
+  };
+  p.state = 'waitx';
+  p.t = 0;
+  return true;
+}
+function TR_crossSafe(p, now) {
+  const c = p.cross;
+  if (!c.road) return true;
+  const n = c.node;
+  if (n && n.nb.length >= 3) {
+    const need = (c.len / Math.max(1.3, p.spd * 1.15)) * 0.8;
+    if (lightState(n, c.ns, now) !== 'r' || lightState(n, c.ns, now + need) !== 'r') return false;
+  }
+  // nothing bearing down on the crossing, lights or not
+  const mx = (c.ax + c.bx) / 2,
+    mz = (c.az + c.bz) / 2;
+  for (const v of VEHICLES) {
+    const sp = v.speed;
+    if (sp < 1.5) continue;
+    const dx = mx - v.pos.x,
+      dz = mz - v.pos.z,
+      d = Math.hypot(dx, dz);
+    if (d > 50) continue;
+    if (d < 9 || ((dx * v.vel.x + dz * v.vel.z) / (d * sp) > 0.55 && d / sp < 5)) return false;
+  }
+  return true;
+}
+
+/* ---- reacting to danger ---- */
+function TR_scare(p, v, tca) {
+  p.thx = v ? v.pos.x : p.thx;
+  p.thz = v ? v.pos.z : p.thz;
+  if (p.lead && !p.lead.gone) p.lead = null;
+  if (v && tca < 0.65) {
+    // dive out of the way, sideways from the car's path
+    const sp = v.speed || 1,
+      ux = v.vel.x / sp,
+      uz = v.vel.z / sp;
+    const side = (p.x - v.pos.x) * -uz + (p.z - v.pos.z) * ux >= 0 ? 1 : -1;
+    p.vx = -uz * side * 5.5;
+    p.vz = ux * side * 5.5;
+    p.state = 'dodge';
+  } else p.state = Math.random() < 0.55 ? 'flee' : 'cower';
+  p.t = 0;
+}
+function TR_pedDanger(p, threats) {
+  for (const v of threats) {
+    const rx = p.x - v.pos.x,
+      rz = p.z - v.pos.z;
+    if (rx * rx + rz * rz > 40 * 40 || Math.abs(p.y - v.pos.y) > 3) continue;
+    const ux = v.vel.x,
+      uz = v.vel.z,
+      s2 = ux * ux + uz * uz;
+    const tca = (rx * ux + rz * uz) / s2;
+    // ordinary traffic watches out for people, so only a really close call makes anyone jump
+    const calm = v.ai && v.driver === 'ai' && v.ai.mode === 'traffic';
+    if (tca < 0 || tca > (calm ? 0.8 : 1.7)) continue;
+    const mx = rx - ux * tca,
+      mz = rz - uz * tca;
+    if (mx * mx + mz * mz < 2.1 * 2.1) {
+      TR_scare(p, v, tca);
+      return true;
+    }
+  }
+  return false;
+}
+// burning cars send everyone nearby running
+function TR_pedHazards() {
+  for (const v of VEHICLES) {
+    if (!(v.burn > 0)) continue;
+    for (const p of PEDS) {
+      if (p.cop || p.state === 'knocked' || p.state === 'flee' || p.state === 'getup') continue;
+      if (d2(p.x, p.z, v.pos.x, v.pos.z) < 26 * 26) {
+        p.thx = v.pos.x;
+        p.thz = v.pos.z;
+        p.state = 'flee';
+        p.t = 0;
+      }
+    }
+  }
+}
+// which way round the loop leads away from the threat
+function TR_fleeDir(p) {
+  const a = TR_cornerPt(p, p.ci);
+  const da = d2(a.x, a.z, p.thx, p.thz);
+  const back = (p.ci - p.dir + 4) % 4;
+  const b = TR_cornerPt(p, back);
+  if (d2(b.x, b.z, p.thx, p.thz) > da + 4) {
+    p.dir = -p.dir;
+    p.ci = back;
+  }
+}
+// nearest point on the loop (for people who end up off it, like a driver dragged out of a car)
+function TR_loopPoint(p) {
+  const b = p.b;
+  let x = clamp(p.x, b.x0, b.x1),
+    z = clamp(p.z, b.z0, b.z1);
+  if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) {
+    // inside the block: head for the nearest edge
+    const e0 = x - b.x0,
+      e1 = b.x1 - x,
+      e2 = z - b.z0,
+      e3 = b.z1 - z;
+    const m = Math.min(e0, e1, e2, e3);
+    if (m === e0) x = b.x0;
+    else if (m === e1) x = b.x1;
+    else if (m === e2) z = b.z0;
+    else z = b.z1;
+  }
+  TR_PT.x = x;
+  TR_PT.z = z;
+  return TR_PT;
+}
+function TR_offLoop(p) {
+  const b = p.b;
+  if (!b) return false;
+  const inX = p.x > b.x0 - 2.2 && p.x < b.x1 + 2.2,
+    inZ = p.z > b.z0 - 2.2 && p.z < b.z1 + 2.2;
+  const onEdge =
+    inX &&
+    inZ &&
+    (Math.abs(p.x - b.x0) < 2.2 ||
+      Math.abs(p.x - b.x1) < 2.2 ||
+      Math.abs(p.z - b.z0) < 2.2 ||
+      Math.abs(p.z - b.z1) < 2.2);
+  return !onEdge;
+}
+
 function updatePeds(dt, fx, fz, threats) {
-  const want = Q().peds;
+  const now = typeof T === 'number' ? T : 0;
+  // fewer people out late at night, and they hurry in the rain
+  const want = Math.round(Q().peds * TR_timeFactor());
+  const wet = typeof WEATHER !== 'undefined' ? WEATHER.wet || 0 : 0;
   if (PEDS.length < want && Math.random() < 0.3) spawnPed(fx, fz);
+  if ((TR_hazT -= dt) <= 0) {
+    TR_hazT = 0.5;
+    TR_pedHazards();
+  }
+  const plFoot = typeof PL !== 'undefined' && PL.state === 'foot' && !PL.indoor;
   for (let i = PEDS.length - 1; i >= 0; i--) {
     const p = PEDS[i];
+    if (p.pw === undefined) TR_pedInit(p);
     const dd = d2(p.x, p.z, fx, fz);
-    if (dd > 230 * 230 && p.state !== 'chase') {
+    // keep the crowd around you: people far behind you quietly go home
+    const gone =
+      dd > 140 * 140 && !p.cop && (dd > 230 * 230 || ((i + pedPhase) % 8 === 0 && !TR_inView(p.x, p.z, 0.2)));
+    if (gone || dd > 400 * 400) {
       removePed(i);
       continue;
     }
     p.t += dt;
+    if (p.state !== p.ls) {
+      // entering a new state (also when other code sets one)
+      if (p.state === 'flee') {
+        if (p.ls === null || p.thx === undefined) {
+          p.thx = fx;
+          p.thz = fz;
+        }
+        p.fleeSpd = rand(4.2, 5.6);
+        p.fleeT = rand(6, 10);
+        if (!TR_offLoop(p)) TR_fleeDir(p);
+      } else if (p.state === 'cower') p.cowerT = rand(2.5, 5);
+      p.ls = p.state;
+    }
     let mode = 'idle',
-      spd = 0;
-    if (p.state === 'knocked') {
+      spd = 0,
+      pose = null,
+      tx,
+      tz;
+    const st = p.state;
+    if (st === 'knocked') {
       p.x += p.vx * dt;
       p.z += p.vz * dt;
       p.vy -= GRAV * dt;
       p.y += p.vy * dt;
-      const g = groundAt(p.x, p.z);
-      if (p.y < g) {
+      p.h += (p.spin || 0) * dt;
+      if (collideCircle(p, 0.3, p.y, 0.6)) {
+        p.vx *= 0.3;
+        p.vz *= 0.3;
+      }
+      let g = groundAt(p.x, p.z);
+      const inSea = isWater(p.x, p.z);
+      if (inSea) g = WATER_Y - 0.75;
+      if (p.y <= g) {
         p.y = g;
-        p.vy = 0;
-        p.vx *= 0.85;
-        p.vz *= 0.85;
+        if (p.vy < -4) p.vy = -p.vy * 0.22;
+        else p.vy = 0;
+        const fr = Math.exp(-7 * dt);
+        p.vx *= fr;
+        p.vz *= fr;
+        p.spin = (p.spin || 0) * fr;
       }
       mode = 'lie';
-      if (p.t > 3.5) {
-        p.state = 'flee';
+      if (p.t > (p.down || 3.5)) {
+        if (inSea) {
+          if (dd > 30 * 30 || !TR_inView(p.x, p.z, 0.2)) {
+            removePed(i);
+            continue;
+          }
+        } else {
+          p.state = p.ls = 'getup';
+          p.t = 0;
+          p.pw = 1;
+          p.pk = 'getup';
+        }
+      }
+    } else if (st === 'getup') {
+      pose = 'getup';
+      p.y += (groundAt(p.x, p.z) - p.y) * Math.min(1, dt * 10);
+      if (p.t > 1.3) {
+        p.P.body.rotation.x = 0;
+        p.pk = null;
+        p.pw = 0;
+        p.state = p.cop ? 'chase' : 'flee';
         p.t = 0;
       }
-    } else if (p.state === 'cower') {
-      mode = 'sit';
-      if (p.t > 4) {
-        p.state = 'flee';
+    } else if (st === 'cower') {
+      pose = 'cower';
+      const want = Math.atan2(p.thx - p.x, p.thz - p.z);
+      p.h += wrapA(want - p.h) * Math.min(1, dt * 5);
+      if (p.t > p.cowerT) {
+        p.state = d2(p.x, p.z, p.thx, p.thz) < 20 * 20 ? 'flee' : 'walk';
+        p.t = 0;
+      }
+    } else if (st === 'dodge') {
+      mode = 'run';
+      spd = 5.5;
+      p.x += p.vx * dt;
+      p.z += p.vz * dt;
+      p.h += wrapA(Math.atan2(p.vx, p.vz) - p.h) * Math.min(1, dt * 10);
+      if (p.t > 0.5) {
+        p.state = Math.random() < 0.5 ? 'cower' : 'flee';
         p.t = 0;
       }
     } else {
-      let tx, tz;
-      if (p.state === 'flee' || p.state === 'chase') {
-        const away = p.state === 'flee' ? 1 : -1;
-        const ang = Math.atan2(p.x - fx, p.z - fz) * 1;
-        tx = p.x + Math.sin(ang) * 10 * away;
-        tz = p.z + Math.cos(ang) * 10 * away;
-        spd = p.state === 'flee' ? 5.5 : 5.2;
+      let faceH = null;
+      if (p.cop && (st === 'chase' || st === 'return')) {
+        const car = p.car;
+        const wanted = typeof WANTED !== 'undefined' && WANTED.level > 0;
+        const pd = Math.hypot(fx - p.x, fz - p.z);
+        if (st === 'chase') {
+          if (!wanted) p.state = 'return';
+          else if (plFoot) {
+            p.lostT = 0;
+            if (pd > 1.25) {
+              tx = fx;
+              tz = fz;
+              spd = pd < 6 ? Math.min(p.spd, 4.4) : p.spd;
+              mode = 'run';
+            } else {
+              faceH = Math.atan2(fx - p.x, fz - p.z);
+              pose = 'arrest';
+            }
+          } else {
+            // you got into a vehicle: give it a moment, then head back
+            p.lostT = (p.lostT || 0) + dt;
+            faceH = Math.atan2(fx - p.x, fz - p.z);
+            if (p.lostT > 2.5 || pd > 30) p.state = 'return';
+          }
+          if (pd > 60) p.state = 'return';
+        }
+        if (p.state === 'return') {
+          if (wanted && plFoot && pd < 22) p.state = 'chase';
+          else if (!car || car.dead || !VEHICLES.includes(car) || car.driver !== 'ai') {
+            p.state = 'walk';
+            p.ci = 0;
+            p.b = nearestPedBlock(p.x, p.z);
+            p.corners = TR_cornersOf(p.b);
+          } else {
+            const side = (car.def.wid || 1.8) / 2 + 0.7;
+            const dx = car.pos.x - Math.cos(car.h) * side,
+              dz = car.pos.z + Math.sin(car.h) * side;
+            if (d2(p.x, p.z, dx, dz) < 1.6 * 1.6 || p.t > 40) {
+              if (car.ai) car.ai.out = Math.max(0, (car.ai.out || 1) - 1);
+              removePed(i);
+              continue;
+            }
+            tx = dx;
+            tz = dz;
+            spd = d2(p.x, p.z, dx, dz) > 4 * 4 ? 3.8 : 1.5;
+            mode = spd > 3 ? 'run' : 'walk';
+          }
+        }
+      } else if (st === 'flee') {
+        if (TR_offLoop(p)) {
+          TR_loopPoint(p);
+          tx = TR_PT.x;
+          tz = TR_PT.z;
+          if (d2(p.x, p.z, tx, tz) < 1) TR_fleeDir(p);
+        } else {
+          const c = TR_cornerPt(p, p.ci);
+          tx = c.x;
+          tz = c.z;
+          if (d2(p.x, p.z, tx, tz) < 0.8) {
+            p.ci = (p.ci + p.dir + 4) % 4;
+            TR_fleeDir(p);
+          }
+        }
+        spd = p.fleeSpd || 5;
         mode = 'run';
-        if (p.state === 'flee' && p.t > 8) {
-          p.state = 'walk';
+        if (p.t > (p.fleeT || 8)) {
+          if (p.cop) p.state = 'chase';
+          else {
+            p.state = 'walk';
+            p.idleT = rand(15, 40);
+            if (p.kind !== 'jog' && Math.random() < 0.4) {
+              // shaken: stop and call someone about it
+              p.state = 'idle';
+              p.act = 'phone';
+              p.actT = rand(5, 10);
+            }
+          }
           p.t = 0;
         }
-      } else if (p.state === 'idle') {
-        mode = 'idle';
-        if (p.t > 4) {
+      } else if (st === 'idle') {
+        pose = p.act || null;
+        if (p.act === 'chat') {
+          const q = p.partner;
+          if (!q || q.gone || q.state !== 'idle' || q.act !== 'chat') p.t = 1e9;
+          else faceH = Math.atan2(q.x - p.x, q.z - p.z);
+        } else if (p.faceH !== undefined) faceH = p.faceH;
+        if (p.t > (p.actT || 4)) {
+          p.state = 'walk';
+          p.act = null;
+          p.faceH = undefined;
+          p.t = 0;
+        }
+      } else if (st === 'waitx') {
+        const c = p.cross;
+        if (!c) p.state = 'walk';
+        else if (d2(p.x, p.z, c.ax, c.az) > 0.35 * 0.35) {
+          tx = c.ax;
+          tz = c.az;
+          spd = Math.min(p.spd, 1.4);
+          mode = 'walk';
+        } else {
+          pose = 'wait';
+          faceH = Math.atan2(c.bx - c.ax, c.bz - c.az);
+          if (p.t > 0.4 && (p.t * 4) % 1 < dt * 4 + 0.001) {
+            if (TR_crossSafe(p, now)) {
+              p.state = 'cross';
+              p.t = 0;
+            } else if (p.t > 45) {
+              p.state = 'walk';
+              p.cross = null;
+              p.ci = (p.ci + p.dir + 4) % 4;
+            }
+          }
+        }
+      } else if (st === 'cross') {
+        const c = p.cross;
+        tx = c.bx;
+        tz = c.bz;
+        spd = Math.max(1.35, p.spd) * 1.15;
+        mode = p.kind === 'jog' ? 'run' : 'walk';
+        if (p.t > 2 && c.node && c.node.nb.length >= 3 && lightState(c.node, c.ns, now) !== 'r') {
+          spd = 3.6; // the light changed: hurry
+          mode = 'run';
+        }
+        if (d2(p.x, p.z, tx, tz) < 0.5 * 0.5) {
+          p.b = c.nb;
+          p.corners = TR_cornersOf(c.nb);
+          p.ci = c.nci;
+          p.cross = null;
+          p.noCross = 2;
           p.state = 'walk';
           p.t = 0;
         }
       } else {
-        const c = p.corners[p.ci];
-        tx = c[0];
-        tz = c[1];
-        spd = p.spd;
-        mode = 'walk';
-        if (d2(p.x, p.z, tx, tz) < 0.8) {
-          if (Math.random() < 0.2) {
-            // cross the road to the next block
-            const ni = p.b.i + (p.ci === 1 || p.ci === 2 ? 1 : -1),
-              nj = p.b.j;
-            const nb = PED_BLOCKS.find((q) => q.i === ni && q.j === nj);
-            if (nb) {
-              p.b = nb;
-              p.corners = [
-                [nb.x0, nb.z0],
-                [nb.x1, nb.z0],
-                [nb.x1, nb.z1],
-                [nb.x0, nb.z1],
-              ];
-              p.ci = p.ci === 1 ? 0 : p.ci === 2 ? 3 : p.ci === 0 ? 1 : 2;
-            } else p.ci = (p.ci + 1) % 4;
-          } else p.ci = (p.ci + 1) % 4;
-        }
-        p.idleT -= dt;
-        if (p.idleT < 0) {
-          p.idleT = rand(10, 40);
-          p.state = 'idle';
-          p.t = 0;
+        // walking the loop (or keeping up with a friend)
+        if (st !== 'walk') p.state = 'walk';
+        const L = p.lead;
+        if (L && (L.gone || d2(L.x, L.z, p.x, p.z) > 12 * 12 || L.state === 'flee')) p.lead = null;
+        if (p.lead && L.state !== 'cross' && L.state !== 'waitx' && L.b !== p.b) p.lead = null;
+        if (p.lead) {
+          const hurt =
+            L.state === 'knocked' || L.state === 'getup' || L.state === 'cower' || L.state === 'dodge';
+          if (hurt) {
+            // a friend went down: stop and stare
+            pose = 'gawk';
+            faceH = Math.atan2(L.x - p.x, L.z - p.z);
+          } else if (
+            L.state === 'idle' ||
+            (L.state === 'waitx' && L.cross && d2(L.x, L.z, L.cross.ax, L.cross.az) < 0.3)
+          ) {
+            // friends stop together and talk
+            if (d2(L.x, L.z, p.x, p.z) < 1.6 * 1.6) {
+              pose = L.state === 'idle' ? 'chat' : 'wait';
+              faceH = L.state === 'idle' ? Math.atan2(L.x - p.x, L.z - p.z) : L.h;
+              if (L.state === 'idle' && L.act !== 'chat' && L.act !== 'phone') {
+                L.act = 'chat';
+                L.partner = p;
+              }
+            } else {
+              tx = L.x;
+              tz = L.z;
+              spd = 1.2;
+              mode = 'walk';
+            }
+          } else {
+            // walk beside them
+            const f = Math.sin(L.h),
+              c = Math.cos(L.h),
+              side = p.ins > L.ins ? 1 : -1;
+            tx = L.x - c * 0.75 * side + f * 1.2;
+            tz = L.z + f * 0.75 * side + c * 1.2;
+            const ahead = (p.x - L.x) * f + (p.z - L.z) * c;
+            const ls = L.state === 'cross' ? Math.max(1.35, L.spd) * 1.15 : L.spd;
+            spd = clamp(ls * (1 - ahead * 0.6), ls * 0.5, ls * 1.6);
+            mode = 'walk';
+          }
+          p.b = L.b;
+          p.corners = L.corners;
+          p.ci = L.ci;
+          p.dir = L.dir;
+        } else {
+          // off the sidewalk (dived out of the way, dragged out of a car): straight back onto it
+          const off = TR_offLoop(p);
+          const c = off ? TR_loopPoint(p) : TR_cornerPt(p, p.ci);
+          tx = c.x;
+          tz = c.z;
+          spd = p.spd * (1 + wet * 0.3);
+          mode = p.kind === 'jog' ? 'run' : 'walk';
+          if (p.kind === 'text' && wet < 0.4) pose = 'text';
+          if (!off && d2(p.x, p.z, tx, tz) < 0.6 * 0.6) {
+            const crossChance = p.kind === 'jog' ? 0.45 : 0.3;
+            if (p.noCross > 0) p.noCross--;
+            if (!(p.noCross === 0 && Math.random() < crossChance && TR_pedCross(p)))
+              p.ci = (p.ci + p.dir + 4) % 4;
+          }
+          // stop for a moment now and then
+          p.idleT -= dt;
+          if (p.idleT < 0 && p.kind !== 'jog' && !onRoad(p.x, p.z)) {
+            p.idleT = rand(14, 45);
+            TR_pedIdle(p);
+          }
         }
       }
+      // turn toward where we are going, steering around people in the way
       if (tx !== undefined) {
-        const want = Math.atan2(tx - p.x, tz - p.z);
-        p.h += wrapA(want - p.h) * Math.min(1, dt * 8);
-        p.x += Math.sin(p.h) * spd * dt;
-        p.z += Math.cos(p.h) * spd * dt;
-      }
-      // dodge cars coming at us
-      for (const v of threats) {
-        const sp = Math.hypot(v.vel.x, v.vel.z);
-        if (sp < 4) continue;
-        const rx = p.x - v.pos.x,
-          rz = p.z - v.pos.z,
-          dist = Math.hypot(rx, rz);
-        if (dist < 12 && (rx * v.vel.x + rz * v.vel.z) / (dist * sp) > 0.75 && p.state === 'walk') {
-          p.state = Math.random() < 0.5 ? 'flee' : 'cower';
-          p.t = 0;
+        let ux = tx - p.x,
+          uz = tz - p.z;
+        const ul = Math.hypot(ux, uz) || 1;
+        ux /= ul;
+        uz /= ul;
+        let ax = 0,
+          az = 0;
+        for (const q of PEDS) {
+          if (q === p || q.state === 'knocked') continue;
+          const rx = q.x - p.x,
+            rz = q.z - p.z;
+          if (Math.abs(rx) > 1.8 || Math.abs(rz) > 1.8) continue;
+          const d = Math.hypot(rx, rz) || 0.01;
+          if (d < 0.55) {
+            // too close: step apart
+            const push = (0.55 - d) * 0.5;
+            p.x -= (rx / d) * push;
+            p.z -= (rz / d) * push;
+          }
+          const fwd = (rx * ux + rz * uz) / d;
+          if (fwd > 0.3 && d < 1.8 && q !== p.lead && q.lead !== p) {
+            // keep right of someone ahead
+            const w = ((1.8 - d) / 1.8) * fwd;
+            ax += -uz * w * 0.9 - (rx / d) * w * 0.4;
+            az += ux * w * 0.9 - (rz / d) * w * 0.4;
+          }
         }
+        if (plFoot) {
+          const rx = PL.x - p.x,
+            rz = PL.z - p.z,
+            d = Math.hypot(rx, rz) || 0.01;
+          if (d < 2 && (rx * ux + rz * uz) / d > 0.2) {
+            ax -= (rx / d) * 0.8 - uz * 0.4;
+            az -= (rz / d) * 0.8 + ux * 0.4;
+          }
+        }
+        const want = Math.atan2(ux + ax, uz + az);
+        p.h += wrapA(want - p.h) * Math.min(1, dt * (mode === 'run' ? 10 : 7));
+        // slow down a little while turning hard
+        const turnSlow = 1 - Math.min(0.5, Math.abs(wrapA(want - p.h)) * 0.4);
+        p.x += Math.sin(p.h) * spd * turnSlow * dt;
+        p.z += Math.cos(p.h) * spd * turnSlow * dt;
+      } else if (faceH !== null) p.h += wrapA(faceH - p.h) * Math.min(1, dt * 5);
+      // dodge cars coming at us
+      if (!p.cop && p.state !== 'flee' && TR_pedDanger(p, threats)) {
+        // nearby friends react too
+        if (p.buddy && !p.buddy.gone && p.buddy.state === 'walk') TR_scare(p.buddy, null, 1);
       }
       collideCircle(p, 0.3, p.y, 1.7);
       const g = groundAt(p.x, p.z);
-      p.y += (g - p.y) * Math.min(1, dt * 12);
+      p.y += (g - p.y) * Math.min(1, dt * 14);
     }
     p.P.root.position.set(p.x, p.y, p.z);
     p.P.root.rotation.y = p.h;
     setPersonOutline(p.P, dd < 45 * 45);
     // animate near peds every frame, far ones every other frame
-    if (dd < 70 * 70 || (i + pedPhase) % 2 === 0) animPerson(p.P, dd < 70 * 70 ? dt : dt * 2, mode, spd);
+    if (dd < 70 * 70 || (i + pedPhase) % 2 === 0) {
+      const adt = dd < 70 * 70 ? dt : dt * 2;
+      if (pose || p.pw > 0) TR_pose(p, adt, mode, spd, pose);
+      else animPerson(p.P, adt, mode, spd);
+    }
   }
   pedPhase++;
 }
+let pedPhase = 0;
+// pick something to do while standing still
+function TR_pedIdle(p) {
+  p.state = 'idle';
+  p.t = 0;
+  p.faceH = undefined;
+  // someone to talk to?
+  if (Math.random() < 0.45) {
+    for (const q of PEDS) {
+      if (q === p || q.cop || q.state !== 'walk' || q.lead || q.kind === 'jog') continue;
+      if (d2(q.x, q.z, p.x, p.z) < 3.5 * 3.5) {
+        const T2 = rand(8, 18);
+        p.act = q.act = 'chat';
+        p.partner = q;
+        q.partner = p;
+        p.actT = q.actT = T2;
+        q.state = 'idle';
+        q.t = 0;
+        return;
+      }
+    }
+  }
+  const r = Math.random();
+  if (r < 0.4) {
+    p.act = 'phone';
+    p.actT = rand(5, 14);
+  } else if (r < 0.75) {
+    // look at the shop windows: face away from the road
+    p.act = 'look';
+    p.actT = rand(3, 8);
+    const b = p.b,
+      e0 = Math.abs(p.x - b.x0),
+      e1 = Math.abs(p.x - b.x1),
+      e2 = Math.abs(p.z - b.z0),
+      e3 = Math.abs(p.z - b.z1);
+    const m = Math.min(e0, e1, e2, e3);
+    p.faceH = m === e0 ? Math.PI / 2 : m === e1 ? -Math.PI / 2 : m === e2 ? 0 : Math.PI;
+  } else {
+    p.act = 'wait';
+    p.actT = rand(2, 5);
+  }
+}
 function knockPed(p, vx, vz, power) {
   if (p.state === 'knocked') return false;
-  p.state = 'knocked';
+  if (p.pw === undefined) TR_pedInit(p);
+  p.state = p.ls = 'knocked';
   p.t = 0;
   p.vx = vx * 0.7;
   p.vz = vz * 0.7;
   p.vy = 3 + power * 0.25;
+  p.spin = rand(-1, 1) * Math.min(8, power * 0.4);
+  p.down = clamp(2.2 + power * 0.12, 2.5, 6.5);
   p.hp -= power * 5;
+  p.lead = null;
+  p.thx = p.x - vx;
+  p.thz = p.z - vz;
   if (typeof sfx === 'function') sfx('thud');
+  // people around stop and stare, or back away
+  for (const q of PEDS) {
+    if (q === p || q.cop || (q.state !== 'walk' && q.state !== 'idle' && q.state !== 'waitx')) continue;
+    if (d2(q.x, q.z, p.x, p.z) > 18 * 18 || Math.random() < 0.35) continue;
+    q.state = 'idle';
+    q.act = 'gawk';
+    q.actT = rand(2.5, 5);
+    q.faceH = Math.atan2(p.x - q.x, p.z - q.z);
+    q.t = 0;
+  }
   return true;
 }

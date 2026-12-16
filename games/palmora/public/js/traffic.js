@@ -1,8 +1,26 @@
-/* Palmora traffic and police: AI drivers follow lanes on the road grid, stop at red lights and brake for
-   anything in front of them. Police chase you when you have a wanted level and try to bust you. */
+/* Palmora traffic and police. AI drivers plan a route over the road grid one junction ahead, pick the
+   right lane for the next turn (right turns from the kerb lane, left turns from the inner lane), signal,
+   follow the lane with pure-pursuit steering, keep a safe gap to whatever is on their path, stop at red
+   lights and for people on crossings, yield to oncoming traffic when turning left, pull over for sirens
+   and go around stalled cars. Police chase what they last saw, box you in, get out on foot and give up
+   when they lose you. */
 'use strict';
 
 const LANES = [1.85, 5.2];
+const TR_IN = 1.85,
+  TR_OUT = 5.2;
+const TR_STOPD = 11.4; // stop line, measured from the junction centre (where the front bumper waits)
+const TR_CURVE = 10; // lanes end here and the turn curve starts
+const TR_NS = 14; // path samples used to look for obstacles
+const TR_SX = new Float32Array(TR_NS),
+  TR_SZ = new Float32Array(TR_NS),
+  TR_SD = new Float32Array(TR_NS);
+const TR_T = { x: 0, z: 0, dx: 0, dz: 1, err: 0 }; // scratch: pursuit target
+const TR_OB = { v: null, spd: 0, ped: false }; // scratch: what blocks the path
+const TR_CAMF = new THREE.Vector3();
+const TR_ROADPEDS = [];
+let TR_frameT = 0;
+
 function laneEnds(A, B, lane) {
   const dx = Math.sign(B.x - A.x),
     dz = Math.sign(B.z - A.z),
@@ -24,73 +42,363 @@ function chooseNext(fromId, atId) {
   const opts = n.nb.filter((x) => x !== fromId);
   return opts.length ? pick(opts) : fromId;
 }
-function extendPath(ai) {
-  const A = NODES[ai.from],
-    B = NODES[ai.to];
-  const C = NODES[chooseNext(ai.from, ai.to)];
-  const s1 = laneEnds(A, B, ai.lane),
-    s2 = laneEnds(B, C, ai.lane);
-  const turn = s1.dx !== s2.dx || s1.dz !== s2.dz;
-  const cx = turn ? B.x + (s1.rx + s2.rx) * ai.lane : (s1.ex + s2.sx) / 2,
-    cz = turn ? B.z + (s1.rz + s2.rz) * ai.lane : (s1.ez + s2.sz) / 2;
-  const uturn = s1.dx === -s2.dx && s1.dz === -s2.dz;
-  for (let k = 1; k <= 4; k++) {
-    const t = k / 5;
-    let x = (1 - t) * (1 - t) * s1.ex + 2 * (1 - t) * t * cx + t * t * s2.sx,
-      z = (1 - t) * (1 - t) * s1.ez + 2 * (1 - t) * t * cz + t * t * s2.sz;
-    if (uturn) {
-      x = B.x + s1.rx * ai.lane * Math.cos(t * Math.PI) + s1.dx * 4 * Math.sin(t * Math.PI);
-      z = B.z + s1.rz * ai.lane * Math.cos(t * Math.PI) + s1.dz * 4 * Math.sin(t * Math.PI);
-    }
-    ai.pts.push({ x, z, turn: turn || uturn });
+// most drivers carry straight on; turns are a little less common
+function TR_chooseNext(fromId, atId) {
+  const A = NODES[fromId],
+    B = NODES[atId];
+  if (A && B && Math.random() < 0.45) {
+    const s = nodeId(B.i + Math.sign(B.i - A.i), B.j + Math.sign(B.j - A.j));
+    if (B.nb.includes(s)) return s;
   }
-  ai.pts.push({ x: s2.sx, z: s2.sz });
-  ai.pts.push({ x: s2.ex, z: s2.ez, stop: { node: C, ns: s2.dx === 0 } });
-  ai.from = ai.to;
-  ai.to = C.id;
+  return chooseNext(fromId, atId);
 }
-function aiTarget(v) {
-  // follow the path: drop points we have passed, aim a little ahead
-  const ai = v.ai;
-  while (ai.pts.length && d2(v.pos.x, v.pos.z, ai.pts[0].x, ai.pts[0].z) < 5 * 5) ai.pts.shift();
-  while (ai.pts.length < 4) extendPath(ai);
-  return ai.pts[0];
+// 'S' straight, 'R' right, 'L' left, 'U' u-turn, from two axis directions
+function TR_turn(ax, az, bx, bz) {
+  const dot = ax * bx + az * bz;
+  if (dot > 0.5) return 'S';
+  if (dot < -0.5) return 'U';
+  return ax * bz - az * bx > 0 ? 'R' : 'L';
+}
+function TR_laneFor(turn, cur) {
+  return turn === 'S' ? cur : turn === 'L' ? TR_IN : TR_OUT;
+}
+const TR_TURNV = { S: 99, R: 5.2, L: 7, U: 3.6 };
+
+/* ---------------- route planning ---------------- */
+function TR_newAI(v, fromId, toId, mode) {
+  const ai = v.ai || (v.ai = {});
+  Object.assign(ai, {
+    mode: mode || ai.mode || 'traffic',
+    route: [fromId, toId],
+    k: 0,
+    pts: [],
+    pi: 0,
+    stops: [],
+    from: fromId,
+    to: toId,
+    off: 0,
+    offT: 0,
+    offHold: 0,
+    sig: 0,
+    sigT: 0,
+    turnV: 99,
+    turnLeft: 0,
+    stuck: 0,
+    blockT: 0,
+    wallT: 0,
+    rev: 0,
+    revN: 0,
+    obv: null,
+  });
+  if (ai.cruise === undefined) ai.cruise = rand(10, 14);
+  const r = ai.route;
+  r.push(TR_chooseNext(r[0], r[1]));
+  const A = NODES[r[0]],
+    B = NODES[r[1]],
+    C = NODES[r[2]];
+  const dx = Math.sign(B.x - A.x),
+    dz = Math.sign(B.z - A.z);
+  const t = TR_turn(dx, dz, Math.sign(C.x - B.x), Math.sign(C.z - B.z));
+  ai.laneEnd = TR_laneFor(t, pick(LANES));
+  ai.lane = ai.laneEnd;
+  ai.pts.push({
+    x: B.x - dx * TR_CURVE - dz * ai.laneEnd,
+    z: B.z - dz * TR_CURVE + dx * ai.laneEnd,
+  });
+  ai.stops.push({ n: B, ns: dx === 0, dx, dz, turn: t });
+  return ai;
+}
+function TR_appendLeg(ai) {
+  const r = ai.route;
+  while (r.length < ai.k + 4) r.push(TR_chooseNext(r[r.length - 2], r[r.length - 1]));
+  const A = NODES[r[ai.k]],
+    B = NODES[r[ai.k + 1]],
+    C = NODES[r[ai.k + 2]],
+    D = NODES[r[ai.k + 3]];
+  const d1x = Math.sign(B.x - A.x),
+    d1z = Math.sign(B.z - A.z),
+    d2x = Math.sign(C.x - B.x),
+    d2z = Math.sign(C.z - B.z);
+  const r1x = -d1z,
+    r1z = d1x,
+    r2x = -d2z,
+    r2z = d2x;
+  const t1 = TR_turn(d1x, d1z, d2x, d2z);
+  const laneIn = ai.laneEnd,
+    laneOut = TR_laneFor(t1, laneIn);
+  const t2 = TR_turn(d2x, d2z, Math.sign(D.x - C.x), Math.sign(D.z - C.z));
+  let laneC = TR_laneFor(t2, laneOut);
+  if (t2 === 'S' && Math.random() < 0.12) laneC = laneOut === TR_IN ? TR_OUT : TR_IN;
+  const P = ai.pts;
+  const sx = B.x - d1x * TR_CURVE + r1x * laneIn,
+    sz = B.z - d1z * TR_CURVE + r1z * laneIn;
+  const ex = B.x + d2x * TR_CURVE + r2x * laneOut,
+    ez = B.z + d2z * TR_CURVE + r2z * laneOut;
+  if (t1 === 'U') {
+    for (let k = 0; k <= 6; k++) {
+      const a = (k / 6) * Math.PI;
+      P.push({
+        x: B.x + r1x * laneIn * Math.cos(a) + d1x * 4.5 * Math.sin(a),
+        z: B.z + r1z * laneIn * Math.cos(a) + d1z * 4.5 * Math.sin(a),
+        c: 1,
+      });
+    }
+  } else if (t1 !== 'S') {
+    // quadratic curve through the point where the two lane lines cross
+    // (right turns hug the inside a little less so the car clears the kerb corner)
+    const dr = d2x * r1x + d2z * r1z,
+      k = t1 === 'R' ? 0.77 : 1;
+    const cx = B.x + (r2x * laneOut + d2x * dr * laneIn) * k,
+      cz = B.z + (r2z * laneOut + d2z * dr * laneIn) * k;
+    for (let k = 1; k <= 5; k++) {
+      const t = k / 6,
+        u = 1 - t;
+      P.push({
+        x: u * u * sx + 2 * u * t * cx + t * t * ex,
+        z: u * u * sz + 2 * u * t * cz + t * t * ez,
+        c: 1,
+      });
+    }
+  }
+  P.push({ x: ex, z: ez });
+  if (laneC !== laneOut) {
+    // change lanes early in the block, with the indicator on
+    P.push({
+      x: B.x + d2x * 24 + r2x * laneOut,
+      z: B.z + d2z * 24 + r2z * laneOut,
+      lc: laneC > laneOut ? 1 : -1,
+    });
+    P.push({ x: B.x + d2x * 44 + r2x * laneC, z: B.z + d2z * 44 + r2z * laneC });
+  }
+  P.push({ x: C.x - d2x * TR_CURVE + r2x * laneC, z: C.z - d2z * TR_CURVE + r2z * laneC });
+  ai.stops.push({ n: C, ns: d2x === 0, dx: d2x, dz: d2z, turn: t2 });
+  ai.laneEnd = laneC;
+  ai.k++;
+  ai.from = B.id;
+  ai.to = C.id;
+  if (ai.k > 6) {
+    r.splice(0, ai.k);
+    ai.k = 0;
+  }
+}
+// put a car that left its path (pushed, chased, carjacked back) onto the nearest sensible lane
+function TR_reroute(v) {
+  const n = nearestNode(v.pos.x, v.pos.z);
+  if (!n || !n.nb.length) return false;
+  const f = Math.sin(v.h),
+    c = Math.cos(v.h);
+  let best = null,
+    bs = -1e9,
+    bFrom = 0,
+    bTo = 0;
+  for (const m of n.nb) {
+    const M = NODES[m];
+    const dx = Math.sign(M.x - n.x),
+      dz = Math.sign(M.z - n.z);
+    // drive n -> m, or m -> n if we are already on that segment heading back to n
+    const along = (v.pos.x - n.x) * dx + (v.pos.z - n.z) * dz;
+    for (const dir of [1, -1]) {
+      const score = (dx * f + dz * c) * dir + (dir < 0 && along > 12 ? 0.3 : 0);
+      if (score > bs) {
+        bs = score;
+        best = M;
+        bFrom = dir > 0 ? n.id : m;
+        bTo = dir > 0 ? m : n.id;
+      }
+    }
+  }
+  if (!best) return false;
+  TR_newAI(v, bFrom, bTo);
+  // start from where we are, aiming down the lane
+  const A = NODES[bFrom],
+    B = NODES[bTo];
+  const dx = Math.sign(B.x - A.x),
+    dz = Math.sign(B.z - A.z);
+  const along = clamp((v.pos.x - A.x) * dx + (v.pos.z - A.z) * dz + 8, TR_CURVE, SPC - TR_CURVE - 2);
+  v.ai.pts.unshift(
+    { x: v.pos.x, z: v.pos.z },
+    { x: A.x + dx * along - dz * v.ai.laneEnd, z: A.z + dz * along + dx * v.ai.laneEnd },
+  );
+  return true;
+}
+function resetAIPath(v) {
+  if (!v.ai) v.ai = { mode: 'leave' };
+  TR_reroute(v);
 }
 
-/* ---------------- civilian traffic ---------------- */
-function spawnTrafficCar(fx, fz, opts) {
-  opts = opts || {};
-  for (let tries = 0; tries < 12; tries++) {
-    const n = NODES[Math.floor(Math.random() * NODES.length)];
-    if (!n || !n.nb.length) continue;
-    const dist = Math.hypot(n.x - fx, n.z - fz);
-    if (dist < (opts.min || 110) || dist > (opts.max || 280)) continue;
-    const to = NODES[pick(n.nb)];
-    const lane = pick(LANES);
-    const e = laneEnds(n, to, lane);
-    const t = rand(0.1, 0.7);
-    const x = lerp(e.sx, e.ex, t),
-      z = lerp(e.sz, e.ez, t);
-    if (VEHICLES.some((o) => d2(o.pos.x, o.pos.z, x, z) < 100)) continue;
-    const v = new Vehicle(opts.id || pick(TRAFFIC_MIX), x, z, Math.atan2(e.dx, e.dz));
-    v.ai = {
-      from: n.id,
-      to: to.id,
-      lane,
-      pts: [{ x: e.ex, z: e.ez, stop: { node: to, ns: e.dx === 0 } }],
-      cruise: rand(10, 15) * (v.kind === 'bike' ? 1.15 : 1),
-      stuck: 0,
-      mode: opts.mode || 'traffic',
-    };
-    v.driver = 'ai';
-    v.driverLook = randomLook();
-    v.vel.set(Math.sin(v.h) * 8, 0, Math.cos(v.h) * 8);
-    return v;
+/* follow the planned path: find where we are on it and the point `look` metres further on */
+function TR_follow(v, ai, look) {
+  const P = ai.pts;
+  while (P.length - ai.pi < 12) TR_appendLeg(ai);
+  while (ai.pi < P.length - 2) {
+    const a = P[ai.pi],
+      b = P[ai.pi + 1];
+    const ux = b.x - a.x,
+      uz = b.z - a.z;
+    const t = ((v.pos.x - a.x) * ux + (v.pos.z - a.z) * uz) / (ux * ux + uz * uz || 1e-6);
+    if (t < 1) break;
+    ai.pi++;
+    if (P[ai.pi].lc) {
+      ai.sig = P[ai.pi].lc;
+      ai.sigT = 3.2;
+    }
   }
-  return null;
+  if (ai.pi > 24) {
+    P.splice(0, ai.pi);
+    ai.pi = 0;
+  }
+  let a = P[ai.pi],
+    b = P[ai.pi + 1];
+  let ux = b.x - a.x,
+    uz = b.z - a.z,
+    l = Math.hypot(ux, uz) || 1e-6;
+  const t = clamp(((v.pos.x - a.x) * ux + (v.pos.z - a.z) * uz) / (l * l), 0, 1);
+  let x = a.x + ux * t,
+    z = a.z + uz * t;
+  TR_T.err = Math.hypot(v.pos.x - x, v.pos.z - z);
+  // samples along the path for obstacle checks, starting at our front
+  let i = ai.pi,
+    segLeft = l * (1 - t),
+    walked = 0;
+  const step = 2.4;
+  let need = v.half || 1.5;
+  let sk = 0,
+    lookDone = false;
+  ux /= l;
+  uz /= l;
+  for (let guard = 0; guard < 60; guard++) {
+    // next event: lookahead point or a sample
+    const nextS = sk < TR_NS ? need : 1e9;
+    const nextE = Math.min(lookDone ? 1e9 : look, nextS);
+    if (nextE === 1e9) break;
+    const go = nextE - walked;
+    if (go <= segLeft) {
+      x += ux * go;
+      z += uz * go;
+      segLeft -= go;
+      walked = nextE;
+      const ox = -uz * ai.off,
+        oz = ux * ai.off;
+      if (!lookDone && nextE === look) {
+        TR_T.x = x + ox;
+        TR_T.z = z + oz;
+        TR_T.dx = ux;
+        TR_T.dz = uz;
+        lookDone = true;
+      }
+      if (nextS === nextE) {
+        TR_SX[sk] = x + ox;
+        TR_SZ[sk] = z + oz;
+        TR_SD[sk] = walked;
+        sk++;
+        need += step;
+      }
+    } else {
+      walked += segLeft;
+      i++;
+      if (i >= P.length - 1) break;
+      a = P[i];
+      b = P[i + 1];
+      x = a.x;
+      z = a.z;
+      ux = b.x - a.x;
+      uz = b.z - a.z;
+      l = Math.hypot(ux, uz) || 1e-6;
+      ux /= l;
+      uz /= l;
+      segLeft = l;
+    }
+  }
+  for (; sk < TR_NS; sk++) {
+    TR_SX[sk] = x;
+    TR_SZ[sk] = z;
+    TR_SD[sk] = 1e9;
+  }
+  if (!lookDone) {
+    TR_T.x = x;
+    TR_T.z = z;
+    TR_T.dx = ux;
+    TR_T.dz = uz;
+  }
 }
+// pure pursuit: the steering that puts us on an arc through the target point
+const TR_PS = { alpha: 0, steer: 0 };
+function TR_steerTo(v, tx, tz) {
+  const ldx = tx - v.pos.x,
+    ldz = tz - v.pos.z,
+    Ld = Math.hypot(ldx, ldz) || 1;
+  const alpha = wrapA(Math.atan2(ldx, ldz) - v.h);
+  const wb = (v.def.len || 4) * 0.62;
+  const sa = Math.atan((2 * Math.sin(alpha) * wb) / Ld);
+  const fv = Math.abs(v.spd || 0);
+  TR_PS.alpha = alpha;
+  TR_PS.steer = clamp((sa * (1 + fv / (v.kind === 'bike' ? 30 : 22))) / (v.def.steer || 0.6), -1, 1);
+  return TR_PS;
+}
+/* nearest thing on our path (vehicles, people on the road, the player on foot): free distance in metres */
+function TR_pathBlock(v, n) {
+  TR_OB.v = null;
+  TR_OB.spd = 0;
+  TR_OB.ped = false;
+  let best = 1e9;
+  const hw = (v.def.wid || 1.8) / 2;
+  const range = Math.min(TR_SD[n - 1], 60) + 6;
+  const f = Math.sin(v.h),
+    c = Math.cos(v.h);
+  for (const o of VEHICLES) {
+    if (o === v) continue;
+    const dx = o.pos.x - v.pos.x,
+      dz = o.pos.z - v.pos.z;
+    if (Math.abs(dx) > range || Math.abs(dz) > range || Math.abs(o.pos.y - v.pos.y) > 3) continue;
+    if (dx * f + dz * c < -1) continue; // behind us
+    if (o.kind === 'plane' && !o.ground) continue;
+    // break deadlocks: when two cars wait for each other, the older one goes first
+    if (o.ai && o.ai.obv === v && (v.ai.waitT || 0) > 1.5 && v.uid < o.uid && o.speed < 1) continue;
+    const rr = (o.radius || 1) + hw + 0.2;
+    const oh = o.half || 0,
+      of = Math.sin(o.h) * oh,
+      oc = Math.cos(o.h) * oh;
+    for (let k = 0; k < n; k++) {
+      if (TR_SD[k] >= best) break;
+      const ex = TR_SX[k] - o.pos.x,
+        ez = TR_SZ[k] - o.pos.z;
+      if (Math.abs(ex) > rr + oh || Math.abs(ez) > rr + oh) continue;
+      const tt = oh > 0 ? clamp((ex * of + ez * oc) / (oh * oh), -1, 1) : 0;
+      const qx = ex - of * tt,
+        qz = ez - oc * tt;
+      if (qx * qx + qz * qz < rr * rr) {
+        best = TR_SD[k];
+        TR_OB.v = o;
+        TR_OB.spd = Math.max(0, o.vel.x * f + o.vel.z * c);
+        break;
+      }
+    }
+  }
+  // people on the road and the player on foot
+  const pr = hw + 0.7;
+  for (const p of TR_ROADPEDS) best = TR_pedOnPath(v, n, p.x, p.z, pr, range, best);
+  const pl = typeof playerObstacle === 'function' ? playerObstacle() : null;
+  if (pl) best = TR_pedOnPath(v, n, pl.x, pl.z, pr, range, best);
+  return best === 1e9 ? 1e9 : Math.max(0, best - (v.half || 1.5) - 1.9);
+}
+function TR_pedOnPath(v, n, px, pz, pr, range, best) {
+  const dx = px - v.pos.x,
+    dz = pz - v.pos.z;
+  if (Math.abs(dx) > range || Math.abs(dz) > range || dx * Math.sin(v.h) + dz * Math.cos(v.h) < 0)
+    return best;
+  for (let k = 0; k < n; k++) {
+    if (TR_SD[k] >= best) break;
+    if (d2(TR_SX[k], TR_SZ[k], px, pz) < pr * pr) {
+      TR_OB.v = null;
+      TR_OB.spd = 0;
+      TR_OB.ped = true;
+      return TR_SD[k];
+    }
+  }
+  return best;
+}
+// legacy helper: nearest obstacle straight ahead
 function obstacleAhead(v, range) {
-  // nearest thing in our lane ahead: vehicles, the player on foot, pedestrians crossing
   const f = Math.sin(v.h),
     c = Math.cos(v.h);
   let best = range;
@@ -103,94 +411,340 @@ function obstacleAhead(v, range) {
     const side = Math.abs(-dx * c + dz * f);
     if (side < 2.2 + (o.kind === 'plane' ? 5 : 0)) best = along - (o.def.len || 4) / 2 - (v.def.len || 4) / 2;
   }
-  const pl = typeof playerObstacle === 'function' ? playerObstacle() : null;
-  if (pl) {
-    const dx = pl.x - v.pos.x,
-      dz = pl.z - v.pos.z,
-      along = dx * f + dz * c;
-    if (along > 0 && along < best && Math.abs(-dx * c + dz * f) < 2) best = along - 3;
-  }
-  for (const p of PEDS) {
-    if (p.state === 'knocked') continue;
-    const dx = p.x - v.pos.x,
-      dz = p.z - v.pos.z,
-      along = dx * f + dz * c;
-    if (along > 0 && along < Math.min(best, 12) && Math.abs(-dx * c + dz * f) < 1.8 && onRoad(p.x, p.z))
-      best = along - 3;
-  }
   return best;
+}
+function TR_inView(x, z, cosMin) {
+  const dx = x - camera.position.x,
+    dz = z - camera.position.z;
+  const l = Math.hypot(dx, dz) * Math.hypot(TR_CAMF.x, TR_CAMF.z) || 1;
+  return (dx * TR_CAMF.x + dz * TR_CAMF.z) / l > (cosMin === undefined ? 0.3 : cosMin);
+}
+
+/* ---------------- turn signals ---------------- */
+const TR_SIG_GEO = {};
+const TR_SIG_MAT = new THREE.MeshBasicMaterial({ color: 0xffa21a });
+function TR_sigMeshes(v) {
+  if (v.trSig !== undefined) return v.trSig;
+  if (v.kind !== 'car' || !v.def.len) return (v.trSig = null);
+  const d = v.def,
+    key = v.id;
+  if (!TR_SIG_GEO[key]) {
+    const L = d.len,
+      W = d.wid,
+      H = d.hgt;
+    TR_SIG_GEO[key] = [1, -1].map((s) =>
+      mergeGeos([
+        new THREE.BoxGeometry(0.1, 0.08, 0.06).translate(s * W * 0.47, H * 0.47, L / 2 + 0.01),
+        new THREE.BoxGeometry(0.15, 0.09, 0.06).translate(s * W * 0.43, H * 0.5 - 0.12, -L / 2 - 0.01),
+        new THREE.BoxGeometry(0.03, 0.05, 0.12).translate(s * (W / 2 + 0.03), H * 0.52, L * 0.32),
+      ]),
+    );
+  }
+  // +x is the car's left side
+  v.trSig = TR_SIG_GEO[key].map((g) => {
+    const m = new THREE.Mesh(g, TR_SIG_MAT);
+    m.visible = false;
+    v.vis.add(m);
+    return m;
+  });
+  return v.trSig;
+}
+function TR_showSig(v, sig, t) {
+  if (!sig && !v.trSig) return;
+  const m = TR_sigMeshes(v);
+  if (!m) return;
+  const on = Math.floor(t * 3.2) % 2 === 0;
+  m[0].visible = on && (sig === -1 || sig === 2);
+  m[1].visible = on && (sig === 1 || sig === 2);
+}
+
+/* ---------------- civilian traffic ---------------- */
+function spawnTrafficCar(fx, fz, opts) {
+  opts = opts || {};
+  const mn = opts.min || 65,
+    mx = opts.max || 250;
+  for (let tries = 0; tries < 16; tries++) {
+    const n = NODES[Math.floor(Math.random() * NODES.length)];
+    if (!n || !n.nb.length) continue;
+    const dist = Math.hypot(n.x - fx, n.z - fz);
+    if (dist < mn || dist > mx) continue;
+    const to = NODES[pick(n.nb)];
+    const dx = Math.sign(to.x - n.x),
+      dz = Math.sign(to.z - n.z);
+    const s = rand(16, SPC - 28);
+    // do not pop into view close by
+    if (!opts.anywhere && dist < 190 && TR_inView(n.x + dx * s, n.z + dz * s, 0.25)) continue;
+    const tmp = { ai: { mode: opts.mode || 'traffic' } };
+    const ai = TR_newAI(tmp, n.id, to.id);
+    const x = n.x + dx * s - dz * ai.laneEnd,
+      z = n.z + dz * s + dx * ai.laneEnd;
+    if (VEHICLES.some((o) => d2(o.pos.x, o.pos.z, x, z) < 12 * 12)) continue;
+    if (typeof PL !== 'undefined' && PL && d2(PL.x, PL.z, x, z) < 30 * 30) continue;
+    const v = new Vehicle(opts.id || pick(TRAFFIC_MIX), x, z, Math.atan2(dx, dz));
+    v.ai = ai;
+    ai.cruise = rand(10, 14) * (v.kind === 'bike' ? 1.12 : 1) * (v.def.body === 'van' ? 0.9 : 1);
+    ai.pts.unshift({ x: n.x + dx * (s - 4) - dz * ai.laneEnd, z: n.z + dz * (s - 4) + dx * ai.laneEnd });
+    v.driver = 'ai';
+    v.driverLook = randomLook();
+    // start already rolling, but slow if something is just ahead
+    const sp = Math.min(ai.cruise * 0.8, 9);
+    v.vel.set(Math.sin(v.h) * sp, 0, Math.cos(v.h) * sp);
+    v.spd = sp;
+    return v;
+  }
+  return null;
 }
 function driveAI(v, dt, t) {
   const ai = v.ai,
     C = v.ctl;
-  const tgt = aiTarget(v);
-  const want = Math.atan2(tgt.x - v.pos.x, tgt.z - v.pos.z);
-  const err = wrapA(want - v.h);
-  C.steer = clamp(err * 2.2, -1, 1);
-  let target = ai.cruise;
-  if (ai.pts.slice(0, 3).some((p) => p.turn)) target = Math.min(target, 7.5);
-  // traffic lights at the end of our lane
-  const end = ai.pts.find((p) => p.stop);
-  if (end) {
-    const de = Math.hypot(end.x - v.pos.x, end.z - v.pos.z);
-    const st = lightState(end.stop.node, end.stop.ns, t);
-    if (st !== 'g' && de < 26 && de > 1.5) target = Math.min(target, de < 3 ? 0 : (de - 2) * 0.6);
+  if (!ai.pts || !ai.pts.length) {
+    if (!TR_reroute(v)) return;
   }
-  const ob = obstacleAhead(v, 28);
-  if (ob < 28) target = Math.min(target, Math.max(0, (ob - 3) * 0.7));
   const sp = v.spd;
-  if (sp < target - 0.5) {
-    C.thr = clamp((target - sp) * 0.4, 0.2, 1);
+  const look = clamp(3.6 + Math.abs(sp) * 0.42, 4.5, 13);
+  // dodge offset (going around a stalled car, pulling over for a siren) eases in and out
+  ai.off += clamp(ai.offT - ai.off, -1.6 * dt, 1.6 * dt);
+  TR_follow(v, ai, look);
+  if (TR_T.err > 9) {
+    TR_reroute(v);
+    TR_follow(v, ai, look);
+  }
+  const ps = TR_steerTo(v, TR_T.x, TR_T.z);
+  C.steer = ps.steer;
+  C.hb = 0;
+  let target = ai.cruise;
+  // the junction ahead: lights, turning speed, yielding
+  let stop = ai.stops[0];
+  let ds = 1e9;
+  while (stop) {
+    ds = (stop.n.x - v.pos.x) * stop.dx + (stop.n.z - v.pos.z) * stop.dz - TR_STOPD - (v.def.len || 4) / 2;
+    if (ds > -1.2) break;
+    // past the stop line: committed to the junction
+    ai.turnV = TR_TURNV[stop.turn];
+    ai.turnLeft = stop.turn === 'S' ? 0 : stop.turn === 'R' ? 14 : 22;
+    if (stop.turn === 'L' || stop.turn === 'R') {
+      ai.sig = stop.turn === 'R' ? 1 : -1;
+      ai.sigT = 2.6;
+    }
+    ai.stops.shift();
+    stop = ai.stops[0];
+    ds = 1e9;
+  }
+  if (ai.turnLeft > 0) {
+    ai.turnLeft -= Math.abs(sp) * dt;
+    target = Math.min(target, ai.turnV + 1);
+  }
+  let hold = false;
+  if (stop) {
+    const vc = TR_TURNV[stop.turn];
+    if (vc < 99) target = Math.min(target, Math.sqrt(vc * vc + 2 * 2.6 * Math.max(0, ds + 3)));
+    if ((stop.turn === 'L' || stop.turn === 'R') && ds < 45) {
+      ai.sig = stop.turn === 'R' ? 1 : -1;
+      ai.sigT = 0.5;
+    }
+    if (ds < 60) {
+      const n = stop.n;
+      const st = n.nb.length >= 3 ? lightState(n, stop.ns, t) : 'g';
+      if (st === 'r' || (st === 'y' && ds > (sp * sp) / (2 * 4.5) - 0.5)) hold = true;
+      // turning left: let oncoming traffic through first
+      if (!hold && stop.turn === 'L' && ds < 18) {
+        for (const o of VEHICLES) {
+          if (o === v || o.speed < 1.5) continue;
+          const ax = o.pos.x - n.x,
+            az = o.pos.z - n.z;
+          const ahead = ax * stop.dx + az * stop.dz; // positive: on the far side of the junction
+          if (ahead < -4 || ahead > 42 || Math.abs(ax * stop.dz - az * stop.dx) > 8) continue;
+          if (o.vel.x * stop.dx + o.vel.z * stop.dz < -1.5) {
+            hold = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+  // what is on our path
+  const n = clamp(Math.ceil((sp * 2.4 + 12) / 2.4), 6, TR_NS);
+  let gap = TR_pathBlock(v, n);
+  const ob = TR_OB.v;
+  ai.obv = ob;
+  ai.waitT = sp < 0.3 && ob && gap < 6 ? (ai.waitT || 0) + dt : 0;
+  // about to change lanes: let whoever is alongside in that lane go first
+  const P = ai.pts;
+  const lc =
+    P[ai.pi].lc ||
+    (P[ai.pi + 1] && P[ai.pi + 1].lc && d2(v.pos.x, v.pos.z, P[ai.pi + 1].x, P[ai.pi + 1].z) < 100);
+  if (lc) {
+    const os = TR_alongside(v, lc);
+    if (os >= 0) target = Math.min(target, os * 0.6);
+  }
+  // don't block the box: a queue right after the junction keeps us at the line
+  if (stop && !hold && ob && ob.speed < 2 && ds > -1 && ds < 25 && gap > ds + 2 && gap < ds + 30) hold = true;
+  if (hold && stop && ds > -1) {
+    const dstop = Math.max(0, ds);
+    target = Math.min(target, dstop < 0.4 ? 0 : Math.sqrt(2 * 3.6 * dstop) * 0.95);
+  }
+  if (gap < 1e8) {
+    const lead = TR_OB.spd;
+    target = Math.min(target, Math.sqrt(lead * lead + 2 * 3.8 * Math.max(0, gap - 0.6)));
+    if (gap < 3 + sp * 0.9) target = Math.min(target, lead * 0.9);
+    if (gap < 0.4) target = 0;
+  }
+  // sirens behind: slow down and keep to the kerb
+  let siren = false;
+  for (const c of WANTED.cops) {
+    if (!c.siren || c === v) continue;
+    const dx = c.pos.x - v.pos.x,
+      dz = c.pos.z - v.pos.z;
+    if (dx * dx + dz * dz < 40 * 40 && dx * Math.sin(v.h) + dz * Math.cos(v.h) < 2) {
+      siren = true;
+      break;
+    }
+  }
+  // stalled car or the player's car in our lane: wait, honk, then drive around it
+  const stalled = ob && ob.speed < 0.5 && (!ob.ai || ob.driver !== 'ai' || ob.dead || ob.ai.mode === 'chase');
+  if (stalled && gap < 14 && !hold) {
+    ai.blockT += dt;
+    if (ai.blockT > 2.2 && ai.offT === 0 && (!stop || ds > 22)) {
+      const sx = ob.pos.x - v.pos.x,
+        sz = ob.pos.z - v.pos.z;
+      const side = -sx * TR_T.dz + sz * TR_T.dx; // > 0: the obstacle sits right of our line
+      let o = side > 0 ? -3.4 : 3.4;
+      if (ai.laneEnd + o > 6.2) o = -3.4;
+      // only pull into the oncoming lanes when they are clear
+      if (ai.laneEnd + o < 0.5 && TR_oncoming(v, 55)) o = 0;
+      if (o) {
+        ai.offT = o;
+        ai.offHold = 5;
+        ai.offOb = ob;
+        ai.sig = o > 0 ? 1 : -1;
+        ai.sigT = 2;
+      }
+    }
+  } else if (gap > 20 || !ob) ai.blockT = Math.max(0, ai.blockT - dt);
+  if (ai.offHold > 0) {
+    ai.offHold -= dt;
+    const o = ai.offOb;
+    // still alongside the stalled car: stay out a little longer
+    if (
+      ai.offHold <= 0 &&
+      o &&
+      (o.pos.x - v.pos.x) * Math.sin(v.h) + (o.pos.z - v.pos.z) * Math.cos(v.h) > -(v.def.len || 4)
+    )
+      ai.offHold = 0.5;
+    if (ai.offHold <= 0 && Math.abs(ai.offT) > 2) {
+      ai.offT = 0;
+      ai.offOb = null;
+      ai.sig = ai.off > 0 ? -1 : 1;
+      ai.sigT = 1.5;
+    }
+  } else if (siren) {
+    ai.offT = 1.1;
+    target = Math.min(target, 4);
+  } else if (ai.offT > 0 && ai.offT < 2) ai.offT = 0;
+  if (stop && ds < 25 && Math.abs(ai.offT) > 0 && ai.offHold <= 0) ai.offT = 0;
+  // pulling out around something: creep until we are clear of it
+  if (Math.abs(ai.offT) > 2 && Math.abs(ai.offT - ai.off) > 0.8) target = Math.min(target, 3);
+  // speed control: never hold the brake at a standstill (that means reverse)
+  if (sp < target - 0.3) {
+    C.thr = clamp((target - sp) * 0.35 + 0.08, 0.1, 1);
     C.brk = 0;
-  } else if (sp > target + 0.5) {
+  } else if (sp > target + 0.25 && sp > 0.6) {
     C.thr = 0;
-    C.brk = clamp((sp - target) * 0.35, 0.2, 1);
+    C.brk = clamp((sp - target) * 0.22 + 0.06, 0.06, 1);
   } else {
-    C.thr = 0.15;
+    C.thr = target > 0.5 ? 0.12 : 0;
     C.brk = 0;
   }
-  C.hb = 0;
-  // honk and swerve if stuck behind something for a while
-  if (sp < 0.5 && target < 0.5 && ob < 10) {
+  // wedged against something we can't see (a wall, a lamp post): back off and try again
+  if (ai.rev > 0) {
+    ai.rev -= dt;
+    C.thr = 0;
+    C.brk = 1;
+    C.steer = -Math.sign(ps.alpha || 1);
+  } else if (target > 2.5 && sp < 0.4) {
+    ai.wallT += dt;
+    if (ai.wallT > 1.6) {
+      ai.wallT = 0;
+      ai.rev = 1.1;
+      ai.revN++;
+    }
+  } else ai.wallT = Math.max(0, ai.wallT - dt);
+  // honk when stuck behind something for a while
+  if (sp < 0.5 && target < 0.5 && gap < 10 && !hold) {
     ai.stuck += dt;
-    if (ai.stuck > 4 && Math.random() < 0.01 && typeof sfx === 'function')
+    if (ai.stuck > 3.5 && Math.random() < dt * 0.4 && typeof sfx === 'function')
       sfx('horn', Math.hypot(v.pos.x - camera.position.x, v.pos.z - camera.position.z));
   } else ai.stuck = Math.max(0, ai.stuck - dt);
+  // indicators
+  if (ai.sigT > 0) ai.sigT -= dt;
+  else ai.sig = 0;
+  TR_showSig(v, ai.sig, t);
+}
+
+// speed of a vehicle beside us in the next lane over (side 1: right, -1: left), or -1 if it is clear
+function TR_alongside(v, side) {
+  const f = Math.sin(v.h),
+    c = Math.cos(v.h);
+  let best = -1;
+  for (const o of VEHICLES) {
+    if (o === v) continue;
+    const dx = o.pos.x - v.pos.x,
+      dz = o.pos.z - v.pos.z;
+    if (Math.abs(dx) > 12 || Math.abs(dz) > 12) continue;
+    const along = dx * f + dz * c,
+      lat = (-dx * c + dz * f) * side;
+    if (along > -9 && along < 6 && lat > 1.6 && lat < 5.5) {
+      const os = Math.max(0, o.vel.x * f + o.vel.z * c);
+      if (best < 0 || os < best) best = os;
+    }
+  }
+  return best;
+}
+function TR_oncoming(v, range) {
+  const f = Math.sin(v.h),
+    c = Math.cos(v.h);
+  for (const o of VEHICLES) {
+    if (o === v || o.speed < 1) continue;
+    const dx = o.pos.x - v.pos.x,
+      dz = o.pos.z - v.pos.z;
+    const along = dx * f + dz * c;
+    if (along < 0 || along > range || Math.abs(-dx * c + dz * f) > 9) continue;
+    if (o.vel.x * f + o.vel.z * c < -0.5) return true;
+  }
+  return false;
 }
 
 /* ---------------- wanted level and police ---------------- */
 const WANTED = { level: 0, lose: 0, seen: 0, cops: [], busting: 0, officers: [] };
+function TR_witness() {
+  // the crime gives away where you are
+  if (typeof playerXYZ !== 'function') return;
+  const q = playerXYZ();
+  WANTED.lkx = q.x;
+  WANTED.lkz = q.z;
+  WANTED.seen = true;
+  WANTED.lose = 0;
+  WANTED.graceT = 8; // word gets around: they know roughly where you are for a few seconds
+}
 function addWanted(n, why) {
   if (typeof missionNoCops === 'function' && missionNoCops()) return;
   const before = WANTED.level;
   WANTED.level = clamp(Math.max(WANTED.level, 0) + n, 0, 5);
   WANTED.lose = 0;
+  TR_witness();
   if (WANTED.level > before && typeof onWanted === 'function') onWanted(WANTED.level, why);
 }
 function setWanted(n) {
   WANTED.level = clamp(n, 0, 5);
   WANTED.lose = 0;
+  if (WANTED.level) TR_witness();
   if (typeof onWanted === 'function') onWanted(WANTED.level);
-}
-function resetAIPath(v) {
-  const n = nearestNode(v.pos.x, v.pos.z);
-  if (!n || !n.nb.length) return;
-  const to = NODES[pick(n.nb)];
-  const e = laneEnds(n, to, v.ai.lane || LANES[1]);
-  Object.assign(v.ai, {
-    from: n.id,
-    to: to.id,
-    pts: [
-      { x: e.sx, z: e.sz },
-      { x: e.ex, z: e.ez, stop: { node: to, ns: e.dx === 0 } },
-    ],
-  });
 }
 function nearestPedBlock(x, z) {
   let best = PED_BLOCKS[0],
     bd = 1e18;
   for (const b of PED_BLOCKS) {
-    const d = d2(x, z, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2);
+    const d = d2(x, z, clamp(x, b.x0, b.x1), clamp(z, b.z0, b.z1));
     if (d < bd) {
       bd = d;
       best = b;
@@ -198,32 +752,45 @@ function nearestPedBlock(x, z) {
   }
   return best;
 }
+function TR_copLeave(c) {
+  c.siren = false;
+  if (c.ai) {
+    c.ai.mode = 'leave';
+    c.ai.search = false;
+    c.ai.cruise = 11;
+    c.ai.path = null;
+    TR_reroute(c);
+  }
+}
 function clearWanted() {
   WANTED.level = 0;
   WANTED.lose = 0;
-  for (const c of WANTED.cops) {
-    c.siren = false;
-    if (c.ai) {
-      c.ai.mode = 'leave';
-      c.ai.cruise = 12;
-      resetAIPath(c);
-    }
-  }
+  WANTED.busting = 0;
+  for (const c of WANTED.cops) TR_copLeave(c);
   WANTED.cops = [];
-  for (const o of WANTED.officers) o.state = 'walk';
+  for (const o of WANTED.officers) o.state = o.car && VEHICLES.includes(o.car) ? 'return' : 'walk';
   WANTED.officers = [];
 }
 function policeNear(x, z, r) {
   return VEHICLES.some((v) => v.def.police && !v.dead && d2(v.pos.x, v.pos.z, x, z) < r * r);
 }
 function spawnCop(px, pz) {
-  const v = spawnTrafficCar(px, pz, { id: 'patrol', min: 110, max: 220, mode: 'chase' });
+  // they come from where you were last seen, out of sight if possible
+  const v = spawnTrafficCar(px, pz, { id: 'patrol', min: 120, max: 230, mode: 'chase' });
   if (!v) return;
   v.siren = true;
-  v.ai.cruise = 30 + WANTED.level * 3;
+  v.ai.cruise = 26 + WANTED.level * 2.5;
   v.ai.path = null;
   v.ai.repath = 0;
-  v.driverLook = Object.assign(randomLook(), {
+  v.ai.out = 0;
+  v.ai.losT = 0;
+  v.ai.los = false;
+  v.ai.role = WANTED.cops.length % 3;
+  v.driverLook = TR_copLook();
+  WANTED.cops.push(v);
+}
+function TR_copLook() {
+  return Object.assign(randomLook(), {
     top: 'polo',
     topCol: 0x1d2f6f,
     bottom: 'trousers',
@@ -231,103 +798,345 @@ function spawnCop(px, pz) {
     hat: 'cap',
     hatCol: 0x1d2f6f,
   });
-  WANTED.cops.push(v);
+}
+// an officer steps out of the passenger side
+function TR_officerOut(v, k) {
+  const s = k % 2 ? 1 : -1; // -1: right (passenger) side
+  const side = (v.def.wid || 1.8) / 2 + 0.6;
+  const back = k >= 2 ? -1.2 : 0.2;
+  const ox = v.pos.x + Math.cos(v.h) * side * s + Math.sin(v.h) * back,
+    oz = v.pos.z - Math.sin(v.h) * side * s + Math.cos(v.h) * back;
+  const P2 = makePerson(TR_copLook());
+  P2.root.position.set(ox, v.pos.y, oz);
+  PED_GROUP.add(P2.root);
+  const pb = nearestPedBlock(ox, oz);
+  const ped = {
+    P: P2,
+    x: ox,
+    z: oz,
+    y: v.pos.y,
+    vy: 0,
+    b: pb,
+    corners: [
+      [pb.x0, pb.z0],
+      [pb.x1, pb.z0],
+      [pb.x1, pb.z1],
+      [pb.x0, pb.z1],
+    ],
+    ci: 0,
+    h: v.h + s * 1.3,
+    spd: rand(5.2, 5.9),
+    state: 'chase',
+    t: 0,
+    idleT: 99,
+    vx: 0,
+    vz: 0,
+    hp: 100,
+    cop: true,
+    car: v,
+  };
+  PEDS.push(ped);
+  WANTED.officers.push(ped);
+  v.ai.out = (v.ai.out || 0) + 1;
+  v.ai.outT = 0;
+  v.officerOut = true;
+}
+const TR_CP = [];
+// nearest point on the centre line of a road that exists
+function TR_roadPoint(x, z) {
+  let best = 1e18,
+    bx = 0,
+    bz = 0;
+  const i = clamp(Math.round((x - RX[0]) / SPC), 0, NX - 1),
+    j = clamp(Math.round((z - RZ[0]) / SPC), 0, NZ - 1);
+  for (let ii = i - 1; ii <= i + 1; ii++) {
+    if (ii < 0 || ii >= NX) continue;
+    const px = RX[ii],
+      pz = clamp(z, RZ[0], RZ[NZ - 1]);
+    const d = d2(x, z, px, pz);
+    if (d < best && onRoad(px, pz)) {
+      best = d;
+      bx = px;
+      bz = pz;
+    }
+  }
+  for (let jj = j - 1; jj <= j + 1; jj++) {
+    if (jj < 0 || jj >= NZ) continue;
+    const px = clamp(x, RX[0], RX[NX - 1]),
+      pz = RZ[jj];
+    const d = d2(x, z, px, pz);
+    if (d < best && onRoad(px, pz)) {
+      best = d;
+      bx = px;
+      bz = pz;
+    }
+  }
+  return best < 1e18 ? { x: bx, z: bz } : null;
 }
 function driveCop(v, dt, t, P) {
   const ai = v.ai,
     C = v.ctl;
-  const dist = Math.hypot(P.x - v.pos.x, P.z - v.pos.z);
-  let tx = P.x + (P.vx || 0) * 0.8,
-    tz = P.z + (P.vz || 0) * 0.8;
-  ai.repath -= dt;
-  if (dist > 55) {
-    if (ai.repath <= 0 || !ai.path) {
-      ai.path = roadPath(v.pos.x, v.pos.z, P.x, P.z);
-      ai.repath = 2;
-    }
-    if (ai.path && ai.path.length) {
-      while (ai.path.length > 1 && d2(v.pos.x, v.pos.z, ai.path[0].x, ai.path[0].z) < 14 * 14)
-        ai.path.shift();
-      tx = ai.path[0].x;
-      tz = ai.path[0].z;
-    }
-  }
-  const want = Math.atan2(tx - v.pos.x, tz - v.pos.z);
-  const err = wrapA(want - v.h);
-  // reverse out when stuck against a wall
-  ai.stuck = v.speed < 1.2 && dist > 10 ? ai.stuck + dt : Math.max(0, ai.stuck - dt * 2);
-  if (ai.stuck > 1.8) {
+  C.hb = 0;
+  // the crew is out on foot: wait for them with the lights going
+  if (ai.out > 0) {
+    ai.outT = (ai.outT || 0) + dt;
     C.thr = 0;
-    C.brk = 1;
-    C.steer = -Math.sign(err);
-    if (ai.stuck > 3.4) ai.stuck = 0;
+    C.brk = v.spd > 0.6 ? 1 : 0;
+    C.steer = 0;
+    if (ai.outT > 45) ai.out = 0; // they wandered off: carry on without them
     return;
   }
-  C.steer = clamp(err * 2.5, -1, 1);
-  const slow = Math.abs(err) > 1.2 ? 9 : ai.cruise;
-  const close = P.onFoot && dist < 14;
-  const target = close ? 0 : slow;
-  C.thr = v.spd < target ? 1 : 0;
-  C.brk = v.spd > target + 2 ? 1 : 0;
-  C.hb = Math.abs(err) > 1.4 && v.spd > 12 ? 1 : 0;
-  // officers get out when you are on foot close by
-  if (close && v.spd < 2 && !v.officerOut) {
-    v.officerOut = true;
-    const P2 = makePerson(v.driverLook);
-    const ox = v.pos.x + Math.cos(v.h) * 1.6,
-      oz = v.pos.z - Math.sin(v.h) * 1.6;
-    P2.root.position.set(ox, v.pos.y, oz);
-    PED_GROUP.add(P2.root);
-    const pb = nearestPedBlock(ox, oz);
-    const ped = {
-      P: P2,
-      x: ox,
-      z: oz,
-      y: v.pos.y,
-      vy: 0,
-      b: pb,
-      corners: [
-        [pb.x0, pb.z0],
-        [pb.x1, pb.z0],
-        [pb.x1, pb.z1],
-        [pb.x0, pb.z1],
-      ],
-      ci: 0,
-      h: v.h,
-      spd: 5,
-      state: 'chase',
-      t: 0,
-      idleT: 99,
-      vx: 0,
-      vz: 0,
-      hp: 100,
-      cop: true,
-    };
-    PEDS.push(ped);
-    WANTED.officers.push(ped);
+  v.officerOut = false;
+  const seenNow = WANTED.seen || WANTED.lose < 1.2;
+  if (WANTED.lkx === undefined) TR_witness();
+  const dist = Math.hypot(P.x - v.pos.x, P.z - v.pos.z);
+  // lost you: drive to where you were last seen, then cruise around looking
+  if (!seenNow) {
+    const gd = Math.hypot(WANTED.lkx - v.pos.x, WANTED.lkz - v.pos.z);
+    if (gd < 25 || ai.search) {
+      if (!ai.search) {
+        ai.search = true;
+        ai.saveCruise = ai.cruise;
+        ai.cruise = 9;
+        TR_reroute(v);
+      }
+      driveAI(v, dt, t);
+      return;
+    }
+  } else if (ai.search) {
+    ai.search = false;
+    ai.cruise = ai.saveCruise || 28;
+    ai.path = null;
+    TR_showSig(v, 0, t);
+  }
+  const gx = seenNow ? P.x : WANTED.lkx,
+    gz = seenNow ? P.z : WANTED.lkz;
+  // where to aim: chase, cut off ahead, or take a slot around a slow car to box it in
+  const psp = Math.hypot(P.vx || 0, P.vz || 0);
+  let ax = gx,
+    az = gz,
+    stopAt = 0;
+  if (seenNow) {
+    const lead = clamp(dist / 28, 0.2, 1.4);
+    ax += (P.vx || 0) * lead;
+    az += (P.vz || 0) * lead;
+    if (P.onFoot) stopAt = 8;
+    else if (psp < 4 && dist < 35 && typeof PL !== 'undefined' && PL.veh) {
+      const h = PL.veh.h,
+        f = Math.sin(h),
+        c = Math.cos(h);
+      const role = ai.role || 0;
+      const sl = role === 0 ? [7.5, 0] : role === 1 ? [-7.5, 0] : [0, ai.uidSide || 4.2];
+      ax = P.x + f * sl[0] - c * sl[1];
+      az = P.z + c * sl[0] + f * sl[1];
+      stopAt = 0.5;
+    } else if ((ai.role || 0) === 1 && psp > 7 && dist < 80) {
+      ax += ((P.vx || 0) / psp) * 14;
+      az += ((P.vz || 0) / psp) * 14;
+    }
+  }
+  const gd = Math.hypot(ax - v.pos.x, az - v.pos.z);
+  // direct line when close and nothing in between, otherwise along the roads
+  ai.losT = (ai.losT || 0) - dt;
+  if (ai.losT <= 0) {
+    ai.losT = 0.35;
+    ai.los = gd < 75 && segBlock(v.pos.x, v.pos.y + 1, v.pos.z, ax, v.pos.y + 1, az) >= 0.98;
+  }
+  let tx = ax,
+    tz = az,
+    cornerV = 99;
+  if (!ai.los) {
+    ai.repath = (ai.repath || 0) - dt;
+    if (ai.repath <= 0 || !ai.path) {
+      ai.path = roadPath(v.pos.x, v.pos.z, ax, az);
+      // finish on the stretch of road closest to you
+      const rp = ai.path && TR_roadPoint(ax, az);
+      if (rp) ai.path.push(rp);
+      ai.repath = 1.6;
+    }
+    const path = ai.path;
+    if (path && path.length) {
+      // skip points already behind us (we are on the stretch past them)
+      while (path.length > 1) {
+        const a = path[0],
+          b = path[1];
+        const ux = b.x - a.x,
+          uz = b.z - a.z,
+          l = Math.hypot(ux, uz) || 1;
+        const along = ((v.pos.x - a.x) * ux + (v.pos.z - a.z) * uz) / l,
+          side = Math.abs((v.pos.x - a.x) * uz - (v.pos.z - a.z) * ux) / l;
+        if ((along > 0 && side < 8) || d2(v.pos.x, v.pos.z, a.x, a.z) < 64) path.shift();
+        else break;
+      }
+      // pursuit point along the route
+      TR_CP.length = 0;
+      for (const p of path) TR_CP.push(p);
+      let look = 9 + Math.abs(v.spd) * 0.5,
+        px = v.pos.x,
+        pz = v.pos.z;
+      tx = TR_CP[TR_CP.length - 1].x;
+      tz = TR_CP[TR_CP.length - 1].z;
+      for (const p of TR_CP) {
+        const l = Math.hypot(p.x - px, p.z - pz);
+        if (l >= look) {
+          tx = px + ((p.x - px) * look) / l;
+          tz = pz + ((p.z - pz) * look) / l;
+          break;
+        }
+        look -= l;
+        px = p.x;
+        pz = p.z;
+      }
+      // pushed off the road: get back onto it first
+      if (!onRoad(v.pos.x, v.pos.z)) {
+        const rp = TR_roadPoint(v.pos.x, v.pos.z);
+        if (rp && d2(rp.x, rp.z, v.pos.x, v.pos.z) > 4 && d2(rp.x, rp.z, v.pos.x, v.pos.z) < 30 * 30) {
+          tx = rp.x + Math.sin(v.h) * 4;
+          tz = rp.z + Math.cos(v.h) * 4;
+        }
+      }
+      // as close as the roads go and still no sight of you: wait there
+      if (path.length === 1 && d2(v.pos.x, v.pos.z, path[0].x, path[0].z) < 10 * 10) cornerV = 0;
+      // slow for the corner at the next junction
+      if (path.length > 1) {
+        const a = path[0],
+          b = path[1];
+        const turn = Math.abs(wrapA(Math.atan2(b.x - a.x, b.z - a.z) - v.h));
+        const dn = Math.hypot(a.x - v.pos.x, a.z - v.pos.z);
+        if (turn > 0.5) cornerV = Math.sqrt(11 * 11 + 2 * 7 * Math.max(0, dn - 9));
+      }
+    }
+  }
+  // swerve around traffic in the way
+  const f = Math.sin(v.h),
+    c = Math.cos(v.h);
+  let blockGap = 1e9,
+    blockSp = 0;
+  for (const o of VEHICLES) {
+    if (o === v || (typeof PL !== 'undefined' && o === PL.veh)) continue;
+    const dx = o.pos.x - v.pos.x,
+      dz = o.pos.z - v.pos.z;
+    const along = dx * f + dz * c;
+    if (along <= 0 || along > 22) continue;
+    const side = -dx * c + dz * f;
+    if (Math.abs(side) > 2.6) continue;
+    const g = along - (o.half || 1.5) - (v.half || 1.5) - 1;
+    if (g < blockGap) {
+      blockGap = g;
+      blockSp = Math.max(0, o.vel.x * f + o.vel.z * c);
+      // steer to the far side of it
+      const push = (side > 0 ? 1 : -1) * 3.4;
+      tx += c * push;
+      tz -= f * push;
+    }
+  }
+  const ps = TR_steerTo(v, tx, tz);
+  const err = ps.alpha;
+  // reverse out when wedged
+  if (ai.stuck >= 1.5)
+    ai.stuck += dt; // reversing out: finish the move
+  else
+    ai.stuck =
+      v.speed < 1.2 && gd > 9 && stopAt === 0 && cornerV > 0 ? ai.stuck + dt : Math.max(0, ai.stuck - dt * 2);
+  // scraping along a wall without getting anywhere counts as stuck too
+  ai.progT = (ai.progT || 0) + dt;
+  if (ai.progT > 2.5) {
+    const moved = ai.progX === undefined ? 99 : Math.hypot(v.pos.x - ai.progX, v.pos.z - ai.progZ);
+    if (moved < 4 && gd > 14 && cornerV > 0 && stopAt === 0 && ai.stuck < 1.5) ai.stuck = 1.6;
+    ai.progX = v.pos.x;
+    ai.progZ = v.pos.z;
+    ai.progT = 0;
+  }
+  if (ai.stuck > 1.5) {
+    C.thr = 0;
+    C.brk = 1;
+    C.steer = -Math.sign(err || 1);
+    if (ai.stuck > 3) {
+      ai.stuck = 0;
+      ai.revN = (ai.revN || 0) + 1;
+      ai.path = null;
+    }
+    return;
+  }
+  C.steer = ps.steer;
+  let target = Math.abs(err) > 1.3 ? 8 : ai.cruise;
+  target = Math.min(target, cornerV);
+  if (stopAt) target = Math.min(target, Math.sqrt(2 * 5.5 * Math.max(0, gd - stopAt)));
+  if (blockGap < 14)
+    target = Math.min(target, Math.sqrt(blockSp * blockSp + 2 * 6 * Math.max(0, blockGap)) + 1);
+  if (!seenNow && !ai.los) target = Math.min(target, 22);
+  if (v.spd < target - 0.3) {
+    C.thr = clamp((target - v.spd) * 0.4, 0.2, 1);
+    C.brk = 0;
+  } else if (v.spd > target + 0.5 && v.spd > 0.6) {
+    C.thr = 0;
+    C.brk = clamp((v.spd - target) * 0.35, 0.2, 1);
+  } else {
+    C.thr = 0;
+    C.brk = 0;
+  }
+  C.hb = Math.abs(err) > 1.3 && v.spd > 14 ? 1 : 0;
+  // you are on foot somewhere the car can't reach: after a moment they go in on foot
+  ai.footT = cornerV === 0 && P.onFoot && dist < 70 && v.speed < 1 ? (ai.footT || 0) + dt : 0;
+  // you are on foot close by: they stop and an officer gets out
+  if ((P.onFoot && seenNow && dist < 18 && v.speed < 1.5 && ai.los) || ai.footT > 3) {
+    ai.footT = 0;
+    const crew = WANTED.level >= 3 ? 2 : 1;
+    for (let k = 0; k < crew; k++) TR_officerOut(v, k);
   }
 }
 function updatePolice(dt, t, P) {
   // P: {x,z,vx,vz,onFoot,inBoat,speed}
   if (WANTED.level <= 0) {
-    for (let i = WANTED.officers.length - 1; i >= 0; i--) WANTED.officers[i].state = 'walk';
+    for (let i = WANTED.officers.length - 1; i >= 0; i--) {
+      const o = WANTED.officers[i];
+      o.state = o.car && VEHICLES.includes(o.car) ? 'return' : 'walk';
+    }
+    WANTED.officers.length = 0;
     return null;
   }
-  WANTED.cops = WANTED.cops.filter((c) => VEHICLES.includes(c) && !c.dead);
+  WANTED.cops = WANTED.cops.filter((c) => VEHICLES.includes(c) && !c.dead && c.ai && c.driver === 'ai');
+  WANTED.officers = WANTED.officers.filter((o) => PEDS.includes(o));
   const want = Math.min(8, WANTED.level * 2 - (WANTED.level === 1 ? 1 : 0));
-  if (WANTED.cops.length < want && Math.random() < dt * 0.8 && !P.inBoat) spawnCop(P.x, P.z);
-  // are they on you?
-  let seen = false,
-    nearest = 1e9;
-  for (const c of WANTED.cops) {
-    const d = Math.hypot(c.pos.x - P.x, c.pos.z - P.z);
-    nearest = Math.min(nearest, d);
-    if (d < 95 && segBlock(c.pos.x, c.pos.y + 1.5, c.pos.z, P.x, (P.y || 0) + 1.5, P.z) >= 1) seen = true;
+  if (WANTED.cops.length < want && Math.random() < dt * 0.8 && !P.inBoat) {
+    const seen = WANTED.seen && WANTED.lkx !== undefined;
+    spawnCop(seen ? P.x : WANTED.lkx, seen ? P.z : WANTED.lkz);
   }
-  for (const o of WANTED.officers) if (Math.hypot(o.x - P.x, o.z - P.z) < 40) seen = true;
-  if (P.inBoat || P.inAir) seen = seen && nearest < 40;
-  WANTED.seen = seen;
-  if (!seen) {
+  // are they on you? (line of sight checks a few times a second)
+  WANTED.seeT = (WANTED.seeT || 0) - dt;
+  if (WANTED.seeT <= 0) {
+    WANTED.seeT = 0.25;
+    let seen = false,
+      nearest = 1e9;
+    for (const c of WANTED.cops) {
+      const d = Math.hypot(c.pos.x - P.x, c.pos.z - P.z);
+      nearest = Math.min(nearest, d);
+      if (seen || d > 95) continue;
+      // much easier to spot you in front of the car than behind it
+      const facing = ((P.x - c.pos.x) * Math.sin(c.h) + (P.z - c.pos.z) * Math.cos(c.h)) / (d || 1);
+      if (
+        (d < 30 || facing > -0.2) &&
+        segBlock(c.pos.x, c.pos.y + 1.5, c.pos.z, P.x, (P.y || 0) + 1.5, P.z) >= 1
+      )
+        seen = true;
+    }
+    for (const o of WANTED.officers) {
+      if (o.state === 'knocked' || seen) continue;
+      const d = Math.hypot(o.x - P.x, o.z - P.z);
+      if (d < 45 && segBlock(o.x, o.y + 1.6, o.z, P.x, (P.y || 0) + 1.5, P.z) >= 1) seen = true;
+    }
+    if (P.inBoat || P.inAir) seen = seen && nearest < 40;
+    WANTED.seen = seen;
+  }
+  if (WANTED.graceT > 0) {
+    WANTED.graceT -= dt;
+    WANTED.seen = true;
+  }
+  if (WANTED.seen) {
+    WANTED.lkx = P.x;
+    WANTED.lkz = P.z;
+  }
+  if (!WANTED.seen) {
     WANTED.lose += dt * (P.inBoat ? 2.5 : 1);
     if (WANTED.lose > 7 + WANTED.level * 3.5) {
       WANTED.level--;
@@ -346,7 +1155,6 @@ function updatePolice(dt, t, P) {
     for (const c of WANTED.cops) if (Math.hypot(c.pos.x - P.x, c.pos.z - P.z) < 7.5) busting = true;
   for (const o of WANTED.officers) {
     if (o.state !== 'chase') continue;
-    // officers run at you, not away
     const d = Math.hypot(o.x - P.x, o.z - P.z);
     if (d < 1.6 && P.onFoot) busting = true;
   }
@@ -358,16 +1166,32 @@ function updatePolice(dt, t, P) {
   return null;
 }
 function updateTraffic(dt, t, fx, fz, P) {
-  const civ = VEHICLES.filter((v) => v.ai && v.ai.mode === 'traffic').length;
-  if (civ < Q().traffic && Math.random() < 0.25) spawnTrafficCar(fx, fz);
+  TR_frameT = t;
+  camera.getWorldDirection(TR_CAMF);
+  // people on or at the edge of the road, for drivers to look out for
+  TR_ROADPEDS.length = 0;
+  for (const p of PEDS) if (p.state === 'cross' || onRoad(p.x, p.z)) TR_ROADPEDS.push(p);
+  let civ = 0;
+  for (const v of VEHICLES) if (v.ai && v.ai.mode === 'traffic') civ++;
+  if (civ < Q().traffic * (0.4 + 0.6 * TR_timeFactor()) && Math.random() < 0.25) spawnTrafficCar(fx, fz);
   for (let i = VEHICLES.length - 1; i >= 0; i--) {
     const v = VEHICLES[i];
-    if (!v.ai || v.driver !== 'ai' || v.ai.mode === 'race') continue;
+    if (!v.ai || v.driver !== 'ai' || v.ai.mode === 'race') {
+      if (v.trSig) TR_showSig(v, 0, t);
+      continue;
+    }
     const far = d2(v.pos.x, v.pos.z, fx, fz);
+    const ai = v.ai;
+    // cars that are hopelessly stuck quietly go away when nobody is looking
+    const hopeless = (ai.revN || 0) > 4 || (ai.stuck || 0) > 25;
+    const unseen = far > 60 * 60 && !TR_inView(v.pos.x, v.pos.z, 0.2);
     if (
-      (v.ai.mode === 'traffic' && far > 330 * 330) ||
-      (v.ai.mode === 'leave' && far > 200 * 200) ||
-      (v.dead && far > 150 * 150)
+      (ai.mode === 'traffic' &&
+        (far > 320 * 320 || (far > 230 * 230 && !TR_inView(v.pos.x, v.pos.z, 0.2)))) ||
+      (ai.mode === 'leave' && far > 200 * 200 && !ai.out) ||
+      (v.dead && far > 150 * 150) ||
+      (ai.mode === 'chase' && far > 360 * 360 && !ai.out) ||
+      (hopeless && (unseen || far > 160 * 160) && !ai.out)
     ) {
       v.remove();
       continue;
@@ -377,13 +1201,16 @@ function updateTraffic(dt, t, fx, fz, P) {
       v.ctl.brk = 1;
       continue;
     }
-    if (v.ai.mode === 'chase' && WANTED.level > 0) driveCop(v, dt, t, P);
+    if (ai.mode === 'chase' && WANTED.level > 0) driveCop(v, dt, t, P);
     else {
-      if (v.ai.mode === 'chase') {
-        v.ai.mode = 'leave';
-        v.ai.cruise = 12;
-        v.siren = false;
-        resetAIPath(v);
+      if (ai.mode === 'chase') TR_copLeave(v);
+      if (ai.out > 0) {
+        // waiting for officers to walk back
+        ai.outT = (ai.outT || 0) + dt;
+        v.ctl.thr = 0;
+        v.ctl.brk = v.spd > 0.6 ? 1 : 0;
+        if (ai.outT > 40) ai.out = 0;
+        continue;
       }
       driveAI(v, dt, t);
     }

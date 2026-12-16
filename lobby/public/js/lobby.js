@@ -155,6 +155,33 @@ function step(d, opts, wrap = false) {
   k = k < 0 ? 0 : wrap ? (k + d + n) % n : Math.max(0, Math.min(n - 1, k + d));
   select(ORD[k], opts);
 }
+/** Up / Down: the nearest card in the row above or below on screen (the games are rows by category on
+    phones and tablets and a column on wide screens), so Down goes to the next row, not the next card. */
+function vstep(d) {
+  const all = cards();
+  const from =
+    (document.activeElement?.matches?.('.gc[data-i]') && +document.activeElement.dataset.i === cur
+      ? document.activeElement
+      : null) || $('list').querySelector(`.grp:not([data-c="recent"]) .gc[data-i="${cur}"]`);
+  if (!from) return step(d, { focus: true });
+  const a = from.getBoundingClientRect(),
+    ax = a.left + a.width / 2,
+    ay = a.top + a.height / 2;
+  let best = null,
+    bs = Infinity;
+  for (const c of all) {
+    if (c === from) continue;
+    const r = c.getBoundingClientRect(),
+      dy = (r.top + r.height / 2 - ay) * d;
+    if (dy < a.height * 0.5) continue; // not in a row below (or above)
+    const sc = dy * 3 + Math.abs(r.left + r.width / 2 - ax);
+    if (sc < bs) {
+      bs = sc;
+      best = c;
+    }
+  }
+  if (best) select(+best.dataset.i, { focus: true, card: best });
+}
 /** Controller LB / RB: the first game of the previous / next category. */
 function nextCat(d) {
   const cs = CATS.map(([c]) => c).filter((c) => GAMES.some((g) => g.cat === c));
@@ -429,7 +456,8 @@ addEventListener('keydown', (e) => {
   if (d) {
     e.preventDefault();
     setMode('kbd');
-    step(d, { focus: true });
+    if (k === 'ArrowDown' || k === 'ArrowUp') vstep(d);
+    else step(d, { focus: true });
   } else if (k === 'i' || k === 'I') {
     setMode('kbd');
     openSheet();
@@ -464,7 +492,8 @@ addEventListener('keydown', (e) => {
     } else {
       const d = dx || dy;
       if (d && now > next) {
-        step(d, { focus: true });
+        if (dy && !dx) vstep(dy);
+        else step(d, { focus: true });
         next = now + (next && now - next < 60 ? 140 : 280);
       }
       if (!d) next = 0;

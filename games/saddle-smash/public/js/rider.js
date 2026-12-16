@@ -129,9 +129,23 @@ export class Rider {
     this.mats = [shirt, sleeve, pants, boots, skin, wood, pad];
     const g = (this.group = new THREE.Group());
 
-    // torso: a tapered, flattened cylinder from pelvis to chest
-    const tg = new THREE.CylinderGeometry(0.19, 0.15, 1, 12, 1);
-    tg.translate(0, 0.5, 0);
+    // torso: a tapered, flattened body from pelvis to chest with rounded shoulders and seat (a plain
+    // cylinder showed flat ends and read as a tin can on the horse from behind)
+    const tg = new THREE.LatheGeometry(
+      [
+        [0, 0],
+        [0.11, 0.005],
+        [0.148, 0.06],
+        [0.165, 0.4],
+        [0.186, 0.72],
+        [0.19, 0.81],
+        [0.176, 0.91],
+        [0.135, 0.975],
+        [0.06, 1],
+        [0, 1],
+      ].map(([x, y]) => new THREE.Vector2(x, y)),
+      14,
+    );
     tg.scale(1, 1, 0.68);
     this.torso = new THREE.Mesh(tg, shirt);
     this.torso.castShadow = true;

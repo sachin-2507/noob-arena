@@ -1156,11 +1156,18 @@ function buildCar(v) {
     W = d.wid,
     H = d.hgt;
   const G = VH_carGeo(d);
-  const paint = new THREE.MeshStandardMaterial({
-    color: v.color,
-    roughness: 0.26,
-    metalness: Q().env ? 0.5 : 0.15,
-  });
+  // real car paint is two layers: a metallic colour coat, and over it a hard glossy clear coat that gives the
+  // sharp reflection (sky above the horizon line, street below). Needs the reflection map, so only when the
+  // quality setting has one.
+  const paint = Q().env
+    ? new THREE.MeshPhysicalMaterial({
+        color: v.color,
+        roughness: 0.4,
+        metalness: 0.45,
+        clearcoat: 1,
+        clearcoatRoughness: 0.05,
+      })
+    : new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.26, metalness: 0.15 });
   v.paint = paint;
   v.bodyMesh = VH_mesh(v.vis, G.body, [paint, VH_MAT.cabin], true);
   v.bodyGeo = G.body;

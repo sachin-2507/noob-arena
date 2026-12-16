@@ -623,6 +623,12 @@ function buildPads() {
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envScene = new THREE.Scene();
 envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 24, 12), SKY_MAT));
+// the ground below the horizon, as a real reflection has it: glossy paint and glass show bright sky above a
+// line and the darker street and land below it (shaded from the horizon colour, so it follows the hour)
+const ENV_GROUND = new THREE.MeshBasicMaterial({ color: 0x3a3936, fog: false });
+envScene.add(
+  new THREE.Mesh(new THREE.CircleGeometry(96, 24).rotateX(-Math.PI / 2).translate(0, -1.5, 0), ENV_GROUND),
+);
 let envRT = null,
   envT = -999;
 function refreshEnv(force) {
@@ -638,6 +644,7 @@ function refreshEnv(force) {
   if (!force && now - envT < 12) return;
   envT = now;
   const old = envRT;
+  ENV_GROUND.color.copy(SKY_U.horizon.value).multiplyScalar(0.3);
   envRT = pmrem.fromScene(envScene, 0.02);
   scene.environment = envRT.texture;
   if (old) old.dispose();

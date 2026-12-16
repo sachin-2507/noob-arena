@@ -33,6 +33,39 @@ const LEGS = [
   { x: -0.155, y: 1.06, z: -0.52, front: false, l1: 0.46, l2: 0.4 },
 ];
 const FETLOCK = 0.2; // fetlock joint height above the hoof's sole
+/* A hoof shaped like a real one (matched to a barefoot hoof seen from the side): the toe wall slopes forward
+   at about 50 degrees while the heel is short and upright, the sole is longer than it is wide, a band of
+   leg-coloured hair rings the coronet at the top, and the dark horn shows faint vertical growth lines. */
+const _hc = new THREE.Color(),
+  _hw = new THREE.Color(0x2a2420),
+  _hh = new THREE.Color();
+function hoofGeometry(sockColor, hi) {
+  const g = new THREE.CylinderGeometry(1, 1, 1, hi ? 14 : 9, 3);
+  const P = g.attributes.position,
+    rings = [0, 0.45, 0.84, 1],
+    col = [];
+  _hh.set(sockColor);
+  for (let k = 0; k < P.count; k++) {
+    const x = P.getX(k),
+      z = P.getZ(k),
+      t = rings[3 - Math.round((0.5 - P.getY(k)) * 3)], // rings run top to bottom
+      len = Math.hypot(x, z) || 1,
+      dz = z / len,
+      toe = (dz + 1) / 2, // 1 at the toe, 0 at the heel
+      r = 0.068 + (0.05 - 0.068) * t,
+      grow = 1 + 0.12 * dz * (1 - t); // the sole reaches further forward at the toe
+    P.setXYZ(k, x * r, t * 0.09 * (0.66 + 0.34 * toe), z * r * grow - 0.024 * t * (0.3 + 0.7 * toe));
+    if (t > 0.9) _hc.copy(_hh);
+    else
+      _hc
+        .copy(_hw)
+        .multiplyScalar(0.9 + 0.14 * Math.sin(Math.atan2(x, z) * 9) * (len > 0.5 ? 1 : 0) + 0.12 * t);
+    col.push(_hc.r, _hc.g, _hc.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
 
 function cyl(rStart, rEnd, mat, seg = 10) {
   const g = new THREE.CylinderGeometry(rEnd, rStart, 1, seg, 1);
@@ -277,7 +310,7 @@ export class Horse {
     const body = new THREE.MeshStandardMaterial({ color: coat.body, roughness: 0.8, metalness: 0.02 });
     const mane = new THREE.MeshStandardMaterial({ color: coat.mane, roughness: 0.9 });
     const sock = new THREE.MeshStandardMaterial({ color: coat.sock, roughness: 0.6 });
-    const hoofM = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.7 });
+    const hoofM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48 }); // a waxed wall
     const dark = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.3 });
     const leather = new THREE.MeshStandardMaterial({ color: 0x5a3018, roughness: 0.6 });
     const cloth = new THREE.MeshStandardMaterial({ color: silkColor, roughness: 0.7 });
@@ -502,8 +535,7 @@ export class Horse {
       fadeUp(a);
       const b = cyl(0.046, 0.04, sock, hi ? 8 : 6); // cannon bone
       const p = cyl(0.04, 0.046, sock, hi ? 8 : 6); // pastern
-      const hg = new THREE.CylinderGeometry(0.05, 0.068, 0.09, hi ? 12 : 8, 1);
-      hg.translate(0, 0.045, 0);
+      const hg = hoofGeometry(coat.sock, hi);
       const hoof = mesh(hg, hoofM);
       const knee = L.front ? blob(1, 0.058, 0.07, 0.06, sock, 10) : blob(1, 0.052, 0.07, 0.075, sock, 10);
       const fet = blob(1, 0.052, 0.055, 0.062, sock, 8);

@@ -156,12 +156,71 @@ function makeKiro() {
   return { root, body, head, armL, armR, legL, legR, band, crystal, hip: 0.82 };
 }
 
+/* Magmaw's hide: rough, dark volcanic rock split by a network of glowing lava cracks (3D Voronoi edges in
+   the part's own metres, so the cracks move with the body and keep one size across parts). It was a plain
+   dark red-brown that crushed to a black blob from the front. */
+function lavaHideMat(color, rough) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: rough, flatShading: true });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCrackP;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vCrackP = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vCrackP;
+        vec3 mmHash3(vec3 p) {
+          p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
+          return fract(sin(p) * 43758.5453);
+        }
+        float mmCrackEdge(vec3 x) {
+          vec3 n = floor(x), f = fract(x);
+          float d1 = 8.0, d2 = 8.0;
+          for (int k = -1; k <= 1; k++)
+            for (int j = -1; j <= 1; j++)
+              for (int i = -1; i <= 1; i++) {
+                vec3 g = vec3(float(i), float(j), float(k));
+                vec3 r = g + mmHash3(n + g) - f;
+                float d = dot(r, r);
+                if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+              }
+          return sqrt(d2) - sqrt(d1);
+        }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float mmE = mmCrackEdge(vCrackP * 6.5);
+        // crack width wanders along each seam (a coarser cell field), so they read as torn rock, not tiles
+        float mmV = mmHash3(floor(vCrackP * 2.2)).x;
+        float mmT = 0.008 + 0.022 * mmV;
+        float mmW = max(fwidth(mmE), 0.003);
+        float mmCrack = 1.0 - smoothstep(mmT, mmT + mmW * 1.5 + 0.012, mmE);
+        float mmRim = 1.0 - smoothstep(0.0, 0.14, mmE);
+        diffuseColor.rgb *= 1.0 - mmRim * 0.5;`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        totalEmissiveRadiance += mix(vec3(0.9, 0.12, 0.01), vec3(1.0, 0.38, 0.04), mmCrack) * mmCrack * 1.5
+          + vec3(0.45, 0.05, 0.0) * mmRim * 0.18;`,
+      );
+  };
+  m.customProgramCacheKey = () => 'lavaHide';
+  return m;
+}
+
 /* ---------- Magmaw: lava crocodile (about 2.4 m) ---------- */
 function makeMagmaw() {
   const root = group(),
     body = group(root, 0, 1.05, 0);
-  const hide = pbr('#5a2416', { rough: 0.7, flatShading: true }),
-    hideD = pbr('#3a140c', { rough: 0.8, flatShading: true }),
+  const hide = lavaHideMat('#4a3833', 0.86),
+    hideD = pbr('#2b211e', { rough: 0.9, flatShading: true }),
     belly = pbr('#d69a5c', { rough: 0.6 }),
     lava = glow('#ff5a0a', 3),
     lavaY = glow('#ffb020', 2.6),

@@ -827,13 +827,55 @@ export function buildCity(engine, layout) {
     back.translate(0, 0.72, 0.22);
     const legs = [-0.75, 0.75].map((x) => new THREE.BoxGeometry(0.06, 0.46, 0.4).translate(x, 0.23, 0));
     instance(byType.bench || [], [{ geo: mergeGeometries([b, back, ...legs]), mat: M.plastic }]);
-    const hy = new THREE.CylinderGeometry(0.14, 0.17, 0.62, 10);
-    hy.translate(0, 0.31, 0);
-    const cap = new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2);
-    cap.translate(0, 0.62, 0);
-    const nub = new THREE.CylinderGeometry(0.06, 0.06, 0.42, 6).rotateZ(Math.PI / 2);
-    nub.translate(0, 0.44, 0);
-    instance(byType.hydrant || [], [{ geo: mergeGeometries([hy, cap, nub]), mat: M.hydrant }]);
+    // a fire hydrant, as on a real street: a bolted base flange, a banded barrel, a wide upper flange, the
+    // domed bonnet with its operating nut, two capped hose outlets on the sides and the big pumper outlet
+    // facing the road (one lathe + a few cylinders, ~500 triangles, instanced)
+    const hy = new THREE.LatheGeometry(
+      [
+        [0, 0],
+        [0.2, 0],
+        [0.2, 0.035],
+        [0.172, 0.055],
+        [0.152, 0.075],
+        [0.152, 0.16],
+        [0.166, 0.17],
+        [0.166, 0.19],
+        [0.15, 0.2],
+        [0.145, 0.55],
+        [0.19, 0.56],
+        [0.19, 0.6],
+        [0.158, 0.612],
+        [0.148, 0.64],
+        [0.118, 0.695],
+        [0.07, 0.726],
+        [0.046, 0.73],
+        [0.046, 0.775],
+        [0.03, 0.79],
+        [0, 0.79],
+      ].map(([r, y]) => new THREE.Vector2(r, y)),
+      10,
+    );
+    const outlet = (r, len, y, dir) => {
+      const g = [
+        new THREE.CylinderGeometry(r, r * 1.1, len, 8).translate(0, len / 2, 0),
+        new THREE.CylinderGeometry(r * 1.18, r * 1.18, 0.035, 8).translate(0, len + 0.017, 0), // the cap
+        new THREE.CylinderGeometry(r * 0.42, r * 0.42, 0.03, 5).translate(0, len + 0.05, 0), // its nut
+      ];
+      for (const x of g) {
+        if (dir === 'x') x.rotateZ(-Math.PI / 2);
+        else if (dir === '-x') x.rotateZ(Math.PI / 2);
+        else x.rotateX(-Math.PI / 2); // -z: the side the prop's yaw turns to the road
+        x.translate(0, y, 0);
+      }
+      return g;
+    };
+    const hyGeo = mergeGeometries([
+      hy,
+      ...outlet(0.045, 0.2, 0.47, 'x'),
+      ...outlet(0.045, 0.2, 0.47, '-x'),
+      ...outlet(0.068, 0.21, 0.36, 'z'),
+    ]);
+    instance(byType.hydrant || [], [{ geo: hyGeo, mat: M.hydrant }]);
     // bus stop: frame, roof, glass side, lit ad panel
     const T = PROP_TYPES.busStop;
     const posts = [-T.w / 2 + 0.1, T.w / 2 - 0.1].map((x) =>

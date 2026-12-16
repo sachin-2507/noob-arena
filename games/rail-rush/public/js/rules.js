@@ -284,17 +284,79 @@ export function generateChunk(zStart, dist, rng = Math.random, opts = {}) {
     });
   }
 
-  // Gravity Portal opportunity (~every 440m when not already in gravity flip)
-  if (opts.spawnPortal) {
-    portals.push({
-      id: `portal-${zStart}`,
-      lane: safeLane,
-      z: zStart + 49,
-      triggered: false,
-    });
+  // Fair hand-over from the previous chunk: the player is usually running in that chunk's open lane, and a
+  // lane switch takes time (0.24 s, plus reacting). Each chunk picks its lanes at random, so its open lane could
+  // sit two lanes away and only clear a few metres before a train closed the player's lane: at speed there was
+  // no way through. So the lanes are relabelled (the patterns stay the same) until the previous open lane stays
+  // clear of train bodies for a speed-scaled distance into this chunk, and so does the middle lane when the open
+  // lane moves across it. Keeping the same open lane always qualifies, so a valid choice always exists.
+  let openLane = safeLane;
+  if (opts.prevSafe === 0 || opts.prevSafe === 1 || opts.prevSafe === 2) {
+    const reach = zStart + clamp(speedAt(zStart, true) * 0.55, 12, 36);
+    const firstBlock = [Infinity, Infinity, Infinity];
+    for (const o of obstacles)
+      if (o.kind === 'train' || o.kind === 'ramp')
+        firstBlock[o.lane] = Math.min(firstBlock[o.lane], o.speed > 0 ? zStart : o.z0);
+    firstBlock[safeLane] = Infinity;
+    const clearAt = (lane) => firstBlock[lane] >= reach;
+    const perms = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ];
+    // lanes the player may be in as this chunk starts: the last open lane, and the lane beside a gravity
+    // portal that they stepped into to go round it
+    const fits = (from) =>
+      perms.filter((m) => {
+        // m maps a generated lane to the lane it is drawn in; inv[lane] is the generated lane drawn there
+        const inv = [0, 0, 0];
+        m.forEach((to, f) => (inv[to] = f));
+        const open = m[safeLane];
+        return from.every((p) => clearAt(inv[p]) && (Math.abs(open - p) < 2 || clearAt(inv[1])));
+      });
+    const d = opts.prevDodge;
+    let ok = d === 0 || d === 1 || d === 2 ? fits([opts.prevSafe, d]) : [];
+    if (!ok.length) ok = fits([opts.prevSafe]);
+    const m = ok.find((x) => x[0] === 0 && x[1] === 1) || ok[Math.floor(rng() * ok.length)];
+    if (m[0] !== 0 || m[1] !== 1) {
+      for (const list of [obstacles, coins, pickups, portals]) for (const o of list) o.lane = m[o.lane];
+    }
+    openLane = m[safeLane];
   }
 
-  return { z0: zStart, z1: zStart + CHUNK_LEN, obstacles, coins, pickups, portals };
+  // Gravity Portal (~every 440 m, when not already flipped). It rolls the whole view upside down for a while,
+  // so it must be a choice, not a trap: it goes in the open lane only where a lane beside it is clear of
+  // everything around it (so the player can step past), and never right behind a power-up (grabbing the
+  // power-up used to carry the player straight into a portal it hid).
+  let dodgeLane = null;
+  if (opts.spawnPortal) {
+    const a = zStart + 38,
+      b = zStart + CHUNK_LEN;
+    const clear = (lane) =>
+      lane >= 0 &&
+      lane <= 2 &&
+      !obstacles.some((o) => o.lane === lane && (o.speed > 0 || (o.z1 >= a && o.z0 <= b)));
+    const side = [openLane - 1, openLane + 1].filter(clear);
+    if (side.length) {
+      dodgeLane = side[Math.floor(rng() * side.length)];
+      portals.push({ id: `portal-${zStart}`, lane: openLane, z: zStart + 49, triggered: false });
+      pickups.length = 0;
+    }
+  }
+
+  return {
+    z0: zStart,
+    z1: zStart + CHUNK_LEN,
+    obstacles,
+    coins,
+    pickups,
+    portals,
+    safeLane: openLane,
+    dodgeLane,
+  };
 }
 
 /**

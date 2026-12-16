@@ -355,3 +355,67 @@ test('upgrades and missions scale and complete properly', () => {
   assert.equal(done.length, 1);
   assert.equal(first.done, true);
 });
+
+test('chained chunks always leave a lane the runner can reach in time, even in overdrive', () => {
+  // The lane-switch model: moving one lane takes ~0.24 s (15 frames at 60 fps); the runner can be in a lane
+  // only if it was there already, or switched in from a reachable neighbour with this lane open meanwhile.
+  // Barriers can be jumped or rolled and ramps run up, so only train bodies close a lane here.
+  const K = 15,
+    dt = 1 / 60;
+  for (let seed = 1; seed <= 40; seed++) {
+    const rng = makeRng(seed),
+      play = makeRng(seed * 7919);
+    let zNext = 48,
+      obstacles = [],
+      pz = 0,
+      od = 0,
+      chunks = 0,
+      prevSafe = 1,
+      prevDodge = null,
+      reach = [true, true, true];
+    const hist = [],
+      reachHist = [];
+    while (chunks < 100) {
+      while (zNext < pz + CHUNK_LEN * 2.4) {
+        const ch = generateChunk(zNext, pz, rng, { spawnPortal: chunks % 6 === 0, prevSafe, prevDodge });
+        for (const pt of ch.portals) {
+          assert.ok(
+            ch.dodgeLane !== null && Math.abs(ch.dodgeLane - pt.lane) === 1,
+            'portal has a lane beside it',
+          );
+          assert.equal(ch.pickups.length, 0, 'no power-up right in front of a portal');
+        }
+        prevSafe = ch.safeLane;
+        prevDodge = ch.dodgeLane;
+        obstacles.push(...ch.obstacles);
+        zNext = ch.z1;
+        chunks++;
+      }
+      if (od <= 0 && play() < 0.004) od = 7.5;
+      od = Math.max(0, od - dt);
+      pz += speedAt(pz, od > 0) * dt;
+      for (const o of obstacles)
+        if (o.speed > 0) {
+          o.z0 -= o.speed * dt;
+          o.z1 -= o.speed * dt;
+        }
+      const free = [0, 1, 2].map(
+        (l) =>
+          !obstacles.some((o) => o.lane === l && o.kind === 'train' && pz + 0.6 >= o.z0 && pz - 0.6 <= o.z1),
+      );
+      hist.push(free);
+      const n = hist.length;
+      reach = [0, 1, 2].map((l) => {
+        if (!free[l]) return false;
+        if (reach[l]) return true;
+        if (n <= K) return false;
+        return [l - 1, l + 1].some(
+          (m) => m >= 0 && m <= 2 && reachHist[n - 1 - K][m] && hist.slice(n - K, n).every((f) => f[l]),
+        );
+      });
+      reachHist.push(reach);
+      assert.ok(reach.some(Boolean), `seed ${seed}: no reachable lane at z=${pz.toFixed(1)}`);
+      if (obstacles.length > 80) obstacles = obstacles.filter((o) => o.z1 > pz - 40);
+    }
+  }
+});

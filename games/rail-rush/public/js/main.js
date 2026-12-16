@@ -69,6 +69,8 @@ let state = makeInitialState();
 function makeInitialState() {
   return {
     zNext: 48,
+    safeLane: 1, // the open lane of the last chunk made (the runner starts in the middle)
+    dodgeLane: null, // the lane beside that chunk's gravity portal, if it had one
     portalNextZ: 420,
     obstacles: [],
     coins: [],
@@ -220,8 +222,15 @@ function goMenu() {
 
 function spawnNextChunk() {
   const spawnPortal = state.zNext >= state.portalNextZ && state.gravityTimer <= 0;
-  if (spawnPortal) state.portalNextZ = state.zNext + 440;
-  const ch = generateChunk(state.zNext, state.player.z, Math.random, { spawnPortal });
+  const ch = generateChunk(state.zNext, state.player.z, Math.random, {
+    spawnPortal,
+    prevSafe: state.safeLane,
+    prevDodge: state.dodgeLane,
+  });
+  // a portal is only placed where it can be stepped round; if this chunk had no room, try the next one
+  if (ch.portals.length) state.portalNextZ = state.zNext + 440;
+  state.safeLane = ch.safeLane;
+  state.dodgeLane = ch.dodgeLane;
   state.obstacles.push(...ch.obstacles);
   state.coins.push(...ch.coins);
   state.pickups.push(...ch.pickups);
@@ -632,9 +641,13 @@ function updateRun(dt) {
     }
   }
 
-  // Enter Gravity Portals
+  // Enter Gravity Portals (warned a moment before, so flipping upside down is never a surprise)
   for (const pt of state.portals) {
     if (pt.triggered) continue;
+    if (!pt.warned && pt.z - p.z < speedAt(p.z) * 2.2 && pt.z > p.z) {
+      pt.warned = true;
+      showBanner('GRAVITY PORTAL AHEAD', 'Run through to flip the world for 2× score, or step round it');
+    }
     if (pt.lane === p.lane && Math.abs(pt.z - p.z) < 2.0 && p.y < 3.6) {
       pt.triggered = true;
       state.gravityTimer = GRAVITY_DUR;

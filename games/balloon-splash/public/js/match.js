@@ -29,7 +29,7 @@ function clearWorld() {
     bPool.push(b.mesh);
   }
   balloons.length = 0;
-  for (const it of items) scene.remove(it.m);
+  for (const it of items) freeLoot(it.m);
   items.length = 0;
   for (const w of [...waves, ...vortices, ...clouds]) scene.remove(w.m);
   waves.length = vortices.length = clouds.length = 0;
@@ -76,6 +76,25 @@ function startMatch() {
   $('hud').hidden = false;
   lockPointer();
   banner('SPLASH!', `First to ${GOAL} splashes wins`);
+  warmShaders();
+}
+/* Build every shader once, at the start of the first match, while the banner is up: hidden things
+   (the aim line, splashes, loot glows) would otherwise each stall a frame the first time they show. */
+let warmed = false;
+function warmShaders() {
+  if (warmed) return;
+  warmed = true;
+  const hidden = [];
+  scene.traverse((o) => {
+    if (!o.visible) {
+      hidden.push(o);
+      o.visible = true;
+    }
+  });
+  try {
+    renderer.compile(scene, camera);
+  } catch (e) {}
+  for (const o of hidden) o.visible = false;
 }
 function checkWin() {
   if (!(state === 'play' || (state === 'paused' && NET.on)) || !isHost()) return;

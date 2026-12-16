@@ -205,8 +205,19 @@ function addItem(o) {
   it.m.position.copy(it.pos);
   items.push(it);
 }
+/** Take a loot object out of the scene and free the shapes and materials made just for it
+    (the shared balloon, beam and crate ones stay). Safe to call twice. */
+function freeLoot(root) {
+  if (!root.parent) return;
+  root.parent.remove(root);
+  const keep = new Set([bGeo, beamGeo, crateGeo, dropMat, ...Object.values(bMats)]);
+  root.traverse((o) => {
+    if (o.geometry && !keep.has(o.geometry)) o.geometry.dispose();
+    for (const m of o.material ? [].concat(o.material) : []) if (!keep.has(m)) m.dispose();
+  });
+}
 function removeItem(it) {
-  scene.remove(it.m);
+  freeLoot(it.m);
   const i = items.indexOf(it);
   if (i >= 0) items.splice(i, 1);
 }
@@ -399,9 +410,9 @@ function updLoot(dt) {
     } else {
       s.fly += dt;
       s.bg.position.y += dt * (3 + s.fly * 3);
-      if (s.fly > 6) scene.remove(s.bg);
+      if (s.fly > 6) freeLoot(s.bg);
       if (s.cr.open) {
-        scene.remove(s.beam);
+        freeLoot(s.beam);
         if (s.fly > 6) {
           crates.splice(crates.indexOf(s.cr), 1);
           supply = null;
@@ -463,7 +474,9 @@ function spawnSupply(p, n) {
 }
 function clearSupply() {
   if (!supply) return;
-  scene.remove(supply.m, supply.bg, supply.beam);
+  scene.remove(supply.m); // shared crate shape
+  freeLoot(supply.bg);
+  freeLoot(supply.beam);
   if (supply.cr) {
     const i = crates.indexOf(supply.cr);
     if (i >= 0) crates.splice(i, 1);

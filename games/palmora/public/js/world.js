@@ -2377,8 +2377,11 @@ function W_canopyGeo() {
     [1.45, -1.0, 4.1, -0.6],
     [1.4, 0.1, 5.5, 0.6],
   ];
+  // Low graphics (phones): the next-simpler shape, 80 triangles a tree instead of 320 (the canopies were
+  // the biggest triangle cost on Low, ~1,400 trees)
+  const detail = SET.quality === 'low' ? 0 : 1;
   const geos = blobs.map(([r, x, y, z], bi) => {
-    const g = new THREE.IcosahedronGeometry(r, 1);
+    const g = new THREE.IcosahedronGeometry(r, detail);
     const p = g.attributes.position;
     for (let k = 0; k < p.count; k++) {
       const vx = p.getX(k),

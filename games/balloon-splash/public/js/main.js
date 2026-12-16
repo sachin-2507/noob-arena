@@ -203,7 +203,9 @@ function uiTick(now) {
   useTick();
   if (editing) return;
   const want = isTouch() && state === 'play' && !$('hud').hidden;
-  if (want !== touchShown) {
+  // also compare with the page itself: a splash hides the buttons directly, and if the player respawned
+  // before this ran (an online match keeps going while the phone is in another app) they stayed hidden
+  if (want !== touchShown || $('touch').hidden === want) {
     touchShown = want;
     $('touch').hidden = !want;
     if (!want) {

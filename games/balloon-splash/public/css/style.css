@@ -148,6 +148,12 @@ body.play #game canvas {
   gap: 6px;
   max-width: 46vw;
 }
+/* tall screens: the timer, goal line and pause button span the top centre, so the feed starts below them */
+@media (orientation: portrait) {
+  #feed {
+    top: calc(70px + var(--st));
+  }
+}
 #feed div {
   background: #062a4acc;
   padding: 5px 12px;

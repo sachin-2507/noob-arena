@@ -158,14 +158,6 @@ const toonRamp = (() => {
   return t;
 })();
 const matCache = {};
-// The everyday material: physically based, slightly rough, so things sit naturally in the sunlit scene.
-function toon(color, { unique, ...opts } = {}) {
-  const key = color + JSON.stringify(opts);
-  if (!unique && matCache[key]) return matCache[key];
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0, ...opts });
-  if (!unique) matCache[key] = m;
-  return m;
-}
 // Realistic (physically based) material: rough = 0 shiny .. 1 matte, metal = 0 .. 1.
 function pbr(color, { rough = 0.7, metal = 0, unique, ...opts } = {}) {
   const key = 'pbr' + color + rough + metal + JSON.stringify(opts);

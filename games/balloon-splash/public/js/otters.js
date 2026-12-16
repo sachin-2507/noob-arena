@@ -73,6 +73,55 @@ const ringTex = canvasTex(64, 8, (c) => {
   }
 });
 const LENS_DARK = new THREE.Color(0x0a1a2a);
+const SHEEN_WHITE = new THREE.Color(0xffffff);
+/* Fur that reads like fur: a velvety sheen at grazing angles (the soft light rim real fur shows against
+   the light) and a fine strand-scale mottle in the colour, faded out with distance so it never shimmers.
+   Wetness (wetLook) flattens the sheen, as soaked fur loses it. */
+function furMat(color, rough) {
+  const m = new THREE.MeshPhysicalMaterial({
+    color,
+    roughness: rough,
+    sheen: 0.85,
+    sheenRoughness: 0.45,
+    sheenColor: 0xffffff,
+  });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFurP;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vFurP = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vFurP;
+        float furH(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+        float furN(vec3 p) {
+          vec3 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(furH(i), furH(i + vec3(1, 0, 0)), f.x), mix(furH(i + vec3(0, 1, 0)), furH(i + vec3(1, 1, 0)), f.x), f.y),
+            mix(mix(furH(i + vec3(0, 0, 1)), furH(i + vec3(1, 0, 1)), f.x), mix(furH(i + vec3(0, 1, 1)), furH(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+        }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          // strands run mostly down the body: stretch the noise along y
+          vec3 q = vFurP * vec3(90.0, 28.0, 90.0);
+          float fw = length(fwidth(q));
+          float k = 1.0 - smoothstep(0.35, 1.2, fw);
+          float n = furN(q) * 0.65 + furN(q * 2.3) * 0.35;
+          diffuseColor.rgb *= 1.0 + (n - 0.5) * 0.32 * k;
+        }`,
+      );
+  };
+  m.customProgramCacheKey = () => 'otterFur';
+  return m;
+}
 const GEO = {
   torso: new THREE.CapsuleGeometry(0.205, 0.16, 12, 32),
   belly: new THREE.SphereGeometry(1, 40, 30),
@@ -202,8 +251,8 @@ class Char {
     this.idle = Math.random() * 6;
     const S = (c, r) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
     this.mats = {
-      fur: S(0x7a5230, 0.92),
-      belly: S(0xead7b6, 0.92),
+      fur: furMat(0x7a5230, 0.92),
+      belly: furMat(0xead7b6, 0.92),
       dark: S(0x3a2618, 0.85),
       acc: S(0xffc914, 0.35),
       lens: new THREE.MeshPhysicalMaterial({
@@ -383,8 +432,10 @@ class Char {
     const M = this.mats,
       f = new THREE.Color(FURS[lk.fur]).convertSRGBToLinear();
     M.fur.color.copy(f);
+    M.fur.sheenColor.copy(f).lerp(SHEEN_WHITE, 0.55);
     M.dark.color.copy(f).multiplyScalar(0.45);
     M.belly.color.set(0xf0dfc2).convertSRGBToLinear().lerp(f, 0.1);
+    M.belly.sheenColor.copy(M.belly.color).lerp(SHEEN_WHITE, 0.4);
     M.acc.color.set(ACCENTS[lk.col]).convertSRGBToLinear();
     // a deeper tint of the accent: at the strap's own colour and half see-through the lenses vanished
     // against the fur and the goggles read as two empty hoops
@@ -728,6 +779,7 @@ function wetLook(c) {
     m.color.copy(b.c).multiplyScalar(1 - 0.5 * w);
     m.color.b += 0.004 * w;
     m.roughness = Math.max(0.15, b.r - 0.6 * w);
+    if (m.isMeshPhysicalMaterial) m.sheen = 0.85 * (1 - w); // soaked fur loses its velvet
     if (c.frozen > 0) m.emissive.setRGB(0.15, 0.4, 0.55);
     else if (c.slow > 0) m.emissive.setRGB(0.08, 0.28, 0.02);
     else if (c.spawnProt > 0 && c.active) {

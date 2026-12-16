@@ -492,6 +492,9 @@ function tree(x, z) {
   }
   addCircle(x, z, 1.4);
 }
+// one bulb material for every lamp (glow() makes a new one per call, which kept the 8 bulbs from batching:
+// 8 draw calls for 8 tiny spheres)
+const lampBulbMat = glow('#ffe7a0', 1.2);
 function lamp(x, z) {
   const l = group(scene, x, 0, z);
   const iron = pbr('#2e2a33', { rough: 0.45, metal: 0.7 });
@@ -499,25 +502,133 @@ function lamp(x, z) {
   part(CYL, iron, 0.1, 5, 0.1, 0, 2.5, 0, l);
   part(BOX, iron, 1.1, 0.1, 0.1, 0.45, 5, 0, l);
   part(CONE, iron, 0.35, 0.3, 0.35, 0.9, 4.95, 0, l);
-  const bulb = part(SPHERE, glow('#ffe7a0', 1.2), 0.2, 0.15, 0.2, 0.9, 4.8, 0, l);
+  const bulb = part(SPHERE, lampBulbMat, 0.2, 0.15, 0.2, 0.9, 4.8, 0, l);
   bulb.castShadow = false;
   addCircle(x, z, 0.35);
 }
+/* A parked saloon car, modelled on a real one (it was three boxes on cylinders): a body drawn from its side
+   profile (low nose, hood, boot, bumpers) with round wheel arches cut in, a glass cabin narrower than the
+   body as real cars taper in above the waist, a painted roof and pillar over it, tyres with silver hubs set
+   into the arches, and head and tail lights. Shapes are built once and shared by every car. */
+let CAR_G = null;
+function carGeos() {
+  if (CAR_G) return CAR_G;
+  const shapeOf = (pts) => {
+    const sh = new THREE.Shape();
+    pts.forEach(([zz, yy], i) => (i ? sh.lineTo(zz, yy) : sh.moveTo(zz, yy)));
+    return sh;
+  };
+  const body = new THREE.Shape();
+  body.moveTo(-2.0, 0.34);
+  for (const cz of [-1.3, 1.3]) {
+    body.lineTo(cz - 0.5, 0.34);
+    body.lineTo(cz - 0.5, 0.42);
+    body.absarc(cz, 0.42, 0.5, Math.PI, 0, true);
+    body.lineTo(cz + 0.5, 0.34);
+  }
+  for (const [zz, yy] of [
+    [2.08, 0.34],
+    [2.17, 0.6],
+    [2.13, 0.82],
+    [1.95, 0.95],
+    [0.95, 1.08],
+    [-1.6, 1.08],
+    [-2.03, 1.03],
+    [-2.15, 0.8],
+    [-2.12, 0.5],
+  ])
+    body.lineTo(zz, yy);
+  const opts = (depth, bev) => ({
+    depth,
+    bevelEnabled: true,
+    bevelThickness: bev,
+    bevelSize: bev,
+    bevelSegments: 2,
+    curveSegments: 8,
+  });
+  const bodyG = new THREE.ExtrudeGeometry(body, opts(1.7, 0.1)).translate(0, 0, -0.85).rotateY(-Math.PI / 2);
+  const cabin = shapeOf([
+    [0.98, 1.05],
+    [0.18, 1.55],
+    [-0.95, 1.57],
+    [-1.66, 1.05],
+  ]);
+  const glassG = new THREE.ExtrudeGeometry(cabin, opts(1.5, 0.06))
+    .translate(0, 0, -0.75)
+    .rotateY(-Math.PI / 2);
+  const roofG = mergeBufferGeos([
+    new THREE.BoxGeometry(1.56, 0.05, 1.05).translate(0, 1.6, -0.4),
+    new THREE.BoxGeometry(1.64, 0.5, 0.1).translate(0, 1.32, -0.4), // the B pillar between the doors
+  ]);
+  const tyre = new THREE.CylinderGeometry(0.38, 0.38, 0.26, 16).rotateZ(Math.PI / 2);
+  const hub = new THREE.CylinderGeometry(0.22, 0.22, 0.28, 10).rotateZ(Math.PI / 2);
+  const tyres = [],
+    hubs = [];
+  for (const [wx, wz] of [
+    [0.86, 1.3],
+    [-0.86, 1.3],
+    [0.86, -1.3],
+    [-0.86, -1.3],
+  ]) {
+    tyres.push(tyre.clone().translate(wx, 0.38, wz));
+    hubs.push(hub.clone().translate(wx, 0.38, wz));
+  }
+  const head = [],
+    tail = [];
+  for (const sx of [-1, 1]) {
+    // on the body's skin (the bevel pushes the outline 0.1 out past the profile)
+    head.push(new THREE.BoxGeometry(0.42, 0.13, 0.06).translate(sx * 0.6, 0.82, 2.25));
+    tail.push(new THREE.BoxGeometry(0.4, 0.12, 0.06).translate(sx * 0.62, 0.86, -2.27));
+  }
+  CAR_G = {
+    body: bodyG,
+    glass: glassG,
+    roof: roofG,
+    // the grille between the headlights and the dark sills under the doors share the tyres' black
+    tyres: mergeBufferGeos([
+      ...tyres,
+      new THREE.BoxGeometry(0.66, 0.15, 0.05).translate(0, 0.74, 2.25),
+      new THREE.BoxGeometry(1.92, 0.1, 1.5).translate(0, 0.3, 0),
+    ]),
+    hubs: mergeBufferGeos(hubs),
+    head: mergeBufferGeos(head),
+    tail: mergeBufferGeos(tail),
+  };
+  return CAR_G;
+}
+// a small merge of plain geometries (position, normal, uv) into one
+function mergeBufferGeos(list) {
+  const geos = list.map((g) => (g.index ? g.toNonIndexed() : g));
+  const out = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv']) {
+    const size = geos[0].attributes[name].itemSize;
+    const arr = new Float32Array(geos.reduce((n, g) => n + g.attributes[name].count * size, 0));
+    let o = 0;
+    for (const g of geos) {
+      arr.set(g.attributes[name].array, o);
+      o += g.attributes[name].array.length;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, size));
+  }
+  return out;
+}
+const carHeadMat = glow('#fff4d6', 0.9),
+  carTailMat = glow('#ff2a1a', 1.1);
 function car(x, z, rot, color) {
   const c = group(scene, x, 0, z);
   c.rotation.y = rot;
-  part(BOX, pbr(color, { rough: 0.25, metal: 0.5 }), 2, 0.9, 4.2, 0, 0.75, 0, c);
-  part(BOX, pbr(color, { rough: 0.25, metal: 0.5 }), 1.8, 0.8, 2.2, 0, 1.55, -0.2, c);
-  part(BOX, pbr('#1c2a38', { rough: 0.05, metal: 0.6 }), 1.84, 0.55, 2.1, 0, 1.6, -0.2, c);
-  for (const [wx, wz] of [
-    [1, 1.3],
-    [-1, 1.3],
-    [1, -1.3],
-    [-1, -1.3],
-  ]) {
-    const w = part(CYL, pbr('#1b1b1e', { rough: 0.8 }), 0.42, 0.3, 0.42, wx, 0.42, wz, c);
-    w.rotation.z = Math.PI / 2;
-  }
+  const G = carGeos();
+  const paint = pbr(color, { rough: 0.25, metal: 0.5 });
+  for (const [g, m] of [
+    [G.body, paint],
+    [G.roof, paint],
+    [G.glass, pbr('#16202b', { rough: 0.06, metal: 0.7 })],
+    [G.tyres, pbr('#1b1b1e', { rough: 0.85 })],
+    [G.hubs, pbr('#c9ccd2', { rough: 0.3, metal: 0.9 })],
+    [G.head, carHeadMat],
+    [G.tail, carTailMat],
+  ])
+    part(g, m, 1, 1, 1, 0, 0, 0, c);
   const horiz = Math.abs(Math.sin(rot)) > 0.5;
   addBox(x, z, horiz ? 4.4 : 2.2, horiz ? 2.2 : 4.4);
 }

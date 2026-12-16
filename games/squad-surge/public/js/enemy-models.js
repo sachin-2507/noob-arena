@@ -146,8 +146,10 @@ function buildTrooper(M) {
     J['an' + k] = joint(J['kn' + k], 0, -0.42, 0);
     mesh(new THREE.SphereGeometry(0.05, 8, 6), M.joint, J['an' + k]);
     J['ft' + k] = joint(J['an' + k], 0, 0, 0);
-    mesh(rbox(0.14, 0.06, 0.3, 0.02), M.armor, J['ft' + k], [0, -0.1, -0.06]);
-    mesh(rbox(0.1, 0.05, 0.12, 0.02), M.dark, J['ft' + k], [0, -0.1, 0.12]);
+    // a chunky armoured boot that meets the ankle: the old 6 cm slab hung below it like a flipper
+    mesh(rbox(0.15, 0.1, 0.32, 0.03), M.armor, J['ft' + k], [0, -0.08, -0.07]);
+    mesh(rbox(0.17, 0.065, 0.09, 0.025), M.dark, J['ft' + k], [0, -0.098, -0.245]); // toe cap
+    mesh(rbox(0.11, 0.09, 0.12, 0.025), M.dark, J['ft' + k], [0, -0.085, 0.12]); // heel
   }
   // pulse rifle in the right hand, supported by the left
   const rifle = joint(J.haR, 0, -0.04, 0);

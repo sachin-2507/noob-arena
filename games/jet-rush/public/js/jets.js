@@ -321,9 +321,27 @@ export function makeJet(def, color, opts = {}) {
   const stripe = new THREE.BoxGeometry(0.18, 0.03, 2.6 * len);
   stripe.translate(0, 0.47, -1.1 * len);
   accent.push(stripe);
-  const rail = new THREE.BoxGeometry(0.07, 0.05, 1.9 * len);
-  rail.translate(0, 0.6, 0.95 * len);
-  dark.push(rail);
+  // canopy frame: a spine that follows the bubble's curve and one hoop across it. It was a straight bar laid
+  // over the round canopy, so it floated above both ends like a stray stick.
+  {
+    const cz = 1.05 * len,
+      hz = 0.85 * len, // the canopy's half length (see ck below)
+      tubeSeg = low ? 10 : 18;
+    const spine = [];
+    for (let i = 0; i <= 12; i++) {
+      const a = Math.PI * (0.1 + 0.8 * (i / 12));
+      spine.push(new THREE.Vector3(0, 0.33 + Math.sin(a) * 0.272, cz + Math.cos(a) * hz));
+    }
+    dark.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(spine), tubeSeg, 0.026, 5));
+    const hzPos = cz + hz * 0.38,
+      k = Math.sqrt(1 - 0.38 * 0.38);
+    const hoop = [];
+    for (let i = 0; i <= 10; i++) {
+      const a = Math.PI * (i / 10);
+      hoop.push(new THREE.Vector3(Math.cos(a) * 0.365 * k, 0.33 + Math.sin(a) * 0.272 * k, hzPos));
+    }
+    dark.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hoop), low ? 8 : 12, 0.024, 5));
+  }
 
   // engines: housings and rims in dark metal; flames and glow go in the lamps mesh
   const ex = sh.engines === 3 ? [-0.78, 0, 0.78] : [-0.62, 0.62];

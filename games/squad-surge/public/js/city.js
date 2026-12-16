@@ -611,9 +611,30 @@ export function buildCity(engine, layout) {
     s.closePath();
     const g = new THREE.ExtrudeGeometry(s, { depth: T.d, bevelEnabled: false });
     g.translate(0, 0, -T.d / 2);
+    // amber reflectors near the top of both faces, as on real road barriers: at night a bare grey slab
+    // melted into the street, these catch the eye (one instanced part, no shadow)
+    const refl = mergeGeometries(
+      [-1, 1].flatMap((sd) =>
+        [-0.3, 0.3].map((fz) =>
+          toPlain(new THREE.BoxGeometry(0.012, 0.07, 0.2).translate(sd * 0.104, 0.76, fz * T.d)),
+        ),
+      ),
+    );
     instance(
       byType.barrier || [],
-      [{ geo: g, mat: mats.get('concrete', { repeat: [0.5, 1], color: 0xb8b6b0 }) }],
+      [
+        { geo: g, mat: mats.get('concrete', { repeat: [0.5, 1], color: 0xb8b6b0 }) },
+        {
+          geo: refl,
+          mat: new THREE.MeshStandardMaterial({
+            color: 0xffa21a,
+            emissive: 0xff8a00,
+            emissiveIntensity: 0.7,
+            roughness: 0.3,
+          }),
+          shadow: false,
+        },
+      ],
       { track: true },
     );
   }

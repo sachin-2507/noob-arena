@@ -24,6 +24,8 @@
     <link
       href="https://fonts.googleapis.com/css2?family=Titan+One&family=Nunito:wght@700;800;900&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
     />
     <link rel="stylesheet" href="css/style.css" />
   </head>
@@ -110,6 +112,7 @@
 
     <!-- title screen -->
     <div id="menu" class="screen">
+      <a class="allGames" id="lobbyLink" href="https://lobby.noob-arena.workers.dev/">&larr; All games</a>
       <div class="card title">
         <div class="logo">MORPH<span>MAYHEM</span></div>
         <p class="tag">Kiro found the <b>Morphband</b>. Turn into creatures and smash Vexx's robot army!</p>
@@ -119,7 +122,6 @@
           <button class="btn sm" id="howBtn">How to play</button>
           <button class="btn sm" id="soundBtn">Sound: on</button>
           <button class="btn sm" id="setBtn">Settings</button>
-          <a class="btn sm" id="lobbyLink" href="https://lobby.noob-arena.workers.dev/">Lobby</a>
         </div>
         <p class="best" id="best"></p>
         <p class="rot">Tip: turn your phone sideways for the best view.</p>
@@ -154,6 +156,7 @@
           <button class="btn sm" id="soundBtn2">Sound: on</button>
           <button class="btn sm" id="setBtn2">Settings</button>
           <button class="btn sm" id="quitBtn">Title screen</button>
+          <a class="btn sm" id="lobbyLink3" href="https://lobby.noob-arena.workers.dev/">All games</a>
         </div>
         <div class="ctl" id="ctlList2"></div>
       </div>
@@ -175,7 +178,7 @@
         <div class="row">
           <button class="btn sm" id="retryBtn" hidden>Retry this wave</button>
           <button class="btn sm" id="titleBtn">Title screen</button>
-          <a class="btn sm" id="lobbyLink2" href="https://lobby.noob-arena.workers.dev/">Lobby</a>
+          <a class="btn sm" id="lobbyLink2" href="https://lobby.noob-arena.workers.dev/">All games</a>
         </div>
       </div>
     </div>

@@ -53,6 +53,14 @@ for (const pageDir of [...games.map((g) => `games/${g}/public`), 'lobby/public']
   if (srcs.length) console.log(`ok  ${pageDir}: ${srcs.length} scripts`);
 }
 
+// 1b. Pages that start from an ES module preload every module they import (see scripts/preload.mjs).
+try {
+  execFileSync(process.execPath, [join(root, 'scripts/preload.mjs'), '--check'], { stdio: 'pipe' });
+  console.log('ok  module preloads are up to date');
+} catch (e) {
+  problems.push(String(e.stderr).trim());
+}
+
 // 2. Workers and other module files parse (node --check; the repo is "type": "module").
 for (const f of [
   'lobby/src/worker.js',
@@ -82,6 +90,19 @@ for (const m of listed.matchAll(/path:\s*'\/play\/([a-z0-9-]+)\/'/g)) {
   if (!new RegExp(`(^|[\\s{,])(["']?)${id}\\2\\s*:`, 'm').test(lobbyWorker))
     problems.push(`lobby/src/worker.js GAMES map has no entry for "${id}"`);
   console.log(`ok  lobby route /play/${id}/`);
+}
+// every game has a lobby section, and its picture is in the service worker's offline list
+{
+  const sw = read('lobby/public/sw.js');
+  for (const block of listed.split(/\n  \{\n/).slice(1)) {
+    const id = (block.match(/id:\s*'([^']+)'/) || [])[1];
+    if (!id) continue;
+    const cat = (block.match(/cat:\s*'([^']+)'/) || [])[1];
+    if (!['action', 'racing', 'board'].includes(cat))
+      problems.push(`lobby/public/js/games.js: "${id}" needs cat: 'action', 'racing' or 'board'`);
+    const img = (block.match(/img:\s*'([^']+)'/) || [])[1];
+    if (img && !sw.includes(`'${img}'`)) problems.push(`lobby/public/sw.js SHELL is missing ${img}`);
+  }
 }
 try {
   JSON.parse(read('lobby/public/manifest.webmanifest'));

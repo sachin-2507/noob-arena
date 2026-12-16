@@ -235,14 +235,18 @@ class Char {
     hg.matrixAutoUpdate = false;
     g.add(hg);
     mk(GEO.skull, M.fur, hg).scale.set(1.1, 0.92, 1);
+    // Small face details live in their own group: they cast no shadow (each shadow is another draw call per
+    // part) and phones hide them on far-away otters, where they cover a few pixels (see drawChar).
+    const face = (this.face = new THREE.Group());
+    hg.add(face);
     for (const s of [-1, 1]) {
-      const pf = mk(GEO.puff, M.belly, hg, s * 0.046, -0.088, 0.2);
+      const pf = mk(GEO.puff, M.belly, face, s * 0.046, -0.088, 0.2);
       pf.scale.set(1, 0.82, 0.8);
     }
-    mk(GEO.puff, M.belly, hg, 0, -0.125, 0.185).scale.set(0.62, 0.5, 0.6);
-    mk(GEO.nose, noseMat, hg, 0, -0.05, 0.254).scale.set(0.04, 0.026, 0.027);
-    mk(GEO.glint, glintMat, hg, -0.011, -0.04, 0.279).scale.setScalar(0.007);
-    this.om = mk(GEO.omouth, omMat, hg, 0, -0.13, 0.226);
+    mk(GEO.puff, M.belly, face, 0, -0.125, 0.185).scale.set(0.62, 0.5, 0.6);
+    mk(GEO.nose, noseMat, face, 0, -0.05, 0.254).scale.set(0.04, 0.026, 0.027);
+    mk(GEO.glint, glintMat, face, -0.011, -0.04, 0.279).scale.setScalar(0.007);
+    this.om = mk(GEO.omouth, omMat, face, 0, -0.13, 0.226);
     this.om.scale.set(0.026, 0.03, 0.012);
     this.om.visible = false;
     this.eyes = [];
@@ -252,44 +256,45 @@ class Char {
       const eg = new THREE.Group();
       eg.position.set(s * 0.1, 0.02, 0.214);
       eg.rotation.y = s * 0.28;
-      hg.add(eg);
+      face.add(eg);
       const e = mk(GEO.eye, eyeMat, eg);
       e.scale.set(1, 1.12, 0.55);
       e.castShadow = false;
       mk(GEO.glint, glintMat, eg, 0.017, 0.026, 0.026).scale.setScalar(0.016);
       mk(GEO.glint, glintMat, eg, -0.016, -0.022, 0.025).scale.setScalar(0.0075);
       this.eyes.push(eg);
-      const hp = mk(GEO.arc, eyeMat, hg, s * 0.1, 0.005, 0.236);
+      const hp = mk(GEO.arc, eyeMat, face, s * 0.1, 0.005, 0.236);
       hp.rotation.y = s * 0.28;
       hp.visible = false;
       this.happy.push(hp);
       const xg = new THREE.Group();
       xg.position.set(s * 0.1, 0.02, 0.236);
       xg.rotation.y = s * 0.28;
-      hg.add(xg);
+      face.add(xg);
       for (const r of [-1, 1]) {
         const b = mk(GEO.xbar, eyeMat, xg);
         b.rotation.z = (r * Math.PI) / 4;
       }
       xg.visible = false;
       this.xeyes.push(xg);
-      const bl = mk(GEO.blush, blushMat, hg, s * 0.168, -0.05, 0.188);
+      const bl = mk(GEO.blush, blushMat, face, s * 0.168, -0.05, 0.188);
       bl.scale.set(0.046, 0.028, 0.01);
       bl.rotation.y = s * 0.68;
       bl.castShadow = false;
       const ear = mk(GEO.ear, M.dark, hg, s * 0.205, 0.135, -0.05);
       ear.scale.set(0.058, 0.054, 0.032);
       ear.rotation.y = s * 0.45;
-      const ei = mk(GEO.ear, pinkMat, hg, s * 0.212, 0.13, -0.028);
+      const ei = mk(GEO.ear, pinkMat, face, s * 0.212, 0.13, -0.028);
       ei.scale.set(0.032, 0.03, 0.012);
       ei.rotation.y = s * 0.45;
       for (const k of [-1, 0, 1]) {
-        const w = mk(GEO.whisk, whiskMat, hg, s * 0.13, -0.085 + k * 0.014, 0.2);
+        const w = mk(GEO.whisk, whiskMat, face, s * 0.13, -0.085 + k * 0.014, 0.2);
         w.rotation.z = Math.PI / 2 + k * 0.13 * s;
         w.rotation.y = -s * 0.4;
         w.castShadow = false;
       }
     }
+    face.traverse((o) => (o.castShadow = false));
     const gog = (this.gog = new THREE.Group());
     hg.add(gog);
     const st = mk(GEO.strap, M.acc, gog, 0, 0.1, -0.01);
@@ -596,6 +601,8 @@ function seg(m, a, b) {
 function drawChar(c, time) {
   const J = c.J,
     m = c.m;
+  // phones: no face details on otters further than ~22 m (hundreds of draw calls saved with a full lobby)
+  if (c.face) c.face.visible = !MOBILE || camera.position.distanceToSquared(c.pos) < 22 * 22;
   bU.subVectors(J[CH], J[PEL]).normalize();
   bL.subVectors(J[LS], J[RS]);
   bL.addScaledVector(bU, -bL.dot(bU)).normalize();

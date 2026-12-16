@@ -2066,7 +2066,7 @@ function buildProps() {
     mat(0x2b2f33),
     LIGHTS_TL.length * 4,
   );
-  const bulbG = new THREE.SphereGeometry(0.16, 8, 6);
+  const bulbG = new THREE.IcosahedronGeometry(0.16, 0); // 20 triangles: a thousand of these are drawn every frame
   const bulbs = new THREE.InstancedMesh(
     bulbG,
     new THREE.MeshBasicMaterial({ color: 0xffffff }),
@@ -2099,7 +2099,8 @@ function buildProps() {
   }
   tlPole.castShadow = true;
   TL.bulbs = bulbs;
-  WORLD.add(tlPole, bulbs);
+  W_split(tlPole, 600); // by area, so posts out of view are skipped (the bulbs keep one mesh: lights index into it)
+  WORLD.add(bulbs);
   // shop signs and billboards
   const sg = new THREE.PlaneGeometry(1, 1);
   let ad = 0;

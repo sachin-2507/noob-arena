@@ -308,8 +308,14 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
       }
     },
     /** Compile every shader up front so the first lightning bolt does not hitch. */
-    warm() {
-      renderer.compile(scene, camera);
+    async warm() {
+      // async where the browser can compile in parallel, so phones do not freeze for seconds here
+      try {
+        if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
+        else renderer.compile(scene, camera);
+      } catch (e) {
+        console.warn('[engine] shader warm-up skipped', e);
+      }
     },
     stats: () => stats,
     dispose() {

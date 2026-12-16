@@ -329,7 +329,7 @@ function showScreen(id) {
 function menuNav() {
   const scr = [...document.querySelectorAll('.screen')].find((s) => !s.hidden && s.id !== 'boot');
   if (!scr) return;
-  const btns = [...scr.querySelectorAll('.btn')].filter((b) => !b.hidden && b.offsetParent);
+  const btns = [...scr.querySelectorAll('.btn, .allGames')].filter((b) => !b.hidden && b.offsetParent);
   if (!btns.length) return;
   let i = btns.indexOf(document.activeElement);
   const mv = (d) => {

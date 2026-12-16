@@ -44,6 +44,8 @@ export function createMaterials(renderer, { quality = 'high', onProgress } = {})
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const aniso = Math.min(maxAniso, quality === 'high' ? 16 : quality === 'medium' ? 8 : 4);
   const loader = new THREE.TextureLoader();
+  // phones get a 512px set: a quarter of the GPU memory (the full set could make mobile browsers drop the page)
+  const dir = quality === 'low' ? 'assets/tex-512/' : TEX_DIR;
 
   // ---- texture registry: one Source per file, clones per repeat share the GPU upload ----
   const files = new Map(); // file → {tex: base texture, clones: [], loaded}
@@ -71,7 +73,7 @@ export function createMaterials(renderer, { quality = 'high', onProgress } = {})
     pending.push(
       new Promise((resolve) => {
         loader.load(
-          `${TEX_DIR}${key}.jpg`,
+          `${dir}${key}.jpg`,
           (t) => {
             rec.loaded = true;
             for (const x of [rec.tex, ...rec.clones]) {

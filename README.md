@@ -90,9 +90,11 @@ It needs two repository secrets (Settings → Secrets and variables → Actions)
 2. Use relative URLs in the game (`css/style.css`, not `/css/style.css`), so it also works under
    `/play/<your-game>/` inside the lobby.
 3. In the lobby:
-   - add the game to `lobby/public/js/games.js` with a 16:9 picture in `lobby/public/img/` (it fills the
-     lobby's background when the game is picked), a `genre` and an `about` description (goal, how to play,
-     controls) for the lobby's (i) button;
+   - add the game to `lobby/public/js/games.js` with a 16:9 picture in `lobby/public/img/` (960×540 JPEG,
+     about 60–90 KB: it fills the lobby's background when the game is picked), a `genre`, a `cat` (the
+     lobby section: `action`, `racing` or `board`) and an `about` description (goal, how to play,
+     controls) for the lobby's (i) button; add the picture to `SHELL` in `lobby/public/sw.js` and bump
+     its version;
    - add a service binding in `lobby/wrangler.jsonc` and a line in the `GAMES` map in
      `lobby/src/worker.js`.
 4. Run `npm install` once, so `package-lock.json` lists the new game (CI's `npm ci` fails otherwise),

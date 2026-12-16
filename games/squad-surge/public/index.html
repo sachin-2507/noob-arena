@@ -64,6 +64,130 @@
         Squad Surge needs JavaScript.
       </p></noscript
     >
+    <!-- module preloads: written by scripts/preload.mjs -->
+    <link rel="modulepreload" href="js/engine.js" />
+    <link
+      rel="modulepreload"
+      href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/RGBELoader.js"
+      crossorigin
+    />
+    <link
+      rel="modulepreload"
+      href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/EffectComposer.js"
+      crossorigin
+    />
+    <link
+      rel="modulepreload"
+      href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/RenderPass.js"
+      crossorigin
+    />
+    <link
+      rel="modulepreload"
+      href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/UnrealBloomPass.js"
+      crossorigin
+    />
+    <link
+      rel="modulepreload"
+      href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/ShaderPass.js"
+      crossorigin
+    />
+    <link
+      rel="modulepreload"
+      href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/OutputPass.js"
+      crossorigin
+    />
+    <link
+      rel="modulepreload"
+      href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/GTAOPass.js"
+      crossorigin
+    />
+    <link
+      rel="modulepreload"
+      href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/shaders/FXAAShader.js"
+      crossorigin
+    />
+    <link rel="modulepreload" href="js/mats.js" />
+    <link rel="modulepreload" href="js/data.js" />
+    <link rel="modulepreload" href="js/fx.js" />
+    <link rel="modulepreload" href="js/city-layout.js" />
+    <link rel="modulepreload" href="js/vec.js" />
+    <link rel="modulepreload" href="js/city.js" />
+    <link
+      rel="modulepreload"
+      href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js"
+      crossorigin
+    />
+    <link rel="modulepreload" href="js/camera.js" />
+    <link rel="modulepreload" href="js/hero-models.js" />
+    <link
+      rel="modulepreload"
+      href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/geometries/RoundedBoxGeometry.js"
+      crossorigin
+    />
+    <link rel="modulepreload" href="js/bake.js" />
+    <link rel="modulepreload" href="js/portraits.js" />
+    <link
+      rel="modulepreload"
+      href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js"
+      crossorigin
+    />
+    <link rel="modulepreload" href="js/hero.js" />
+    <link rel="modulepreload" href="js/enemy-models.js" />
+    <link rel="modulepreload" href="js/sim.js" />
+    <link rel="modulepreload" href="js/bots.js" />
+    <link rel="modulepreload" href="js/input.js" />
+    <link rel="modulepreload" href="js/ui.js" />
+    <link rel="modulepreload" href="js/logic.js" />
+    <link rel="modulepreload" href="js/protocol.js" />
+    <link rel="modulepreload" href="js/audio.js" />
+    <link rel="modulepreload" href="js/net.js" />
+    <link rel="modulepreload" href="js/store.js" />
+    <!-- /module preloads -->
     <script type="module" src="js/main.js"></script>
+    <script>
+      // Boot watchdog (plain script, so it runs even if the game scripts fail to download): if the game
+      // errors out while loading, takes far too long, or the phone drops the 3D context, say so and offer a retry
+      // instead of leaving a loading bar that never moves.
+      (function () {
+        var shown = false;
+        function fail(msg) {
+          if (shown || window.__ssBooted === true) return;
+          shown = true;
+          var d = document.createElement('div');
+          d.style.cssText =
+            'position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:#05070aee;color:#dfe6ee;font:16px/1.4 system-ui,sans-serif;text-align:center;padding:24px';
+          d.innerHTML =
+            '<div><p style="margin:0 0 6px;font-weight:700;font-size:20px">Squad Surge could not start</p><p style="margin:0 0 18px;color:#9aa6b2;max-width:320px">' +
+            msg +
+            '</p><button style="font:700 16px system-ui;padding:12px 26px;border:0;border-radius:6px;background:#ffb21a;color:#111">Try again</button> <a href="/" style="display:inline-block;margin-left:10px;color:#9aa6b2">All games</a></div>';
+          d.querySelector('button').onclick = function () {
+            location.reload();
+          };
+          document.body.appendChild(d);
+        }
+        window.__ssFail = fail;
+        window.addEventListener(
+          'error',
+          function (e) {
+            if (e.target && e.target.tagName === 'SCRIPT')
+              fail('A file did not download. Check your connection.');
+            else if (e.message) fail('Something went wrong while loading.');
+          },
+          true,
+        );
+        window.addEventListener('unhandledrejection', function () {
+          fail('Something went wrong while loading.');
+        });
+        setTimeout(function () {
+          fail('Loading is taking too long. Check your connection.');
+        }, 40000);
+        document.getElementById('game').addEventListener('webglcontextlost', function (e) {
+          e.preventDefault();
+          window.__ssBooted = false;
+          shown = false;
+          fail('Your device ran out of graphics memory. Close other apps or tabs and try again.');
+        });
+      })();
+    </script>
   </body>
 </html>

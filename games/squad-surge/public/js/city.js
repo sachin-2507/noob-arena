@@ -960,6 +960,27 @@ export function buildCity(engine, layout) {
   const objectives = [];
   const markers = new THREE.Group();
   group.add(markers);
+  // Objective lights come from a pool that never leaves the scene: a light added or removed mid-mission
+  // changes the scene's light count, and every lit material then recompiles its shader (a freeze on phones).
+  const objLights = [];
+  for (let i = 0; i < 5; i++) {
+    const l = new THREE.PointLight(0xffffff, 0, 18, 2);
+    l.userData.free = true;
+    markers.add(l);
+    objLights.push(l);
+  }
+  const noLight = { intensity: 0 };
+  function poolLight(root, x, y, z, color, intensity, distance) {
+    const l = objLights.find((o) => o.userData.free);
+    if (!l) return noLight;
+    l.userData.free = false;
+    root.updateMatrix();
+    l.position.set(x, y, z).applyMatrix4(root.matrix);
+    l.color.set(color);
+    l.intensity = intensity;
+    l.distance = distance;
+    return l;
+  }
 
   function addObjective(kind, pos) {
     const o = kind === 'evac' ? makeEvac(pos) : makePylon(pos);
@@ -1003,9 +1024,7 @@ export function buildCity(engine, layout) {
       rings.push(r);
     }
     [base, cap].forEach((m) => (m.castShadow = m.receiveShadow = true));
-    const light = new THREE.PointLight(0x40e0ff, 120, 18, 2);
-    light.position.y = 6;
-    root.add(light);
+    const light = poolLight(root, 0, 6, 0, 0x40e0ff, 120, 18);
     let hp = 1;
     let dead = false;
     return {
@@ -1084,9 +1103,8 @@ export function buildCity(engine, layout) {
     );
     ramp.position.set(0, 1.1, 7.6);
     ramp.rotation.x = -0.42;
-    const rampLight = new THREE.PointLight(0xffe2b0, 90, 14, 2);
-    rampLight.position.set(0, 2.2, 7);
-    root.add(ramp, rampLight);
+    poolLight(root, 0, 2.2, 7, 0xffe2b0, 90, 14);
+    root.add(ramp);
     root.traverse((m) => {
       if (m.isMesh) m.castShadow = m.receiveShadow = true;
     });
@@ -1145,6 +1163,10 @@ export function buildCity(engine, layout) {
     clearObjectives() {
       for (const o of objectives) markers.remove(o.object);
       objectives.length = 0;
+      for (const l of objLights) {
+        l.intensity = 0;
+        l.userData.free = true;
+      }
     },
     resetProps() {
       for (const [id, base] of propBase) setPropState(id, { pos: base, yaw: base.yaw });

@@ -24,6 +24,8 @@
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@700;800;900&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
     />
     <link rel="stylesheet" href="css/style.css" />
   </head>
@@ -265,6 +267,16 @@
     <div id="toast" hidden></div>
     <canvas id="fx" aria-hidden="true"></canvas>
 
+    <!-- module preloads: written by scripts/preload.mjs -->
+    <link rel="modulepreload" href="js/chess.js" />
+    <link rel="modulepreload" href="js/board.js" />
+    <link rel="modulepreload" href="js/pieces.js" />
+    <link rel="modulepreload" href="js/store.js" />
+    <link rel="modulepreload" href="js/sound.js" />
+    <link rel="modulepreload" href="js/fx.js" />
+    <link rel="modulepreload" href="js/pad.js" />
+    <link rel="modulepreload" href="js/net.js" />
+    <!-- /module preloads -->
     <script type="module" src="js/main.js"></script>
   </body>
 </html>

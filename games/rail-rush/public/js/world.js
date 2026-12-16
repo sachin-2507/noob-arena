@@ -41,11 +41,20 @@ function makeRng(seed) {
 }
 
 export function createWorld(container, runnerStyle, boardStyle) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // Phones: high-density screens barely need anti-aliasing, and 2x resolution with MSAA is more than most
+  // phone GPUs can fill at 60 fps. Start at up to 1.5x there, and drop further while frames run slow.
+  const TOUCH = matchMedia('(pointer: coarse)').matches;
+  const DPR = window.devicePixelRatio || 1;
+  const renderer = new THREE.WebGLRenderer({
+    antialias: !(TOUCH && DPR >= 2),
+    powerPreference: 'high-performance',
+  });
+  const maxRatio = Math.min(DPR, TOUCH ? 1.5 : 2);
+  let ratio = maxRatio;
+  renderer.setPixelRatio(ratio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = TOUCH ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; // soft filtering costs phones a lot
   if (THREE.ACESFilmicToneMapping) renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   container.appendChild(renderer.domElement);
@@ -908,6 +917,29 @@ export function createWorld(container, runnerStyle, boardStyle) {
 
     syncEntities(state, t);
     renderer.render(scene, camera);
+    adapt();
+  }
+
+  // adaptive resolution: average the frame time over ~1.5 s; below ~45 fps, render fewer pixels
+  let fN = 0,
+    fSum = 0,
+    fLast = 0;
+  function adapt() {
+    const now = performance.now();
+    const d = now - fLast;
+    fLast = now;
+    if (d > 0 && d < 100) {
+      fSum += d;
+      fN++;
+    }
+    if (fN < 90) return;
+    const avg = fSum / fN;
+    fN = fSum = 0;
+    if (avg > 22 && ratio > 1) {
+      ratio = Math.max(1, ratio - 0.25);
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
   }
 
   function onResize() {

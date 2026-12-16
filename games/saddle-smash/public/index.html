@@ -24,6 +24,8 @@
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@700;800;900&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
     />
     <link rel="stylesheet" href="css/style.css" />
   </head>
@@ -204,6 +206,18 @@
     <div id="rotate" hidden>Turn your phone sideways for the best view</div>
 
     <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <!-- module preloads: written by scripts/preload.mjs -->
+    <link rel="modulepreload" href="js/setup.js" />
+    <link rel="modulepreload" href="js/course.js" />
+    <link rel="modulepreload" href="js/sim.js" />
+    <link rel="modulepreload" href="js/bots.js" />
+    <link rel="modulepreload" href="js/horse.js" />
+    <link rel="modulepreload" href="js/rider.js" />
+    <link rel="modulepreload" href="js/world.js" />
+    <link rel="modulepreload" href="js/fx.js" />
+    <link rel="modulepreload" href="js/audio.js" />
+    <link rel="modulepreload" href="js/input.js" />
+    <!-- /module preloads -->
     <script type="module" src="js/main.js"></script>
   </body>
 </html>

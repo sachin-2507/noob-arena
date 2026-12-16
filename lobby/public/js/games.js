@@ -1,7 +1,8 @@
 /* ===== Add new games here (newest first). =====
    id: short name, url: the game's own link (used for Share), path: where it runs inside the lobby app
    (also add it to src/worker.js and wrangler.jsonc), img: picture in public/img (16:9, shown in the
-   game list and in the big "Selected game" card), added: date it went live (shows a NEW badge for 21 days).
+   game list and in the big "Selected game" card), added: date it went live (a NEW badge for 21 days, gone for each player once they
+   have played it). cat: the lobby section it is listed in: action | racing | board (board and puzzle games).
    genre: a couple of words. about: what the (i) button next to the clock shows: the goal, how to play
    (a few short lines) and the controls on each kind of device. */
 const GAMES = [
@@ -12,6 +13,7 @@ const GAMES = [
     path: '/play/squad-surge/',
     img: '/img/squad-surge.jpg',
     genre: '3D superhero co-op',
+    cat: 'action',
     pitch:
       'Four superheroes, one city at night and an army of robots. Team up with bots or up to three friends online and take down a giant mech.',
     tags: ['online', 'players:1–4', 'phone', 'pad', 'kb'],
@@ -40,6 +42,7 @@ const GAMES = [
     path: '/play/pool/',
     img: '/img/pool.jpg',
     genre: 'Pool',
+    cat: 'board',
     pitch:
       'Break the rack, pot your solids or stripes and sink the black 8 to win. Play the computer, a friend on the same phone, or anyone online.',
     tags: ['online', 'players:1–2', 'phone', 'pad', 'kb'],
@@ -68,6 +71,7 @@ const GAMES = [
     path: '/play/carrom/',
     img: '/img/carrom.jpg',
     genre: 'Board game',
+    cat: 'board',
     pitch:
       'Flick the striker, pocket your coins and cover the red queen. Classic carrom against the computer, pass-and-play, or online with a friend.',
     tags: ['online', 'players:1–2', 'phone', 'pad', 'kb'],
@@ -96,6 +100,7 @@ const GAMES = [
     path: '/play/chess/',
     img: '/img/chess.jpg',
     genre: 'Board game',
+    cat: 'board',
     pitch:
       'Real chess with every rule. Beat the computer from Easy to Expert, pass-and-play on one device, or play friends online with clocks, draw offers and rematches.',
     tags: ['online', 'players:1–2', 'phone', 'pad', 'kb'],
@@ -122,6 +127,7 @@ const GAMES = [
     path: '/play/sudoku/',
     img: '/img/sudoku.jpg',
     genre: 'Puzzle',
+    cat: 'board',
     pitch:
       'Fresh puzzles with exactly one answer, from Easy to Expert, plus a Daily puzzle. Notes, hints, undo and stats for your best times.',
     tags: ['players:1', 'phone', 'pad', 'kb'],
@@ -148,6 +154,7 @@ const GAMES = [
     path: '/play/saddle-smash/',
     img: '/img/saddle-smash.jpg',
     genre: '3D horse race',
+    cat: 'racing',
     pitch:
       'Gallop three laps of a countryside course, jump the fences and knock rival riders out of the saddle with a padded lance and a well-aimed kick.',
     tags: ['players:1', 'phone', 'pad', 'kb'],
@@ -176,6 +183,7 @@ const GAMES = [
     path: '/play/rail-rush/',
     img: '/img/rail-rush.jpg',
     genre: '3D runner',
+    cat: 'racing',
     pitch:
       'Dash across subway train roofs, dodge oncoming express cars, flip 180° upside-down through Gravity Portals and unleash Overdrive Smash!',
     tags: ['players:1', 'phone', 'pad', 'kb'],
@@ -204,6 +212,7 @@ const GAMES = [
     path: '/play/morph-mayhem/',
     img: '/img/morph-mayhem.jpg',
     genre: 'Action brawler',
+    cat: 'action',
     pitch:
       'Kiro found the Morphband! Turn into a lava crocodile, a lightning gecko or a rock tortoise and smash a robot army, then take down the giant Junk Titan.',
     tags: ['players:1', 'phone', 'pad', 'kb'],
@@ -233,6 +242,7 @@ const GAMES = [
     path: '/play/palmora/',
     img: '/img/palmora.jpg',
     genre: 'Open world',
+    cat: 'action',
     pitch:
       'A sunny city by the sea that is all yours. Drive, ride, sail and fly, shop for clothes and haircuts, buy cars and homes, take on missions and dodge the police.',
     tags: ['phone', 'pad', 'kb'],
@@ -261,6 +271,7 @@ const GAMES = [
     path: '/play/jet-rush/',
     img: '/img/jet-rush.jpg',
     genre: '3D racing',
+    cat: 'racing',
     pitch:
       'Hover-jet racing a few feet above the road. Five tracks with tunnels and bridges, boost pads, slipstreams, upgrades and races with friends.',
     tags: ['online', 'players:1–6', 'phone', 'pad', 'kb'],
@@ -290,6 +301,7 @@ const GAMES = [
     path: '/play/ludo/',
     img: '/img/ludo.jpg',
     genre: 'Board game',
+    cat: 'board',
     pitch:
       'The classic board game, online. Roll, race and capture with friends or bots, earn coins and upgrade your tokens, board and dice.',
     tags: ['online', 'players:1–4', 'phone', 'pad', 'kb'],
@@ -317,6 +329,7 @@ const GAMES = [
     path: '/play/balloon-splash/',
     img: '/img/balloon-splash.jpg',
     genre: 'Party shooter',
+    cat: 'action',
     pitch:
       'Cute otters, jelly water balloons and wild abilities. Crack loot crates, grab airdrops and soak your friends until they flop over.',
     tags: ['online', 'players:1–6', 'phone', 'pad', 'kb'],

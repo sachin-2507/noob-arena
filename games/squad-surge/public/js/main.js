@@ -82,7 +82,7 @@ const input = createInput(canvas, uiRoot, { settings });
 const fx = engine.fx;
 await engine.mats.ready;
 ui.loading(0.9, 'Warming up shaders');
-engine.warm && engine.warm();
+if (engine.warm) await engine.warm();
 ui.loading(1, 'Ready');
 
 // unlock audio on the first gesture
@@ -1200,6 +1200,7 @@ ui.on('inviteJoin', (code) => {
   joinRoom(code);
 });
 requestAnimationFrame(loop);
+window.__ssBooted = true; // the boot watchdog in index.html stands down
 
 // Browsers stop animation frames in background tabs. An online host runs the robots and the mission for
 // everyone, so while its frames are stopped it keeps simulating (without drawing) on a timer.

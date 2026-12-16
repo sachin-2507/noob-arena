@@ -451,6 +451,15 @@ function buildRace(cfg) {
   auto.floor = 0;
   auto.ceil = autoTop();
   applyQuality();
+  // Compile every shader (shadow passes included) now, behind the loading screen, with one real frame:
+  // otherwise the first frame of the race compiles ~30 programs and freezes for most of a second on phones.
+  try {
+    race.render(0);
+    renderer.compile(world.scene, camera);
+    renderer.render(world.scene, camera);
+  } catch (e) {
+    console.warn('shader warm-up', e);
+  }
   UI.hudShow(true, path);
   if (cfg.online) loaded();
   input.racing = true;

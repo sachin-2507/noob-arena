@@ -1222,3 +1222,23 @@ body.lowhp #lowhp {
   opacity: 0.8;
   min-height: 1em;
 }
+
+/* way back to the lobby; top-right because the title card fills the top-left in landscape */
+.allGames {
+  position: absolute;
+  top: calc(10px + var(--st));
+  right: calc(12px + var(--sr));
+  z-index: 2;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(18, 10, 42, 0.72);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-weight: 800;
+  font-size: 14px;
+  text-decoration: none;
+}
+.allGames:hover,
+.allGames:focus-visible {
+  background: rgba(60, 30, 120, 0.9);
+}

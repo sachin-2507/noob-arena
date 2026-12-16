@@ -251,7 +251,8 @@ $('soundBtn').onclick = $('soundBtn2').onclick = () => {
 };
 soundLabel();
 // Inside the Noob Arena lobby app, "Lobby" goes back to the lobby's own home screen.
-if (location.pathname.startsWith('/play/')) $('lobbyLink').href = $('lobbyLink2').href = '/';
+if (location.pathname.startsWith('/play/'))
+  $('lobbyLink').href = $('lobbyLink2').href = $('lobbyLink3').href = '/';
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pauseGame();
 });

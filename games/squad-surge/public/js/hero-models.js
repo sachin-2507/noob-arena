@@ -725,9 +725,10 @@ export function createHeroModel(engine, heroId) {
     root.add(beast.root, raptor.root);
   }
   // accent light: a small coloured glow that lights the ground around the hero
+  // It lives in the scene, not in the model: hiding the model (camera too close, a form change) would change
+  // how many lights the scene has, and every lit material recompiles its shader when that number changes.
   const glow = new THREE.PointLight(new THREE.Color(def.color), 0, 4, 2);
-  glow.position.set(0, 1.1, 0);
-  root.add(glow);
+  engine.scene.add(glow);
   // Volt overload / Bulwark shield flash helpers
   const accColor = new THREE.Color(def.color);
   const accMat = human.m.acc;
@@ -1198,6 +1199,7 @@ export function createHeroModel(engine, heroId) {
       if (!h) return;
       root.position.set(h.pos.x, h.pos.y, h.pos.z);
       root.rotation.y = h.yaw || 0;
+      glow.position.set(h.pos.x, h.pos.y + 1.1, h.pos.z);
       setForm(h.form || 'human');
       st.formT = Math.min(1, st.formT + dt * 4);
       const pop = 0.6 + 0.4 * ease(st.formT);
@@ -1257,6 +1259,7 @@ export function createHeroModel(engine, heroId) {
         if (o.isMesh) o.geometry.dispose();
       });
       root.removeFromParent();
+      glow.removeFromParent();
     },
   };
   return model;
@@ -1268,6 +1271,10 @@ export function createPowerFx(engine) {
   const { scene, fx } = engine;
   const live = new Set();
   const COL = { volt: 0x6fc8ff, bulwark: 0xffb02e, gravia: 0xb46bff, morph: 0x3dff8f };
+  // the singularity's light stays in the scene at zero brightness: adding and removing a light changes the
+  // scene's light count, which makes every lit material recompile (a long freeze on phones)
+  const ultLight = new THREE.PointLight(0xffffff, 0, 25, 2);
+  scene.add(ultLight);
 
   // hard-light hex shield (walls and domes)
   const hexMat = (color) =>
@@ -1498,12 +1505,13 @@ export function createPowerFx(engine) {
           disk.rotation.x = -Math.PI / 2 + 0.3;
           const halo = new THREE.Mesh(new THREE.SphereGeometry(1.45, 32, 16), hexMat(c));
           group.add(core, disk, halo);
-          const lt = new THREE.PointLight(c, 300, 25, 2);
-          group.add(lt);
+          ultLight.color.set(c);
+          ultLight.position.copy(group.position);
           add(group, dur, (h) => {
             ringMat.uniforms.uT.value = h.t;
             const s = h.t < 0.4 ? ease(h.t / 0.4) : h.t > dur - 0.3 ? Math.max(0.01, (dur - h.t) / 0.3) : 1;
             group.scale.setScalar(s);
+            ultLight.intensity = h.t >= dur - 0.05 ? 0 : 300 * s;
             disk.rotation.z += 0.05;
             if (Math.random() < 0.8) {
               const a = Math.random() * TAU;
@@ -1616,10 +1624,9 @@ export function createPowerFx(engine) {
           if (h.obj) {
             scene.remove(h.obj);
             h.obj.traverse((o) => {
-              if (o.isMesh) {
-                o.geometry.dispose();
-                o.material.dispose?.();
-              }
+              // geometry only: disposing the material would delete its compiled shader once no other
+              // material uses it, and the next use of the same power would stall while it recompiles
+              if (o.isMesh) o.geometry.dispose();
             });
           }
           live.delete(h);
@@ -1629,6 +1636,7 @@ export function createPowerFx(engine) {
     clear() {
       for (const h of live) h.life = 0;
       powerFx.update(0);
+      ultLight.intensity = 0;
     },
   };
   return powerFx;

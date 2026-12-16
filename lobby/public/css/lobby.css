@@ -308,7 +308,53 @@ body.scrolled .top {
   text-transform: uppercase;
 }
 
+/* sections: chips above the games list */
+.secs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.secs button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 2px solid #ffffff1f;
+  background: #ffffff14;
+  color: inherit;
+  font: 800 14px Nunito;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.secs button:hover {
+  background: #ffffff22;
+}
+.secs button small {
+  font-size: 11px;
+  font-weight: 900;
+  opacity: 0.65;
+}
+.secs button[aria-selected='true'] {
+  background: var(--sun);
+  border-color: var(--sun);
+  color: #24124a;
+}
+.secs button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
 /* games list */
+.gc[hidden] {
+  display: none;
+}
 .list {
   position: relative;
   display: flex;
@@ -993,6 +1039,30 @@ button {
     min-height: 300px;
   }
 }
+/* wide screens: the list scrolls inside its column, so the squad and the PLAY button stay on screen
+   however many games there are */
+@media (min-width: 1061px) and (min-height: 521px) {
+  .stage {
+    align-items: end;
+  }
+  .games {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: max(420px, calc(100dvh - 170px - var(--st) - var(--sb)));
+  }
+  .list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0 -8px;
+    padding: 2px 8px 18px;
+    scrollbar-width: thin;
+    scrollbar-color: #ffffff40 transparent;
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), #0000);
+    mask-image: linear-gradient(#000 calc(100% - 26px), #0000);
+  }
+}
 /* tablets: bigger touch targets */
 @media (min-width: 700px) and (max-width: 1400px) and (pointer: coarse) {
   .gc b {
@@ -1110,6 +1180,19 @@ button {
   .mc .pitch {
     display: none;
   }
+  .games h2 {
+    display: none;
+  }
+  .secs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 calc(-1 * var(--px)) 10px;
+    padding: 0 var(--px);
+    scrollbar-width: none;
+  }
+  .secs::-webkit-scrollbar {
+    display: none;
+  }
   .list {
     flex-direction: row;
     overflow-x: auto;
@@ -1193,6 +1276,19 @@ button {
   }
   .games {
     order: 0;
+    min-width: 0;
+  }
+  .secs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-bottom: 8px;
+    scrollbar-width: none;
+  }
+  .secs::-webkit-scrollbar {
+    display: none;
+  }
+  .secs button {
+    height: 32px;
   }
   .list {
     flex-direction: column;

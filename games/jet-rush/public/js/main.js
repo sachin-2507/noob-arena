@@ -514,7 +514,7 @@ function onPlayerFinish() {
   const record = p.best > 0 && (!save.best[tid] || p.best < save.best[tid]);
   const hadRecord = !!save.best[tid];
   if (record) save.best[tid] = p.best;
-  const reward = raceReward({
+  const args = {
     place,
     laps: race.laps,
     diff: race.diff,
@@ -522,7 +522,8 @@ function onPlayerFinish() {
     perfect: race.perfect,
     record: record && hadRecord,
     trial: race.mode === 'trial',
-  });
+  };
+  const reward = raceReward(args);
   addCoins(reward.total);
   save.stats.races++;
   if (race.mode !== 'trial') {
@@ -532,8 +533,35 @@ function onPlayerFinish() {
   persist();
   const idx = TRACKS.findIndex((t) => t.id === tid);
   const next = TRACKS.slice(idx + 1).find((t) => save.tracks.includes(t.id)) || null;
-  UI.showResults({ rows, reward, trial: race.mode === 'trial', online: !!raceCfg.online, next });
+  const opts = { trial: race.mode === 'trial', online: !!raceCfg.online, next };
+  shown = { order: rows.map((r) => r.id).join(), place, args, reward, opts };
+  UI.showResults({ rows, reward, ...opts });
   sfx.buy();
+}
+/* Online, the order can still change after you cross the line: racers still out there pass each other,
+   and a rival's finish can arrive a moment after yours. The table used to keep its first order of names
+   while the times re-sorted under them (every row wrong), and your place, title and coins stayed those
+   of the first order. Now a new order redraws the results and settles the coins and stats. */
+let shown = null;
+function refreshResults() {
+  if (!shown || !race) return;
+  const rows = race.results(),
+    order = rows.map((r) => r.id).join();
+  if (order === shown.order) return UI.updateResultTimes(rows);
+  shown.order = order;
+  const place = rows.findIndex((r) => r.kind === 'player') + 1;
+  if (place && place !== shown.place) {
+    const reward = raceReward({ ...shown.args, place });
+    addCoins(reward.total - shown.reward.total);
+    if (!shown.opts.trial) {
+      save.stats.wins += (place === 1) - (shown.place === 1);
+      save.stats.podiums += (place <= 3) - (shown.place <= 3);
+    }
+    persist();
+    shown.place = place;
+    shown.reward = reward;
+  }
+  UI.reshowResults({ rows, reward: shown.reward, ...shown.opts });
 }
 
 function endRace() {
@@ -742,7 +770,7 @@ const net = new Net({
       const now = performance.now() / 1000;
       for (const [id, d, x, v, b, fin, h] of m.l) snaps.push(id, { d, x, v, b, fin, h, tm: m.tm }, now);
     }
-    if (race && raceCfg && raceCfg.online && resultsShown) UI.updateResultTimes(race.results());
+    if (race && raceCfg && raceCfg.online && resultsShown) refreshResults();
   },
   status(s, why) {
     if (s === 'closed') {
@@ -938,8 +966,11 @@ resize();
 addEventListener('pointerdown', () => unlockAudio(), { capture: true });
 addEventListener('keydown', () => unlockAudio(), { capture: true });
 if (params.get('room')) {
+  // an invite link (or a reload while in a room) goes straight into that room: the big "Create a room"
+  // button on this screen used to catch friends, who then sat alone in a room of their own
   UI.show('online');
   $('onCode').value = cleanCode(params.get('room'));
+  app.online.join($('onCode').value);
 } else UI.show('home');
 $('boot').classList.add('gone');
 
@@ -1059,7 +1090,7 @@ function tick(now, bg = false) {
         renderer.render(world.scene, camera);
       }
       UI.hud(race, Math.min(0.1, dt), fps);
-      if (resultsShown && raceCfg.online) UI.updateResultTimes(race.results());
+      if (resultsShown && raceCfg.online) refreshResults();
       if (!race.paused && race.state !== 'intro' && !resultsShown) autoQuality(raw);
     } else {
       if (!gpu.lost) renderShowroom(Math.min(0.1, dt), T);

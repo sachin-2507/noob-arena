@@ -824,7 +824,7 @@ export function showResults(o) {
   const winner = o.rows[0],
     mine = o.rows[me] || winner;
   const panel = document.querySelector('#results .resPanel');
-  panel.className = `panel resPanel ${o.trial ? 'trial' : `p${Math.min(place, 4)}`}`;
+  panel.className = `panel resPanel ${o.trial ? 'trial' : `p${Math.min(place, 4)}`}${o.redraw ? ' redraw' : ''}`;
   $('rSub').textContent = [
     info.name,
     info.laps ? plural(info.laps, 'lap') : '',
@@ -891,7 +891,7 @@ export function showResults(o) {
       )
       .join('') +
     `<div class="total"><span>Coins earned</span><b><i class="coin"></i><u id="rTotal">+${o.reward.total.toLocaleString()}</u></b></div>`;
-  countUp($('rTotal'), o.reward.total);
+  if (!o.redraw) countUp($('rTotal'), o.reward.total);
   // buttons: the obvious next step is the big orange one
   const nextOk = !o.online && !!o.next;
   $('rAgain').hidden = !!o.online;
@@ -925,6 +925,10 @@ function countUp(el, total) {
     () => el.isConnected && (el.textContent = '+' + total.toLocaleString()),
     t0 - performance.now() + dur + 600,
   );
+}
+/** Redraw the results with a new order (online), only while they are on screen. */
+export function reshowResults(o) {
+  if (current === 'results') showResults({ ...o, redraw: true });
 }
 export function updateResultTimes(rows) {
   if (current !== 'results' || lastRace?.mode === 'trial') return;

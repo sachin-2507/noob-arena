@@ -694,8 +694,35 @@ export function buildCity(engine, layout) {
     box.translate(0, 5.4, -4.3);
     const box2 = new THREE.BoxGeometry(0.34, 1.0, 0.3);
     box2.translate(0, 2.6, 0.2);
-    instance(list, [{ geo: mergeGeometries([pole, arm, box, box2]), mat: M.gun }]);
-    const lens = (y, z) => new THREE.SphereGeometry(0.09, 8, 6).translate(0, y, z);
+    // each head as on a real signal: a backboard behind it, a hood over each of its three lenses, and the
+    // unlit lenses showing as dark glass (the lit one sits just over its dark lens)
+    const headParts = (cy, face, dir) => {
+      const out = [new THREE.BoxGeometry(0.6, 1.24, 0.025).translate(0, cy, face - dir * 0.31)];
+      for (const dy of [0.32, 0, -0.32]) {
+        const y = cy + dy;
+        out.push(
+          new THREE.BoxGeometry(0.27, 0.022, 0.22).translate(0, y + 0.135, face + dir * 0.11),
+          new THREE.BoxGeometry(0.02, 0.15, 0.22).translate(-0.13, y + 0.065, face + dir * 0.11),
+          new THREE.BoxGeometry(0.02, 0.15, 0.22).translate(0.13, y + 0.065, face + dir * 0.11),
+          new THREE.SphereGeometry(0.082, 8, 6).translate(0, y, face + dir * 0.01),
+        );
+      }
+      return out;
+    };
+    instance(list, [
+      {
+        geo: mergeGeometries([
+          pole,
+          arm,
+          box,
+          box2,
+          ...headParts(5.4, -4.45, -1),
+          ...headParts(2.6, 0.35, 1),
+        ]),
+        mat: M.gun,
+      },
+    ]);
+    const lens = (y, z) => new THREE.SphereGeometry(0.092, 8, 6).translate(0, y, z);
     const redG = mergeGeometries([lens(5.72, -4.46), lens(2.92, 0.36)]);
     const greenG = mergeGeometries([lens(5.08, -4.46), lens(2.28, 0.36)]);
     instance(

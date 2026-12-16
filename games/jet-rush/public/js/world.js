@@ -615,7 +615,17 @@ gl_FragColor=vec4(c,1.);
     vertexColors: true,
     ...po(-2),
   });
-  add(joinIndexed([strip(-HW - 1.6, -HW, 0.07, 0.07, 6), strip(HW, HW + 1.6, 0.07, 0.07, 6)]), curbMat);
+  // a real race kerb is not flat paint: it climbs from the track edge to a rounded crest and falls back to the
+  // run-off, so each side is two sloped faces (lit and shaded differently by their own normals)
+  add(
+    joinIndexed([
+      strip(-HW - 1.6, -HW - 0.55, 0.07, 0.15, 6),
+      strip(-HW - 0.55, -HW, 0.15, 0.055, 6),
+      strip(HW, HW + 0.55, 0.055, 0.15, 6),
+      strip(HW + 0.55, HW + 1.6, 0.15, 0.07, 6),
+    ]),
+    curbMat,
+  );
   const gravMat = new THREE.MeshStandardMaterial({
     map: TX.gravelTex(theme),
     roughness: 1,

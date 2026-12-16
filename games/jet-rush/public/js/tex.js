@@ -222,15 +222,20 @@ export const curbTex = (color = '#c8302c') =>
     g.fillRect(0, 0, w, h / 2);
     g.fillStyle = '#f0efea';
     g.fillRect(0, h / 2, w, h / 2);
-    // rounded, raised look: shade both long edges, a thin dark joint between blocks
-    const gr = g.createLinearGradient(0, 0, w, 0);
-    gr.addColorStop(0, 'rgba(0,0,0,0.28)');
-    gr.addColorStop(0.25, 'rgba(0,0,0,0)');
-    gr.addColorStop(0.75, 'rgba(255,255,255,0.06)');
-    gr.addColorStop(1, 'rgba(0,0,0,0.22)');
-    g.fillStyle = gr;
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(0,0,0,0.25)';
+    // the slope itself is real geometry now; the texture adds what a real kerb's surface has: shallow
+    // transverse ribs across each block (a dark groove under a lit lip), worn paint and tyre rubber
+    for (let y = 3; y < h; y += 8) {
+      if (y % (h / 2) < 4) continue;
+      g.fillStyle = 'rgba(0,0,0,0.2)';
+      g.fillRect(0, y, w, 2);
+      g.fillStyle = 'rgba(255,255,255,0.1)';
+      g.fillRect(0, y + 2, w, 1);
+    }
+    for (let i = 0; i < 140; i++) {
+      g.fillStyle = Math.random() < 0.6 ? 'rgba(20,18,18,0.16)' : 'rgba(255,255,255,0.08)';
+      g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1);
+    }
+    g.fillStyle = 'rgba(0,0,0,0.32)';
     g.fillRect(0, 0, w, 2);
     g.fillRect(0, h / 2, w, 2);
   });

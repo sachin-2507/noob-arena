@@ -491,6 +491,18 @@ body.scrolled .top {
   box-shadow:
     inset -5px -8px 16px #0002,
     0 14px 30px #0005;
+  /* each balloon sways on its own string, pivoting at the knot, as real ones do in a light draught */
+  transform-origin: 50% 103%;
+  animation: sway 5.2s ease-in-out infinite;
+}
+@keyframes sway {
+  0%,
+  100% {
+    rotate: -3deg;
+  }
+  50% {
+    rotate: 3deg;
+  }
 }
 /* the tied knot: a little rolled ring of latex below the neck */
 .bl::after {
@@ -509,7 +521,7 @@ body.scrolled .top {
   --c: #ff4f8b;
   --d: #b81f57;
   --l: #ff9cc0;
-  left: 2%;
+  left: 8%;
   top: 10%;
   transform: rotate(-14deg);
 }
@@ -517,7 +529,9 @@ body.scrolled .top {
   --c: #1d9bf0;
   --d: #0b5a96;
   --l: #8fd2ff;
-  right: 2%;
+  right: 8%;
+  animation-duration: 4.6s;
+  animation-delay: -1.7s;
   top: 10%;
   transform: rotate(14deg);
 }
@@ -526,6 +540,8 @@ body.scrolled .top {
   --d: #c98c00;
   --l: #fff1a6;
   left: 27%;
+  animation-duration: 6.1s;
+  animation-delay: -3.2s;
   top: 0;
   z-index: 1;
   width: 46%;
@@ -1360,6 +1376,7 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .rays,
   .balloons,
+  .bl,
   .mc.swap .art,
   .mc.swap .pitch,
   .sheet[open] {

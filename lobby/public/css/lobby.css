@@ -1088,6 +1088,13 @@ button {
     height: 44px;
   }
 }
+/* a narrow desktop window or a tablet: the header cut "12 games · more coming" short, so the visitor
+   counts drop their words (the icons say which is which), as on phones */
+@media (max-width: 900px) {
+  .visits small {
+    display: none;
+  }
+}
 /* phones held upright */
 @media (max-width: 700px) {
   .app {

@@ -355,7 +355,7 @@ function pollPad(dt) {
       if (state === 'paused') resume();
       else if (state === 'menu' && !NET.on) {
         initAudio();
-        $('solo').click();
+        ($('joinInvite') || $('solo')).click(); // Start: the main button (Join on an invite link)
       } else navActivate();
     }
   }

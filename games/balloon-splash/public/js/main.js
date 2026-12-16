@@ -355,8 +355,19 @@ for (const b of bots) spawnFar(b);
 toMenu();
 const qs = new URLSearchParams(location.search).get('room');
 if (qs) {
-  $('code').value = qs.toUpperCase().slice(0, 8);
-  note(`You were invited to room ${qs.toUpperCase()}. Pick your otter, then tap Join.`);
+  // an invite link: joining is the obvious next step (the big "Play solo" button used to catch friends,
+  // who then played alone), so it gets the big button and solo becomes an ordinary one
+  const code = qs.toUpperCase().slice(0, 8);
+  $('code').value = code;
+  note(`You were invited to room ${code}. Pick your otter, then join.`);
+  const b = document.createElement('button');
+  b.id = 'joinInvite';
+  b.className = 'big';
+  b.disabled = true;
+  b.textContent = `Join room ${code}`;
+  b.addEventListener('click', () => $('join').click());
+  $('solo').classList.remove('big');
+  $('solo').before(b);
 }
 if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && /debug/.test(location.search))
   window.BS = {
@@ -436,4 +447,5 @@ if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && /debug/.test(locatio
   };
 $('solo').disabled = false;
 $('solo').textContent = 'Play solo';
+if ($('joinInvite')) $('joinInvite').disabled = false;
 requestAnimationFrame(frame);

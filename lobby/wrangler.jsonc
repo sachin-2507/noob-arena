@@ -17,6 +17,10 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Visits"] }],
   // One entry per game Worker (same Cloudflare account).
   "services": [
+    { "binding": "G_POOL", "service": "pool" },
+    { "binding": "G_CARROM", "service": "carrom" },
+    { "binding": "G_CHESS", "service": "chess" },
+    { "binding": "G_SUDOKU", "service": "sudoku" },
     { "binding": "G_SADDLE_SMASH", "service": "saddle-smash" },
     { "binding": "G_RAIL_RUSH", "service": "rail-rush" },
     { "binding": "G_BALLOON_SPLASH", "service": "balloon-splash" },

@@ -9,6 +9,10 @@ import { DurableObject } from 'cloudflare:workers';
 
 // game id in the URL -> service binding name in wrangler.jsonc
 const GAMES = {
+  pool: 'G_POOL',
+  carrom: 'G_CARROM',
+  chess: 'G_CHESS',
+  sudoku: 'G_SUDOKU',
   'saddle-smash': 'G_SADDLE_SMASH',
   'rail-rush': 'G_RAIL_RUSH',
   'balloon-splash': 'G_BALLOON_SPLASH',

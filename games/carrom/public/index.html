@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#2a1a10" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Carrom" />
+    <meta name="description" content="Carrom against the computer, with a friend on one device, or online." />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <title>Carrom</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <!-- Home -->
+    <section id="home" class="screen">
+      <div class="topRow">
+        <a id="lobbyLink" href="https://lobby.noob-arena.workers.dev/">&larr; All games</a>
+        <button id="hSet" class="iconBtn" aria-label="Settings">⚙</button>
+      </div>
+      <div class="hero">
+        <canvas id="heroArt" width="320" height="110" aria-hidden="true"></canvas>
+        <h1>Carrom</h1>
+        <p class="tagline">Flick the striker, pocket your coins, cover the queen.</p>
+      </div>
+      <div class="menu">
+        <button id="hContinue" class="big gold" hidden>
+          <span>Continue</span><small id="contInfo"></small>
+        </button>
+        <button id="hBot" class="big gold">
+          <span>Play the computer</span><small>Easy, Medium or Hard</small>
+        </button>
+        <button id="hOnline" class="big blue">
+          <span>Play online</span><small>Invite a friend with a code</small>
+        </button>
+        <button id="hLocal" class="big">
+          <span>Pass &amp; play</span><small>Two players, one device</small>
+        </button>
+      </div>
+      <p class="stats" id="stats"></p>
+    </section>
+
+    <!-- Against the computer -->
+    <section id="botSetup" class="screen sheet" hidden>
+      <div class="card">
+        <h2>Play the computer</h2>
+        <div class="opt col">
+          <span>Level</span>
+          <div class="seg" data-opt="level">
+            <button data-v="easy">Easy</button><button data-v="medium">Medium</button
+            ><button data-v="hard">Hard</button>
+          </div>
+          <small class="help" id="levelHelp"></small>
+        </div>
+        <button id="botGo" class="big gold">Start</button>
+        <button class="back mid">Back</button>
+      </div>
+    </section>
+
+    <!-- Online -->
+    <section id="online" class="screen sheet" hidden>
+      <div class="card">
+        <h2>Play online</h2>
+        <div id="joinBox">
+          <label class="nameRow"
+            ><span>Your name</span
+            ><input id="onName" maxlength="14" placeholder="Player" autocomplete="nickname"
+          /></label>
+          <button id="create" class="big gold">Create a room</button>
+          <div class="or">or join a friend's room</div>
+          <div class="joinRow">
+            <input
+              id="code"
+              maxlength="8"
+              placeholder="CODE"
+              autocapitalize="characters"
+              autocomplete="off"
+            />
+            <button id="join" class="big blue">Join</button>
+          </div>
+        </div>
+        <div id="roomBox" hidden>
+          <div class="roomCode">Room <b id="roomCode"></b></div>
+          <button id="share" class="mid">Invite a friend</button>
+          <ul id="people" class="plist"></ul>
+          <p id="roomInfo" class="note"></p>
+          <button id="roleBtn" class="mid" hidden></button>
+          <button id="startOnline" class="big gold">Start game</button>
+          <button id="toGame" class="mid" hidden>Back to the game</button>
+        </div>
+        <p class="note warn" id="onNote" hidden></p>
+        <button class="mid" id="onBack">Back</button>
+      </div>
+    </section>
+
+    <!-- Game -->
+    <section id="game" class="screen" hidden>
+      <canvas id="board"></canvas>
+      <div id="hud">
+        <button id="menuBtn" class="iconBtn" aria-label="Menu">☰</button>
+        <div class="player" id="pl0">
+          <div class="av">
+            <svg viewBox="0 0 40 40"><circle class="ring" cx="20" cy="20" r="18" /></svg><b></b>
+          </div>
+          <div class="pinfo">
+            <span class="pname"></span>
+            <div class="pballs"></div>
+          </div>
+        </div>
+        <div id="msg"></div>
+        <div class="player right" id="pl1">
+          <div class="pinfo">
+            <span class="pname"></span>
+            <div class="pballs"></div>
+          </div>
+          <div class="av">
+            <svg viewBox="0 0 40 40"><circle class="ring" cx="20" cy="20" r="18" /></svg><b></b>
+          </div>
+        </div>
+        <button id="emoBtn" class="iconBtn" aria-label="Reactions" hidden>😀</button>
+      </div>
+      <div id="controls">
+        <div id="slider" aria-label="Striker position: drag">
+          <div id="sliderTrack"></div>
+          <div id="sliderThumb"></div>
+        </div>
+        <div id="power" aria-label="Power: pull to shoot">
+          <div id="powerFill"></div>
+          <span id="powerTxt">PULL</span>
+        </div>
+        <div id="fine" aria-label="Fine aim: drag"><div id="fineTex"></div></div>
+      </div>
+      <div id="emoBar" hidden></div>
+      <div id="emoFloat"></div>
+      <div id="conn" hidden>Reconnecting…</div>
+    </section>
+
+    <!-- Settings -->
+    <section id="settings" class="screen" hidden>
+      <div class="pageTop">
+        <button class="back iconBtn" aria-label="Back">‹</button>
+        <h2>Settings</h2>
+        <span></span>
+      </div>
+      <div class="setList">
+        <div class="opt col">
+          <span>Board</span>
+          <div class="swatches" id="boardList"></div>
+        </div>
+        <div class="opt col">
+          <span>Striker</span>
+          <div class="seg" id="strikerList"></div>
+        </div>
+        <label class="tog"><span>Sound</span><input type="checkbox" data-set="sound" /><i></i></label>
+        <label class="tog"><span>Vibration</span><input type="checkbox" data-set="vib" /><i></i></label>
+        <label class="tog"
+          ><span>Long aiming lines<small>Show where the coin will go</small></span
+          ><input type="checkbox" data-set="guide" /><i></i
+        ></label>
+        <p class="note">
+          <b>Touch:</b> slide the striker along your line with the bar under the board. Drag on the board to
+          aim, use the strip for fine aim, then pull the power bar and let go. Or pull the striker itself back
+          like a catapult and let go.<br />
+          <b>Mouse:</b> point to aim, drag the power bar. <b>Keyboard:</b> A / D move the striker, ← → aim
+          (Shift for fine), hold Space and let go to shoot, Esc for the menu.<br />
+          <b>Controller:</b> left stick moves the striker, right stick or D-pad aims, LB / RB fine aim, hold A
+          and let go to shoot, Start menu.
+        </p>
+      </div>
+    </section>
+
+    <!-- Overlays -->
+    <div id="menu" class="overlay" hidden>
+      <div class="card">
+        <h2>Menu</h2>
+        <div id="menuBtns"></div>
+        <button id="mSettings" class="mid">Settings</button>
+        <button id="mResume" class="big gold">Back to game</button>
+      </div>
+    </div>
+    <div id="over" class="overlay" hidden>
+      <div class="card center">
+        <div class="resultIcon" id="overIcon"></div>
+        <h2 id="overTitle"></h2>
+        <p class="note" id="overReason"></p>
+        <button id="overAgain" class="big gold">Play again</button>
+        <button id="overHome" class="mid">Home</button>
+      </div>
+    </div>
+    <div id="confirm" class="overlay" hidden>
+      <div class="card center">
+        <h2 id="cTitle"></h2>
+        <p class="note" id="cText"></p>
+        <button id="cYes" class="big gold"></button>
+        <button id="cNo" class="mid">Cancel</button>
+      </div>
+    </div>
+    <div id="toast" hidden></div>
+    <canvas id="fx" aria-hidden="true"></canvas>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

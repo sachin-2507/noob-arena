@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f3efe6" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Sudoku" />
+    <meta
+      name="description"
+      content="Classic Sudoku: four levels, a daily puzzle, notes, hints and undo. Every puzzle has one answer."
+    />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <title>Sudoku</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <!-- Home -->
+    <section id="home" class="screen">
+      <div class="topRow">
+        <a id="lobbyLink" href="https://lobby.noob-arena.workers.dev/">&larr; All games</a>
+        <button id="hSet" class="iconBtn" aria-label="Settings">
+          <svg viewBox="0 0 24 24"><use href="#i-gear" /></svg>
+        </button>
+      </div>
+      <div class="hero">
+        <div class="logoGrid" aria-hidden="true" id="logoGrid"></div>
+        <h1>Sudoku</h1>
+        <p class="tagline">Fill the grid. Every puzzle has exactly one answer.</p>
+      </div>
+      <div class="menu">
+        <button id="hContinue" class="big primary" hidden>
+          <span>Continue</span><small id="contInfo"></small>
+        </button>
+        <button id="hNew" class="big">New game</button>
+        <button id="hDaily" class="big daily">
+          <span>Daily challenge</span><small id="dailyInfo"></small>
+        </button>
+        <button id="hStats" class="mid">Statistics</button>
+      </div>
+    </section>
+
+    <!-- Pick a level -->
+    <div id="levels" class="overlay" hidden>
+      <div class="card">
+        <h2>New game</h2>
+        <div class="levelList">
+          <button data-level="easy"><b>Easy</b><small>Relaxed. Great to warm up.</small></button>
+          <button data-level="medium"><b>Medium</b><small>Needs a little looking around.</small></button>
+          <button data-level="hard"><b>Hard</b><small>Use notes to spot the patterns.</small></button>
+          <button data-level="expert"><b>Expert</b><small>Few clues, deep logic.</small></button>
+        </div>
+        <p class="note warn" id="levelWarn" hidden>Starting a new game ends the one in progress.</p>
+        <button class="mid close">Cancel</button>
+      </div>
+    </div>
+
+    <!-- Game -->
+    <section id="game" class="screen" hidden>
+      <div class="gameTop">
+        <button id="gBack" class="iconBtn" aria-label="Home">
+          <svg viewBox="0 0 24 24"><use href="#i-back" /></svg>
+        </button>
+        <div class="info">
+          <span id="gLevel"></span>
+          <span id="gMist"></span>
+          <span id="gTime">0:00</span>
+        </div>
+        <button id="gPause" class="iconBtn" aria-label="Pause">
+          <svg viewBox="0 0 24 24"><use href="#i-pause" /></svg>
+        </button>
+      </div>
+      <div class="play">
+        <div class="boardWrap">
+          <div id="board" role="grid" aria-label="Sudoku grid"></div>
+          <div id="pausedCover" hidden>
+            <button id="coverResume" class="big primary">Resume</button>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="tools">
+            <button id="tUndo" class="tool">
+              <svg viewBox="0 0 24 24"><use href="#i-undo" /></svg><span>Undo</span></button
+            ><button id="tErase" class="tool">
+              <svg viewBox="0 0 24 24"><use href="#i-erase" /></svg><span>Erase</span></button
+            ><button id="tNotes" class="tool">
+              <svg viewBox="0 0 24 24"><use href="#i-pencil" /></svg><span>Notes</span
+              ><em id="notesTag">OFF</em></button
+            ><button id="tHint" class="tool">
+              <svg viewBox="0 0 24 24"><use href="#i-bulb" /></svg><span>Hint</span>
+            </button>
+          </div>
+          <div id="pad" class="pad"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Statistics -->
+    <section id="stats" class="screen" hidden>
+      <div class="pageTop">
+        <button class="iconBtn back" aria-label="Back">
+          <svg viewBox="0 0 24 24"><use href="#i-back" /></svg>
+        </button>
+        <h2>Statistics</h2>
+        <span></span>
+      </div>
+      <div class="tabs" id="statTabs"></div>
+      <div class="statGrid" id="statGrid"></div>
+      <button id="resetStats" class="mid ghost">Reset statistics</button>
+    </section>
+
+    <!-- Settings -->
+    <section id="settings" class="screen" hidden>
+      <div class="pageTop">
+        <button class="iconBtn back" aria-label="Back">
+          <svg viewBox="0 0 24 24"><use href="#i-back" /></svg>
+        </button>
+        <h2>Settings</h2>
+        <span></span>
+      </div>
+      <div class="setList">
+        <div class="opt">
+          <span>Theme</span>
+          <div class="seg" data-set="theme">
+            <button data-v="auto">Auto</button><button data-v="light">Light</button
+            ><button data-v="dark">Dark</button>
+          </div>
+        </div>
+        <label class="tog"><span>Sound</span><input type="checkbox" data-set="sound" /><i></i></label>
+        <label class="tog"><span>Vibration</span><input type="checkbox" data-set="vib" /><i></i></label>
+        <label class="tog"
+          ><span>Mistake limit<small>The game ends after 3 mistakes</small></span
+          ><input type="checkbox" data-set="limit" /><i></i
+        ></label>
+        <label class="tog"
+          ><span
+            >Check numbers right away<small>Show a wrong number in red as soon as you enter it</small></span
+          ><input type="checkbox" data-set="check" /><i></i
+        ></label>
+        <label class="tog"
+          ><span>Highlight matching numbers</span><input type="checkbox" data-set="same" /><i></i
+        ></label>
+        <label class="tog"
+          ><span>Highlight row, column and box</span><input type="checkbox" data-set="area" /><i></i
+        ></label>
+        <label class="tog"
+          ><span>Clean up notes<small>Placing a number removes it from notes nearby</small></span
+          ><input type="checkbox" data-set="autoNotes" /><i></i
+        ></label>
+        <label class="tog"
+          ><span>Hide used-up numbers<small>Grey out a number once all nine are placed</small></span
+          ><input type="checkbox" data-set="hideDone" /><i></i
+        ></label>
+        <label class="tog"><span>Show timer</span><input type="checkbox" data-set="timer" /><i></i></label>
+        <p class="note">
+          <b>Touch:</b> tap a cell, then a number. Turn on Notes to jot down possible numbers.<br />
+          <b>Keyboard:</b> arrows or WASD move, 1–9 enter a number (Shift or Notes for notes), Backspace
+          erases, N notes, Z undo, H hint, Esc pause.<br />
+          <b>Controller:</b> D-pad moves, LB / RB pick a number, A enters it, X notes, B erases, Y hint, Back
+          undo, Start pause.
+        </p>
+      </div>
+    </section>
+
+    <!-- Overlays -->
+    <div id="pause" class="overlay" hidden>
+      <div class="card">
+        <h2>Paused</h2>
+        <p class="note" id="pauseInfo"></p>
+        <button id="pResume" class="big primary">Resume</button>
+        <button id="pRestart" class="mid">Restart this puzzle</button>
+        <button id="pSettings" class="mid">Settings</button>
+        <button id="pNew" class="mid">New game</button>
+        <button id="pHome" class="mid">Home</button>
+      </div>
+    </div>
+    <div id="lost" class="overlay" hidden>
+      <div class="card center">
+        <h2>Out of mistakes</h2>
+        <p class="note">You made 3 mistakes. Take a second chance and keep going?</p>
+        <button id="lSecond" class="big primary">Second chance</button>
+        <button id="lNew" class="mid">New game</button>
+        <button id="lHome" class="mid">Home</button>
+      </div>
+    </div>
+    <div id="won" class="overlay" hidden>
+      <div class="card center">
+        <div class="trophy">🏆</div>
+        <h2 id="wTitle">Solved!</h2>
+        <div class="wonGrid" id="wonGrid"></div>
+        <p class="note" id="wNote"></p>
+        <button id="wNew" class="big primary">New game</button>
+        <button id="wHome" class="mid">Home</button>
+      </div>
+    </div>
+    <div id="confirm" class="overlay" hidden>
+      <div class="card center">
+        <h2 id="cTitle"></h2>
+        <p class="note" id="cText"></p>
+        <button id="cYes" class="big primary"></button>
+        <button id="cNo" class="mid">Cancel</button>
+      </div>
+    </div>
+    <div id="toast" hidden></div>
+    <canvas id="fx" aria-hidden="true"></canvas>
+
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-gear" viewBox="0 0 24 24">
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+        />
+      </symbol>
+      <symbol id="i-back" viewBox="0 0 24 24">
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M15 5l-7 7 7 7"
+        />
+      </symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24">
+        <rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor" />
+        <rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor" />
+      </symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24">
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"
+        />
+      </symbol>
+      <symbol id="i-erase" viewBox="0 0 24 24">
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M20 20H8.5L3.6 15.1a2 2 0 0 1 0-2.8L13 2.9a2 2 0 0 1 2.8 0l4.3 4.3a2 2 0 0 1 0 2.8L11 19M7 10.5l7 7"
+        />
+      </symbol>
+      <symbol id="i-pencil" viewBox="0 0 24 24">
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M17 3l4 4L8 20H4v-4L17 3zM14 6l4 4"
+        />
+      </symbol>
+      <symbol id="i-bulb" viewBox="0 0 24 24">
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"
+        />
+      </symbol>
+    </svg>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

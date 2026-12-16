@@ -7,6 +7,10 @@ tablet, laptop or with a controller.
 
 | Game                                    | What it is                                                                                           | Live                                            |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [8 Ball Pool](games/pool/)              | 8-ball pool against the computer, pass-and-play, or online with a friend.                            | <https://pool.noob-arena.workers.dev>           |
+| [Carrom](games/carrom/)                 | Classic carrom: pocket your coins and cover the queen. Computer, pass-and-play or online.            | <https://carrom.noob-arena.workers.dev>         |
+| [Chess](games/chess/)                   | Chess with every rule. Four computer levels, pass-and-play, or online with clocks.                   | <https://chess.noob-arena.workers.dev>          |
+| [Sudoku](games/sudoku/)                 | Fresh puzzles with one answer each, Easy to Expert, plus a Daily puzzle.                             | <https://sudoku.noob-arena.workers.dev>         |
 | [Saddle Smash](games/saddle-smash/)     | A 3D horse race: gallop, jump fences and knock rival riders out of the saddle.                       | <https://saddle-smash.noob-arena.workers.dev>   |
 | [Palmora](games/palmora/)               | Open-world city by the sea: drive, fly, sail, shop, change your style and take on missions.          | <https://palmora.noob-arena.workers.dev>        |
 | [Jet Rush](games/jet-rush/)             | Hover-jet racing on five tracks with tunnels and bridges. Race bots or friends, upgrade your jet.    | <https://jet-rush.noob-arena.workers.dev>       |
@@ -35,6 +39,8 @@ noob-arena/
 │   ├── jet-rush/              3D hover-jet racing, with test/ for the tracks and maths
 │   ├── palmora/               open-world city (three.js, single player, no Durable Objects)
 │   ├── saddle-smash/          3D horse race (three.js, bots), with test/ for the race physics
+│   ├── pool/, carrom/         8 Ball Pool and Carrom: deterministic physics, bots, online rooms, test/
+│   ├── chess/, sudoku/        Chess (rules engine, bot, online clocks) and Sudoku (generator), test/
 │   └── ludo/                  same layout, plus test/ for the rules and bots
 ├── scripts/                   dev.mjs (runs everything locally), check.mjs (checks before deploy)
 └── .github/workflows/         CI: check every push, deploy pushes to main

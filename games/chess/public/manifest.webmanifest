@@ -1,0 +1,15 @@
+{
+  "name": "Chess",
+  "short_name": "Chess",
+  "description": "Chess against the computer, with a friend on one device, or online.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1b2230",
+  "theme_color": "#1b2230",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "carrom",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Carrom against the computer, with a friend on one device, or online. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/carrom",
+    "deploy": "wrangler deploy"
+  }
+}

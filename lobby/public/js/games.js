@@ -6,6 +6,114 @@
    (a few short lines) and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'pool',
+    name: '8 Ball Pool',
+    url: 'https://pool.noob-arena.workers.dev/',
+    path: '/play/pool/',
+    img: '/img/pool.jpg',
+    genre: 'Pool',
+    pitch:
+      'Break the rack, pot your solids or stripes and sink the black 8 to win. Play the computer, a friend on the same phone, or anyone online.',
+    tags: ['online', 'players:1–2', 'phone', 'pad', 'kb'],
+    added: '2026-12-16',
+    about: {
+      goal: 'Pot all of your group (solids 1–7 or stripes 9–15), then pot the black 8 before your opponent does.',
+      how: [
+        'The first ball potted after the break decides who is solids and who is stripes.',
+        'Pot one of your balls and you shoot again. Miss, and it is the other player’s turn.',
+        'Fouls give the other player ball in hand: potting the white, hitting nothing, hitting the wrong ball first, or no ball reaching a cushion.',
+        'Pot the 8 early, or with a foul, and you lose. An 8 on the break goes back on its spot.',
+        'Online, each shot has a 45 second clock. Run out and your opponent gets ball in hand.',
+      ],
+      controls: {
+        phone:
+          'Drag on the table to aim, slide the strip for fine aim, then pull the power bar and let go. Drag the white when you have ball in hand. The ball button adds spin.',
+        pad: 'Left stick or D-pad aims, LB / RB fine aim, hold A and let go to shoot. Right stick moves the white in hand, Y spin, Start menu.',
+        kb: '← → aim (hold Shift for fine aim), hold Space and let go to shoot. WASD moves the white in hand, Esc menu. A mouse aims and drags the power bar.',
+      },
+    },
+  },
+  {
+    id: 'carrom',
+    name: 'Carrom',
+    url: 'https://carrom.noob-arena.workers.dev/',
+    path: '/play/carrom/',
+    img: '/img/carrom.jpg',
+    genre: 'Board game',
+    pitch:
+      'Flick the striker, pocket your coins and cover the red queen. Classic carrom against the computer, pass-and-play, or online with a friend.',
+    tags: ['online', 'players:1–2', 'phone', 'pad', 'kb'],
+    added: '2026-12-16',
+    about: {
+      goal: 'Pocket all nine of your coins (white or black) after the queen has been covered.',
+      how: [
+        'Place the striker on your baseline, aim, and flick it. Pocket one of your coins and you go again.',
+        'The red queen can be pocketed once you have one coin in. Then pocket a coin of yours on the same or the next shot to cover her, or she goes back.',
+        'Pocketing the striker is a foul: you lose your turn and one of your coins comes back to the middle.',
+        'Coins of the other colour that you pocket count for your opponent.',
+        'Online, each shot has a 45 second clock.',
+      ],
+      controls: {
+        phone:
+          'Slide the bar under the board to move the striker. Drag on the board to aim and pull the power bar, or pull the striker back like a catapult and let go.',
+        pad: 'Left stick moves the striker, right stick or D-pad aims, LB / RB fine aim, hold A and let go to shoot, Start menu.',
+        kb: 'A / D move the striker, ← → aim (Shift for fine), hold Space and let go to shoot, Esc menu.',
+      },
+    },
+  },
+  {
+    id: 'chess',
+    name: 'Chess',
+    url: 'https://chess.noob-arena.workers.dev/',
+    path: '/play/chess/',
+    img: '/img/chess.jpg',
+    genre: 'Board game',
+    pitch:
+      'Real chess with every rule. Beat the computer from Easy to Expert, pass-and-play on one device, or play friends online with clocks, draw offers and rematches.',
+    tags: ['online', 'players:1–2', 'phone', 'pad', 'kb'],
+    added: '2026-12-16',
+    about: {
+      goal: 'Checkmate the other king: attack it so it has no safe move left.',
+      how: [
+        'Tap a piece to see where it can go, then tap a square (or drag it there).',
+        'All the rules are in: castling, en passant, promotion, stalemate, threefold repetition and the 50-move rule.',
+        'Against the computer you can take moves back and ask for a hint.',
+        'Online, pick a time control (or none), offer a draw or resign, and ask for a rematch with colours swapped.',
+      ],
+      controls: {
+        phone: 'Tap a piece, then tap where it goes. You can also drag pieces.',
+        pad: 'D-pad or left stick moves the cursor, A picks up and drops, B cancels, X hints, Y flips the board, Start opens the menu.',
+        kb: 'Arrow keys move the cursor, Space or Enter picks up and drops, U undoes, H hints, F flips, Esc menu. A mouse works too.',
+      },
+    },
+  },
+  {
+    id: 'sudoku',
+    name: 'Sudoku',
+    url: 'https://sudoku.noob-arena.workers.dev/',
+    path: '/play/sudoku/',
+    img: '/img/sudoku.jpg',
+    genre: 'Puzzle',
+    pitch:
+      'Fresh puzzles with exactly one answer, from Easy to Expert, plus a Daily puzzle. Notes, hints, undo and stats for your best times.',
+    tags: ['players:1', 'phone', 'pad', 'kb'],
+    added: '2026-12-16',
+    about: {
+      goal: 'Fill the grid so every row, every column and every 3×3 box has the numbers 1 to 9 once each.',
+      how: [
+        'Pick a cell, then a number. Wrong numbers count as mistakes: three and the game is over (you get one second chance).',
+        'Turn on Notes to pencil in the numbers a cell could be.',
+        'Stuck? A hint fills in one cell for you. Undo takes back your last move.',
+        'The Daily puzzle is the same for everyone each day. Keep your streak going!',
+      ],
+      controls: {
+        phone: 'Tap a cell, then tap a number below the grid. The pencil button switches notes on and off.',
+        pad: 'D-pad moves around the grid, LB / RB pick a number, A enters it, B erases, X switches notes, Y hints, Back undoes, Start pauses.',
+        kb: 'Arrow keys or WASD move, 1–9 enter a number (Shift for a note), N switches notes, Backspace erases, Z undoes, H hints, Esc pauses.',
+      },
+    },
+  },
+  {
     id: 'saddle-smash',
     name: 'Saddle Smash',
     url: 'https://saddle-smash.noob-arena.workers.dev/',

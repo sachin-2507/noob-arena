@@ -1,0 +1,13 @@
+{
+  "name": "chess",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Chess against the computer, with a friend on one device, or online. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/chess",
+    "deploy": "wrangler deploy"
+  }
+}

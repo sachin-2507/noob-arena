@@ -482,6 +482,24 @@ export function createWorld(container, runnerStyle, boardStyle) {
 
   // Dynamic object pools mapped by object reference / id
   const entityMap = new Map();
+  /* Trains and barriers are rigid, so each one is baked into a few meshes (a few draw calls instead of
+     ~20). Every train of the same kind, colour and direction is identical: the first is built and baked
+     once, and the rest are clones sharing its shapes, so a spawn uploads nothing to the GPU. */
+  const obstacleProtos = new Map();
+  function spawnObstacle(ob) {
+    const key = `${ob.kind}|${ob.color || 0}|${ob.speed > 0}`;
+    let proto = obstacleProtos.get(key);
+    if (!proto) {
+      proto =
+        ob.kind === 'train' || ob.kind === 'ramp'
+          ? createTrain(ob.kind, ob.color || 0, tex, ob.speed > 0)
+          : createBarrier(ob.kind, tex);
+      mergeStatic(proto, [], SHARED_GEO);
+      proto.traverse((o) => o.geometry && SHARED_GEO.add(o.geometry)); // kept for the next clone
+      obstacleProtos.set(key, proto);
+    }
+    return proto.clone();
+  }
   const particles = [];
   const shockwaves = [];
   const pGeo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
@@ -655,11 +673,7 @@ export function createWorld(container, runnerStyle, boardStyle) {
       activeSet.add(ob.id);
       let mesh = entityMap.get(ob.id);
       if (!mesh) {
-        mesh =
-          ob.kind === 'train' || ob.kind === 'ramp'
-            ? createTrain(ob.kind, ob.color || 0, tex, ob.speed > 0)
-            : createBarrier(ob.kind, tex);
-        mergeStatic(mesh, [], SHARED_GEO); // trains and barriers are rigid: a few draw calls instead of ~20
+        mesh = spawnObstacle(ob);
         scene.add(mesh);
         entityMap.set(ob.id, mesh);
       }

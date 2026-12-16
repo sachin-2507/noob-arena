@@ -12,6 +12,7 @@ import {
   createPowerup,
   createPortal,
   freeEntity,
+  SHARED_GEO,
 } from './models.js';
 
 const THREE = window.THREE;
@@ -30,20 +31,25 @@ function makeContactShadowTex() {
   return new THREE.CanvasTexture(c);
 }
 
-/** Bake the still parts of a track segment into one mesh per material (and shadow setting): a segment
-    is ~100 small meshes that only ever move together, so this turns hundreds of draw calls into a few.
-    Parts listed in keep (they are shown and hidden on their own) stay separate. */
-function mergeStatic(group, keep) {
+/** Bake the still parts of a group into one mesh per material (and shadow setting): a track segment is
+    ~100 small meshes and a train ~20, each only ever moved as a whole, so this turns hundreds of draw
+    calls into a few. Parts in keep (shown, hidden or spun on their own) stay separate; shapes in shared
+    (used by other objects) are copied, never freed. */
+const _inv = new THREE.Matrix4(),
+  _rel = new THREE.Matrix4();
+function mergeStatic(group, keep = [], shared = null) {
+  group.updateMatrixWorld(true);
+  _inv.copy(group.matrixWorld).invert();
   const buckets = new Map();
-  for (const o of [...group.children]) {
+  group.traverseVisible((o) => {
     const g = o.geometry;
-    if (!o.isMesh || !o.visible || keep.includes(o) || Array.isArray(o.material) || o.children.length)
-      continue;
-    if (!g.index || !g.attributes.normal || !g.attributes.uv) continue;
+    if (!o.isMesh || o === group || keep.includes(o) || Array.isArray(o.material) || o.children.length)
+      return;
+    if (!g.index || !g.attributes.normal || !g.attributes.uv) return;
     const k = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}`;
     if (!buckets.has(k)) buckets.set(k, []);
     buckets.get(k).push(o);
-  }
+  });
   for (const list of buckets.values()) {
     if (list.length < 2) continue;
     let nv = 0,
@@ -59,8 +65,8 @@ function mergeStatic(group, keep) {
     let v = 0,
       n = 0;
     for (const o of list) {
-      o.updateMatrix();
-      const g = o.geometry.clone().applyMatrix4(o.matrix);
+      _rel.multiplyMatrices(_inv, o.matrixWorld);
+      const g = o.geometry.clone().applyMatrix4(_rel);
       pos.set(g.attributes.position.array, v * 3);
       nor.set(g.attributes.normal.array, v * 3);
       uv.set(g.attributes.uv.array, v * 2);
@@ -69,8 +75,8 @@ function mergeStatic(group, keep) {
       v += g.attributes.position.count;
       n += src.length;
       g.dispose();
-      o.geometry.dispose();
-      group.remove(o);
+      if (!shared || !shared.has(o.geometry)) o.geometry.dispose();
+      o.parent.remove(o);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -653,6 +659,7 @@ export function createWorld(container, runnerStyle, boardStyle) {
           ob.kind === 'train' || ob.kind === 'ramp'
             ? createTrain(ob.kind, ob.color || 0, tex, ob.speed > 0)
             : createBarrier(ob.kind, tex);
+        mergeStatic(mesh, [], SHARED_GEO); // trains and barriers are rigid: a few draw calls instead of ~20
         scene.add(mesh);
         entityMap.set(ob.id, mesh);
       }

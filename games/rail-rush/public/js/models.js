@@ -741,7 +741,7 @@ function getTexMats(tex) {
   return cached;
 }
 
-const SHARED_GEO = new Set(Object.values(shared).filter((v) => v && v.isBufferGeometry));
+export const SHARED_GEO = new Set(Object.values(shared).filter((v) => v && v.isBufferGeometry));
 /** Free the shapes built for one train, barrier, pickup or portal once it is gone (shared shapes stay).
     Materials are kept: they hold no GPU memory of their own, and freeing them could make the next
     entity compile its shader again mid-run. */

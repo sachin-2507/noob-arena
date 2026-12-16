@@ -31,15 +31,63 @@ const DODECA = new THREE.DodecahedronGeometry(1, 0);
 const ICO = new THREE.IcosahedronGeometry(1, 1);
 const EYE_RING = new THREE.TorusGeometry(1, 0.2, 6, 18);
 // An eye: white ball, coloured iris, pupil (round or a slit) and a tiny highlight.
+/* Eyes as they really look (matched to a close-up of a human iris): the iris is not a flat disc of colour but
+   radial fibres, darker near the pupil, a paler collarette ring around it and a dark limbal ring at its edge;
+   the white is not paper white but warms and darkens toward the corners where the lids shade it. Drawn in
+   the shader from the part's own unit-sphere position (it faces +z), one material per colour. */
+const eyeMats = {};
+function irisMat(color) {
+  const key = 'iris' + color;
+  if (eyeMats[key]) return eyeMats[key];
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.2 });
+  m.onBeforeCompile = (sh) => {
+    mmVary(sh, 'vEyeP', 'position');
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+        {
+          float rho = length(vEyeP.xy);
+          float ang = atan(vEyeP.y, vEyeP.x);
+          // fibres: fine radial streaks with a coarser wander, as in a real stroma
+          float fib = 0.5 + 0.5 * sin(ang * 46.0 + sin(ang * 7.0) * 2.0 + rho * 9.0);
+          float fib2 = 0.5 + 0.5 * sin(ang * 19.0 - rho * 5.0);
+          float collar = exp(-pow((rho - 0.42) / 0.08, 2.0));
+          float limbal = smoothstep(0.74, 0.97, rho);
+          float inner = 1.0 - smoothstep(0.2, 0.42, rho);
+          diffuseColor.rgb *= (0.74 + 0.22 * fib + 0.12 * fib2) * (1.0 - limbal * 0.72) * (1.0 - inner * 0.22);
+          diffuseColor.rgb += collar * 0.16 * vec3(1.0, 0.85, 0.55) * diffuseColor.rgb * 2.0;
+        }`,
+    );
+  };
+  m.customProgramCacheKey = () => 'mmIris';
+  return (eyeMats[key] = m);
+}
+function scleraMat() {
+  if (eyeMats.sclera) return eyeMats.sclera;
+  const m = new THREE.MeshStandardMaterial({ color: '#f7f4ee', roughness: 0.18 });
+  m.onBeforeCompile = (sh) => {
+    mmVary(sh, 'vEyeP', 'position');
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+        {
+          float side = 1.0 - smoothstep(0.15, 0.85, vEyeP.z);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.86, 0.7, 0.68), side);
+        }`,
+    );
+  };
+  m.customProgramCacheKey = () => 'mmSclera';
+  return (eyeMats.sclera = m);
+}
 function eyeball(parent, x, y, z, r, iris = '#5a3a20', slit = false) {
   const g = group(parent, x, y, z);
-  part(SPHERE, pbr('#f7f4ee', { rough: 0.25 }), r, r, r, 0, 0, 0, g);
-  part(SPHERE, pbr(iris, { rough: 0.2 }), r * 0.62, r * 0.62, r * 0.3, 0, 0, r * 0.78, g);
+  part(SPHERE, scleraMat(), r, r, r, 0, 0, 0, g);
+  part(SPHERE, irisMat(iris), r * 0.62, r * 0.62, r * 0.3, 0, 0, r * 0.78, g);
   part(
     SPHERE,
     pbr('#0c0a10', { rough: 0.1 }),
-    slit ? r * 0.14 : r * 0.32,
-    r * 0.5,
+    slit ? r * 0.14 : r * 0.27, // a reptile's slit, or a round pupil as a real person's
+    slit ? r * 0.5 : r * 0.27,
     r * 0.2,
     0,
     0,
@@ -181,24 +229,23 @@ const MM_VORONOI = `
         }`;
 /* The part's own position in metres (its scale applied), so a pattern keeps its size on big and small parts. */
 const MM_LOCAL_P = `vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz))`;
+/* Pass a per-vertex vec3 (named name, computed by expr from the vertex's position) to the fragment shader. */
+function mmVary(sh, name, expr) {
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', `#include <common>\nvarying vec3 ${name};`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>\n${name} = ${expr};`);
+  sh.fragmentShader = sh.fragmentShader.replace(
+    '#include <common>',
+    `#include <common>\nvarying vec3 ${name};`,
+  );
+}
 
 function lavaHideMat(color, rough) {
   const m = new THREE.MeshStandardMaterial({ color, roughness: rough, flatShading: true });
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCrackP;')
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vCrackP = position * ${MM_LOCAL_P};`,
-      );
+    mmVary(sh, 'vCrackP', `position * ${MM_LOCAL_P}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        varying vec3 vCrackP;
-        ${MM_VORONOI}`,
-      )
+      .replace('#include <common>', `#include <common>\n${MM_VORONOI}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -228,14 +275,9 @@ function lavaHideMat(color, rough) {
 function scaleSkinMat(color, rough, density = 9, groove = 0.38) {
   const m = new THREE.MeshStandardMaterial({ color, roughness: rough });
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vScaleP;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvScaleP = position * ${MM_LOCAL_P};`);
+    mmVary(sh, 'vScaleP', `position * ${MM_LOCAL_P}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>\nvarying vec3 vScaleP;\nfloat mmGroove = 0.0;\n${MM_VORONOI}`,
-      )
+      .replace('#include <common>', `#include <common>\nfloat mmGroove = 0.0;\n${MM_VORONOI}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>

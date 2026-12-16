@@ -184,6 +184,8 @@ function spawn(withPlayer) {
     horse.attach(scene);
     const rider = new Rider(r.silk, e.skin);
     scene.add(rider.group);
+    trimShadows(horse.root);
+    trimShadows(rider.group);
     const tag = document.createElement('div');
     tag.className = 'ntag';
     tag.innerHTML = `<i style="background:${silkCss(r.silk)}"></i>${esc(r.name)}`;
@@ -1109,6 +1111,19 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('pointerdown', () => unlockAudio(), { once: false });
 if (save.tilt) enableTilt(true).then((on) => (save.tilt = on ? 1 : 0));
+
+/* A horse and rider are ~60 parts and 48 cast shadows; every caster is drawn again in the shadow pass.
+   Parts under ~9 cm radius (eyes, buckles, studs, thin straps) make no visible shadow: they stop casting
+   (13 a racer, ~80 fewer draws in the shadow pass). Heads, joints and limbs keep theirs. */
+function trimShadows(root) {
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    if (!o.isMesh || !o.castShadow) return;
+    const g = o.geometry;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    if (g.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis() < 0.09) o.castShadow = false;
+  });
+}
 
 /* Behind the loading screen, draw the whole scene once with everything shown and nothing culled, so
    every shader (shadow passes too) is built and every shape is on the GPU before the first race:

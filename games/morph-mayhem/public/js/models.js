@@ -225,7 +225,7 @@ function lavaHideMat(color, rough) {
 /* Reptile skin, matched to a real giant tortoise: the hide is a pavement of small domed scales with dark
    grooves between them, each scale a slightly different shade, the grooves a touch rougher. Faded out with
    distance so it never shimmers. */
-function scaleSkinMat(color, rough, density = 9) {
+function scaleSkinMat(color, rough, density = 9, groove = 0.38) {
   const m = new THREE.MeshStandardMaterial({ color, roughness: rough });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
@@ -247,7 +247,7 @@ function scaleSkinMat(color, rough, density = 9) {
           mmGroove = (1.0 - smoothstep(0.03, 0.03 + w * 1.5 + 0.07, e)) * k;
           float dome = smoothstep(0.08, 0.6, e) * k;
           float shade = (mmHash3(floor(q * 0.5 + 0.5)).x - 0.5) * 0.14 * k;
-          diffuseColor.rgb *= (1.0 - mmGroove * 0.38) * (0.94 + dome * 0.1 + shade);
+          diffuseColor.rgb *= (1.0 - mmGroove * ${groove.toFixed(2)}) * (1.0 - ${(groove * 0.16).toFixed(3)} + dome * ${(groove * 0.26).toFixed(3)} + shade);
         }`,
       )
       .replace(
@@ -255,7 +255,7 @@ function scaleSkinMat(color, rough, density = 9) {
         '#include <roughnessmap_fragment>\nroughnessFactor = min(1.0, roughnessFactor + mmGroove * 0.15);',
       );
   };
-  m.customProgramCacheKey = () => 'scaleSkin' + density;
+  m.customProgramCacheKey = () => 'scaleSkin' + density + '/' + groove;
   return m;
 }
 
@@ -388,8 +388,9 @@ function makeMagmaw() {
 function makeZippit() {
   const root = group(),
     body = group(root, 0, 0.6, 0);
-  const skin = pbr('#ffcf1f', { rough: 0.3 }),
-    skinD = pbr('#e0a810', { rough: 0.35 }),
+  // a real gecko's hide is a fine pavement of tiny granular scales with a satin sheen (matched to a day gecko)
+  const skin = scaleSkinMat('#ffcf1f', 0.42, 60, 0.16),
+    skinD = scaleSkinMat('#e0a810', 0.46, 48, 0.18),
     stripe = pbr('#2459e6', { rough: 0.35 }),
     bolt = glow('#7fe9ff', 3),
     pad = pbr('#ffe98a', { rough: 0.4 });

@@ -642,16 +642,45 @@ export function buildCity(engine, layout) {
   // --- street lamps (+ light pools on the ground)
   const lamps = byType.lamp || [];
   {
-    const pole = new THREE.CylinderGeometry(0.09, 0.14, 8.6, 10);
-    pole.translate(0, 4.3, 0);
-    const base = new THREE.CylinderGeometry(0.22, 0.26, 0.6, 10);
-    base.translate(0, 0.3, 0);
-    const arm = new THREE.BoxGeometry(0.1, 0.1, 2.2);
-    arm.translate(0, 8.5, -1.05);
-    const head = new THREE.BoxGeometry(0.42, 0.16, 0.95);
-    head.translate(0, 8.42, -2.1);
-    const bulb = new THREE.BoxGeometry(0.32, 0.04, 0.8);
-    bulb.translate(0, 8.33, -2.1);
+    // a modern LED street light, matched to a photo: a tapered pole on a flared base, a slim arm that rises
+    // off the pole and curves out over the road (it was a straight box), and a rounded teardrop head (it was a
+    // box) with a flat oval lens on its underside
+    const pole = new THREE.CylinderGeometry(0.075, 0.14, 7.9, 8);
+    pole.translate(0, 3.95, 0);
+    const base = new THREE.CylinderGeometry(0.17, 0.27, 0.7, 8);
+    base.translate(0, 0.35, 0);
+    const arm = new THREE.TubeGeometry(
+      new THREE.CubicBezierCurve3(
+        new THREE.Vector3(0, 7.7, 0),
+        new THREE.Vector3(0, 8.45, -0.05),
+        new THREE.Vector3(0, 8.62, -0.8),
+        new THREE.Vector3(0, 8.56, -1.62),
+      ),
+      10,
+      0.05,
+      6,
+    );
+    // the head: a squashed sphere, round at the back where the arm enters and drawn out to a flatter nose, its
+    // underside flat for the lens
+    const head = new THREE.SphereGeometry(1, 12, 8);
+    {
+      const hp = head.attributes.position;
+      for (let i = 0; i < hp.count; i++) {
+        const x = hp.getX(i),
+          y = hp.getY(i),
+          z = hp.getZ(i);
+        const t = (z + 1) / 2; // 0 at the nose, 1 at the back
+        const w = 0.2 + 0.07 * Math.sin(Math.PI * Math.min(1, t * 1.25));
+        hp.setXYZ(i, x * w, y < 0 ? y * 0.05 : y * (0.08 + 0.06 * t), z * 0.56);
+      }
+      head.computeVertexNormals();
+      head.rotateX(-0.06);
+      head.translate(0, 8.5, -2.12);
+    }
+    const bulb = new THREE.CircleGeometry(1, 14);
+    bulb.rotateX(Math.PI / 2);
+    bulb.scale(0.17, 1, 0.42);
+    bulb.translate(0, 8.442, -2.1); // just under the flat belly of the head
     const sodium = lamps.filter((p) => p.variant !== 'led');
     const led = lamps.filter((p) => p.variant === 'led');
     instance(lamps, [{ geo: mergeGeometries([pole, base, arm, head]), mat: M.gun }]);

@@ -11,6 +11,7 @@ import {
   createCoin,
   createPowerup,
   createPortal,
+  freeEntity,
 } from './models.js';
 
 const THREE = window.THREE;
@@ -27,6 +28,61 @@ function makeContactShadowTex() {
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
+}
+
+/** Bake the still parts of a track segment into one mesh per material (and shadow setting): a segment
+    is ~100 small meshes that only ever move together, so this turns hundreds of draw calls into a few.
+    Parts listed in keep (they are shown and hidden on their own) stay separate. */
+function mergeStatic(group, keep) {
+  const buckets = new Map();
+  for (const o of [...group.children]) {
+    const g = o.geometry;
+    if (!o.isMesh || !o.visible || keep.includes(o) || Array.isArray(o.material) || o.children.length)
+      continue;
+    if (!g.index || !g.attributes.normal || !g.attributes.uv) continue;
+    const k = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}`;
+    if (!buckets.has(k)) buckets.set(k, []);
+    buckets.get(k).push(o);
+  }
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    let nv = 0,
+      ni = 0;
+    for (const o of list) {
+      nv += o.geometry.attributes.position.count;
+      ni += o.geometry.index.count;
+    }
+    const pos = new Float32Array(nv * 3),
+      nor = new Float32Array(nv * 3),
+      uv = new Float32Array(nv * 2),
+      idx = new Uint32Array(ni);
+    let v = 0,
+      n = 0;
+    for (const o of list) {
+      o.updateMatrix();
+      const g = o.geometry.clone().applyMatrix4(o.matrix);
+      pos.set(g.attributes.position.array, v * 3);
+      nor.set(g.attributes.normal.array, v * 3);
+      uv.set(g.attributes.uv.array, v * 2);
+      const src = g.index.array;
+      for (let j = 0; j < src.length; j++) idx[n + j] = src[j] + v;
+      v += g.attributes.position.count;
+      n += src.length;
+      g.dispose();
+      o.geometry.dispose();
+      group.remove(o);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, list[0].material);
+    m.castShadow = list[0].castShadow;
+    m.receiveShadow = list[0].receiveShadow;
+    group.add(m);
+  }
 }
 
 function makeRng(seed) {
@@ -354,6 +410,7 @@ export function createWorld(container, runnerStyle, boardStyle) {
       }
     }
 
+    mergeStatic(seg, ceilings);
     seg.position.z = -i * SEG_LEN + 20;
     scene.add(seg);
     floorSegs.push(seg);
@@ -539,6 +596,7 @@ export function createWorld(container, runnerStyle, boardStyle) {
 
   function rebuildRunner(newStyle, newBoard) {
     scene.remove(runner.root);
+    freeEntity(runner.root); // menus and shop previews rebuild the runner often
     runner = createRunner(newStyle, newBoard);
     scene.add(runner.root);
   }
@@ -548,7 +606,10 @@ export function createWorld(container, runnerStyle, boardStyle) {
   }
 
   function clearEntities() {
-    for (const mesh of entityMap.values()) scene.remove(mesh);
+    for (const mesh of entityMap.values()) {
+      scene.remove(mesh);
+      freeEntity(mesh);
+    }
     entityMap.clear();
   }
 
@@ -678,6 +739,7 @@ export function createWorld(container, runnerStyle, boardStyle) {
     for (const [k, mesh] of entityMap.entries()) {
       if (!activeSet.has(k)) {
         scene.remove(mesh);
+        freeEntity(mesh);
         entityMap.delete(k);
       }
     }

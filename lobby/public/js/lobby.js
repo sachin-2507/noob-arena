@@ -353,7 +353,10 @@ document.addEventListener('click', async (e) => {
 });
 async function share(g) {
   if (!g) return;
-  const data = { title: g.name, text: `Come play ${g.name} with me!`, url: g.url };
+  // a single-player game can't be played "with me": invite a friend to try it instead
+  const solo = players(g) === '1';
+  const text = solo ? `Try ${g.name} on Noob Arena. It's free!` : `Come play ${g.name} with me!`;
+  const data = { title: g.name, text, url: g.url };
   if (navigator.share) {
     try {
       await navigator.share(data);

@@ -1110,9 +1110,34 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('pointerdown', () => unlockAudio(), { once: false });
 if (save.tilt) enableTilt(true).then((on) => (save.tilt = on ? 1 : 0));
 
+/* Behind the loading screen, draw the whole scene once with everything shown and nothing culled, so
+   every shader (shadow passes too) is built and every shape is on the GPU before the first race:
+   otherwise things that come into view mid-race (dust, hidden effects, far fences) stall a frame. */
+function warmUp() {
+  const shown = [],
+    culled = [];
+  scene.traverse((o) => {
+    if (!o.visible) {
+      shown.push(o);
+      o.visible = true;
+    }
+    if (o.frustumCulled) {
+      culled.push(o);
+      o.frustumCulled = false;
+    }
+  });
+  try {
+    renderer.compile(scene, camera);
+    renderer.render(scene, camera);
+  } catch (e) {}
+  for (const o of shown) o.visible = false;
+  for (const o of culled) o.frustumCulled = true;
+}
+
 // ---------- go
 renderHome();
 spawn(false);
+warmUp();
 requestAnimationFrame((t) => {
   last = t;
   loop(t);

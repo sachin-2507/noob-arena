@@ -122,6 +122,46 @@ function furMat(color, rough) {
   m.customProgramCacheKey = () => 'otterFur';
   return m;
 }
+/* Five toes fanned across the front of a paw or foot (+z is forward): small pads with the webbing between
+   them implied by the paw itself, each with a tiny claw. Merged into the paw's own geometry. */
+function withToes(g, r, spread, y, z) {
+  const parts = [g];
+  for (let k = 0; k < 5; k++) {
+    const u = k / 4 - 0.5; // -0.5 .. 0.5 across the paw
+    const x = u * spread * 2,
+      zz = z - Math.abs(u) * r * 1.6; // the outer toes sit further back, in an arc
+    parts.push(new THREE.SphereGeometry(r, 7, 5).scale(1, 0.75, 1.25).translate(x, y, zz));
+    parts.push(
+      new THREE.ConeGeometry(r * 0.32, r * 0.9, 4)
+        .rotateX(Math.PI / 2)
+        .translate(x, y - r * 0.2, zz + r * 1.25),
+    );
+  }
+  const pos = [],
+    nor = [],
+    uv = [],
+    idx = [];
+  let base = 0;
+  for (const q of parts) {
+    const P = q.attributes.position,
+      N = q.attributes.normal,
+      U = q.attributes.uv;
+    for (let k = 0; k < P.count; k++) {
+      pos.push(P.getX(k), P.getY(k), P.getZ(k));
+      nor.push(N.getX(k), N.getY(k), N.getZ(k));
+      uv.push(U.getX(k), U.getY(k));
+    }
+    const I = q.index;
+    for (let k = 0; k < I.count; k++) idx.push(I.getX(k) + base);
+    base += P.count;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.setIndex(idx);
+  return out;
+}
 const GEO = {
   torso: new THREE.CapsuleGeometry(0.205, 0.16, 12, 32),
   belly: new THREE.SphereGeometry(1, 40, 30),
@@ -147,10 +187,11 @@ const GEO = {
   ring: new THREE.TorusGeometry(0.25, 0.078, 12, 30),
   ua: new THREE.CapsuleGeometry(0.062, UA - 0.05, 4, 10),
   fa: new THREE.CapsuleGeometry(0.057, FA - 0.06, 4, 10),
-  paw: new THREE.SphereGeometry(0.066, 14, 10).scale(1, 0.85, 1.1),
+  // webbed paws with five toe pads, like a real otter's (part of the same mesh: no extra draw calls)
+  paw: withToes(new THREE.SphereGeometry(0.066, 14, 10).scale(1, 0.85, 1.1), 0.019, 0.045, -0.018, 0.064),
   th: new THREE.CapsuleGeometry(0.092, TH - 0.07, 4, 10),
   sh: new THREE.CapsuleGeometry(0.078, SH - 0.07, 4, 10),
-  foot: new THREE.SphereGeometry(1, 14, 10).scale(0.082, 0.048, 0.12),
+  foot: withToes(new THREE.SphereGeometry(1, 14, 10).scale(0.082, 0.048, 0.12), 0.024, 0.062, -0.016, 0.112),
   // thick at the body, tapering to a rounded tip and a little flat, like an otter's. It was a cylinder with
   // the wide end at the tip (seg() points +Y at the body), so every otter had a bat sticking out behind it.
   tail: new THREE.LatheGeometry(

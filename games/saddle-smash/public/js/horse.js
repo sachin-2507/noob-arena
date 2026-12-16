@@ -6,12 +6,12 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 
 export const COATS = [
-  { name: 'Bay', body: 0x6e3b1f, mane: 0x1a1210, sock: 0x1c1512 },
+  { name: 'Bay', body: 0x6e3b1f, mane: 0x1a1210, sock: 0x1c1512, points: true },
   { name: 'Chestnut', body: 0x9c4a1e, mane: 0x6e2f12, sock: 0xe8e1d4, blaze: true },
   { name: 'Black', body: 0x1e1b1a, mane: 0x0e0c0c, sock: 0x1e1b1a },
   { name: 'Grey', body: 0xa7a6a2, mane: 0xe6e4df, sock: 0x8d8b87 },
   { name: 'Palomino', body: 0xd2a253, mane: 0xf4ead2, sock: 0xd2a253, blaze: true },
-  { name: 'Dun', body: 0xb88d5c, mane: 0x2a211b, sock: 0x2a211b },
+  { name: 'Dun', body: 0xb88d5c, mane: 0x2a211b, sock: 0x2a211b, points: true },
 ];
 
 // gaits: leg order LF, RF, LH, RH; offsets in stride cycles, duty = share of the cycle a hoof is down.
@@ -283,6 +283,29 @@ export class Horse {
     const cloth = new THREE.MeshStandardMaterial({ color: silkColor, roughness: 0.7 });
     const white = new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.7 });
     this.mats = [body, mane, sock, hoofM, dark, leather, cloth, white];
+    // black points, as on a real bay or dun: the leg's black doesn't stop in a line at the knee but shades
+    // up through the forearm and gaskin into the coat (painted per vertex, 0 = top of the bone, 1 = the joint)
+    let upper = body;
+    const fadeUp = (m) => {
+      if (!coat.points) return m;
+      const pos = m.geometry.attributes.position;
+      const col = new Float32Array(pos.count * 3);
+      const a = new THREE.Color(coat.body),
+        b = new THREE.Color(coat.sock),
+        c = new THREE.Color();
+      for (let i = 0; i < pos.count; i++) {
+        const t = THREE.MathUtils.smoothstep(pos.getY(i), 0.35, 0.97);
+        c.copy(a)
+          .lerp(b, t)
+          .toArray(col, i * 3);
+      }
+      m.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      return m;
+    };
+    if (coat.points) {
+      upper = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.02 });
+      this.mats.push(upper);
+    }
 
     const root = (this.root = new THREE.Group()); // follows the ground, yaw and pitch
     const torso = (this.torso = new THREE.Group()); // bobs and rocks with the gait
@@ -341,6 +364,24 @@ export class Horse {
       const ear = mesh(eg, body);
       ear.position.set(0.06 * sx, -0.06, -0.05);
       ear.quaternion.setFromUnitVectors(UP, V(0.25 * sx, earDir.y, earDir.z).normalize());
+      // a real ear is an open cup: a dark hollow facing forward, and on a bay or dun a black tip
+      const hg = new THREE.ConeGeometry(0.026, 0.12, 6);
+      hg.scale(1, 1, 0.4);
+      hg.translate(0, 0.07, 0.012); // on the forward face
+      // (head-level parts with the ear's pose, so bake() merges them: no extra draw calls)
+      const onEar = (g, m) => {
+        const x = mesh(g, m);
+        x.position.copy(ear.position);
+        x.quaternion.copy(ear.quaternion);
+        head.add(x);
+      };
+      onEar(hg, dark);
+      if (coat.points) {
+        const tg = new THREE.ConeGeometry(0.0135, 0.054, 7); // hugs the ear's own taper from 2/3 up
+        tg.scale(1, 1, 0.58);
+        tg.translate(0, 0.135, 0);
+        onEar(tg, mane);
+      }
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.027, 10, 8), dark);
       eye.position.set(0.108 * sx, 0.1, -0.045);
       const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.019, 6, 5), dark);
@@ -443,7 +484,7 @@ export class Horse {
               [0.85, 0.05],
               [1, 0.052],
             ],
-            body,
+            upper,
             hi ? 10 : 7,
           )
         : limb(
@@ -455,9 +496,10 @@ export class Horse {
               [0.9, 0.045],
               [1, 0.05],
             ],
-            body,
+            upper,
             hi ? 10 : 7,
           );
+      fadeUp(a);
       const b = cyl(0.046, 0.04, sock, hi ? 8 : 6); // cannon bone
       const p = cyl(0.04, 0.046, sock, hi ? 8 : 6); // pastern
       const hg = new THREE.CylinderGeometry(0.05, 0.068, 0.09, hi ? 12 : 8, 1);

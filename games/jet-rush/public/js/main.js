@@ -453,13 +453,23 @@ function buildRace(cfg) {
   applyQuality();
   // Compile every shader (shadow passes included) now, behind the loading screen, with one real frame:
   // otherwise the first frame of the race compiles ~30 programs and freezes for most of a second on phones.
+  // The warm-up frame draws the whole world, not only what the opening shot sees, so every shape is
+  // already on the GPU when the camera swings to the grid (else ~20 uploads land in the countdown).
+  const culled = [];
   try {
     race.render(0);
     renderer.compile(world.scene, camera);
+    world.scene.traverse((o) => {
+      if (o.frustumCulled && (o.isMesh || o.isPoints || o.isLine)) {
+        culled.push(o);
+        o.frustumCulled = false;
+      }
+    });
     renderer.render(world.scene, camera);
   } catch (e) {
     console.warn('shader warm-up', e);
   }
+  for (const o of culled) o.frustumCulled = true;
   UI.hudShow(true, path);
   if (cfg.online) loaded();
   input.racing = true;

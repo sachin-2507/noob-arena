@@ -139,6 +139,51 @@ function withToes(g, r, spread, y, z) {
   }
   return mergeIdx(parts);
 }
+/* An otter's nose pad as it really is (matched to a sea otter photo): a leathery inverted heart, wide and
+   flat on top and narrowing below, with a nostril slit pressed in on each side and a groove running down
+   from it to the mouth. A shaped unit sphere; the face scales it. */
+function otterNose() {
+  const g = new THREE.SphereGeometry(1, 20, 14);
+  const P = g.attributes.position;
+  for (let k = 0; k < P.count; k++) {
+    let x = P.getX(k),
+      y = P.getY(k),
+      z = P.getZ(k);
+    const low = Math.max(0, -y);
+    x *= 1 - 0.62 * low ** 1.4; // narrows to a point below
+    if (y > 0) y *= 0.78; // flat broad top
+    const ax = Math.abs(x);
+    if (z > 0) {
+      z -= 0.5 * Math.exp(-((ax - 0.5) ** 2) / 0.03 - (y + 0.05) ** 2 / 0.02) * z; // nostril slits
+      z -= 0.35 * Math.exp(-(x * x) / 0.01) * Math.max(0, -y - 0.1) * z; // the groove down the middle
+    }
+    P.setXYZ(k, x, y, z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+/* Whiskers as on a real otter: many long pale whiskers fanning out from each side of the muzzle, thick at
+   the root and fine at the tip, drooping as they go. All of them are one mesh (they were six, a draw call
+   each per otter). Each starts at its root on the muzzle (face space). */
+function otterWhiskers() {
+  const parts = [];
+  for (const s of [-1, 1])
+    for (let k = 0; k < 6; k++) {
+      const L = 0.19 + 0.06 * Math.sin((k / 5) * Math.PI),
+        g = new THREE.CylinderGeometry(0.0009, 0.0028, L, 3, 4).translate(0, L / 2, 0),
+        P = g.attributes.position;
+      for (let i = 0; i < P.count; i++) {
+        const t = P.getY(i) / L;
+        P.setX(i, P.getX(i) + s * 0.22 * L * t * t); // droops toward the tip
+      }
+      g.rotateZ(-s * (Math.PI / 2 - (0.42 - k * 0.15)))
+        .rotateY(s * (0.38 + k * 0.03))
+        .translate(s * (0.07 + (k % 2) * 0.008), -0.072 - k * 0.0085, 0.222 - k * 0.004);
+      g.computeVertexNormals();
+      parts.push(g);
+    }
+  return mergeIdx(parts);
+}
 const GEO = {
   torso: new THREE.CapsuleGeometry(0.205, 0.16, 12, 32),
   belly: new THREE.SphereGeometry(1, 40, 30),
@@ -146,12 +191,12 @@ const GEO = {
   neck: new THREE.CapsuleGeometry(0.12, 0.02, 4, 10),
   skull: new THREE.SphereGeometry(0.25, 32, 24),
   puff: new THREE.SphereGeometry(0.066, 18, 14),
-  nose: new THREE.SphereGeometry(1, 16, 12),
+  nose: otterNose(),
   omouth: new THREE.SphereGeometry(1, 14, 10),
   eye: new THREE.SphereGeometry(0.052, 18, 14),
   glint: new THREE.SphereGeometry(1, 10, 8),
   ear: new THREE.SphereGeometry(1, 14, 10),
-  whisk: new THREE.CylinderGeometry(0.0028, 0.0022, 0.16, 4),
+  whisk: otterWhiskers(),
   blush: new THREE.SphereGeometry(1, 16, 10),
   arc: new THREE.TorusGeometry(0.036, 0.011, 6, 16, Math.PI),
   xbar: new THREE.CapsuleGeometry(0.009, 0.06, 2, 6),
@@ -373,13 +418,8 @@ class Char {
       const ei = mk(GEO.ear, pinkMat, face, s * 0.212, 0.13, -0.028);
       ei.scale.set(0.032, 0.03, 0.012);
       ei.rotation.y = s * 0.45;
-      for (const k of [-1, 0, 1]) {
-        const w = mk(GEO.whisk, whiskMat, face, s * 0.13, -0.085 + k * 0.014, 0.2);
-        w.rotation.z = Math.PI / 2 + k * 0.13 * s;
-        w.rotation.y = -s * 0.4;
-        w.castShadow = false;
-      }
     }
+    mk(GEO.whisk, whiskMat, face);
     face.traverse((o) => (o.castShadow = false));
     const gog = (this.gog = new THREE.Group());
     hg.add(gog);

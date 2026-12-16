@@ -517,7 +517,7 @@ export function createWorld(container, runnerStyle, boardStyle) {
   const dustMat = new THREE.MeshBasicMaterial({
     color: 0xc2bbd4,
     transparent: true,
-    opacity: 0.36,
+    opacity: 0.3,
     depthWrite: false,
   });
 
@@ -573,12 +573,13 @@ export function createWorld(container, runnerStyle, boardStyle) {
       particles.push({
         kind: 'dust',
         mesh,
-        vx: (Math.random() - 0.5) * 1.6,
-        vy: 0.8 + Math.random() * 1.3,
+        // a low kick at the shoes that settles back (they used to rise faster and faster to head height)
+        vx: (Math.random() - 0.5) * 1.4,
+        vy: 0.35 + Math.random() * 0.55,
         vz: 3.5 + Math.random() * 3.5,
         life: 0.3 + Math.random() * 0.16,
         maxLife: 0.46,
-        grav: -1.5,
+        grav: 2.2,
       });
     }
   }
@@ -975,8 +976,10 @@ export function createWorld(container, runnerStyle, boardStyle) {
         p.mesh.rotation.y += dt * 6;
         p.mesh.scale.setScalar(Math.max(0.05, (p.life / p.maxLife) * 1.4));
       } else if (p.kind === 'dust') {
+        // swell, then shrink away: the shared material can't fade one puff, and growing to 2.2x until the
+        // last frame made each step leave a big blob that vanished at once
         const u = 1 - p.life / p.maxLife;
-        p.mesh.scale.setScalar(0.6 + u * 1.6);
+        p.mesh.scale.setScalar(0.5 + Math.sin(Math.min(1, u) * Math.PI) * 0.95);
       } else {
         p.mesh.scale.setScalar(Math.max(0.1, p.life / p.maxLife));
       }

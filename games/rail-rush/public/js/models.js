@@ -158,6 +158,15 @@ export function createRunner(style, boardStyle) {
   );
   visor.position.set(0, 0.24, -0.19);
   head.add(visor);
+  // a nose and a little smile under the shades: the face was a bare block, seen whenever the runner turns
+  // toward the camera (menus, lane changes, the game-over shot)
+  const faceNose = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.04), skinM);
+  faceNose.position.set(0, 0.165, -0.2);
+  head.add(faceNose);
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.013, 4, 10, Math.PI), strapM);
+  smile.rotation.z = Math.PI;
+  smile.position.set(0, 0.125, -0.19);
+  head.add(smile);
 
   const hair = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.13, 0.4), hairM);
   hair.position.set(0, 0.37, 0.02);

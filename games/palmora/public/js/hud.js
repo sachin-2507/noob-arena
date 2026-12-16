@@ -1149,6 +1149,7 @@ function renderPhone() {
       .forEach((b) =>
         b.addEventListener('click', () => {
           SET.quality = b.dataset.q;
+          SET.qPicked = true;
           saveSettings();
           applyQuality();
           refreshEnv(true);

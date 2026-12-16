@@ -293,9 +293,11 @@ let last = performance.now();
 const P_INFO = { x: 0, y: 0, z: 0, vx: 0, vz: 0, onFoot: true, inBoat: false, inAir: false, speed: 0 };
 function frame(now) {
   requestAnimationFrame(frame);
-  const rdt = Math.min(0.05, (now - last) / 1000);
+  const rawMs = now - last;
+  const rdt = Math.min(0.05, rawMs / 1000);
   last = now;
   pollInput(rdt);
+  if (STATE === 'play' && !SHOP.open && !PHONE.open && !BM.open) autoQualityTick(rawMs);
   if (STATE === 'play' || STATE === 'dead') playTick(rdt);
   else menuTick(rdt);
   renderer.render(scene, camera);

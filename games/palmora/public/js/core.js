@@ -49,7 +49,16 @@ const IOS =
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 /* ================= settings (kept between visits) ================= */
-const SET = { quality: MOBILE ? 'low' : 'high', sens: 1, invert: false, volume: 0.8, radio: 1, help: true };
+// qPicked: the player chose a quality in Settings (automatic step-downs never override that choice)
+const SET = {
+  quality: MOBILE ? 'low' : 'high',
+  qPicked: false,
+  sens: 1,
+  invert: false,
+  volume: 0.8,
+  radio: 1,
+  help: true,
+};
 (() => {
   // only values of the right kind: a volume of "x" would stop the sound from starting at all
   let j = {};
@@ -61,6 +70,7 @@ const SET = { quality: MOBILE ? 'low' : 'high', sens: 1, invert: false, volume: 
   if (n(j.sens, 0.3, 2.5)) SET.sens = j.sens;
   if (typeof j.invert === 'boolean') SET.invert = j.invert;
   if (typeof j.help === 'boolean') SET.help = j.help;
+  if (typeof j.qPicked === 'boolean') SET.qPicked = j.qPicked;
   for (const k of ['volume', 'vSfx', 'vMusic', 'vAmb']) if (n(j[k], 0, 1)) SET[k] = j[k];
   if (Number.isInteger(j.radio) && j.radio >= 0 && j.radio < 16) SET.radio = j.radio;
 })();
@@ -233,6 +243,34 @@ function applyQuality() {
     }
   });
   onResize();
+}
+/* Automatic quality: when the player has not picked one, a computer that cannot keep up (below ~28 fps
+   for two 3-second windows in a row while playing; a 30 fps battery-saver cap is not counted) steps down one level, at most once per level and
+   never back up (no flip-flopping). Gaps over 200 ms (tab switches, loading) are not counted. */
+const AUTOQ = { sum: 0, n: 0, slow: 0, skip: 5 };
+function autoQualityTick(rdtMs) {
+  if (SET.qPicked || SET.quality === 'low') return;
+  if (AUTOQ.skip > 0) {
+    AUTOQ.skip -= rdtMs / 1000; // settle first (shaders, textures)
+    return;
+  }
+  if (!(rdtMs > 0 && rdtMs < 200)) return;
+  AUTOQ.sum += rdtMs;
+  if (++AUTOQ.n < 90 && AUTOQ.sum < 3000) return;
+  const avg = AUTOQ.sum / AUTOQ.n;
+  AUTOQ.sum = AUTOQ.n = 0;
+  AUTOQ.slow = avg > 36 ? AUTOQ.slow + 1 : 0;
+  if (AUTOQ.slow < 2) return;
+  AUTOQ.slow = 0;
+  AUTOQ.skip = 5;
+  SET.quality = SET.quality === 'high' ? 'medium' : 'low';
+  saveSettings();
+  applyQuality();
+  if (typeof refreshEnv === 'function') refreshEnv(true);
+  if (typeof toast === 'function')
+    toast(
+      `Graphics set to ${SET.quality === 'medium' ? 'Medium' : 'Low'} for smoother play. Change it in Settings.`,
+    );
 }
 function onResize() {
   renderer.setSize(innerWidth, innerHeight, false);

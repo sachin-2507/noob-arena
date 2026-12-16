@@ -51,11 +51,27 @@ function botThink(c) {
         }
       }
       if (bc) c.goal = bc.clone();
-      else if (!c.goal || c.pos.distanceTo(c.goal) < 2)
-        c.goal =
-          Math.random() < 0.6
+      else if (!c.goal || c.pos.distanceTo(c.goal) < 2) {
+        // nobody in sight and nothing to pick up: half the time go looking for the nearest otter, so
+        // matches have fights instead of bots wandering the whole map (10 otters scored ~27 splashes in
+        // 6 minutes and nobody got near the goal of 15)
+        let near = null,
+          nd = 1e9;
+        if (Math.random() < 0.5)
+          for (const o of chars) {
+            if (o === c || !o.active || o.ko) continue;
+            const d = c.pos.distanceTo(o.pos);
+            if (d < nd) {
+              nd = d;
+              near = o;
+            }
+          }
+        c.goal = near
+          ? near.pos.clone()
+          : Math.random() < 0.6
             ? randSpot(1.5, (x, z) => hdist({ x, z }, { x: TOWN.x - 10, z: TOWN.z - 10 }) < 45)
             : randSpot(1.5, (x, z) => hdist({ x, z }, c.pos) < 45);
+      }
     }
   }
   if (Math.random() < 0.3) c.strafe = pickR([-1, -0.6, 0.6, 1]);

@@ -118,7 +118,7 @@ function itemMesh(d) {
   const g = new THREE.Group();
   if (d.k === 'ammo') {
     for (let i = 0; i < 3; i++) {
-      const m = new THREE.Mesh(bGeo, bMats[d.t] || bMats.water);
+      const m = new THREE.Mesh(balloonGeo, bMats[d.t] || bMats.water);
       const r = (BT[d.t] || BT.water).r * (d.t === 'mega' ? 0.9 : 1.25);
       m.scale.set(r, r * 1.12, r);
       m.position.set(Math.cos(i * 2.1) * 0.2, i === 1 ? 0.12 : 0, Math.sin(i * 2.1) * 0.2);
@@ -210,7 +210,7 @@ function addItem(o) {
 function freeLoot(root) {
   if (!root.parent) return;
   root.parent.remove(root);
-  const keep = new Set([bGeo, beamGeo, crateGeo, dropMat, ...Object.values(bMats)]);
+  const keep = new Set([bGeo, balloonGeo, beamGeo, crateGeo, dropMat, ...Object.values(bMats)]);
   root.traverse((o) => {
     if (o.geometry && !keep.has(o.geometry)) o.geometry.dispose();
     for (const m of o.material ? [].concat(o.material) : []) if (!keep.has(m)) m.dispose();
@@ -434,7 +434,7 @@ function spawnSupply(p, n) {
   const cols = [0xff4f8b, 0x2ea7ff, 0xffd23f, 0x7be33a, 0xff8c2a, 0xb45cff, 0x2fd1b8, 0xffffff];
   cols.forEach((c, i) => {
     const b = new THREE.Mesh(
-      bGeo,
+      balloonGeo,
       new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.12, clearcoat: 1 }),
     );
     const a = (i / 8) * 6.28;

@@ -31,8 +31,53 @@ for (const k in BT)
     emissive: k === 'frost' ? 0x2a7a90 : k === 'mega' ? 0x553300 : 0x000000,
     envMapIntensity: 1.3,
   });
-const bGeo = new THREE.SphereGeometry(1, 22, 16),
-  knotGeo = new THREE.ConeGeometry(0.22, 0.35, 8);
+const bGeo = new THREE.SphereGeometry(1, 22, 16);
+/* Merge indexed geometries (position, normal, uv) into one. */
+function mergeIdx(parts) {
+  const pos = [],
+    nor = [],
+    uv = [],
+    idx = [];
+  let base = 0;
+  for (const q of parts) {
+    const P = q.attributes.position,
+      N = q.attributes.normal,
+      U = q.attributes.uv;
+    for (let k = 0; k < P.count; k++) {
+      pos.push(P.getX(k), P.getY(k), P.getZ(k));
+      nor.push(N.getX(k), N.getY(k), N.getZ(k));
+      uv.push(U.getX(k), U.getY(k));
+    }
+    for (let k = 0; k < q.index.count; k++) idx.push(q.index.getX(k) + base);
+    base += P.count;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.setIndex(idx);
+  out.computeBoundingSphere();
+  return out;
+}
+/* A water balloon as it really looks: a full round body drawing in to a narrow neck, the rolled ring of the
+   tied knot and a little tail of latex below it, all one mesh (the knot used to be a second mesh per balloon). */
+const balloonGeo = (() => {
+  const body = new THREE.SphereGeometry(1, 22, 16);
+  const P = body.attributes.position;
+  for (let k = 0; k < P.count; k++) {
+    const y = P.getY(k);
+    if (y >= 0) continue;
+    const t = -y,
+      r = 1 - 0.8 * t ** 5; // the neck draws in only near the bottom, the body stays round
+    P.setXYZ(k, P.getX(k) * r, y * (1 + 0.1 * t * t), P.getZ(k) * r);
+  }
+  body.computeVertexNormals();
+  return mergeIdx([
+    body,
+    new THREE.TorusGeometry(0.1, 0.05, 6, 12).rotateX(Math.PI / 2).translate(0, -1.1, 0),
+    new THREE.ConeGeometry(0.085, 0.2, 8).rotateX(Math.PI).translate(0, -1.24, 0),
+  ]);
+})();
 const AB = {
   geyser: { n: 'Geyser Jump', cd: 6, c: '#3ad1ff', d: 'Blast yourself sky-high' },
   shield: { n: 'Bubble Shield', cd: 13, c: '#d4f4ff', d: 'Blocks every splash for 5s' },

@@ -5,16 +5,11 @@ const bPool = [];
 function getBMesh(type) {
   let m = bPool.pop();
   if (!m) {
-    m = new THREE.Mesh(bGeo, bMats.water);
+    m = new THREE.Mesh(balloonGeo, bMats.water);
     m.castShadow = true;
-    const k = new THREE.Mesh(knotGeo, bMats.water);
-    k.position.y = -1.05;
-    k.rotation.x = Math.PI;
-    m.add(k);
     scene.add(m);
   }
   m.material = bMats[type];
-  m.children[0].material = bMats[type];
   m.visible = true;
   return m;
 }

@@ -137,30 +137,7 @@ function withToes(g, r, spread, y, z) {
         .translate(x, y - r * 0.2, zz + r * 1.25),
     );
   }
-  const pos = [],
-    nor = [],
-    uv = [],
-    idx = [];
-  let base = 0;
-  for (const q of parts) {
-    const P = q.attributes.position,
-      N = q.attributes.normal,
-      U = q.attributes.uv;
-    for (let k = 0; k < P.count; k++) {
-      pos.push(P.getX(k), P.getY(k), P.getZ(k));
-      nor.push(N.getX(k), N.getY(k), N.getZ(k));
-      uv.push(U.getX(k), U.getY(k));
-    }
-    const I = q.index;
-    for (let k = 0; k < I.count; k++) idx.push(I.getX(k) + base);
-    base += P.count;
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  out.setIndex(idx);
-  return out;
+  return mergeIdx(parts);
 }
 const GEO = {
   torso: new THREE.CapsuleGeometry(0.205, 0.16, 12, 32),
@@ -425,7 +402,7 @@ class Char {
     mk(GEO.brim, M.acc, hat, 0, 0.14, -0.01);
     mk(GEO.band, bandMat, hat, 0, 0.16, -0.01);
     hat.rotation.x = -0.14;
-    this.held = new THREE.Mesh(bGeo, bMats.water);
+    this.held = new THREE.Mesh(balloonGeo, bMats.water);
     this.held.castShadow = true;
     this.held.visible = false;
     scene.add(this.held);

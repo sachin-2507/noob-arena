@@ -308,55 +308,32 @@ body.scrolled .top {
   text-transform: uppercase;
 }
 
-/* sections: chips above the games list */
-.secs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 12px;
-}
-.secs button {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 13px;
-  border-radius: 999px;
-  border: 2px solid #ffffff1f;
-  background: #ffffff14;
-  color: inherit;
-  font: 800 14px Nunito;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s,
-    color 0.15s;
-}
-.secs button:hover {
-  background: #ffffff22;
-}
-.secs button small {
-  font-size: 11px;
-  font-weight: 900;
-  opacity: 0.65;
-}
-.secs button[aria-selected='true'] {
-  background: var(--sun);
-  border-color: var(--sun);
-  color: #24124a;
-}
-.secs button:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 2px;
-}
-
-/* games list */
-.gc[hidden] {
-  display: none;
-}
+/* games list: one group per category (and Continue playing), each a column of cards */
 .list {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.grp h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px 8px;
+  font: 900 13px Nunito;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--mut);
+}
+.grp h3 small {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #ffffff1a;
+  color: var(--txt);
+  font-size: 11px;
+  letter-spacing: 0;
+}
+.lane {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -730,6 +707,24 @@ body.scrolled .top {
   width: 34px;
   height: 34px;
 }
+/* the game's name under PLAY shows only where PLAY floats away from the game card (phones) */
+.play .pl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1;
+}
+.play .pl small {
+  display: none;
+  max-width: 52vw;
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: normal 800 13px Nunito;
+  letter-spacing: 0.3px;
+  opacity: 0.75;
+}
 .play:hover {
   filter: brightness(1.06);
 }
@@ -1039,6 +1034,14 @@ button {
     min-height: 300px;
   }
 }
+/* tablets held upright: the selected game and PLAY stay beside the list while it scrolls */
+@media (min-width: 701px) and (max-width: 1060px) and (min-height: 700px) {
+  .mode {
+    position: sticky;
+    top: calc(96px + var(--st));
+    align-self: start;
+  }
+}
 /* wide screens: the list scrolls inside its column, so the squad and the PLAY button stay on screen
    however many games there are */
 @media (min-width: 1061px) and (min-height: 521px) {
@@ -1134,25 +1137,62 @@ button {
   .clock {
     font-size: 16px;
   }
+}
+/* phones and small tablets held upright: the selected game on top, then one row per category (each
+   swipes sideways), the squad at the end, and PLAY stuck to the bottom of the screen */
+@media (max-width: 700px) and (min-height: 521px), (max-width: 559px) {
   .stage {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 16px;
-    padding-top: 6px;
-  }
-  .center {
-    order: 1;
-    min-height: 0;
-  }
-  .games {
-    order: 2;
+    gap: 14px;
+    padding: 6px 0 0;
   }
   .mode {
+    display: contents;
+  }
+  .stage h2,
+  .mc .pitch {
+    display: none;
+  }
+  .mc {
+    order: 1;
+  }
+  .sub {
+    order: 2;
+  }
+  .games {
     order: 3;
   }
-  .mode h2 {
-    display: none;
+  .center {
+    order: 4;
+    min-height: 0;
+    padding: 6px 0 4px;
+  }
+  .play {
+    order: 5;
+    position: sticky;
+    bottom: calc(10px + var(--sb));
+    z-index: 4;
+    height: 64px;
+    font-size: 30px;
+    box-shadow:
+      0 6px 0 var(--sun-d),
+      0 12px 34px #0009,
+      inset 0 3px 0 #fff8;
+  }
+  .play svg {
+    width: 26px;
+    height: 26px;
+  }
+  .play .pl small {
+    display: block;
+  }
+  .sub button {
+    height: 44px;
+  }
+  .art {
+    aspect-ratio: 16/8;
   }
   .slot {
     width: 54px;
@@ -1163,45 +1203,37 @@ button {
     font-size: 26px;
   }
   .hero {
-    width: 108px;
+    width: 96px;
   }
   .ped {
-    height: 28px;
-    margin-top: -14px;
+    height: 26px;
+    margin-top: -13px;
   }
   .tagline {
     margin-top: 6px;
     font-size: 24px;
   }
-  .stage h2 {
-    margin-bottom: 8px;
-    font-size: 14px;
-  }
-  .mc .pitch {
-    display: none;
-  }
-  .games h2 {
-    display: none;
-  }
-  .secs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    margin: 0 calc(-1 * var(--px)) 10px;
-    padding: 0 var(--px);
-    scrollbar-width: none;
-  }
-  .secs::-webkit-scrollbar {
-    display: none;
-  }
+  /* categories: stacked, each a sideways row running edge to edge */
   .list {
+    gap: 16px;
+  }
+  .grp h3 {
+    margin: 0 0 8px;
+    font-size: 15px;
+    color: var(--txt);
+  }
+  .lane {
     flex-direction: row;
+    gap: 10px;
     overflow-x: auto;
     margin: 0 calc(-1 * var(--px));
     padding: 3px var(--px) 6px;
     scroll-padding: 0 var(--px);
+    scroll-snap-type: x proximity;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
   }
-  .list::-webkit-scrollbar {
+  .lane::-webkit-scrollbar {
     display: none;
   }
   .gc {
@@ -1209,7 +1241,8 @@ button {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
-    width: 140px;
+    width: clamp(138px, 38vw, 196px);
+    scroll-snap-align: start;
   }
   .gc b {
     font-size: 16px;
@@ -1222,17 +1255,6 @@ button {
     top: 14px;
     right: 14px;
     margin: 0;
-  }
-  .art {
-    aspect-ratio: 16/7;
-  }
-  .play {
-    height: 70px;
-    font-size: 36px;
-  }
-  .play svg {
-    width: 28px;
-    height: 28px;
   }
   .foot {
     gap: 4px 14px;
@@ -1278,17 +1300,11 @@ button {
     order: 0;
     min-width: 0;
   }
-  .secs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    margin-bottom: 8px;
-    scrollbar-width: none;
-  }
-  .secs::-webkit-scrollbar {
-    display: none;
-  }
-  .secs button {
-    height: 32px;
+  .mode {
+    position: sticky;
+    top: calc(82px + var(--st));
+    align-self: start;
+    gap: 8px;
   }
   .list {
     flex-direction: column;
@@ -1308,14 +1324,14 @@ button {
     position: static;
   }
   .art {
-    aspect-ratio: 16/6;
+    aspect-ratio: 16/4.6;
   }
   .play {
-    height: 60px;
-    font-size: 30px;
+    height: 54px;
+    font-size: 28px;
   }
   .sub button {
-    height: 44px;
+    height: 40px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

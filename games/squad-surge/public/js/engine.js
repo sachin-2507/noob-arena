@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -12,6 +13,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { createMaterials } from './mats.js';
+import { loadAsset } from './assets.js';
 import { createFx } from './fx.js';
 
 export const FOG_COLOR = new THREE.Color(0x0b1119);
@@ -71,20 +73,31 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
   const moonDir = new THREE.Vector3().copy(moon.position).normalize();
 
   // ---- environment: real HDR for reflections and image lighting ----
+  // The game waits for it a few seconds at most: on a slow connection it starts with a generated
+  // environment and swaps the HDR in when it arrives (phones: the same size, so no shader recompiles).
   const pmrem = new THREE.PMREMGenerator(renderer);
   onProgress(0.02, 'Lighting');
   const hdrFile =
     tierName === 'low' ? 'assets/hdr/modern_buildings_night_1k.hdr' : 'assets/hdr/rooftop_night_2k.hdr';
-  try {
-    const hdr = await new RGBELoader().loadAsync(hdrFile);
-    hdr.mapping = THREE.EquirectangularReflectionMapping;
-    scene.environment = pmrem.fromEquirectangular(hdr).texture;
-    hdr.dispose();
-  } catch (e) {
-    console.warn('HDR failed, using a flat environment', e);
+  let envTarget = null;
+  const hdrReady = loadAsset(new RGBELoader(), hdrFile, () => onProgress(0.03, 'Lighting'))
+    .then((hdr) => {
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      const rt = pmrem.fromEquirectangular(hdr);
+      hdr.dispose();
+      if (envTarget) envTarget.dispose();
+      envTarget = rt;
+      scene.environment = rt.texture;
+      scene.environmentIntensity = 0.42;
+    })
+    .catch((e) => console.warn('HDR failed, keeping the generated environment', e));
+  const got = await Promise.race([hdrReady.then(() => true), new Promise((r) => setTimeout(r, 4000, false))]);
+  if (!got || !scene.environment) {
+    envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.2; // a bright studio: dimmer, to sit closer to the night HDR
   }
-  scene.environmentIntensity = 0.42;
-  pmrem.dispose();
+  hdrReady.finally(() => pmrem.dispose());
 
   // ---- sky dome and distant skyline (follow the camera, never reached) ----
   const sky = makeSky(moonDir);
@@ -311,7 +324,9 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
     async warm() {
       // async where the browser can compile in parallel, so phones do not freeze for seconds here
       try {
-        if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
+        // never wait more than 8 s: whatever is left compiles on first use
+        if (renderer.compileAsync)
+          await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 8000))]);
         else renderer.compile(scene, camera);
       } catch (e) {
         console.warn('[engine] shader warm-up skipped', e);

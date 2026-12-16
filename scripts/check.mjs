@@ -104,6 +104,37 @@ for (const m of listed.matchAll(/path:\s*'\/play\/([a-z0-9-]+)\/'/g)) {
     if (img && !sw.includes(`'${img}'`)) problems.push(`lobby/public/sw.js SHELL is missing ${img}`);
   }
 }
+// Squad Surge downloads its assets from jsDelivr's copy of the repo at a pinned commit (js/assets.js):
+// the files there must be the ones in the working tree. Skipped where that commit is not checked out (CI).
+{
+  const pin = (read('games/squad-surge/public/js/assets.js').match(/PIN = '([0-9a-f]{40})'/) || [])[1];
+  if (!pin) problems.push('games/squad-surge/public/js/assets.js: PIN must be a full commit hash');
+  else {
+    let have = true;
+    try {
+      execFileSync('git', ['cat-file', '-e', pin + '^{commit}'], { cwd: root, stdio: 'pipe' });
+    } catch (e) {
+      have = false;
+    }
+    if (have) {
+      const diff = execFileSync(
+        'git',
+        ['diff', '--name-only', pin, '--', 'games/squad-surge/public/assets'],
+        { cwd: root, encoding: 'utf8' },
+      ).trim();
+      const added = execFileSync(
+        'git',
+        ['ls-files', '--others', '--exclude-standard', 'games/squad-surge/public/assets'],
+        { cwd: root, encoding: 'utf8' },
+      ).trim();
+      if (diff || added)
+        problems.push(
+          `Squad Surge assets changed since the pinned commit in js/assets.js (commit them, then set PIN): ${(diff + '\n' + added).trim().split('\n').slice(0, 3).join(', ')}`,
+        );
+      else console.log('ok  Squad Surge assets match the pinned CDN commit');
+    }
+  }
+}
 try {
   JSON.parse(read('lobby/public/manifest.webmanifest'));
 } catch (e) {

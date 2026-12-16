@@ -594,6 +594,7 @@ export function createUI(root, { store, audio }) {
     setTimeout(() => el.remove(), 5000);
   }
   function loading(frac, text) {
+    window.__ssBeat?.(); // still loading: the boot watchdog in index.html waits
     const b = $(screenEl, '#ldBar');
     if (b) b.style.width = Math.round(frac * 100) + '%';
     const t = $(screenEl, '#ldText');

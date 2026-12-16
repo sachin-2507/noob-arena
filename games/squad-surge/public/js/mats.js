@@ -4,6 +4,7 @@
 // real images arrive (no shader recompiles, because the set of maps never changes).
 
 import * as THREE from 'three';
+import { loadAsset } from './assets.js';
 import { HEROES } from './data.js';
 
 const TEX_DIR = 'assets/tex/';
@@ -71,29 +72,20 @@ export function createMaterials(renderer, { quality = 'high', onProgress } = {})
     files.set(key, rec);
     total++;
     pending.push(
-      new Promise((resolve) => {
-        loader.load(
-          `${dir}${key}.jpg`,
-          (t) => {
-            rec.loaded = true;
-            for (const x of [rec.tex, ...rec.clones]) {
-              x.image = t.image;
-              x.needsUpdate = true;
-            }
-            t.dispose();
-            done++;
-            onProgress?.(done / total);
-            resolve();
-          },
-          undefined,
-          () => {
-            console.warn('[mats] failed to load', key);
-            done++;
-            onProgress?.(done / total);
-            resolve();
-          },
-        );
-      }),
+      loadAsset(loader, `${dir}${key}.jpg`)
+        .then((t) => {
+          rec.loaded = true;
+          for (const x of [rec.tex, ...rec.clones]) {
+            x.image = t.image;
+            x.needsUpdate = true;
+          }
+          t.dispose();
+        })
+        .catch(() => console.warn('[mats] failed to load', key))
+        .then(() => {
+          done++;
+          onProgress?.(done / total);
+        }),
     );
     return rec;
   }

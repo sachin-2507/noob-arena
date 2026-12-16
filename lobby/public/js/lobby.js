@@ -91,137 +91,116 @@ try {
   if (back >= 0 && !last[GAMES[back].id]) played(GAMES[back].id);
 } catch (e) {}
 
-/* ---- games list ---- */
+/* ---- games list: Continue playing, then one group per category ---- */
+const CATS = [
+  ['action', 'Action'],
+  ['racing', 'Racing'],
+  ['board', 'Board & puzzle'],
+];
+/** Every game once, in the order the category groups show them: what ‹ ›, arrow keys and the D-pad step through. */
+const ORD = CATS.flatMap(([c]) => GAMES.map((g, i) => i).filter((i) => GAMES[i].cat === c));
+for (let i = 0; i < GAMES.length; i++) if (!ORD.includes(i)) ORD.push(i); // a game with no known cat
 let cur = Math.max(
   0,
   GAMES.findIndex((g) => g.id === store.get('lobby-sel', '')),
 );
-$('list').innerHTML =
-  GAMES.map(
-    (g, i) =>
-      `<button class="gc" type="button" data-i="${i}"><span class="im"><img src="${esc(g.img)}" alt="" loading="${i < 4 ? 'eager' : 'lazy'}" width="960" height="540"></span><span class="tx"><b>${esc(g.name)}</b><small>${esc([g.genre, players(g)].filter(Boolean).join(' · '))}</small></span>${isNew(g) ? '<span class="nw">NEW</span>' : ''}</button>`,
-  ).join('') +
-  '<div class="gc soon" aria-hidden="true"><span class="im">?</span><span class="tx"><b>Next game</b><small>Coming soon…</small></span></div>';
+const card = (i, eager) => {
+  const g = GAMES[i];
+  return `<button class="gc" type="button" data-i="${i}"><span class="im"><img src="${esc(g.img)}" alt="" loading="${eager ? 'eager' : 'lazy'}" width="960" height="540"></span><span class="tx"><b>${esc(g.name)}</b><small>${esc([g.genre, players(g)].filter(Boolean).join(' · '))}</small></span>${isNew(g) ? '<span class="nw">NEW</span>' : ''}</button>`;
+};
+const group = (c, name, ids, eager) =>
+  `<div class="grp" data-c="${c}"><h3>${esc(name)}<small>${ids.length}</small></h3><div class="lane">${ids.map((i, k) => card(i, eager && k < 3)).join('')}</div></div>`;
+function renderList() {
+  const recent = GAMES.map((g, i) => i)
+    .filter((i) => last[GAMES[i].id])
+    .sort((a, b) => last[GAMES[b].id] - last[GAMES[a].id])
+    .slice(0, 8);
+  const groups = CATS.map(([c, name]) => [c, name, ORD.filter((i) => GAMES[i].cat === c)]);
+  const other = ORD.filter((i) => !CATS.some(([c]) => c === GAMES[i].cat));
+  if (other.length) groups.push(['more', 'More games', other]);
+  $('list').innerHTML =
+    (recent.length ? group('recent', 'Continue playing', recent, true) : '') +
+    groups
+      .filter((x) => x[2].length)
+      .map(([c, name, ids], k) => group(c, name, ids, k < 2))
+      .join('');
+  $('list')
+    .querySelectorAll('.gc img')
+    .forEach((im) => {
+      if (im.complete && !im.naturalWidth) im.closest('.gc').classList.add('noimg');
+    });
+  shown = '';
+  select(cur, { smooth: false });
+}
 $('list').addEventListener(
   'error',
   (e) => e.target.tagName === 'IMG' && e.target.closest('.gc').classList.add('noimg'),
   true,
 );
-$('list')
-  .querySelectorAll('.gc img')
-  .forEach((im) => {
-    if (im.complete && !im.naturalWidth) im.closest('.gc').classList.add('noimg');
-  });
 $('count').textContent = GAMES.length === 1 ? '1 game · more coming' : GAMES.length + ' games · more coming';
 const cards = () => [...document.querySelectorAll('.gc[data-i]')];
-
-/* ---- sections: chips above the list pick what it shows (Recent: the games you played, latest first) ---- */
-const SECS = [
-  ['all', 'All'],
-  ['recent', 'Recent'],
-  ['action', 'Action'],
-  ['racing', 'Racing'],
-  ['board', 'Board & puzzle'],
-];
-let sec = store.get('lobby-sec', 'all');
-/** Indexes into GAMES of the games a section shows, in the order it shows them. */
-function view(s = sec) {
-  const all = GAMES.map((g, i) => i);
-  if (s === 'recent')
-    return all.filter((i) => last[GAMES[i].id]).sort((a, b) => last[GAMES[b].id] - last[GAMES[a].id]);
-  return s === 'all' ? all : all.filter((i) => GAMES[i].cat === s);
-}
-function setSec(s, { reset = false } = {}) {
-  if (!SECS.some(([id]) => id === s) || (s !== 'all' && !view(s).length)) s = 'all';
-  sec = s;
-  store.set('lobby-sec', s);
-  const v = view();
-  const pos = new Map(v.map((i, k) => [i, k]));
-  cards().forEach((c) => {
-    const i = +c.dataset.i;
-    c.hidden = !pos.has(i);
-    c.style.order = pos.has(i) ? pos.get(i) : '';
-  });
-  const soon = $('list').querySelector('.soon');
-  if (soon) {
-    soon.hidden = s !== 'all';
-    soon.style.order = GAMES.length; // always last
-  }
-  $('secs').innerHTML = SECS.filter(([id]) => id === 'all' || view(id).length)
-    .map(
-      ([id, name]) =>
-        `<button type="button" role="tab" data-s="${id}" aria-selected="${id === s}">${esc(name)}<small>${view(id).length}</small></button>`,
-    )
-    .join('');
-  if (reset) {
-    $('list').scrollLeft = $('list').scrollTop = 0;
-    $('secs').querySelector('[aria-selected="true"]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }
-  shown = ''; // the ‹ › arrows on the selected game step through this section
-  select(pos.has(cur) ? cur : v[0], { smooth: false });
-}
-/** The game d places along in the current section (wrap: past the end goes back to the start). */
+/** The game d places along (wrap: past the end goes back to the start). */
 function step(d, opts, wrap = false) {
-  const v = view(),
-    n = v.length;
-  let k = v.indexOf(cur);
+  const n = ORD.length;
+  let k = ORD.indexOf(cur);
   k = k < 0 ? 0 : wrap ? (k + d + n) % n : Math.max(0, Math.min(n - 1, k + d));
-  select(v[k], opts);
+  select(ORD[k], opts);
 }
-function nextSec(d) {
-  const ids = [...$('secs').querySelectorAll('[data-s]')].map((b) => b.dataset.s);
-  setSec(ids[(ids.indexOf(sec) + d + ids.length) % ids.length], { reset: true });
+/** Controller LB / RB: the first game of the previous / next category. */
+function nextCat(d) {
+  const cs = CATS.map(([c]) => c).filter((c) => GAMES.some((g) => g.cat === c));
+  const k = cs.indexOf(GAMES[cur].cat);
+  const c = cs[(k + d + cs.length) % cs.length];
+  select(
+    ORD.find((i) => GAMES[i].cat === c),
+    { focus: true },
+  );
 }
-/** Refresh the NEW badges on the list (after playing a game they go away). */
-function markNew() {
-  cards().forEach((c) => {
-    const g = GAMES[+c.dataset.i],
-      b = c.querySelector('.nw');
-    if (isNew(g) && !b) c.insertAdjacentHTML('beforeend', '<span class="nw">NEW</span>');
-    else if (!isNew(g) && b) b.remove();
-  });
-}
-$('secs').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-s]');
-  if (b) setSec(b.dataset.s, { reset: true });
-});
 
 /* ---- the selected game ---- */
 function reveal(c, smooth) {
-  // on phones the list scrolls sideways: bring the picked game into view without moving the page
-  const list = $('list');
+  // bring the card into view by scrolling only its own list: the page itself never jumps
+  const behavior = smooth ? 'smooth' : 'auto';
+  const list = $('list'),
+    lane = c.parentElement;
+  const cr = c.getBoundingClientRect();
   if (list.scrollHeight > list.clientHeight + 4) {
-    // wide screens: the list scrolls up and down inside its column
-    const t = c.offsetTop - 8,
-      b = c.offsetTop + c.offsetHeight + 26 - list.clientHeight;
-    const top = t < list.scrollTop ? t : b > list.scrollTop ? b : null;
-    if (top !== null) list.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
-    return;
+    // wide screens: the list scrolls up and down inside its column (26 px fade at the bottom)
+    const lr = list.getBoundingClientRect();
+    const up = cr.top - lr.top - 30,
+      down = cr.bottom - lr.bottom + 30;
+    if (up < 0) list.scrollBy({ top: up, behavior });
+    else if (down > 0) list.scrollBy({ top: down, behavior });
   }
-  if (list.scrollWidth <= list.clientWidth) return;
-  const pad = 14,
-    l = c.offsetLeft - pad,
-    r = c.offsetLeft + c.offsetWidth + pad - list.clientWidth;
-  // scroll only as far as needed to show the whole card
-  const left = l < list.scrollLeft ? l : r > list.scrollLeft ? r : null;
-  if (left !== null) list.scrollTo({ left: Math.max(0, left), behavior: smooth ? 'smooth' : 'auto' });
+  if (lane.scrollWidth > lane.clientWidth + 1) {
+    // phones: each category row scrolls sideways
+    const r = lane.getBoundingClientRect();
+    const pad = 14,
+      left = cr.left - r.left - pad,
+      right = cr.right - r.right + pad;
+    if (left < 0) lane.scrollBy({ left, behavior });
+    else if (right > 0) lane.scrollBy({ left: right, behavior });
+  }
 }
 let shown = '';
-function select(i, { focus = false, smooth = true } = {}) {
+function select(i, { focus = false, smooth = true, card: tapped = null } = {}) {
   if (!GAMES.length) return;
   i = Math.max(0, Math.min(GAMES.length - 1, i));
   cur = i;
   const g = GAMES[i];
   store.set('lobby-sel', g.id);
+  // a game can be listed twice (Continue playing and its category): both light up, the one tapped (or
+  // else the one in its category) is the one brought into view and focused
+  const home = tapped || $('list').querySelector(`.grp:not([data-c="recent"]) .gc[data-i="${i}"]`);
   cards().forEach((c) => {
     const on = +c.dataset.i === i;
     c.classList.toggle('sel', on);
     c.setAttribute('aria-current', on ? 'true' : 'false');
-    if (on) {
-      if (focus) c.focus({ preventScroll: true });
-      reveal(c, smooth);
-    }
   });
+  if (home) {
+    if (focus) home.focus({ preventScroll: true });
+    reveal(home, smooth);
+  }
   if (shown === g.id) return;
   shown = g.id;
 
@@ -239,7 +218,7 @@ function select(i, { focus = false, smooth = true } = {}) {
         .join('')}</span>`,
     );
   const arrows =
-    view().length > 1
+    GAMES.length > 1
       ? '<span class="arw"><button type="button" data-d="-1" aria-label="Previous game">‹</button><button type="button" data-d="1" aria-label="Next game">›</button></span>'
       : '';
   const mc = $('mc');
@@ -251,23 +230,19 @@ function select(i, { focus = false, smooth = true } = {}) {
   $('play').href = href(g);
   $('play').dataset.id = g.id;
   $('play').setAttribute('aria-label', `Play ${g.name}`);
-  $('play').innerHTML = `${PLAY}PLAY`;
+  $('play').innerHTML = `${PLAY}<span class="pl"><span>PLAY</span><small>${esc(g.name)}</small></span>`;
   $('share').dataset.id = g.id;
   $('share').setAttribute('aria-label', `Invite friends to ${g.name}`);
   $('infoBtn').setAttribute('aria-label', `About ${g.name}`);
 }
 $('share').innerHTML = `${SHARE}Invite`;
-if (back >= 0) {
-  cur = back;
-  if (!view(sec).includes(back)) sec = 'all';
-}
-setSec(sec);
-// back from a game through the back/forward cache: refresh "Played … ago", Recent and the NEW badges
+if (back >= 0) cur = back;
+renderList();
+// back from a game through the back/forward cache: refresh "Played … ago", Continue playing and NEW badges
 addEventListener('pageshow', (e) => {
   if (!e.persisted) return;
   last = loadLast();
-  markNew();
-  setSec(sec);
+  renderList();
 });
 
 $('list').addEventListener('click', (e) => {
@@ -278,7 +253,7 @@ $('list').addEventListener('click', (e) => {
     // tapping the game that is already picked starts it
     played(GAMES[i].id);
     location.href = href(GAMES[i]);
-  } else select(i);
+  } else select(i, { card: c });
 });
 $('mc').addEventListener('click', (e) => {
   const d = e.target.closest('[data-d]');
@@ -415,7 +390,7 @@ addEventListener('online', () => toast('Back online!'));
 
 /* ---- input hints: what the bottom bar shows depends on what you are using ---- */
 const HINTS = {
-  pad: '<span><kbd>A</kbd>Play</span><span><kbd>X</kbd>About</span><span><kbd>Y</kbd>Invite</span><span><kbd>✚</kbd>Pick game</span><span><kbd>LB</kbd><kbd>RB</kbd>Section</span>',
+  pad: '<span><kbd>A</kbd>Play</span><span><kbd>X</kbd>About</span><span><kbd>Y</kbd>Invite</span><span><kbd>✚</kbd>Pick game</span><span><kbd>LB</kbd><kbd>RB</kbd>Category</span>',
   kbd: '<span><kbd>Enter</kbd>Play</span><span><kbd>I</kbd>About</span><span><kbd>↑↓</kbd>Pick game</span>',
 };
 let mode = '';
@@ -484,7 +459,7 @@ addEventListener('keydown', (e) => {
         next = now + (next && now - next < 60 ? 140 : 280);
       }
       if (!d) next = 0;
-      if (hit(4) || hit(5)) nextSec(hit(5) ? 1 : -1);
+      if (hit(4) || hit(5)) nextCat(hit(5) ? 1 : -1);
       if (hit(0)) $('play').click();
       else if (hit(2)) openSheet();
       else if (hit(3)) share(GAMES[cur]);

@@ -73,6 +73,11 @@
     />
     <link
       rel="modulepreload"
+      href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js"
+      crossorigin
+    />
+    <link
+      rel="modulepreload"
       href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/EffectComposer.js"
       crossorigin
     />
@@ -107,6 +112,7 @@
       crossorigin
     />
     <link rel="modulepreload" href="js/mats.js" />
+    <link rel="modulepreload" href="js/assets.js" />
     <link rel="modulepreload" href="js/data.js" />
     <link rel="modulepreload" href="js/fx.js" />
     <link rel="modulepreload" href="js/city-layout.js" />
@@ -126,11 +132,6 @@
     />
     <link rel="modulepreload" href="js/bake.js" />
     <link rel="modulepreload" href="js/portraits.js" />
-    <link
-      rel="modulepreload"
-      href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js"
-      crossorigin
-    />
     <link rel="modulepreload" href="js/hero.js" />
     <link rel="modulepreload" href="js/enemy-models.js" />
     <link rel="modulepreload" href="js/sim.js" />
@@ -178,9 +179,17 @@
         window.addEventListener('unhandledrejection', function () {
           fail('Something went wrong while loading.');
         });
-        setTimeout(function () {
-          fail('Loading is taking too long. Check your connection.');
-        }, 40000);
+        // only a load that has stopped moving is a failure: every file that arrives calls __ssBeat (a slow
+        // connection that keeps going is fine), and a tab in the background is never blamed
+        var beat = Date.now();
+        window.__ssBeat = function () {
+          beat = Date.now();
+        };
+        var iv = setInterval(function () {
+          if (window.__ssBooted === true || shown) return clearInterval(iv);
+          if (document.hidden) beat = Date.now();
+          else if (Date.now() - beat > 30000) fail('Loading stopped. Check your connection and try again.');
+        }, 2000);
         document.getElementById('game').addEventListener('webglcontextlost', function (e) {
           e.preventDefault();
           window.__ssBooted = false;

@@ -115,6 +115,67 @@ const _m = new THREE.Matrix4(),
   _a = V(),
   _b = V();
 
+/* A human ear, from the anatomy: the curled outer rim (helix) opening toward the face, the inner ridge
+   (antihelix), the bowl between them, the little tragus flap in front of the canal and the soft lobe
+   below; built flat in its own plane, tilted back a little and turned to face out from the head.
+   f is which way the face is in the ear's own x (-1 for the right ear, +1 for the left). */
+function earGeometry(f) {
+  const half = (2 - 1.45) * Math.PI * 0.5; // half the gap in the rim, facing the cheek
+  const open = f < 0 ? Math.PI : 0;
+  const parts = [
+    new THREE.TorusGeometry(0.021, 0.0055, 5, 14, 1.45 * Math.PI).rotateZ(open + half).scale(1, 1.4, 1),
+    new THREE.SphereGeometry(1, 8, 6).scale(0.019, 0.028, 0.006).translate(0, 0, -0.002),
+    new THREE.TorusGeometry(0.011, 0.004, 4, 10, Math.PI)
+      .rotateZ(open + Math.PI / 2)
+      .scale(1, 1.3, 1)
+      .translate(-f * 0.003, 0.003, 0.003),
+    new THREE.SphereGeometry(0.0095, 7, 5).translate(f * 0.004, -0.03, 0), // lobe
+    new THREE.SphereGeometry(0.005, 5, 4).translate(f * 0.016, -0.006, 0.003), // tragus
+  ];
+  return parts.map((g) =>
+    g
+      .rotateZ(f * 0.15)
+      .rotateY(-f * Math.PI * 0.5)
+      .translate(-f * 0.097, -0.024, -0.008),
+  );
+}
+function faceGeometry() {
+  const parts = [
+    new THREE.SphereGeometry(0.1, 14, 10),
+    // the nose: bridge, rounded tip and the two wings around the nostrils
+    // (overlapping, so they read as one wedge from bridge to tip, not separate balls)
+    new THREE.SphereGeometry(1, 8, 6).scale(0.012, 0.03, 0.016).rotateX(-0.35).translate(0, -0.028, 0.093),
+    new THREE.SphereGeometry(0.0115, 8, 6).translate(0, -0.044, 0.1),
+    new THREE.SphereGeometry(0.0082, 6, 5).translate(0.0105, -0.047, 0.094),
+    new THREE.SphereGeometry(0.0082, 6, 5).translate(-0.0105, -0.047, 0.094),
+    ...earGeometry(-1),
+    ...earGeometry(1),
+  ];
+  const pos = [],
+    nor = [],
+    uv = [],
+    idx = [];
+  let base = 0;
+  for (const q of parts) {
+    const P = q.attributes.position,
+      N = q.attributes.normal,
+      U = q.attributes.uv;
+    for (let k = 0; k < P.count; k++) {
+      pos.push(P.getX(k), P.getY(k), P.getZ(k));
+      nor.push(N.getX(k), N.getY(k), N.getZ(k));
+      uv.push(U.getX(k), U.getY(k));
+    }
+    for (let k = 0; k < q.index.count; k++) idx.push(q.index.getX(k) + base);
+    base += P.count;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+
 export class Rider {
   constructor(silkIndex = 0, skinIndex = 0) {
     const silk = SILKS[silkIndex % SILKS.length];
@@ -158,7 +219,8 @@ export class Rider {
     this.seat = seatM;
     // head, helmet with a peak, goggles
     this.head = new THREE.Group();
-    const face = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), skin);
+    // the face carries a nose and real ears, all merged into its one mesh (no extra draw calls)
+    const face = new THREE.Mesh(faceGeometry(), skin);
     face.castShadow = true;
     const helmet = new THREE.Mesh(
       new THREE.SphereGeometry(0.118, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),

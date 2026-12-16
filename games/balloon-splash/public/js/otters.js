@@ -72,6 +72,7 @@ const ringTex = canvasTex(64, 8, (c) => {
     c.fillRect(i * 8, 0, 8, 8);
   }
 });
+const LENS_DARK = new THREE.Color(0x0a1a2a);
 const GEO = {
   torso: new THREE.CapsuleGeometry(0.205, 0.16, 12, 32),
   belly: new THREE.SphereGeometry(1, 40, 30),
@@ -209,7 +210,7 @@ class Char {
         color: 0xffc914,
         roughness: 0.03,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.88,
         clearcoat: 1,
         envMapIntensity: 2,
       }),
@@ -385,7 +386,9 @@ class Char {
     M.dark.color.copy(f).multiplyScalar(0.45);
     M.belly.color.set(0xf0dfc2).convertSRGBToLinear().lerp(f, 0.1);
     M.acc.color.set(ACCENTS[lk.col]).convertSRGBToLinear();
-    M.lens.color.copy(M.acc.color);
+    // a deeper tint of the accent: at the strap's own colour and half see-through the lenses vanished
+    // against the fur and the goggles read as two empty hoops
+    M.lens.color.copy(M.acc.color).lerp(LENS_DARK, 0.35);
     this.gog.visible = lk.acc !== 1;
     this.hat.visible = lk.acc === 1;
     this.ring.visible = lk.acc === 2;

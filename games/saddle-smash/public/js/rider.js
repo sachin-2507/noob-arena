@@ -3,6 +3,11 @@
 // points joined by sticks, thrown by the hit, tumbling over the real ground. Then they climb back on.
 
 import { C } from './sim.js';
+const REIN_N = 8; // segments along each rein
+const _rd = new THREE.Vector3(),
+  _rs = new THREE.Vector3(),
+  _rn = new THREE.Vector3(),
+  _rp = new THREE.Vector3();
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -275,10 +280,22 @@ export class Rider {
       this.padTip,
     );
     for (const k in this.parts) g.add(this.parts[k]);
-    // reins
+    // reins: flat leather straps, as real ones are (they were 1-pixel lines), each a thin ribbon that sags
+    // between the bit and the hand; both in one mesh, rebuilt every frame
     const rg = new THREE.BufferGeometry();
-    rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
-    this.reins = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0x3a2412 }));
+    rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(2 * (REIN_N + 1) * 2 * 3), 3));
+    rg.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(2 * (REIN_N + 1) * 2 * 3), 3));
+    const ri = [];
+    for (let r = 0; r < 2; r++)
+      for (let i = 0; i < REIN_N; i++) {
+        const a = (r * (REIN_N + 1) + i) * 2;
+        ri.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    rg.setIndex(ri);
+    this.reins = new THREE.Mesh(
+      rg,
+      new THREE.MeshStandardMaterial({ color: 0x3a2412, roughness: 0.55, side: THREE.DoubleSide }),
+    );
     this.reins.frustumCulled = false;
     g.add(this.reins);
 
@@ -554,16 +571,34 @@ export class Rider {
       if (_t.lengthSq() > 1e-4) foot.quaternion.setFromUnitVectors(FWD, _t.normalize());
     }
     // reins from the bit to the left hand (both reins meet in that hand)
-    const pos = this.reins.geometry.attributes.position;
+    const rgeo = this.reins.geometry,
+      pos = rgeo.attributes.position,
+      nor = rgeo.attributes.normal;
     if (!this.rag && horse) {
-      horse.bitWorld(0, _a);
-      horse.bitWorld(1, _b);
-      pos.setXYZ(0, _a.x, _a.y, _a.z);
-      pos.setXYZ(1, J[LHA].x, J[LHA].y, J[LHA].z);
-      pos.setXYZ(2, _b.x, _b.y, _b.z);
-      pos.setXYZ(3, J[LHA].x + 0.02, J[LHA].y, J[LHA].z);
+      for (let r = 0; r < 2; r++) {
+        horse.bitWorld(r, _a);
+        _b.copy(J[LHA]);
+        _b.x += r ? 0.012 : -0.012;
+        const len = _a.distanceTo(_b),
+          sag = Math.min(0.12, 0.09 * len);
+        _rd.subVectors(_b, _a).normalize();
+        _rs.crossVectors(_rd, UP);
+        if (_rs.lengthSq() < 1e-6) _rs.set(1, 0, 0);
+        _rs.normalize().multiplyScalar(0.011); // half the strap's width
+        _rn.crossVectors(_rs, _rd).normalize();
+        for (let i = 0; i <= REIN_N; i++) {
+          const t = i / REIN_N;
+          _rp.lerpVectors(_a, _b, t);
+          _rp.y -= sag * 4 * t * (1 - t); // hangs in a shallow curve
+          const k = (r * (REIN_N + 1) + i) * 2;
+          pos.setXYZ(k, _rp.x - _rs.x, _rp.y - _rs.y, _rp.z - _rs.z);
+          pos.setXYZ(k + 1, _rp.x + _rs.x, _rp.y + _rs.y, _rp.z + _rs.z);
+          nor.setXYZ(k, _rn.x, _rn.y, _rn.z);
+          nor.setXYZ(k + 1, _rn.x, _rn.y, _rn.z);
+        }
+      }
       this.reins.visible = true;
+      pos.needsUpdate = nor.needsUpdate = true;
     } else this.reins.visible = false;
-    pos.needsUpdate = true;
   }
 }

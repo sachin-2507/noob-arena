@@ -22,9 +22,37 @@ function boot() {
   updateEnv(0.016, 18.3, { x: 0, y: 0, z: 0 });
   refreshEnv(true);
   updateTrafficLights(0);
+  warmUp();
   $('loading').hidden = true;
   showTitle();
   requestAnimationFrame(frame);
+}
+
+/* Behind the loading screen, draw the whole island once with nothing culled, so every shape, texture
+   and shader is on the GPU before the title. Without this the first frames of play sent ~700 shapes
+   (11 MB) and compiled 6 shaders: a ~90 ms freeze just as the player arrived. */
+function warmUp() {
+  const culled = [],
+    shown = [];
+  scene.traverse((o) => {
+    if ((o.isMesh || o.isPoints || o.isLine) && o.frustumCulled) {
+      o.frustumCulled = false;
+      culled.push(o);
+    }
+  });
+  for (const o of [...W_CULL, PL.P.root])
+    if (!o.visible) {
+      o.visible = true;
+      shown.push(o);
+    }
+  try {
+    renderer.compile(scene, camera);
+    renderer.render(scene, camera);
+  } catch (e) {
+    console.warn('warm-up skipped', e);
+  }
+  for (const o of culled) o.frustumCulled = true;
+  for (const o of shown) o.visible = false;
 }
 
 /* ---------------- title ---------------- */

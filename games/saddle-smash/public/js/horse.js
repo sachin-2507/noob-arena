@@ -272,7 +272,9 @@ export class Horse {
   constructor(coatIndex = 0, silkColor = 0xd93a3a, quality = 1) {
     const coat = COATS[coatIndex % COATS.length];
     this.coat = coat;
-    const body = new THREE.MeshStandardMaterial({ color: coat.body, roughness: 0.62, metalness: 0.02 });
+    // rough enough that the sun's broad highlight (tone-mapped) doesn't wash the chest and belly out to a
+    // peach, skin-like patch on darker coats; a little sheen stays
+    const body = new THREE.MeshStandardMaterial({ color: coat.body, roughness: 0.8, metalness: 0.02 });
     const mane = new THREE.MeshStandardMaterial({ color: coat.mane, roughness: 0.9 });
     const sock = new THREE.MeshStandardMaterial({ color: coat.sock, roughness: 0.6 });
     const hoofM = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.7 });

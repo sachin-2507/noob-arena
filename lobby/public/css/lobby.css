@@ -176,6 +176,18 @@ body.scrolled .top {
 .visits[hidden] {
   display: none;
 }
+.visits > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.visits .uq {
+  padding-left: 10px;
+  border-left: 2px solid #ffffff22;
+}
+.visits .uq i {
+  background: radial-gradient(circle at 35% 30%, #e6d4ff, #b07bff 60%, #6a35c9);
+}
 .visits b {
   font-variant-numeric: tabular-nums;
 }
@@ -1018,6 +1030,12 @@ button {
     padding: 4px 10px 4px 4px;
     gap: 6px;
   }
+  .visits > span {
+    gap: 5px;
+  }
+  .visits .uq {
+    padding-left: 6px;
+  }
   .visits i {
     width: 22px;
     height: 22px;
@@ -1027,6 +1045,21 @@ button {
 @media (max-width: 430px) {
   .clock {
     display: none;
+  }
+  .top {
+    gap: 8px;
+  }
+  .me {
+    gap: 8px;
+    padding: 4px 10px 4px 4px;
+  }
+  .me img {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+  }
+  .me b {
+    font-size: 16px;
   }
   .clock {
     font-size: 16px;

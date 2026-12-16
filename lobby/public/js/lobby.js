@@ -258,18 +258,30 @@ function tick() {
   setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
 }
 tick();
-/* ---- total visitors: each visit counts once (not again when you come back from a game) ---- */
+/* ---- visitors: each visit counts once (not again when you come back from a game);
+   unique visitors: each device counts once, ever (a random id kept on the device) ---- */
 (function visitors() {
-  let first = true;
+  let visit = true,
+    id = null;
   try {
-    first = !sessionStorage.getItem('na-visited');
+    visit = !sessionStorage.getItem('na-visited');
     sessionStorage.setItem('na-visited', '1');
   } catch (e) {}
-  fetch(first ? '/api/visit' : '/api/visits', { method: first ? 'POST' : 'GET', cache: 'no-store' })
+  try {
+    id = localStorage.getItem('na-visitor');
+    if (!id && crypto.randomUUID) localStorage.setItem('na-visitor', (id = crypto.randomUUID()));
+  } catch (e) {}
+  fetch('/api/visit', {
+    method: 'POST',
+    cache: 'no-store',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id, visit }),
+  })
     .then((r) => (r.ok ? r.json() : Promise.reject()))
     .then((d) => {
       if (typeof d.visitors !== 'number') return;
       $('visitsN').textContent = d.visitors.toLocaleString();
+      $('uniqN').textContent = (d.unique || 0).toLocaleString();
       $('visits').hidden = false;
     })
     .catch(() => {});

@@ -5,6 +5,8 @@
 // jumping out to a browser sheet. Online rooms are shared: the game Worker
 // (and its rooms) is the same whichever address a player uses.
 
+import { DurableObject } from 'cloudflare:workers';
+
 // game id in the URL -> service binding name in wrangler.jsonc
 const GAMES = {
   'rail-rush': 'G_RAIL_RUSH',
@@ -15,26 +17,45 @@ const GAMES = {
   'morph-mayhem': 'G_MORPH_MAYHEM',
 };
 
-import { DurableObject } from 'cloudflare:workers';
-
-// Total visitors shown in the lobby's top bar. One Durable Object holds the
-// number, so every visit counts exactly once, even when many arrive together.
+// Visitor counts shown in the lobby's top bar. One Durable Object holds them,
+// so every visit counts exactly once, even when many arrive together.
+//   visitors: every visit (one per browser session)
+//   unique:   every device once, ever (it keeps a random id in localStorage)
 export class Visits extends DurableObject {
   async fetch(request) {
-    let n = (await this.ctx.storage.get('n')) || 0;
-    if (request.method === 'POST') await this.ctx.storage.put('n', ++n);
-    return Response.json({ visitors: n }, { headers: { 'cache-control': 'no-store' } });
+    const st = this.ctx.storage;
+    let n = (await st.get('n')) || 0;
+    let u = (await st.get('u')) || 0;
+    if (request.method === 'POST') {
+      let body = {};
+      try {
+        body = await request.json();
+      } catch (e) {} // older lobby pages send no body: just a visit
+      if (body.visit !== false) await st.put('n', ++n);
+      if (
+        typeof body.id === 'string' &&
+        /^[a-f0-9-]{36}$/.test(body.id) &&
+        !(await st.get('id:' + body.id))
+      ) {
+        await st.put({ ['id:' + body.id]: 1, u: ++u });
+      }
+    }
+    return Response.json({ visitors: n, unique: u }, { headers: { 'cache-control': 'no-store' } });
   }
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    // POST /api/visit counts one visit, GET /api/visits only reads the total.
+    // POST /api/visit {id, visit} counts a visit and/or a new device, GET /api/visits only reads.
     if (url.pathname === '/api/visit' || url.pathname === '/api/visits') {
       const counter = env.VISITS.get(env.VISITS.idFromName('lobby'));
-      const method = url.pathname === '/api/visit' && request.method === 'POST' ? 'POST' : 'GET';
-      return counter.fetch('https://visits/', { method });
+      if (url.pathname === '/api/visit' && request.method === 'POST')
+        return counter.fetch('https://visits/', {
+          method: 'POST',
+          body: (await request.text()).slice(0, 200),
+        });
+      return counter.fetch('https://visits/');
     }
     const m = url.pathname.match(/^\/play\/([a-z0-9-]+)(\/.*)?$/);
     if (!m) return env.ASSETS.fetch(request);

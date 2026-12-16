@@ -101,7 +101,25 @@ const GEO = {
   th: new THREE.CapsuleGeometry(0.092, TH - 0.07, 4, 10),
   sh: new THREE.CapsuleGeometry(0.078, SH - 0.07, 4, 10),
   foot: new THREE.SphereGeometry(1, 14, 10).scale(0.082, 0.048, 0.12),
-  tail: new THREE.CylinderGeometry(0.032, 0.092, 0.46, 12),
+  // thick at the body, tapering to a rounded tip and a little flat, like an otter's. It was a cylinder with
+  // the wide end at the tip (seg() points +Y at the body), so every otter had a bat sticking out behind it.
+  tail: new THREE.LatheGeometry(
+    [
+      [0, -0.27],
+      [0.018, -0.262],
+      [0.03, -0.235],
+      [0.045, -0.16],
+      [0.062, -0.05],
+      [0.078, 0.07],
+      [0.09, 0.18],
+      [0.094, 0.23],
+      [0.07, 0.255],
+      [0, 0.265],
+    ].map(([r, y]) => new THREE.Vector2(r, y)),
+    12,
+  )
+    .scale(1.2, 1, 0.85)
+    .translate(0, 0.06, 0), // the root tucks into the rump instead of ending just behind it
 };
 const eyeMat = new THREE.MeshBasicMaterial({ color: 0x030101 }),
   glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff }),

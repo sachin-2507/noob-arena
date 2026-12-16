@@ -782,6 +782,14 @@ body.touch #toasts {
   bottom: auto;
   top: 96px;
 }
+/* the slot bar (5 x 64 px) sits between Dryness (up to 300 px) and the ability card (up to 230 px): in a
+   window narrower than about 1000 px they overlapped (Dryness on slot 2, slot 5 under the card), so there
+   the bar gets its own row just above them */
+@media (max-width: 1000px) {
+  body:not(.touch) #bar {
+    bottom: calc(92px + var(--sb));
+  }
+}
 @media (max-width: 700px) {
   #map {
     width: 104px;

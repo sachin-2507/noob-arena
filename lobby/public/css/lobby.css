@@ -1266,6 +1266,9 @@ button {
   .foot {
     gap: 4px 14px;
     font-size: 12px;
+    /* clear the PLAY button's 6px lip and its shadow, which hid the top of these steps at the end of
+       the page */
+    margin-top: 16px;
   }
   .sheet {
     width: 100%;

@@ -357,6 +357,17 @@ export function makeJet(def, color, opts = {}) {
     const r = new THREE.TorusGeometry(0.34, 0.07, low ? 6 : 8, seg);
     r.translate(x, y, tailZ);
     dark.push(r);
+    // afterburner petals: a ring of overlapping flaps past the rim, angled in a touch, so the exit reads as
+    // a real variable nozzle rather than a bare tube (merged into the dark mesh: no extra draw call)
+    const np = low ? 8 : 12;
+    for (let i = 0; i < np; i++) {
+      const f = new THREE.BoxGeometry(0.2, 0.028, 0.32);
+      f.rotateX(-0.14);
+      f.translate(0, 0.375, 0);
+      f.rotateZ((i / np) * Math.PI * 2);
+      f.translate(x, y, tailZ - 0.1);
+      dark.push(f);
+    }
     nozzles.push(new THREE.Vector3(x, y, tailZ - 0.1));
     const disc = new THREE.CircleGeometry(0.31, seg);
     disc.rotateY(Math.PI);

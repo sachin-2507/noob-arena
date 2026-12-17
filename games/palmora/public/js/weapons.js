@@ -1817,6 +1817,7 @@ function updateWeapons(dt) {
   VEST_update();
   FORT_update(dt);
   TANK_update(dt);
+  PICK_update(dt);
   WPN.cool -= dt;
   WPN.sinceShot += dt;
   WPN.kick = Math.max(0, WPN.kick - dt * 9);
@@ -1928,3 +1929,153 @@ function updateWeapons(dt) {
     if (STATE === 'play' && !IN.blocked && PL.state === 'foot') WPN_cycle(1);
   });
 })();
+
+/* ---------------- pickups: weapons, armour and first-aid kits lying about ----------------
+   As open-world games scatter them: a few round the city (a pistol and a box of grenades down in the port, an
+   SMG downtown, a first-aid kit in the park and another on the beach, armour in midtown) and the good stuff
+   inside Fort Palmora (a rocket launcher and armour at the back of the hangar, behind the tank). Each turns
+   slowly over a soft glow on the ground; walk over it to take it, and it is back a few minutes later. Only
+   those near you are built (two draws each) */
+const PICK = { list: null };
+const PICK_RING = new THREE.RingGeometry(0.36, 0.66, 28).rotateX(-Math.PI / 2);
+const PICK_GLOW = {};
+const PICK_COL = { gun: 0xff9a2e, health: 0x3fe07a, armour: 0x4aa8ff };
+function PICK_glow(c) {
+  return (
+    PICK_GLOW[c] ||
+    (PICK_GLOW[c] = new THREE.MeshBasicMaterial({
+      color: c,
+      transparent: true,
+      opacity: 0.7,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    }))
+  );
+}
+// a first-aid kit: a white case with a red cross on both faces, a grey handle and catches
+let PICK_KIT = null;
+const PICK_KIT_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 });
+function PICK_kit() {
+  if (PICK_KIT) return PICK_KIT;
+  const parts = [],
+    M = (w, h, d, x, y, z) =>
+      new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion(), new V3(w, h, d)),
+    B = (w, h, d, x, y, z, c) => parts.push({ g: WPN_BOX, m: M(w, h, d, x, y, z), c: col3(c) });
+  B(0.42, 0.3, 0.14, 0, 0, 0, 0xf2f2ee);
+  for (const sz of [-1, 1]) {
+    B(0.2, 0.06, 0.01, 0, 0, sz * 0.073, 0xd42a2a);
+    B(0.06, 0.2, 0.01, 0, 0, sz * 0.073, 0xd42a2a);
+  }
+  B(0.16, 0.03, 0.04, 0, 0.175, 0, 0x55585c);
+  for (const sx of [-1, 1]) B(0.03, 0.05, 0.02, sx * 0.1, 0.16, 0, 0x55585c);
+  return (PICK_KIT = mergeParts(parts, true));
+}
+function PICK_init() {
+  const L = [];
+  const add = (kind, id, n, x, z) => L.push({ kind, id, n, x, z, y: 0, mesh: null, ring: null, away: 0 });
+  add('gun', 'launcher', 2, -766, -986);
+  add('armour', null, 100, -724, -986);
+  // in the city: on a sidewalk loop of a block of each kind of district, the block picked by a fixed hash
+  const want = [
+    ['gun', 'pistol', 24, 'industrial'],
+    ['gun', 'grenade', 2, 'industrial'],
+    ['gun', 'smg', 60, 'downtown'],
+    ['health', null, 50, 'park'],
+    ['health', null, 50, 'beach'],
+    ['armour', null, 50, 'midtown'],
+  ];
+  const used = [];
+  for (const [kind, id, n, zn] of want) {
+    const blocks = PED_BLOCKS.filter((b) => zone(b.i, b.j) === zn && !used.includes(b)).sort(
+      (a, b) => W_hash(a.i * 3.1, a.j * 1.7) - W_hash(b.i * 3.1, b.j * 1.7),
+    );
+    for (const b of blocks) {
+      // the middle of one of the loop's sides, nudged off anything solid
+      const side = Math.floor(W_hash(b.i, b.j) * 4),
+        x = side === 0 ? b.x0 : side === 1 ? b.x1 : (b.x0 + b.x1) / 2,
+        z = side === 2 ? b.z0 : side === 3 ? b.z1 : (b.z0 + b.z1) / 2,
+        q = { x, z };
+      collideCircle(q, 0.7, 0, 1.8);
+      if (onRoad(q.x, q.z) || isWater(q.x, q.z) || collideCircle({ x: q.x, z: q.z }, 0.6, 0, 1.8)) continue;
+      used.push(b);
+      add(kind, id, n, q.x, q.z);
+      break;
+    }
+  }
+  for (const k of L) k.y = groundAt(k.x, k.z);
+  return L;
+}
+function PICK_build(k) {
+  let mesh;
+  if (k.kind === 'gun') {
+    mesh = WPN_model(k.id);
+    mesh.scale.setScalar(k.id === 'grenade' ? 3 : k.id === 'launcher' ? 1.1 : 1.6);
+  } else if (k.kind === 'health') {
+    mesh = new THREE.Mesh(PICK_kit(), PICK_KIT_MAT);
+    mesh.scale.setScalar(1.35);
+  } else {
+    mesh = new THREE.Mesh(VEST_geo('m', 0x3d4a5c), VEST.mat);
+    mesh.scale.setScalar(0.9);
+  }
+  mesh.castShadow = false;
+  k.mesh = mesh;
+  k.ring = new THREE.Mesh(PICK_RING, PICK_glow(PICK_COL[k.kind]));
+  k.ring.position.set(k.x, k.y + 0.04, k.z);
+  k.ring.renderOrder = 3;
+  scene.add(mesh, k.ring);
+}
+function PICK_drop(k) {
+  if (!k.mesh) return;
+  scene.remove(k.mesh, k.ring);
+  if (k.kind === 'gun') k.mesh.geometry.dispose(); // the guns' own (the kit and vest geometries are shared)
+  k.mesh = k.ring = null;
+}
+// walked over: what it gives, or why it is left where it is
+function PICK_take(k) {
+  if (k.kind === 'health') {
+    if (S.health >= 100) return false;
+    S.health = Math.min(100, S.health + k.n);
+    toast('First-aid kit: health restored.', 1800);
+  } else if (k.kind === 'armour') {
+    if ((S.armour || 0) >= 100) return false;
+    S.armour = Math.min(100, (S.armour || 0) + k.n);
+    toast(k.n >= 100 ? 'Body armour: a full plate carrier.' : 'Body armour.', 1800);
+  } else {
+    const d = WPN_DEFS[k.id],
+      had = S.guns.includes(k.id);
+    if (had && WPN_ammo(k.id) >= d.max) return false;
+    WPN_give(k.id, k.n);
+    if (!had && PL.state === 'foot' && !WPN.cur) WPN_select(k.id, true);
+    toast(
+      had
+        ? `+${k.n} ${d.ammoName || d.name + ' rounds'}`
+        : `Picked up: ${d.name}${d.thrown ? ` ×${k.n}` : ''}`,
+      2200,
+    );
+  }
+  sfx('check');
+  return true;
+}
+function PICK_update(dt) {
+  if (STATE !== 'play') return;
+  if (!PICK.list) PICK.list = PICK_init();
+  const me = playerXYZ(),
+    foot = PL.state === 'foot' && !PL.indoor,
+    t = performance.now() / 1000;
+  for (const k of PICK.list) {
+    if (k.away > 0) k.away -= dt; // taken: back in a few minutes
+    const dd = d2(k.x, k.z, me.x, me.z),
+      show = k.away <= 0 && dd < 110 * 110 && !PL.indoor;
+    if (show && !k.mesh) PICK_build(k);
+    else if (!show && k.mesh) PICK_drop(k);
+    if (!k.mesh) continue;
+    k.mesh.position.set(k.x, k.y + 0.85 + Math.sin(t * 2 + k.x) * 0.08, k.z);
+    k.mesh.rotation.set(0, t * 1.6, 0);
+    k.ring.material.opacity = 0.6 + Math.sin(t * 3) * 0.15;
+    if (foot && dd < 1.3 * 1.3 && Math.abs(me.y - k.y) < 1.5 && PICK_take(k)) {
+      k.away = 240;
+      PICK_drop(k);
+    }
+  }
+}

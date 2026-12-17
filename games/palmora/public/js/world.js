@@ -1730,6 +1730,9 @@ function W_gasStation() {
   const hg = gbAt('hedge', cx, cz);
   hg.box(X0, G, Z0, X1 - 12, G + 1.0, Z0 + 0.9, WHITE, 2, 2);
   hg.box(X0, G, Z0 + 0.9, X0 + 0.9, G + 1.0, Z1 - 4, WHITE, 2, 2);
+  // (they had no colliders, as the houses' hedges do: you walked and drove through them)
+  addCol({ x0: X0, x1: X1 - 12, z0: Z0, z1: Z0 + 0.9, y1: G + 1.0, noCam: true });
+  addCol({ x0: X0, x1: X0 + 0.9, z0: Z0 + 0.9, z1: Z1 - 4, y1: G + 1.0, noCam: true });
   // the pavements before the driveways kept clear (no tree, bench or bin in the way in)
   W_CLEAR.push({ x0: cX0 - 5, x1: X1 + SWK + 1, z0: Z1 - 1, z1: Z1 + SWK + 1 });
   W_CLEAR.push({ x0: X1 - 1, x1: X1 + SWK + 1, z0: cZ0 - 4, z1: Z1 + SWK + 1 });
@@ -2412,7 +2415,8 @@ function buildPark() {
   );
   jet.position.set(cx, CURB, cz);
   WORLD.add(jet);
-  addCol({ cx, cz, r: fr, y0: -1, y1: CURB + 0.8, noTop: true });
+  // (out to the lip's outer face: at fr it stopped short of it, and you stood with your legs in the stone)
+  addCol({ cx, cz, r: fr + 0.7, y0: -1, y1: CURB + 0.8, noTop: true });
   PARK.fountain = water;
   for (let k = 0; k < 60; k++) {
     const x = wr(x0 + 6, x1 - 6),
@@ -3058,7 +3062,8 @@ function ferrisWheel(x, y, z) {
   g.position.set(x, y, z);
   g.traverse((o) => (o.castShadow = true));
   WORLD.add(g);
-  addCol({ x0: x - 5.5, x1: x + 5.5, z0: z - 13, z1: z + 13, y0: y - 1, y1: y + R * 2 + 6, noTop: true });
+  // (out over the footings: they stand at ±5.2 m, 2.2 m square, and stuck 0.8 m out of a box of ±5.5)
+  addCol({ x0: x - 6.4, x1: x + 6.4, z0: z - 13.2, z1: z + 13.2, y0: y - 1, y1: y + R * 2 + 6, noTop: true });
   return { wheel, R, spin };
 }
 
@@ -4956,10 +4961,24 @@ function W_details() {
       sc.set(r.s * wr(0.9, 1.4), r.s * wr(0.55, 0.85), r.s * wr(0.9, 1.3));
       ps.set(r.x, r.y, r.z);
       m4.compose(ps, q, sc);
+      // its size as placed (turned and scaled), kept for its collider: no new draws from the seeded sequence
+      const el = m4.elements;
+      r.hx = Math.hypot(el[0], el[4], el[8]);
+      r.hy = Math.hypot(el[1], el[5], el[9]);
+      r.hz = Math.hypot(el[2], el[6], el[10]);
     },
     false,
     (r) => rc.setHSL(0.09, 0.08, wr(0.45, 0.7)).clone(),
   );
+  /* (the boulders had no colliders: you walked, and drove, through solid rock into the sea) each one that
+     breaks the surface is solid now, with its top to stand on: the low ones are stepping stones, the big ones
+     a jump up, as a real rock armoured shore is */
+  for (const r of rocks) {
+    if (r.hy === undefined) continue;
+    const top = r.y + 0.88 * r.hy;
+    if (top < WATER_Y + 0.15) continue;
+    addCol({ cx: r.x, cz: r.z, r: 0.78 * Math.sqrt(r.hx * r.hz), y1: top, noCam: true });
+  }
   const sg = gbAt('wetsand', LAND.x1, 0),
     out = 16,
     drop = 3,

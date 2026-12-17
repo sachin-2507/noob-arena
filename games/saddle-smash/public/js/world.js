@@ -524,24 +524,28 @@ export function buildWorld(scene, course, quality = 1) {
     const strawM = keep(
       new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, map: strawTex, vertexColors: true }),
     );
-    let baleGeo = null;
+    let baleGeo = null,
+      wingKit = null;
     const redM = keep(
       new THREE.MeshStandardMaterial({ color: 0xd8342c, roughness: 0.6, side: THREE.DoubleSide }),
     );
     const flagW = keep(
       new THREE.MeshStandardMaterial({ color: 0xf6f6f6, roughness: 0.6, side: THREE.DoubleSide }),
     );
+    // painted bands round the pole, as on real show-jumping poles: the bands must run along the texture's v
+    // (a cylinder's length); along u they wrapped round it and the poles showed lengthwise stripes instead
+    const span0 = TRACK_W / 2 + 1.6;
     const stripeTex = keep(
       canvasTex(64, (g, S) => {
         for (let i = 0; i < 8; i++) {
           g.fillStyle = i % 2 ? '#f5f5f5' : '#d8342c';
-          g.fillRect((i * S) / 8, 0, S / 8, S);
+          g.fillRect(0, (i * S) / 8, S, S / 8);
         }
       }),
     );
-    stripeTex.repeat.set(6, 1);
+    stripeTex.repeat.set(1, Math.round((span0 * 2) / 4.8)); // bands about 0.6 m long
     const poleM = keep(new THREE.MeshStandardMaterial({ map: stripeTex, roughness: 0.5 }));
-    const span = TRACK_W / 2 + 1.6;
+    const span = span0;
     const shadow = (o) => (
       o.traverse((m) => m.isMesh && ((m.castShadow = true), (m.receiveShadow = true))),
       o
@@ -586,13 +590,18 @@ export function buildWorld(scene, course, quality = 1) {
           pole.position.y = y;
           grp.add(pole);
         }
+        // a wing standard at each end (a post with a sloped, slatted panel fanning outward and a foot),
+        // plain standards between, and a metal cup under each pole on every post, as on a real course
+        if (!wingKit) wingKit = makeWingKit(keep);
         for (let k = -2; k <= 2; k++) {
-          const wing = new THREE.Mesh(
-            keep(new THREE.BoxGeometry(k % 2 === 0 && Math.abs(k) === 2 ? 0.5 : 0.12, 1.25, 0.18)),
-            whiteM,
-          );
-          wing.position.set((k * span) / 2, 0.62, 0);
-          grp.add(wing);
+          const end = Math.abs(k) === 2;
+          const w = new THREE.Mesh(end ? wingKit.wing : wingKit.std, whiteM);
+          const cups = new THREE.Mesh(end ? wingKit.cupsEnd : wingKit.cupsMid, wingKit.cupM);
+          for (const o of [w, cups]) {
+            o.position.x = (k * span) / 2;
+            if (k < 0) o.scale.x = -1; // the left wing is the right one mirrored
+            grp.add(o);
+          }
         }
       } else {
         const bale = baleGeo || (baleGeo = keep(makeBale(rand)));
@@ -1049,6 +1058,51 @@ export function buildWorld(scene, course, quality = 1) {
 /* A small square hay bale, as real ones are (it was a box): slightly pillowed, the sides bulging where the
    baler packed them, edges rounded off, the surface rough with loose straw, and the two baling twines that
    run lengthwise round it (vertex colour: one material, still one mesh). 1.2 x 0.45 x 0.6 m. */
+// Merge geometries (position, normal, uv) into one non-indexed geometry.
+function mergeSimple(list) {
+  const flat = list.map((g) => (g.index ? g.toNonIndexed() : g));
+  const out = new THREE.BufferGeometry();
+  for (const [name, size] of [
+    ['position', 3],
+    ['normal', 3],
+    ['uv', 2],
+  ]) {
+    const arr = new Float32Array(flat.reduce((n, g) => n + g.attributes.position.count, 0) * size);
+    let o = 0;
+    for (const g of flat) {
+      arr.set(g.attributes[name].array, o);
+      o += g.attributes[name].array.length;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, size));
+  }
+  out.computeBoundingSphere();
+  return out;
+}
+
+// The show-jump standards, built once: a wing (post at x 0, its panel fanning out along +x), a plain
+// standard, and the cups the poles rest in (at heights 0.35 / 0.65 / 0.95, on the track side of each post)
+function makeWingKit(keep) {
+  const B = (w, h, d, x, y, z, rz = 0) => new THREE.BoxGeometry(w, h, d).rotateZ(rz).translate(x, y, z);
+  const rail = Math.hypot(1, 0.65);
+  const wing = mergeSimple([
+    B(0.12, 1.6, 0.12, 0, 0.8, 0), // post
+    B(0.08, 0.85, 0.08, 1, 0.425, 0), // outer upright
+    B(rail, 0.1, 0.05, 0.5, 1.175, 0, Math.atan2(-0.65, 1)), // sloped top rail
+    ...[0.3, 0.55, 0.8].map((y) => B(1, 0.09, 0.03, 0.5, y, 0)), // slats
+    B(0.12, 0.06, 0.7, 0, 0.03, 0), // feet
+    B(0.08, 0.06, 0.6, 1, 0.03, 0),
+  ]);
+  const std = mergeSimple([B(0.1, 1.3, 0.1, 0, 0.65, 0), B(0.1, 0.06, 0.6, 0, 0.03, 0)]);
+  const cup = (x) => [0.35, 0.65, 0.95].map((y) => B(0.1, 0.05, 0.13, x, y - 0.09, 0));
+  return {
+    wing: keep(wing),
+    std: keep(std),
+    cupsEnd: keep(mergeSimple(cup(-0.1))),
+    cupsMid: keep(mergeSimple([...cup(-0.1), ...cup(0.1)])),
+    cupM: keep(new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.4, metalness: 0.7 })),
+  };
+}
+
 function makeBale(rand) {
   const L = 0.6,
     H = 0.225,

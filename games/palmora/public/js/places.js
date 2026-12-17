@@ -15,6 +15,7 @@ const ENTERABLE = {
   diner: 1,
   pizza: 1,
   jewel: 1,
+  guns: 1,
   cars: 1,
   boats: 1,
   planes: 1,
@@ -1621,6 +1622,35 @@ function PLC_case(R, x, z, len, alongZ, n0) {
   PLC_blob(R, x, z, (alongZ ? dep : len) + 0.5, (alongZ ? len : dep) + 0.5, 0.8);
   PLC_solid(R, x, z, alongZ ? dep : len, alongZ ? len : dep, 1.25);
 }
+function PLC_gunCase(R, x, z, len) {
+  const k = R.k,
+    dep = 0.66;
+  k.box('wood', x, 0, z, len, 0.86, dep, 0x2b211b, { tile: 1 });
+  k.box('chrome', x, 0.84, z, len + 0.02, 0.03, dep + 0.02, 0xb8bec4);
+  k.box('fabric', x, 0.87, z, len - 0.04, 0.02, dep - 0.04, 0x39443a, { tile: 0.4 });
+  k.box('glass', x, 0.89, z, len, 0.3, dep, 0xffffff);
+  k.box('chrome', x, 1.19, z, len + 0.02, 0.02, dep + 0.02, 0xb8bec4);
+  k.box('emit', x, 1.16, z + dep / 2 - 0.05, len - 0.06, 0.015, 0.02, 0xf4f6ff);
+  const n = Math.floor(len / 0.42);
+  for (let i = 0; i < n; i++) {
+    const gx = x - len / 2 + (i + 0.5) * (len / n),
+      gz = z - 0.04,
+      slide = [0x2a2c2f, 0x3a3d42, 0xb9bec4, 0x1c1d1f][i % 4],
+      frame = i % 4 === 2 ? 0x1c1d1f : slide,
+      ry = (i % 2 ? 0.12 : -0.1) + Math.PI;
+    const L = PLC_L(gx, gz, ry);
+    // on its side: slide and frame along the case, the grip raked back below them
+    k.box('metal', gx, 0.89, gz, 0.19, 0.028, 0.032, slide, { ry });
+    let [px, pz] = L(0.01, -0.03);
+    k.box('gloss', px, 0.89, pz, 0.16, 0.026, 0.028, frame, { ry });
+    [px, pz] = L(-0.055, -0.085);
+    k.box('gloss', px, 0.89, pz, 0.046, 0.026, 0.1, frame, { ry: ry + 0.22 });
+    [px, pz] = L(0.02, 0.13);
+    k.box('paint', px, 0.89, pz, 0.07, 0.004, 0.04, 0xf6f3ea, { ry });
+  }
+  PLC_blob(R, x, z, len + 0.5, dep + 0.5, 0.8);
+  PLC_solid(R, x, z, len, dep, 1.2);
+}
 function PLC_barberChair(k, x, z, ry, seatC) {
   const L = PLC_L(x, z, ry);
   const P = (dx, dz) => L(dx, dz);
@@ -1988,6 +2018,98 @@ const PLC_BUILD = {
     return R;
   },
 
+  guns(p) {
+    const R = PLC_room(p, 12, 10, 3.4),
+      k = R.k,
+      hw = 6,
+      hd = 5;
+    PLC_shell(R, {
+      floor: 'concrete',
+      ftile: 2,
+      fc: 0xa8a49b,
+      wc: 0xd8d2c6,
+      wallMk: { b: 'brick' },
+      wallC: { b: 0x9a7d68 },
+      wallTile: { b: 1.4 },
+      wain: { mk: 'panel', c: 0x4a3a2c, h: 1.0, rail: 0x2b211b, railMk: 'wood' },
+      wainSkip: { b: true },
+      skirt: 0x2b211b,
+      ceil: 'ceil',
+      ctile: 1.2,
+      cc: 0xffffff,
+    });
+    PLC_door(R, true);
+    // shop windows with the steel bars every real gun shop has
+    for (const s of [-1, 1]) {
+      PLC_window(R, 'f', s * 3.6, 0.95, 3.0, 1.55, 0x2a2c2e);
+      PLC_wbox(R, 'wood', 'f', s * 3.6, 0, 3.0, 0.95, 0.4, 0x2b211b, 0, { tile: 1 });
+      PLC_solidW(R, 'f', s * 3.6, 3.0, 0.4, 0.95);
+      for (let i = 0; i < 9; i++)
+        PLC_wbox(R, 'metal', 'f', s * 3.6 - 1.4 + i * 0.35, 0.95, 0.025, 1.55, 0.025, 0x2a2c2e, 0.1);
+    }
+    // ceiling strip lights
+    for (const x of [-3.6, 0, 3.6])
+      for (const z of [-2.4, 0.4, 3.0]) {
+        k.box('paint', x, R.H - 0.04, z, 1.4, 0.04, 0.3, 0xf4f4f2);
+        k.box('emit', x, R.H - 0.05, z, 1.3, 0.02, 0.2, 0xf2f6ff);
+      }
+    // behind the counter: long guns stood upright in a walnut rack along the back wall
+    PLC_wbox(R, 'wood', 'b', 0, 1.05, 9.6, 1.55, 0.06, 0x3a2a1e, 0, { tile: 1 });
+    PLC_wbox(R, 'wood', 'b', 0, 1.0, 9.6, 0.07, 0.24, 0x2b211b, 0, { tile: 1 });
+    PLC_wbox(R, 'chrome', 'b', 0, 2.36, 9.6, 0.025, 0.12, 0xb8bec4, 0.06);
+    for (let i = 0; i < 15; i++) {
+      const a = -4.4 + i * 0.63,
+        rifle = i % 3 !== 1,
+        [gx, gz] = PLC_wp(R, 'b', a, 0.13),
+        ry = Math.PI;
+      const stockC = rifle && i % 2 ? 0x1f2022 : 0x6b4428;
+      k.box(rifle && i % 2 ? 'gloss' : 'wood', gx, 1.07, gz, 0.05, 0.36, 0.12, stockC, { ry, tile: 1 });
+      k.box('metal', gx, 1.43, gz, 0.05, 0.26, 0.075, 0x26282b, { ry });
+      if (rifle) k.box('metal', gx, 1.5, gz - 0.07, 0.035, 0.17, 0.05, 0x1c1d1f, { ry, rx: 0.2 });
+      k.box(rifle ? 'gloss' : 'wood', gx, 1.69, gz, 0.048, 0.28, 0.065, rifle ? 0x2a2c2f : 0x6b4428, {
+        ry,
+        tile: 1,
+      });
+      k.box('metal', gx, 1.97, gz, 0.022, rifle ? 0.42 : 0.56, 0.022, 0x3a3d42, { ry });
+      if (rifle && i % 2 === 0) k.box('metal', gx, 1.66, gz + 0.02, 0.04, 0.05, 0.22, 0x1c1d1f, { ry }); // a scope
+    }
+    PLC_solidW(R, 'b', 0, 9.6, 0.3, 2.6);
+    PLC_sign(R, 'b', 0, 2.92, 2.1, p.name, '#26221d', '#ff922b', 'FIREARMS · AMMO · RANGE GEAR');
+    // the glass counter with the handguns, the clerk behind it
+    PLC_gunCase(R, -1.9, 2.3, 3.4);
+    PLC_gunCase(R, 1.9, 2.3, 3.4);
+    PLC_counter(R, 4.6, 2.3, 1.6, 0.66, 0, 'wood', 0x2b211b, 'gloss', 0x1d1f22, 0.3);
+    PLC_clerk(R, 0.2, 3.35, Math.PI);
+    // ammunition on steel shelving down the left wall
+    PLC_wbox(R, 'paint', 'l', -0.4, 0, 6.2, 2.1, 0.04, 0x6a6f73);
+    for (const y of [0.1, 0.55, 1.0, 1.45, 1.9]) {
+      PLC_wbox(R, 'metal', 'l', -0.4, y, 6.2, 0.03, 0.42, 0x8d9296, 0.02);
+      if (y > 1.8) continue;
+      for (let a = -3.3; a < 2.6; a += 0.21) {
+        const [bx, bz] = PLC_wp(R, 'l', a, 0.24),
+          c = [0x2f7d32, 0xb02a2a, 0xd9a21a, 0x1f4e8c, 0x3a3d42][Math.floor(PLC_r() * 5)];
+        k.box('paint', bx, y + 0.03, bz, 0.16, 0.1 + PLC_r() * 0.05, 0.17, c);
+      }
+    }
+    PLC_solidW(R, 'l', -0.4, 6.2, 0.46, 2.1);
+    // paper range targets on the right wall
+    for (const a of [-2.6, -1.2, 0.2]) {
+      PLC_wpic(R, 'paint', 'r', a, 1.75, 0.6, 0.9, 0.012, { c: 0xf4f1e8 });
+      PLC_wpic(R, 'paint', 'r', a, 1.62, 0.34, 0.48, 0.016, { c: 0x26282b });
+      PLC_wpic(R, 'paint', 'r', a, 2.0, 0.17, 0.19, 0.016, { c: 0x26282b });
+      PLC_wpic(R, 'paint', 'r', a, 1.68, 0.12, 0.12, 0.02, { c: 0xd23b2f });
+    }
+    PLC_plant(R, -hw + 0.6, -hd + 0.7, 0.7);
+    PLC_pool(k, -3.8, 1.6, 3.8, 3.0, 0x1c160c);
+    R.counter = { x: R.ox + 0.2, z: R.oz + 1.7 };
+    R.spots = [
+      [-1.9, 1.6],
+      [1.9, 1.6],
+      [4.6, 1.6],
+    ];
+    R.light = { x: 0, z: 0, i: 1.35, dist: 20, decay: 1.1 };
+    return R;
+  },
   jewel(p) {
     const R = PLC_room(p, 12, 10, 3.6),
       k = R.k,
@@ -3128,6 +3250,11 @@ const PLC_TALK = {
   mart: ['Cashier', () => 'Hi. Shout if you need anything.', 'Thanks, have a good one.'],
   diner: ['Server', (n) => `Welcome to ${n}! Order at the counter, hon.`, 'Coming right up!'],
   pizza: ['Pizza chef', () => 'Ciao! Slices are fresh out of the oven.', 'Enjoy, my friend!'],
+  guns: [
+    'Clerk',
+    () => 'Afternoon. Everything behind the counter is for sale. Ask if you want a closer look.',
+    'Keep it safe out there.',
+  ],
   jewel: [
     'Jeweller',
     () => 'Good day. Everything in the cases can be tried on.',
@@ -3420,6 +3547,7 @@ function shopVerb(t) {
       diner: 'Order food',
       pizza: 'Order pizza',
       jewel: 'Browse jewellery',
+      guns: 'Browse weapons',
       cars: 'Browse vehicles',
       boats: 'Browse boats',
       planes: 'Browse aircraft',
@@ -3487,6 +3615,11 @@ const FOOD = {
   ],
 };
 function tabsFor(t) {
+  if (t === 'guns')
+    return [
+      ['guns', 'Weapons'],
+      ['ammo', 'Ammunition'],
+    ];
   if (t === 'clothes')
     return [
       ['top', 'Tops & dresses'],
@@ -3604,6 +3737,22 @@ function shopItems(t, tabKey) {
       swatch: c,
       cat: 'hairCol',
     }));
+  if (tabKey === 'guns')
+    return WPN_LIST.map((id) => ({
+      key: id,
+      name: WPN_DEFS[id].name,
+      price: WPN_DEFS[id].price,
+      gun: true,
+      sub: WPN_DEFS[id].blurb + ' · comes with ' + WPN_DEFS[id].mag * 3 + ' rounds',
+    }));
+  if (tabKey === 'ammo')
+    return WPN_owned().map((id) => ({
+      key: id,
+      name: `${WPN_DEFS[id].name} rounds ×${WPN_DEFS[id].box}`,
+      price: WPN_DEFS[id].boxPrice,
+      ammo: true,
+      sub: `You carry ${WPN_ammo(id)} of ${WPN_DEFS[id].max}`,
+    }));
   if (tabKey === 'cars' || tabKey === 'bikes')
     return SHOP_CARS.filter((id) => (VDEFS[id].kind === 'bike') === (tabKey === 'bikes')).map((id) => ({
       key: id,
@@ -3658,16 +3807,20 @@ function renderShop() {
     const owned = it.cat && it.cat !== 'hairCol' && isOwned(it.cat, it.key);
     const tag = cur
       ? 'Wearing'
-      : it.veh && S.garage.some((g) => g.id === it.key)
+      : it.gun && S.guns.includes(it.key)
         ? 'Owned'
-        : owned && p.type !== 'barber'
+        : it.veh && S.garage.some((g) => g.id === it.key)
           ? 'Owned'
-          : it.price
-            ? money(it.price)
-            : '';
-    h += `<button class="item${sel ? ' on' : ''}" data-k="${esc(it.key)}">${it.swatch !== undefined ? `<i class="sw" style="background:#${it.swatch.toString(16).padStart(6, '0')}"></i>` : ''}<span>${esc(it.name)}${it.veh ? `<small>${esc(vehStats(it.key))}</small>` : ''}</span><b>${esc(tag)}</b></button>`;
+          : owned && p.type !== 'barber'
+            ? 'Owned'
+            : it.price
+              ? money(it.price)
+              : '';
+    h += `<button class="item${sel ? ' on' : ''}" data-k="${esc(it.key)}">${it.swatch !== undefined ? `<i class="sw" style="background:#${it.swatch.toString(16).padStart(6, '0')}"></i>` : ''}<span>${esc(it.name)}${it.veh || it.sub ? `<small>${esc(it.veh ? vehStats(it.key) : it.sub)}</small>` : ''}</span><b>${esc(tag)}</b></button>`;
   }
   h += '</div>';
+  if (tabKey === 'ammo' && !items.length)
+    h += '<p class="sub">Buy a weapon first: its rounds are sold here.</p>';
   const ck = COL_KEY[tabKey];
   if (ck || (tabKey !== 'spray' && SHOP.sel && SHOP.sel.veh)) {
     h += `<div class="cols">${(ck ? CLOTH_COLS : PAINTS).map((c) => `<button class="sw${(ck ? L[ck] : SHOP.col) === c ? ' on' : ''}" data-c="${c}" style="background:#${c.toString(16).padStart(6, '0')}" aria-label="colour"></button>`).join('')}</div>`;
@@ -3782,6 +3935,7 @@ function shopTotal() {
     return any ? n : null;
   }
   if (!SHOP.sel) return null;
+  if (SHOP.sel.gun && S.guns.includes(SHOP.sel.key)) return null; // one of each is plenty
   return SHOP.sel.price;
 }
 function buySel() {
@@ -3825,6 +3979,29 @@ function buySel() {
     return;
   }
   const it = SHOP.sel;
+  if (it.gun || it.ammo) {
+    const id = it.key,
+      d = WPN_DEFS[id];
+    if (it.ammo && WPN_ammo(id) >= d.max) {
+      toast('You cannot carry any more.');
+      sfx('fail');
+      return;
+    }
+    spend(total);
+    if (it.gun) {
+      WPN_give(id, d.mag * 3);
+      WPN_select(id, true);
+      toast(`${d.name} bought, with ${d.mag * 3} rounds. It is in your hand when you step outside.`, 3500);
+    } else {
+      WPN_addAmmo(id, d.box);
+      toast(`+${d.box} rounds (${WPN_ammo(id)} carried).`);
+    }
+    sfx('cash');
+    PLC_say('guns', 'buy');
+    if (typeof onBought === 'function') onBought('guns');
+    renderShop();
+    return;
+  }
   if (it.veh) {
     spend(total);
     const col = SHOP.col !== null ? SHOP.col : pick(PAINTS);

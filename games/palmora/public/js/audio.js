@@ -398,6 +398,41 @@ function sfx(name, dist) {
       }
       break;
     }
+    case 'shot':
+      // a 9 mm: the sharp crack, the low boom behind it and the slap back off the buildings
+      burst('highpass', 2600, 0.05, 0.85 * fall);
+      burst('lowpass', 1100, 0.32, 0.75 * fall, 0, 0, 0, 140);
+      tone('sine', 150, 48, 0.2, 0.5 * fall);
+      if (!PL.indoor && inCity(PL.x, PL.z)) burst('bandpass', 900, 0.45, 0.14 * fall, t + 0.11, 0, 0.7, 300);
+      tone('triangle', rand(3800, 4600), 0, 0.04, 0.02 * fall, t + rand(0.45, 0.6)); // the case lands
+      break;
+    case 'dry':
+      tone('square', 1900, 0, 0.018, 0.05);
+      burst('highpass', 3500, 0.02, 0.12);
+      break;
+    case 'reload':
+      burst('bandpass', 2600, 0.035, 0.22, t + 0.05, 0, 2); // magazine out
+      burst('bandpass', 1700, 0.05, 0.3, t + 0.6, 0, 2); // the new one in
+      burst('highpass', 3000, 0.03, 0.26, t + 1.05); // the slide
+      tone('square', 1100, 0, 0.025, 0.05, t + 1.08);
+      break;
+    case 'draw':
+      burst('bandpass', 1400, 0.12, 0.12, 0, 0, 1.2, 2600);
+      burst('highpass', 3200, 0.025, 0.16, t + 0.12);
+      break;
+    case 'holster':
+      burst('bandpass', 1200, 0.14, 0.1, 0, 0, 1.2, 600);
+      break;
+    case 'hitflesh':
+      burst('lowpass', 500, 0.08, 0.32 * fall);
+      break;
+    case 'ricochet':
+      tone('sine', rand(2200, 2800), rand(900, 1300), 0.14, 0.07 * fall);
+      burst('highpass', 4200, 0.04, 0.22 * fall);
+      break;
+    case 'impact':
+      burst('bandpass', rand(1000, 1500), 0.06, 0.24 * fall, 0, 0, 1.5);
+      break;
     case 'thud':
       burst('lowpass', 260, 0.22, 0.55 * fall);
       tone('sine', 110, 45, 0.22, 0.35 * fall);

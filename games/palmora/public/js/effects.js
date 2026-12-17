@@ -192,6 +192,22 @@ const FX_KIND = {
   // tailpipe puff when a healthy car pulls away: lighter and denser than damage exhaust so it shows on asphalt
   puff: { c: [0.86, 0.86, 0.88], s0: 0.22, s1: 1.2, a: 0.34, g: -0.4, drag: 2.2, life: 0.9, cell: 0, lit: 1 },
   cash: { c: [0.35, 0.85, 0.4], s0: 0.5, s1: 0.5, a: 1, g: 6, drag: 0.5, life: 1.2, cell: 1 },
+  // gunfire: the muzzle flash, a wisp of smoke, the spent brass case, grit off a wall and a hit on someone
+  mflash: { c: [1, 0.8, 0.42], s0: 0.42, s1: 0.18, a: 1, g: 0, drag: 0, life: 0.05, cell: 1, add: 1 },
+  gunsmoke: {
+    c: [0.82, 0.82, 0.82],
+    s0: 0.1,
+    s1: 0.75,
+    a: 0.26,
+    g: -0.3,
+    drag: 3,
+    life: 0.9,
+    cell: 0,
+    lit: 1,
+  },
+  brass: { c: [0.86, 0.66, 0.26], s0: 0.035, s1: 0.035, a: 1, g: 9.8, drag: 0.3, life: 1.1, cell: 3, lit: 1 },
+  chip: { c: [0.72, 0.7, 0.66], s0: 0.1, s1: 0.6, a: 0.55, g: 1.5, drag: 4, life: 0.5, cell: 0, lit: 1 },
+  hit: { c: [0.42, 0.05, 0.04], s0: 0.06, s1: 0.2, a: 0.6, g: 6, drag: 2, life: 0.3, cell: 0, lit: 1 },
 };
 function FX_spawn(K, x, y, z, vx, vy, vz) {
   const p = fxP[fxHead];

@@ -143,7 +143,9 @@
         <div id="moneyPops"></div>
         <div id="wanted"></div>
         <div id="clock"><span id="UI_wx"></span><span id="UI_time"></span></div>
+        <button id="UI_wpn" aria-label="Switch weapon" hidden></button>
       </div>
+      <div id="UI_xh" hidden><i></i><i></i><i></i><i></i></div>
       <div id="topL">
         <button id="tPhone" class="hb" aria-label="Phone" data-ic="phone"></button>
         <button id="tMap" class="hb" aria-label="Map" data-ic="map"></button>
@@ -175,6 +177,7 @@
     <div id="touch" hidden data-mode="none">
       <button id="tAct" class="tb act" data-k="act" hidden>Use</button>
       <div class="cluster">
+        <button class="tb foot gun fire" data-k="fire" data-ic="target"><span>FIRE</span></button>
         <button class="tb car boat gas" data-k="gas"><span>GAS</span></button>
         <button class="tb car boat brake" data-k="brake"><span>BRAKE</span></button>
         <button class="tb plane heli" data-k="up">
@@ -244,6 +247,7 @@
     <script src="js/input.js"></script>
     <script src="js/audio.js"></script>
     <script src="js/player.js"></script>
+    <script src="js/weapons.js"></script>
     <script src="js/places.js"></script>
     <script src="js/missions.js"></script>
     <script src="js/hud.js"></script>

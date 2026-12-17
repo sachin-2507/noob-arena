@@ -58,6 +58,10 @@ const UI_ICONS = {
   bank: 'M3 9.5l9-6 9 6M5.5 10v8M10 10v8M14 10v8M18.5 10v8M3 21h18',
   rico: 'M14.7 3.4a5 5 0 0 0-4.5 6.8L3.4 17a2.2 2.2 0 0 0 3.1 3.1l6.8-6.8a5 5 0 0 0 6.8-4.5l-3.1 3.1-3-1-1-3z',
   wardrobe: 'M5 3h14v18H5zM12 3v18M10 11v2M14 11v2',
+  guns: 'M2.5 6.5h17v4h-17zM6.5 10.5l-1.7 8h4.1l1.2-4.6h3a1.6 1.6 0 0 0 1.6-1.6v-1.8M17.5 6.5V5',
+  pistol: 'M2.5 6.5h17v4h-17zM6.5 10.5l-1.7 8h4.1l1.2-4.6h3a1.6 1.6 0 0 0 1.6-1.6v-1.8M17.5 6.5V5',
+  fist: 'M7 12V8a1.5 1.5 0 0 1 3 0v2.5M10 10V7a1.5 1.5 0 0 1 3 0v3.5M13 10.5V8a1.5 1.5 0 0 1 3 0v3M16 11a1.5 1.5 0 0 1 3 0v3a6.5 6.5 0 0 1-6.5 6.5h-1A5.5 5.5 0 0 1 6 15v-2.5a1.5 1.5 0 0 1 3 0',
+  target: 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M12 7.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9zM12 11.6v.8',
 };
 // colour of each kind of place on the maps
 const UI_BLIP_COL = {
@@ -67,6 +71,7 @@ const UI_BLIP_COL = {
   diner: '#ff8a2a',
   pizza: '#ff8a2a',
   jewel: '#3fc8e8',
+  guns: '#e8590c',
   cars: '#3a7bff',
   boats: '#2a9fd6',
   planes: '#5a6cff',
@@ -87,6 +92,7 @@ const UI_BLIP_NAME = {
   diner: 'Burgers',
   pizza: 'Pizza',
   jewel: 'Jewellery',
+  guns: 'Gun shop',
   cars: 'Car dealer',
   boats: 'Boat sales',
   planes: 'Aircraft',

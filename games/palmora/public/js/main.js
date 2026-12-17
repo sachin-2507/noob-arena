@@ -334,6 +334,7 @@ function goDown(kind, why) {
   sfx(kind === 'BUSTED' ? 'busted' : 'fail');
 }
 function respawn() {
+  WPN_select(null, true);
   const busted = deadKind === 'BUSTED';
   const p = busted ? PLACE.police : PLACE.hospital;
   const fee = Math.min(S.money, Math.round(busted ? 300 + S.money * 0.05 : 150 + S.money * 0.03));
@@ -648,6 +649,7 @@ function playTick(rdt) {
       const r = updatePolice(dt, T, P_INFO);
       if (r === 'busted') goDown('BUSTED', 'The police caught you');
     }
+    updateWeapons(dt);
     updateMission(dt, T);
     updateTaxi(dt, T);
     updateShells(dt, T);

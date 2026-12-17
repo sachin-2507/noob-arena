@@ -511,7 +511,8 @@ function updatePlayer(dt, t) {
     CAM.mode = (CAM.mode + 1) % 4;
     toast('🎥 ' + PLR_CAM_NAMES[CAM.mode], 900);
   }
-  if (IN.pressed.radio) {
+  if (IN.pressed.radio && WPN.cur && PL.state === 'foot') WPN_reload();
+  else if (IN.pressed.radio) {
     SET.radio = (SET.radio + 1) % STATIONS.length;
     saveSettings();
     toast(SET.radio ? '📻 ' + STATIONS[SET.radio].name : '📻 Radio off', 1800);
@@ -755,7 +756,7 @@ function footUpdate(dt, t) {
   if (PL.stamina <= 0.01) PL.tired = true;
   else if (PL.stamina > 0.3) PL.tired = false;
   const spd0 = Math.hypot(PL.vx, PL.vz);
-  const sprint = IN.held.sprint && !PL.tired && ml > 0.3 && !PL.para && !PL.freefall;
+  const sprint = IN.held.sprint && !PL.tired && ml > 0.3 && !PL.para && !PL.freefall && !WPN_aiming();
   if (sprint && spd0 > 1) {
     PL.stamina -= dt * (water ? 0.13 : 0.1);
     PL.restT = 0;
@@ -772,12 +773,15 @@ function footUpdate(dt, t) {
     top *= 0.4;
   }
   if (S.health < 25 && !water) top *= 0.85; // hurt: a slower, heavier step
+  if (WPN_aiming() && !water) top = Math.min(top, 2.5); // gun up: a steady walk
   if (PL.freefall) top = 9;
   // turning: quick when slow, wider arcs at a sprint
   let want = PL.h;
-  if (ml > 0.08) want = Math.atan2(mx, mz);
+  const aimH = water ? null : WPN_faceH(); // gun up: face the aim and walk any way (strafe)
+  if (aimH !== null) want = aimH;
+  else if (ml > 0.08) want = Math.atan2(mx, mz);
   const dh = wrapA(want - PL.h);
-  const maxTurn = water ? 4 : PL.freefall ? 3 : !PL.ground ? 5 : spd0 > 6 ? 7.5 : 12;
+  const maxTurn = aimH !== null ? 18 : water ? 4 : PL.freefall ? 3 : !PL.ground ? 5 : spd0 > 6 ? 7.5 : 12;
   const turn = PL.para ? 0 : clamp(dh * Math.min(1, dt * 14), -maxTurn * dt, maxTurn * dt);
   PL.h = wrapA(PL.h + turn);
   // velocity: ease toward the target; a sharp turn at speed bleeds speed first instead of snapping round
@@ -987,6 +991,7 @@ function footUpdate(dt, t) {
     PLR_arms(P, -2.75, 0.35); // hands up on the toggles
     PLR_pose(P, Math.sin(t * 1.3) * 0.05 - (IN.my || 0) * 0.08, PL.lean * 0.6, 1.5);
   } else PLR_pose(P, PL.pitchLean, PL.lean, 0.9);
+  WPN_pose(P);
   // stepping out of a vehicle: glide from the seat to the kerb
   if (PL.exitT < 1) {
     const k = sstep(0, 1, PL.exitT),
@@ -1159,7 +1164,7 @@ function updateCamera(dt) {
         CAM.pitch += (wantPitch - CAM.pitch) * Math.min(1, dt * 2);
       }
     } else {
-      dist = (PL.indoor ? 3.3 : PL.swim ? 4.6 : 4.2) * mult;
+      dist = (PL.indoor ? 3.3 : PL.swim ? 4.6 : 4.2) * mult * (1 - 0.34 * WPN.zoom);
       if (PL.para) dist = Math.max(dist, 7.5);
       else if (PL.freefall) dist = Math.max(dist, 6);
       hgt = PL.swim ? 0.9 : PL.knock > 0 || dead ? 0.6 : 1.6;
@@ -1218,7 +1223,7 @@ function updateCamera(dt) {
     const pe = Math.min(1.3, pitch + PLR_cam.sq * 0.65 * (v ? 0.5 : 1));
     _cd.set(sgn * Math.sin(yaw) * Math.cos(pe), -Math.sin(pe), sgn * Math.cos(yaw) * Math.cos(pe));
     // over-the-shoulder offset on foot
-    const shoulder = v || PL.para || PL.freefall ? 0 : 0.42 + PLR_cam.sq * 0.2;
+    const shoulder = v || PL.para || PL.freefall ? 0 : 0.42 + PLR_cam.sq * 0.2 + WPN.zoom * 0.18;
     const sx = -Math.cos(yaw) * shoulder * sgn,
       sz = Math.sin(yaw) * shoulder * sgn;
     let cx = T.x - _cd.x * want + sx,
@@ -1253,7 +1258,8 @@ function updateCamera(dt) {
     base +
     clamp((sp - 15) / 50, 0, 1) * 14 +
     (!v && sp > 6 && PL.ground ? 3 : 0) +
-    (PL.freefall ? clamp(-PL.vy / 46, 0, 1) * 9 : 0);
+    (PL.freefall ? clamp(-PL.vy / 46, 0, 1) * 9 : 0) -
+    (v ? 0 : WPN.zoom * 9);
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov += (fov - camera.fov) * Math.min(1, dt * 3);
     projDirty = true;

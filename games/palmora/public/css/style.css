@@ -710,6 +710,116 @@ button.sw:active {
   height: 17px;
   color: #ffd76a;
 }
+/* the weapon in hand (tap to switch) and the crosshair while aiming */
+#UI_wpn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 4px 12px 4px 9px;
+  border: 0;
+  border-radius: 20px;
+  background: rgba(10, 16, 26, 0.45);
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+#UI_wpn[hidden] {
+  display: none;
+}
+#UI_wpn .ic {
+  width: 28px;
+  height: 28px;
+}
+#UI_wpn .am b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+#UI_wpn .am small {
+  font-size: 13px;
+  opacity: 0.75;
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+#UI_wpn .am small::before {
+  content: '/ ';
+}
+#UI_wpn .nm {
+  font-size: 14px;
+  opacity: 0.85;
+}
+#UI_wpn.empty {
+  color: #ff8f8f;
+}
+#UI_xh {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+#UI_xh[hidden] {
+  display: none;
+}
+#UI_xh i {
+  position: absolute;
+  background: #fff;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.85);
+  transition: background 0.1s;
+}
+#UI_xh i:nth-child(1) {
+  left: -1px;
+  top: -12px;
+  width: 2px;
+  height: 7px;
+}
+#UI_xh i:nth-child(2) {
+  left: -1px;
+  top: 5px;
+  width: 2px;
+  height: 7px;
+}
+#UI_xh i:nth-child(3) {
+  left: -12px;
+  top: -1px;
+  width: 7px;
+  height: 2px;
+}
+#UI_xh i:nth-child(4) {
+  left: 5px;
+  top: -1px;
+  width: 7px;
+  height: 2px;
+}
+#UI_xh::after {
+  content: '';
+  position: absolute;
+  left: -1.5px;
+  top: -1.5px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.85);
+}
+#UI_xh.lock::before {
+  content: '';
+  position: absolute;
+  left: -16px;
+  top: -16px;
+  width: 28px;
+  height: 28px;
+  border: 2px solid #ff5a4f;
+  border-radius: 50%;
+}
+#UI_xh.lock i,
+#UI_xh.hit i {
+  background: #ff5a4f;
+}
 #topL {
   position: absolute;
   top: max(10px, var(--st));
@@ -1379,6 +1489,19 @@ body.UI_down #prompt {
 }
 .tb.gas {
   border-color: rgba(125, 255, 161, 0.55);
+}
+.tb.fire {
+  min-width: 76px;
+  height: 76px;
+  border-color: rgba(255, 120, 100, 0.85);
+  background: rgba(110, 22, 12, 0.5);
+}
+.tb.fire .ic {
+  width: 26px;
+  height: 26px;
+}
+#touch:not(.armed) .tb.gun {
+  display: none !important;
 }
 .tb.brake {
   border-color: rgba(255, 110, 110, 0.55);

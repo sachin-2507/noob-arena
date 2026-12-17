@@ -1889,6 +1889,7 @@ function missionActions(list, dt, t) {
   CAB_actions(list);
   MET_actions(list);
   CW_actions(list);
+  DOG_actions(list);
 }
 
 /* ---------------- taxi job ---------------- */

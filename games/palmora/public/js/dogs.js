@@ -59,7 +59,7 @@ function DOG_geos() {
 function DOG_build() {
   DOG.built = true;
   const G = DOG_geos(),
-    n = DOG_N(),
+    n = DOG_N() + 4, // (the walkers' dogs, the rescue pen's and your own)
     mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
   const mk = (geo, k) => {
     const im = new THREE.InstancedMesh(geo, mat, n * k);
@@ -265,59 +265,7 @@ function DOG_update(dt) {
         g.z = hd.z + (lz / ll) * 1.8;
       }
     }
-    g.y = groundAt(g.x, g.z);
-    // the gait: the stride runs with the ground covered (a walk under about 1.8 m/s, a trot over it)
-    const trot = g.sp > 1.8;
-    g.ph = (g.ph + (g.sp * dt) / (trot ? 1.1 : 0.75)) % 1;
-    const amp = clamp(g.sp / 1.2, 0, 1) * (trot ? 0.62 : 0.45);
-    // the head: down to sniff when standing about, up and alert when barking
-    const wantHead = close || down ? -0.35 : g.sp < 0.2 ? 0.55 : 0.05;
-    g.head += (wantHead - g.head) * Math.min(1, dt * 3);
-    g.wag += dt * (close ? 16 : 5);
-    // the whole dog
-    const bob = Math.abs(Math.sin(g.ph * Math.PI * 4)) * 0.018 * amp;
-    DOG_M.compose(DOG_P.set(g.x, g.y + bob, g.z), DOG_Q.setFromEuler(DOG_E.set(0, g.h, 0)), DOG_S);
-    DOG.torso.setMatrixAt(n, DOG_M);
-    DOG.torso.setColorAt(n, g.coat);
-    if (!DOG.lite) {
-      DOG_A.compose(DOG_P.set(...DOG_NECK), DOG_Q.setFromEuler(DOG_E.set(g.head, 0, 0)), DOG_S);
-      DOG.head.setMatrixAt(n, DOG_B.multiplyMatrices(DOG_M, DOG_A));
-      DOG.head.setColorAt(n, g.coat);
-      DOG_A.compose(
-        DOG_P.set(...DOG_TAIL),
-        // carried low and easy on a walk, up and wagging hard when it is pleased to see you
-        DOG_Q.setFromEuler(DOG_E.set(close ? 0.3 : -0.35, Math.sin(g.wag) * (close ? 0.7 : 0.25), 0, 'YXZ')),
-        DOG_S,
-      );
-      DOG.tail.setMatrixAt(n, DOG_B.multiplyMatrices(DOG_M, DOG_A));
-      DOG.tail.setColorAt(n, g.coat);
-    }
-    DOG_HIPS.forEach(([hx, hy, hz, off], k) => {
-      // a walk: each foot in turn (left fore, right hind, right fore, left hind); a trot: the diagonal pairs
-      const o = trot ? (k === 0 || k === 3 ? 0 : 0.5) : off,
-        a = (g.ph + o) * Math.PI * 2,
-        swing = Math.sin(a) * amp,
-        lift = Math.max(0, Math.cos(a)) * amp,
-        fore = k < 2;
-      DOG_A.compose(
-        DOG_P.set(hx, hy, hz),
-        DOG_Q.setFromEuler(DOG_E.set(-swing - (fore ? 0 : 0.18), 0, 0, 'XYZ')),
-        DOG_S,
-      );
-      DOG_B.multiplyMatrices(DOG_M, DOG_A);
-      DOG.up.setMatrixAt(n * 4 + k, DOG_B);
-      DOG.up.setColorAt(n * 4 + k, g.coat);
-      if (DOG.lite) return;
-      // the fore knee (the wrist) folds back as the foot lifts; behind, the thigh angles forward and the leg below
-      // the stifle back to the hock (the dog's Z-shaped hind leg), folding further as the foot comes up
-      DOG_A.compose(
-        DOG_P.set(0, -DOG_UP, 0),
-        DOG_Q.setFromEuler(DOG_E.set(fore ? lift * 1.3 : 0.36 + lift * 0.7, 0, 0)),
-        DOG_S,
-      );
-      DOG.lo.setMatrixAt(n * 4 + k, DOG_B.multiply(DOG_A));
-      DOG.lo.setColorAt(n * 4 + k, g.coat);
-    });
+    DOG_pose(g, n, dt, close, close || down);
     // the lead, from the hand to the collar
     if (g.st !== 'bolt' && !p.gone) {
       const hd = DOG_hand(p, g.side);
@@ -330,9 +278,75 @@ function DOG_update(dt) {
     }
     n++;
   }
+  n = RSC_update(dt, me, n);
+  n = PET_update(dt, me, n);
   for (const m of [DOG.torso, DOG.head, DOG.tail]) if (m) DOG_done(m, n);
   for (const m of [DOG.up, DOG.lo]) if (m) DOG_done(m, n * 4);
   DOG_done(DOG.lead, nl);
+}
+// one dog drawn as instance n: the stride, the head, the tail, and sitting (g.sit 0 to 1). happy: tail up and
+// wagging hard; alert: head up
+function DOG_pose(g, n, dt, happy, alert) {
+  g.y = groundAt(g.x, g.z);
+  // the gait: the stride runs with the ground covered (a walk under about 1.8 m/s, a trot over it, a run at
+  // full stretch over 5)
+  const sit = g.sit || 0,
+    trot = g.sp > 1.8,
+    run = g.sp > 5;
+  g.ph = (g.ph + (g.sp * dt) / (run ? 1.7 : trot ? 1.1 : 0.75)) % 1;
+  const amp = clamp(g.sp / 1.2, 0, 1) * (run ? 0.8 : trot ? 0.62 : 0.45) * (1 - sit);
+  // the head: down to sniff when standing about, up when alert or sitting
+  const wantHead = alert ? -0.35 : g.sp < 0.2 && sit < 0.5 ? 0.55 : 0.05;
+  g.head += (wantHead - g.head) * Math.min(1, dt * 3);
+  g.wag += dt * (happy ? 16 : 5);
+  // the whole dog; sitting, the body tips back about the shoulders until the rump is on the ground
+  const bob = Math.abs(Math.sin(g.ph * Math.PI * 4)) * (run ? 0.04 : 0.018) * amp,
+    pitch = -0.75 * sit;
+  DOG_M.compose(DOG_P.set(g.x, g.y + bob, g.z), DOG_Q.setFromEuler(DOG_E.set(0, g.h, 0)), DOG_S);
+  if (sit > 0.001)
+    DOG_M.multiply(DOG_A.makeTranslation(0, 0.47, 0.24))
+      .multiply(DOG_B.makeRotationX(pitch))
+      .multiply(DOG_A.makeTranslation(0, -0.47, -0.24));
+  DOG.torso.setMatrixAt(n, DOG_M);
+  DOG.torso.setColorAt(n, g.coat);
+  if (!DOG.lite) {
+    DOG_A.compose(DOG_P.set(...DOG_NECK), DOG_Q.setFromEuler(DOG_E.set(g.head - pitch * 0.85, 0, 0)), DOG_S);
+    DOG.head.setMatrixAt(n, DOG_B.multiplyMatrices(DOG_M, DOG_A));
+    DOG.head.setColorAt(n, g.coat);
+    DOG_A.compose(
+      DOG_P.set(...DOG_TAIL),
+      // carried low and easy on a walk, up and wagging hard when it is pleased to see you, swept along the
+      // ground when it sits
+      DOG_Q.setFromEuler(
+        DOG_E.set((happy ? 0.3 : -0.35) - pitch * 0.7, Math.sin(g.wag) * (happy ? 0.7 : 0.25), 0, 'YXZ'),
+      ),
+      DOG_S,
+    );
+    DOG.tail.setMatrixAt(n, DOG_B.multiplyMatrices(DOG_M, DOG_A));
+    DOG.tail.setColorAt(n, g.coat);
+  }
+  DOG_HIPS.forEach(([hx, hy, hz, off], k) => {
+    // a walk: each foot in turn (left fore, right hind, right fore, left hind); a trot: the diagonal pairs; a
+    // run: the forelegs together, then the hind
+    const o = run ? (k < 2 ? 0 : 0.5) : trot ? (k === 0 || k === 3 ? 0 : 0.5) : off,
+      a = (g.ph + o) * Math.PI * 2,
+      swing = Math.sin(a) * amp,
+      lift = Math.max(0, Math.cos(a)) * amp,
+      fore = k < 2;
+    // sitting: the forelegs stay upright, the thighs lie forward along the ground and the hocks back under
+    const upX = fore ? -swing - pitch : (-swing - 0.18) * (1 - sit) + (DOG.lite ? -0.56 : -0.6) * sit;
+    DOG_A.compose(DOG_P.set(hx, hy, hz), DOG_Q.setFromEuler(DOG_E.set(upX, 0, 0, 'XYZ')), DOG_S);
+    DOG_B.multiplyMatrices(DOG_M, DOG_A);
+    DOG.up.setMatrixAt(n * 4 + k, DOG_B);
+    DOG.up.setColorAt(n * 4 + k, g.coat);
+    if (DOG.lite) return;
+    // the fore knee (the wrist) folds back as the foot lifts; behind, the thigh angles forward and the leg below
+    // the stifle back to the hock (the dog's Z-shaped hind leg), folding further as the foot comes up
+    const loX = fore ? lift * 1.3 : (0.36 + lift * 0.7) * (1 - sit) + 2.8 * sit;
+    DOG_A.compose(DOG_P.set(0, -DOG_UP, 0), DOG_Q.setFromEuler(DOG_E.set(loX, 0, 0)), DOG_S);
+    DOG.lo.setMatrixAt(n * 4 + k, DOG_B.multiply(DOG_A));
+    DOG.lo.setColorAt(n * 4 + k, g.coat);
+  });
 }
 function DOG_done(m, k) {
   m.count = k;
@@ -341,4 +355,501 @@ function DOG_done(m, k) {
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
+}
+
+/* ================= Palm Paws Rescue, and a dog of your own =================
+   A pop-up adoption stand on the grass by the park's north path: a canopy with the rescue's banner on the valance,
+   a table with leaflets, a chalkboard sign and a wire pen with two dogs in it, each with a name. Adopt one and it
+   is yours: it trots at your side (off the lead), sits when you stop, rides along in whatever you drive and hops
+   out with you, waits at the door while you're inside, stays when told and comes when called, and goes for
+   anyone squaring up to you or holding you up. It is in the save */
+const RSC = { x: -9.5, z: -107, built: false, pen: [], px: -9.7, pz: -110.6 };
+const RSC_FEE = 250;
+const PET_NAMES = [
+  'Biscuit',
+  'Rocky',
+  'Luna',
+  'Maple',
+  'Bruno',
+  'Pepper',
+  'Sunny',
+  'Koda',
+  'Bella',
+  'Milo',
+  'Scout',
+  'Hazel',
+];
+PLACES.push({
+  id: 'rescue',
+  type: 'rescue',
+  name: 'Palm Paws Rescue',
+  i: 7,
+  j: 5,
+  special: 'rescue',
+  door: { x: RSC.x + 2.3, z: RSC.z },
+});
+PLACE.rescue = PLACES[PLACES.length - 1];
+const PET = { g: null, stay: false, petT: 0, healT: 0, biteT: 0, stuck: 0 };
+
+function DOG_make(x, z, coat) {
+  return {
+    o: null,
+    x,
+    z,
+    y: groundAt(x, z),
+    h: Math.random() * Math.PI * 2,
+    sp: 0,
+    ph: Math.random(),
+    coat: new THREE.Color(coat),
+    st: 'walk',
+    t: 0,
+    bark: rand(1, 3),
+    wag: 0,
+    head: 0,
+    side: 1,
+    loose: 0,
+    sit: 0,
+  };
+}
+// a dog can stand here: on land, not inside a wall or a car
+function DOG_free(x, z) {
+  if (!isLandXZ(x, z)) return false;
+  for (const c of colsNear(x, z, 1)) {
+    if ((c.y0 || 0) > groundAt(x, z) + 0.5 || c.y1 < groundAt(x, z) + 0.2) continue;
+    if (
+      c.cx !== undefined
+        ? d2(c.cx, c.cz, x, z) < (c.r + 0.25) ** 2
+        : x > c.x0 - 0.25 && x < c.x1 + 0.25 && z > c.z0 - 0.25 && z < c.z1 + 0.25
+    )
+      return false;
+  }
+  for (const v of VEHICLES) if (d2(v.pos.x, v.pos.z, x, z) < (v.radius || 2) ** 2) return false;
+  return true;
+}
+
+function RSC_tex() {
+  // the banner on the front valance above, and below it the chalkboard's face
+  return canvasTex(512, 256, (g, w) => {
+    g.fillStyle = '#17877c';
+    g.fillRect(0, 0, w, 128);
+    g.fillStyle = '#f4efe2';
+    g.fillRect(0, 6, w, 5);
+    g.fillRect(0, 117, w, 5);
+    // (the name fitted between the paw print and the right-hand edge)
+    let fs = 50;
+    g.font = `800 ${fs}px "Trebuchet MS", "Segoe UI", sans-serif`;
+    while (g.measureText('PALM PAWS RESCUE').width > 392 && fs > 24)
+      g.font = `800 ${(fs -= 2)}px "Trebuchet MS", "Segoe UI", sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('PALM PAWS RESCUE', 300, 54);
+    g.font = '600 21px "Trebuchet MS", "Segoe UI", sans-serif';
+    g.fillText('adopt  ·  foster  ·  donate', 300, 96);
+    // a paw print
+    const paw = (x, y, s) => {
+      g.beginPath();
+      g.ellipse(x, y + 6 * s, 10 * s, 8 * s, 0, 0, Math.PI * 2);
+      for (const [dx, dy] of [
+        [-11, -7],
+        [-4, -14],
+        [4, -14],
+        [11, -7],
+      ])
+        g.ellipse(x + dx * s, y + dy * s, 3.6 * s, 4.6 * s, 0, 0, Math.PI * 2);
+      g.fill();
+    };
+    paw(46, 62, 1.6);
+    // the chalkboard: dark slate in a wood frame, chalk lettering and a heart
+    g.fillStyle = '#7a5532';
+    g.fillRect(0, 128, 256, 128);
+    g.fillStyle = '#26302c';
+    g.fillRect(10, 138, 236, 108);
+    g.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let i = 0; i < 30; i++) g.fillRect(14 + ((i * 53) % 220), 142 + ((i * 31) % 96), 18, 2);
+    g.fillStyle = '#f1efe6';
+    g.font = '700 38px "Segoe Print", "Comic Sans MS", cursive';
+    g.fillText('ADOPT ME', 128, 172);
+    g.font = '600 22px "Segoe Print", "Comic Sans MS", cursive';
+    g.fillStyle = '#f7d36a';
+    g.fillText('fee $250 · vet checked', 128, 210);
+    g.fillStyle = '#ef6f8e';
+    g.beginPath();
+    g.moveTo(128, 240);
+    g.bezierCurveTo(108, 226, 112, 214, 122, 216);
+    g.bezierCurveTo(126, 217, 128, 221, 128, 223);
+    g.bezierCurveTo(128, 221, 130, 217, 134, 216);
+    g.bezierCurveTo(144, 214, 148, 226, 128, 240);
+    g.fill();
+    // the back of the chalkboard
+    g.fillStyle = '#6b4a2b';
+    g.fillRect(256, 128, 256, 128);
+  });
+}
+function RSC_build() {
+  RSC.built = true;
+  const B = VH_geo(),
+    X = RSC.x,
+    Z = RSC.z,
+    y0 = CURB,
+    ALU = 0xc4c8cd,
+    TEAL = 0x17877c,
+    CREAM = 0xf1ede2,
+    WIRE = 0x8f969c;
+  // the canopy, a 3 m pop-up gazebo: four legs with foot plates and sandbag weights, the scissor frame under the
+  // roof, a peaked roof in the rescue's teal and a valance all round
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) {
+      VH_box(B, ALU, 0.04, 2.25, 0.04, X + sx * 1.45, y0 + 1.125, Z + sz * 1.45);
+      VH_box(B, 0x6d6e6a, 0.18, 0.02, 0.18, X + sx * 1.45, y0 + 0.01, Z + sz * 1.45);
+      VH_ell(B, 0x4f5a3c, 0.13, 0.08, 0.2, X + sx * 1.45 - sx * 0.12, y0 + 0.08, Z + sz * 1.45, 0, 0, 0, 8);
+    }
+  for (const s of [-1, 1]) {
+    VH_box(B, ALU, 2.9, 0.03, 0.03, X, y0 + 2.2, Z + s * 1.45);
+    VH_box(B, ALU, 0.03, 0.03, 2.9, X + s * 1.45, y0 + 2.2, Z);
+    VH_box(B, ALU, 4.05, 0.025, 0.025, X, y0 + 2.26, Z, 0, Math.PI / 4 + (s > 0 ? Math.PI / 2 : 0), 0);
+  }
+  VH_cyl(B, TEAL, 0.02, 2.2, 0.62, X, y0 + 2.6, Z, 0, Math.PI / 4, 0, 4);
+  VH_cyl(B, CREAM, 0.06, 0.06, 0.12, X, y0 + 2.94, Z, 0, 0, 0, 8);
+  for (const s of [-1, 1]) {
+    VH_box(B, TEAL, 3.1, 0.24, 0.02, X, y0 + 2.12, Z + s * 1.55);
+    if (s < 0) VH_box(B, TEAL, 0.02, 0.24, 3.1, X + s * 1.55, y0 + 2.12, Z);
+  }
+  // the folding table under it with a teal cloth hanging to the grass at the front, leaflets, a donation jar and
+  // a water bowl and a bag of food by the leg
+  VH_box(B, 0xe9e9e4, 0.7, 0.035, 1.8, X + 0.55, y0 + 0.74, Z);
+  VH_box(B, TEAL, 0.72, 0.02, 1.82, X + 0.55, y0 + 0.765, Z);
+  VH_box(B, TEAL, 0.02, 0.7, 1.82, X + 0.91, y0 + 0.42, Z);
+  for (const s of [-1, 1])
+    VH_box(B, 0x8a8d90, 0.6, 0.03, 0.03, X + 0.45, y0 + 0.36, Z + s * 0.8, 0, 0, s * 0.95);
+  for (let i = 0; i < 5; i++)
+    VH_box(
+      B,
+      [0xffffff, 0xf3d36b, 0xf6a6b8, 0xffffff, 0xb8e0d8][i],
+      0.21,
+      0.01,
+      0.15,
+      X + 0.62 - (i % 2) * 0.05,
+      y0 + 0.785 + i * 0.006,
+      Z + 0.55 + (i % 3) * 0.04,
+      0,
+      i * 0.2,
+      0,
+    );
+  VH_cyl(B, 0xd9e7ea, 0.07, 0.065, 0.17, X + 0.6, y0 + 0.87, Z - 0.35, 0, 0, 0, 10);
+  VH_cyl(B, 0xb03a2e, 0.073, 0.073, 0.03, X + 0.6, y0 + 0.97, Z - 0.35, 0, 0, 0, 10);
+  VH_cyl(B, 0xb9bec4, 0.17, 0.13, 0.07, X + 1.25, y0 + 0.035, Z - 1.05, 0, 0, 0, 14);
+  VH_cyl(B, 0x7fb7d6, 0.15, 0.15, 0.01, X + 1.25, y0 + 0.06, Z - 1.05, 0, 0, 0, 14);
+  VH_box(B, 0xc9622d, 0.36, 0.55, 0.18, X - 0.5, y0 + 0.275, Z + 1.05, 0.08, 0.3, 0);
+  // the pen: a wire panel run on all four sides, posts at the corners and the middles, a top and bottom rail
+  const PX = RSC.px,
+    PZ = RSC.pz,
+    hx = 1.3,
+    hz = 1.0,
+    ph = 0.76;
+  for (const s of [-1, 1]) {
+    for (const y of [0.05, ph]) {
+      VH_box(B, WIRE, hx * 2, 0.025, 0.025, PX, y0 + y, PZ + s * hz);
+      VH_box(B, WIRE, 0.025, 0.025, hz * 2, PX + s * hx, y0 + y, PZ);
+    }
+    for (const t of [-1, 0, 1]) {
+      VH_box(B, 0x6f767c, 0.035, ph, 0.035, PX + t * hx, y0 + ph / 2, PZ + s * hz);
+      VH_box(B, 0x6f767c, 0.035, ph, 0.035, PX + s * hx, y0 + ph / 2, PZ + t * hz);
+    }
+    for (let k = 1; k < 16; k++)
+      VH_box(B, WIRE, 0.01, ph, 0.01, PX - hx + (k * hx * 2) / 16, y0 + ph / 2, PZ + s * hz);
+    for (let k = 1; k < 12; k++)
+      VH_box(B, WIRE, 0.01, ph, 0.01, PX + s * hx, y0 + ph / 2, PZ - hz + (k * hz * 2) / 12);
+    VH_box(B, WIRE, hx * 2, 0.012, 0.012, PX, y0 + ph * 0.5, PZ + s * hz);
+    VH_box(B, WIRE, 0.012, 0.012, hz * 2, PX + s * hx, y0 + ph * 0.5, PZ);
+  }
+  // in the pen: a round bed, a water bowl and a rope toy
+  VH_cyl(B, 0x6a4f8c, 0.42, 0.45, 0.12, PX - 0.7, y0 + 0.06, PZ - 0.5, 0, 0, 0, 16);
+  VH_cyl(B, 0xa898c2, 0.33, 0.33, 0.05, PX - 0.7, y0 + 0.1, PZ - 0.5, 0, 0, 0, 16);
+  VH_cyl(B, 0xb9bec4, 0.13, 0.1, 0.06, PX + 0.95, y0 + 0.03, PZ + 0.7, 0, 0, 0, 12);
+  VH_cyl(B, 0xe7c25a, 0.025, 0.025, 0.3, PX + 0.3, y0 + 0.03, PZ + 0.5, 0, 0.6, Math.PI / 2, 6);
+  // the chalkboard's A-frame legs
+  const AX = X + 2.1,
+    AZ = Z + 1.0;
+  for (const s of [-1, 1]) VH_box(B, 0x6b4a2b, 0.04, 0.95, 0.6, AX + s * 0.16, y0 + 0.47, AZ, 0, 0, s * 0.17);
+  const geo = VH_build(B),
+    m = new THREE.Mesh(
+      geo,
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05 }),
+    );
+  m.castShadow = m.receiveShadow = Q().shadows;
+  WORLD.add(m);
+  // the printed parts: the banner across the front valance (it faces the path, +x) and the chalkboard
+  const quad = (w, h, u0, v0, u1, v1) => {
+    const q = new THREE.PlaneGeometry(w, h),
+      uv = q.attributes.uv;
+    uv.setXY(0, u0, v1);
+    uv.setXY(1, u1, v1);
+    uv.setXY(2, u0, v0);
+    uv.setXY(3, u1, v0);
+    return q;
+  };
+  const tx = new THREE.Mesh(
+    mergeGeos([
+      quad(3.1, 0.24, 0, 0.5, 1, 1)
+        .rotateY(Math.PI / 2)
+        .translate(X + 1.565, y0 + 2.12, Z),
+      quad(0.62, 0.31, 0, 0, 0.5, 0.5)
+        .rotateY(Math.PI / 2)
+        .rotateZ(0.17)
+        .translate(AX + 0.185, y0 + 0.55, AZ),
+    ]),
+    new THREE.MeshStandardMaterial({ map: RSC_tex(), roughness: 0.85 }),
+  );
+  WORLD.add(tx);
+  // what you bump into: the table, the pen, the canopy legs and the sign
+  addCol({ x0: X + 0.18, x1: X + 0.92, z0: Z - 0.92, z1: Z + 0.92, y0: y0 - 0.2, y1: y0 + 0.8 });
+  addCol({ x0: PX - hx, x1: PX + hx, z0: PZ - hz, z1: PZ + hz, y0: y0 - 0.2, y1: y0 + ph });
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      addCol({ cx: X + sx * 1.45, cz: Z + sz * 1.45, r: 0.08, y0: y0 - 0.2, y1: y0 + 2.3 }, true);
+  addCol({ cx: AX, cz: AZ, r: 0.35, y0: y0 - 0.2, y1: y0 + 0.95 }, true);
+  for (let k = 0; k < 2; k++) RSC_newDog();
+}
+function RSC_newDog() {
+  const used = new Set(RSC.pen.map((g) => g.name));
+  if (S.pet) used.add(S.pet.name);
+  const names = PET_NAMES.filter((n) => !used.has(n));
+  const g = DOG_make(
+    RSC.px + rand(-0.7, 0.7),
+    RSC.pz + rand(-0.4, 0.4),
+    DOG_COATS[Math.floor(Math.random() * DOG_COATS.length)],
+  );
+  g.name = names[Math.floor(Math.random() * names.length)];
+  g.wt = rand(0, 3);
+  RSC.pen.push(g);
+}
+function RSC_update(dt, me, n) {
+  const d = Math.hypot(me.x - RSC.px, me.z - RSC.pz);
+  if (d > 230) return n;
+  if (!RSC.built) RSC_build();
+  if (RSC.pen.length < 2 && d > 45) RSC_newDog(); // (a new arrival, while you're away)
+  const near = PL.state === 'foot' && !PL.indoor && d < 7;
+  for (const g of RSC.pen) {
+    // pottering about the pen: a few steps, a sit, a look round; when you come over, sitting up and wagging
+    if ((g.wt -= dt) <= 0) {
+      g.wt = rand(3, 8);
+      g.wantSit = Math.random() < (near ? 0.6 : 0.45);
+      g.tx = RSC.px + rand(-0.85, 0.85);
+      g.tz = RSC.pz + rand(-0.55, 0.55);
+    }
+    const dx = (g.tx ?? g.x) - g.x,
+      dz = (g.tz ?? g.z) - g.z,
+      dist = Math.hypot(dx, dz);
+    let want = 0;
+    if (!g.wantSit && dist > 0.1) {
+      want = Math.min(1.1, dist * 1.5);
+      g.h += wrapA(Math.atan2(dx, dz) - g.h) * Math.min(1, dt * 5);
+    } else if (near) g.h += wrapA(Math.atan2(me.x - g.x, me.z - g.z) - g.h) * Math.min(1, dt * 3);
+    g.sp += clamp(want - g.sp, -dt * 6, dt * 4);
+    const st = Math.min(g.sp * dt, dist);
+    g.x = clamp(g.x + Math.sin(g.h) * st, RSC.px - 0.95, RSC.px + 0.95);
+    g.z = clamp(g.z + Math.cos(g.h) * st, RSC.pz - 0.65, RSC.pz + 0.65);
+    g.sit += clamp((g.wantSit && g.sp < 0.25 ? 1 : 0) - g.sit, -dt * 3, dt * 2);
+    if (near && (g.bark -= dt) <= 0) {
+      g.bark = rand(3, 7);
+      sfx('bark', d);
+    }
+    DOG_pose(g, n++, dt, near, near);
+  }
+  return n;
+}
+function RSC_adopt(g) {
+  if (S.pet || !RSC.pen.includes(g)) return;
+  if (!spend(RSC_FEE)) return toast(`The adoption fee is ${money(RSC_FEE)}.`);
+  RSC.pen.splice(RSC.pen.indexOf(g), 1);
+  S.pet = { name: g.name, coat: g.coat.getHex() };
+  PET.g = g;
+  PET.stay = false;
+  g.wantSit = false;
+  // over the side of the pen to you
+  const me = playerXYZ();
+  g.x = me.x + (RSC.px - me.x) * 0.35;
+  g.z = me.z + (RSC.pz - me.z) * 0.35;
+  sfx('bark', 1);
+  toast(`${g.name} is yours! ${g.name} goes where you go, and rides along when you drive.`, 4200);
+  writeSave();
+}
+function RSC_rehome() {
+  if (!S.pet) return;
+  const g = PET.g;
+  toast(`${S.pet.name} is back with Palm Paws, and will find a good home.`, 3200);
+  S.pet = null;
+  PET.g = null;
+  if (g && RSC.pen.length < 3) {
+    g.x = RSC.px;
+    g.z = RSC.pz;
+    g.sit = 0;
+    g.hide = false;
+    g.wt = 0;
+    RSC.pen.push(g);
+  }
+  writeSave();
+}
+
+function PET_update(dt, me, n) {
+  if (!S.pet) return n;
+  let g = PET.g;
+  if (!g) {
+    g = PET.g = DOG_make(me.x, me.z, S.pet.coat);
+    g.name = S.pet.name;
+    g.hide = true;
+  }
+  g.t += dt;
+  PET.biteT -= dt;
+  const foot = PL.state === 'foot' && !PL.indoor,
+    gap = Math.hypot(g.x - me.x, g.z - me.z);
+  if (PET.stay) {
+    // told to stay: it sits where it was, watching for you
+    if (gap > 220) return n;
+    g.sp = Math.max(0, g.sp - dt * 8);
+    g.sit += clamp(1 - g.sit, 0, dt * 2);
+    if (foot && gap < 30) g.h += wrapA(Math.atan2(me.x - g.x, me.z - g.z) - g.h) * Math.min(1, dt * 2);
+    DOG_pose(g, n, dt, foot && gap < 4, true);
+    return n + 1;
+  }
+  if (!foot) {
+    // in the car with you, or waiting by the door while you're inside
+    if (!g.hide && PL.veh && gap < 30) g.inCar = true;
+    g.hide = true;
+    g.sp = 0;
+    return n;
+  }
+  const fx = Math.sin(PL.h),
+    fz = Math.cos(PL.h),
+    lx = Math.cos(PL.h),
+    lz = -Math.sin(PL.h);
+  if (g.hide || gap > 45) {
+    // out with you: at your side (the left, or the right if that's a wall), or catching you up
+    let x = me.x + lx * 1.1 - fx * 0.3,
+      z = me.z + lz * 1.1 - fz * 0.3;
+    if (!DOG_free(x, z)) {
+      x = me.x - lx * 1.1 - fx * 0.3;
+      z = me.z - lz * 1.1 - fz * 0.3;
+    }
+    if (!DOG_free(x, z)) {
+      x = me.x - fx * 1.0;
+      z = me.z - fz * 1.0;
+    }
+    // (nowhere to stand by you, in the sea say: it waits where it is, or in the car)
+    if (!DOG_free(x, z)) {
+      if (g.hide) return n;
+      x = g.x;
+      z = g.z;
+    }
+    g.x = x;
+    g.z = z;
+    g.h = PL.h;
+    g.sp = 0;
+    g.sit = 0;
+    if (g.inCar) sfx('bark', 2);
+    g.hide = g.inCar = false;
+  }
+  // someone after you (squared up for a fight, or holding you up): it goes for them, and pulls them down
+  let foe = null,
+    fd = 14;
+  if (PET.biteT <= 0)
+    for (const p of PEDS) {
+      if (p.gone || p.dead || !(p.state === 'fight' || (p.mug && p.state === 'mug'))) continue;
+      const d = Math.hypot(p.x - me.x, p.z - me.z);
+      if (d < fd) {
+        fd = d;
+        foe = p;
+      }
+    }
+  let tx, tz, want;
+  if (foe) {
+    tx = foe.x;
+    tz = foe.z;
+    want = 9.5;
+    if ((g.bark -= dt) <= 0) {
+      g.bark = rand(0.5, 0.9);
+      sfx('bark', gap);
+    }
+    if (Math.hypot(foe.x - g.x, foe.z - g.z) < 0.95) {
+      const a = Math.atan2(foe.x - g.x, foe.z - g.z);
+      knockPed(foe, Math.sin(a) * 1.6, Math.cos(a) * 1.6, 1);
+      foe.vy = 0.9;
+      PET.biteT = 5;
+      toast(`${g.name} sees them off!`, 1800);
+    }
+  } else {
+    // at your side a little ahead on the left; sitting when you stand about, up and trotting when you go
+    tx = me.x + fx * 0.35 + lx * 1.1;
+    tz = me.z + fz * 0.35 + lz * 1.1;
+    const d = Math.hypot(tx - g.x, tz - g.z);
+    want = d < 0.35 ? 0 : clamp(d * 2.6, 0, 9.5);
+    if (!isLandXZ(tx, tz)) want = 0; // (it waits on the shore while you swim)
+  }
+  // a car coming at it on the pavement: out of the way
+  for (const v of VEHICLES)
+    if (v !== PL.veh && v.speed > 4 && d2(v.pos.x, v.pos.z, g.x, g.z) < 25) {
+      tx = g.x + (g.x - v.pos.x);
+      tz = g.z + (g.z - v.pos.z);
+      want = 6;
+      break;
+    }
+  const dx = tx - g.x,
+    dz = tz - g.z,
+    dist = Math.hypot(dx, dz);
+  if (dist > 0.05 && want > 0) g.h += wrapA(Math.atan2(dx, dz) - g.h) * Math.min(1, dt * 7);
+  else if (PET.petT > 0 || dist < 0.6)
+    g.h += wrapA(Math.atan2(me.x - g.x, me.z - g.z) - g.h) * Math.min(1, dt * 3);
+  g.sp += clamp((dist > 0.15 ? want : 0) - g.sp, -dt * 10, dt * 8);
+  const step = Math.min(g.sp * dt, dist),
+    nx = g.x + Math.sin(g.h) * step,
+    nz = g.z + Math.cos(g.h) * step;
+  if (step > 0 && DOG_free(nx, nz)) {
+    g.x = nx;
+    g.z = nz;
+    PET.stuck = 0;
+  } else if (step > 0 && (PET.stuck += dt) > 1.2 && gap > 5) {
+    g.hide = true; // (blocked by a wall: it finds its way round and catches you up)
+    PET.stuck = 0;
+  }
+  // sitting: being made a fuss of, or when you've stood still a while
+  PET.petT -= dt;
+  g.idle = g.sp < 0.2 && !foe ? (g.idle || 0) + dt : 0;
+  g.sit += clamp((PET.petT > 0 || g.idle > 2.5 ? 1 : 0) - g.sit, -dt * 4, dt * 2);
+  DOG_pose(g, n, dt, PET.petT > 0 || (g.sp > 0.5 && !foe), !!foe || PET.petT > 0);
+  return n + 1;
+}
+
+function DOG_actions(list) {
+  if (PL.state !== 'foot' || PL.indoor) return;
+  const me = playerXYZ();
+  if (RSC.built && d2(me.x, me.z, RSC.px, RSC.pz) < 3.4 * 3.4) {
+    if (!S.pet)
+      for (const g of RSC.pen)
+        list.push({ label: `Adopt ${g.name} · ${money(RSC_FEE)}`, run: () => RSC_adopt(g), pri: 3 });
+    else list.push({ label: `Bring ${S.pet.name} back to the rescue`, run: RSC_rehome, pri: 1 });
+  }
+  const g = PET.g;
+  if (!S.pet || !g) return;
+  const d = Math.hypot(g.x - me.x, g.z - me.z);
+  if (PET.stay) {
+    if (d < 120) list.push({ label: `Call ${g.name}`, run: PET_call, pri: 2 });
+    return;
+  }
+  if (g.hide) return;
+  if (d < 2.2) list.push({ label: `Pet ${g.name}`, run: PET_pet, pri: 2 });
+  if (d < 8)
+    list.push({ label: `Tell ${g.name} to stay`, run: () => ((PET.stay = true), sfx('bark', 2)), pri: 1 });
+}
+function PET_pet() {
+  PET.petT = 2.6;
+  sfx('bark', 3);
+  // a minute with a dog does you good
+  if (PET.healT < S.time * 60 + S.day * 1440 - 30 && S.health < 100) {
+    S.health = Math.min(100, S.health + 8);
+    PET.healT = S.time * 60 + S.day * 1440;
+  }
+}
+function PET_call() {
+  PET.stay = false;
+  sfx('bark', 3);
 }

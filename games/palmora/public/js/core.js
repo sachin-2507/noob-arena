@@ -123,6 +123,7 @@ function newSave() {
     guns: [],
     ammo: {},
     armour: 0,
+    pet: null, // your dog, from Palm Paws Rescue: { name, coat }
     stats: {
       driven: 0,
       flown: 0,
@@ -187,6 +188,14 @@ function cleanSave(d) {
   if (isObj(d.ammo))
     for (const id of f.guns) f.ammo[id] = Math.floor(num(d.ammo[id], 0, WPN_DEFS[id].max, 0));
   if (isObj(d.stats)) for (const k of Object.keys(f.stats)) f.stats[k] = num(d.stats[k], 0, 1e12, 0);
+  if (
+    isObj(d.pet) &&
+    typeof d.pet.name === 'string' &&
+    d.pet.name &&
+    typeof d.pet.coat === 'number' &&
+    isFinite(d.pet.coat)
+  )
+    f.pet = { name: d.pet.name.slice(0, 16), coat: Math.floor(Math.abs(d.pet.coat)) % 0x1000000 };
   return f;
 }
 function loadGame() {

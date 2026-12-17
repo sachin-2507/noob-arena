@@ -475,15 +475,182 @@ const JAWG = () =>
     }
     return shapedSphere(g);
   });
-const HAIRCAPG = () =>
-  geo('haircap', () => {
-    const g = new THREE.SphereGeometry(1, 28, 18);
-    const pos = g.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const z = pos.getZ(i),
-        cut = -0.5 + 0.95 * ((z + 1) / 2);
-      if (pos.getY(i) < cut) pos.setY(i, cut);
+/* Hair after real hair. Each style's base is a shell grown on the head (the shaped head, so it fits the jaw and
+   nape): it starts at a real hairline (forehead, temples, sideburns in front of the ear, over the ear, down
+   behind it to the nape), thins to nothing at that edge as real hair does, and is fullest on top. It was one
+   cap 1.2 cm thick all round, cut by a slanted plane, with cones for every fringe, sideburn and tuft.
+   Hairlines: for each angle round from the front (degrees), the lowest point the hair reaches (unit head
+   height: 1 is the crown, 0 the eyes' level) */
+const HAIR_LINE = {
+  std: HEAD_curve([
+    [0, 0.5],
+    [26, 0.47],
+    [50, 0.38],
+    [68, 0.18],
+    [77, -0.12],
+    [86, -0.18],
+    [92, 0.1],
+    [112, 0.08],
+    [124, -0.2],
+    [150, -0.42],
+    [180, -0.48],
+  ]),
+  // a bob: bangs cut straight above the brows, and the hair down over the ears to the jaw all round
+  bangs: HEAD_curve([
+    [0, 0.21],
+    [30, 0.2],
+    [52, 0.12],
+    [66, -0.25],
+    [80, -0.84],
+    [180, -0.86],
+  ]),
+  // long hair parted in the middle: the forehead shows, the hair falls over the temples and the ears
+  long: HEAD_curve([
+    [0, 0.5],
+    [22, 0.44],
+    [44, 0.2],
+    [64, -0.35],
+    [84, -0.84],
+    [180, -0.86],
+  ]),
+};
+const HAIR_SHELLS = {
+  buzz: { line: 'std', top: 0.004, edgeF: 0.002, edgeS: 0.0015 },
+  short: { line: 'std', top: 0.024, edgeF: 0.01, edgeS: 0.003, lift: 0.009, comb: 0.0025, seg: [56, 30] },
+  tight: { line: 'std', top: 0.008, edgeF: 0.004, edgeS: 0.002, comb: 0.0012, seg: [44, 26] }, // pulled into a tie
+  spiky: { line: 'std', top: 0.014, edgeF: 0.007, edgeS: 0.003, comb: 0.002, seg: [48, 26] },
+  curly: { line: 'std', top: 0.022, edgeF: 0.012, edgeS: 0.006, noise: 0.024, nf: 140, seg: [72, 44] },
+  bob: { line: 'bangs', top: 0.016, edgeF: 0.007, edgeS: 0.009, hang: 0.014, comb: 0.002, seg: [48, 28] },
+  long: { line: 'long', top: 0.014, edgeF: 0.005, edgeS: 0.007, hang: 0.011, comb: 0.002, seg: [48, 28] },
+};
+// cheap smooth noise for curls: three crossed waves
+const HAIR_noise = (x, y, z) =>
+  Math.sin(x * 1.7 + Math.sin(y * 2.3)) * Math.sin(y * 1.9 + z * 1.3) * Math.sin(z * 2.1 + x * 0.7);
+// the sphere's seam and the squeezed hairline leave copies of a vertex with different normals: share them
+function HAIR_weld(g) {
+  const p = g.attributes.position,
+    n = g.attributes.normal,
+    M = new Map();
+  for (let i = 0; i < p.count; i++) {
+    const k = `${Math.round(p.getX(i) * 2e4)},${Math.round(p.getY(i) * 2e4)},${Math.round(p.getZ(i) * 2e4)}`;
+    (M.get(k) || M.set(k, []).get(k)).push(i);
+  }
+  const v = new V3();
+  for (const list of M.values()) {
+    if (list.length < 2) continue;
+    v.set(0, 0, 0);
+    for (const i of list) {
+      v.x += n.getX(i);
+      v.y += n.getY(i);
+      v.z += n.getZ(i);
     }
+    v.normalize();
+    for (const i of list) n.setXYZ(i, v.x, v.y, v.z);
+  }
+}
+const HAIRSHELL = (kind) =>
+  geo('hair:' + kind, () => {
+    const o = HAIR_SHELLS[kind],
+      line = HAIR_LINE[o.line],
+      [ws, hs] = o.seg || [44, 28];
+    const g = new THREE.SphereGeometry(1, ws, hs, -Math.PI / 2),
+      pos = g.attributes.position,
+      clamped = new Uint8Array(pos.count),
+      P = new V3(),
+      N = new V3();
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i),
+        y = pos.getY(i),
+        z = pos.getZ(i);
+      const az = Math.atan2(x, z),
+        deg = (Math.abs(az) * 180) / Math.PI,
+        // a real hairline is not a ruled curve (a cut fringe is)
+        yh = line(deg) + (o.line === 'bangs' ? 0 : 0.018 * Math.sin(az * 11 + 1.3) * Math.sin(az * 5));
+      if (y < yh) {
+        const r = Math.sqrt(1 - yh * yh);
+        x = Math.sin(az) * r;
+        z = Math.cos(az) * r;
+        y = yh;
+        clamped[i] = 1;
+      }
+      P.set(...headShape(x, y, z));
+      N.set(P.x / (HS.x * HS.x), P.y / (HS.y * HS.y), P.z / (HS.z * HS.z)).normalize();
+      const edge = o.edgeS + (o.edgeF - o.edgeS) * Math.max(0, 1 - deg / 60),
+        k = Math.min(1, Math.max(0, (y - yh) / 0.45)),
+        kk = k * k * (3 - 2 * k);
+      let t = edge + (o.top - edge) * kk;
+      // combed clumps running from the front back over the top and down the sides (lines of longitude), and
+      // a lift at the front where a short cut is pushed up off the forehead
+      if (o.comb) t += o.comb * (0.5 + 0.5 * Math.sin(az * 18 + Math.sin(y * 6) * 1.2)) * k;
+      if (o.lift)
+        t += o.lift * Math.max(0, Math.cos(az)) ** 2 * Math.max(0, 1 - Math.abs(y - yh - 0.22) / 0.3);
+      // curls: rounded bumps with creases between them (the noise's absolute value), two sizes
+      if (o.noise) {
+        const q = o.nf;
+        t +=
+          o.noise *
+          (0.65 * Math.abs(HAIR_noise(P.x * q, P.y * q, P.z * q)) +
+            0.35 * Math.abs(HAIR_noise(P.z * q * 2.1 + 1, P.x * q * 2.1, P.y * q * 2.1))) *
+          (0.35 + 0.65 * kk);
+      }
+      P.addScaledVector(N, t);
+      // hair below the widest part of the head hangs straight down, it does not follow the jaw in
+      if (o.hang && y < 0) {
+        const E = new V3(...headShape(Math.sin(az), 0, Math.cos(az))),
+          q = Math.hypot(P.x / HS.x, P.z / HS.z),
+          qe = Math.hypot(E.x / HS.x, E.z / HS.z) + o.hang / HS.x;
+        if (q < qe) {
+          P.x *= qe / q;
+          P.z *= qe / q;
+        }
+      }
+      pos.setXYZ(i, P.x, P.y, P.z);
+    }
+    // triangles with every corner on the hairline would close the shell across the face: drop them
+    const idx = g.index.array,
+      keep = [];
+    for (let j = 0; j < idx.length; j += 3)
+      if (!(clamped[idx[j]] && clamped[idx[j + 1]] && clamped[idx[j + 2]]))
+        keep.push(idx[j], idx[j + 1], idx[j + 2]);
+    g.setIndex(keep);
+    g.deleteAttribute('uv');
+    g.computeVertexNormals();
+    HAIR_weld(g);
+    return g;
+  });
+// an afro: a round, slightly irregular volume with a fine bumpy surface (it was a ball ringed with balls)
+const AFROG = () =>
+  geo('afro', () => {
+    const g = new THREE.SphereGeometry(1, 46, 30),
+      pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i),
+        y = pos.getY(i),
+        z = pos.getZ(i),
+        f = 1 + 0.045 * HAIR_noise(x * 9, y * 9, z * 9) + 0.03 * HAIR_noise(x * 3.1 + 2, y * 3.1, z * 3.1);
+      pos.setXYZ(i, x * f, y * f, z * f);
+    }
+    g.deleteAttribute('uv');
+    g.computeVertexNormals();
+    HAIR_weld(g);
+    return g;
+  });
+// a ponytail: thick at the tie, full below it, tapering to the ends; hangs along -y from its root
+const PTAILG = () =>
+  geo('ptail', () => {
+    const pts = [
+      [0.001, 0.0],
+      [0.02, -0.004],
+      [0.032, -0.04],
+      [0.034, -0.11],
+      [0.028, -0.2],
+      [0.016, -0.28],
+      [0.003, -0.32],
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    const g = new THREE.LatheGeometry(pts, 12);
+    g.deleteAttribute('uv');
+    g.computeVertexNormals();
+    HAIR_weld(g);
     return g;
   });
 // a spot on the face: position on the head surface and a facing, cached because every face uses the same head
@@ -1233,204 +1400,148 @@ function setLook(P, L) {
 
 function buildHair(add, style, col, hatOn) {
   const S = HS;
-  const H = (g, m, ol = true) => add('head', g, col, m, ol);
-  const UP = new V3(0, 1, 0);
-  const spike = (b, d, len, r) => {
+  const H = (g, m = TM(), ol = true, c = col) => add('head', g, c, m, ol);
+  const UP = new V3(0, 1, 0),
+    DK = shadeHex(col, 0.72);
+  // a tapered tuft: base point, direction, length, radius (and a flattening across x, for a mohawk's fin)
+  const spike = (b, d, len, r, fx = 1) => {
     _aq.setFromUnitVectors(UP, d.normalize());
-    H(CONE(), new THREE.Matrix4().compose(b, _aq, _as.set(r, len, r)), false);
+    H(CONE(), new THREE.Matrix4().compose(b, _aq, _as.set(r * fx, len, r)), false);
   };
-  const onCap = (a, e, k = 1.02) =>
-    new V3(
-      Math.sin(a) * Math.cos(e) * S.x * k,
-      Math.sin(e) * S.y * k + 0.01,
-      -Math.cos(a) * Math.cos(e) * S.z * k,
-    );
-  const fringe = (n, len, r = 0.03) => {
-    for (let i = 0; i < n; i++) {
-      const x = (i - (n - 1) / 2) * (0.15 / n) * 1.2;
-      const b = new V3().setFromMatrixPosition(faceAt(x, 0.085, 0.008, 0));
-      spike(b, new V3(x * 1.2, -1, 0.3), len * (1 - Math.abs(x) * 2.5), r);
-    }
+  // a point on the top of the head (above the eyes the head is the plain ellipsoid); a runs round from the back
+  const onTop = (a, e, k = 1.02) =>
+    new V3(Math.sin(a) * Math.cos(e) * S.x * k, Math.sin(e) * S.y * k, -Math.cos(a) * Math.cos(e) * S.z * k);
+  // a lock of hair from a to b: a flattened capsule, the flat side against the head
+  const lock = (a, b, r, flat = 0.4, c = col) => {
+    const d = new V3().subVectors(b, a),
+      len = d.length();
+    _aq.setFromUnitVectors(new V3(0, -1, 0), d.normalize());
+    H(CAPG(r, +len.toFixed(3)), new THREE.Matrix4().compose(a, _aq, _as.set(1, 1, flat)), false, c);
   };
-  const sides = (len) => {
-    for (const s of [-1, 1]) spike(new V3(s * 0.1, 0.07, 0.035), new V3(s * 0.15, -1, 0.12), len, 0.026);
-  };
-  const cap = (k = 1.1) => H(HAIRCAPG(), TM(0, 0.003, 0, 0, 0, 0, [S.x * k, S.y * k, S.z * k]));
-  const rings = (list, len, r, lift, back) => {
-    for (const [e, n] of list)
-      for (let i = 0; i < n; i++) {
-        const a = n === 1 ? 0 : -2.4 + (4.8 * i) / (n - 1);
-        const d = onCap(a, e, 1)
-          .normalize()
-          .add(new V3(0, lift, -back));
-        spike(onCap(a, e, 0.94), d, len + (e > 1 ? 0.02 : 0), r);
-      }
-  };
-  const balls = (list, r, span = 2.6) => {
-    for (const [e, n] of list)
-      for (let i = 0; i < n; i++) {
-        const a = n === 1 ? 0 : -span + (2 * span * i) / (n - 1) + (e % 0.3);
-        H(SPH(0), TM(...onCap(a, e, 1.08).toArray(), 0, 0, 0, r));
-      }
+  // a parting: a thin darker line from the hairline back over the top, on the hair's surface
+  const part = (x, k0 = 1.075, k1 = 1.11) => {
+    const a = Math.atan2(x, S.x) * 1.3,
+      es = [0.62, 0.86, 1.1, 1.36];
+    for (let i = 0; i < 3; i++)
+      lock(
+        onTop(Math.PI - a, es[i], k0 + ((k1 - k0) * i) / 3),
+        onTop(Math.PI - a, es[i + 1], k0 + ((k1 - k0) * (i + 1)) / 3),
+        0.0024,
+        1,
+        DK,
+      );
   };
   switch (style) {
     case 'bald':
       break;
     case 'buzz':
-      cap(1.035);
+      H(HAIRSHELL('buzz'));
       break;
     case 'mohawk':
-      cap(1.03);
+      H(HAIRSHELL('buzz'));
+      // a fin of stiff hair along the middle, tallest over the crown, the clumps overlapping into one crest
       if (!hatOn)
-        for (let i = 0; i < 6; i++) {
-          const t = 0.55 + i * 0.4;
-          const b = new V3(0, Math.sin(t) * S.y + 0.01, Math.cos(t) * S.z);
+        for (let i = 0; i < 13; i++) {
+          const t = 0.42 + i * 0.2,
+            b = new V3(0, Math.sin(t) * S.y * 1.0, Math.cos(t) * S.z * 1.0);
           spike(
             b,
             b
               .clone()
               .normalize()
-              .add(new V3(0, 0.3, -0.2)),
-            0.11 - Math.abs(i - 2.5) * 0.008,
-            0.03,
+              .add(new V3(0, 0.35, -0.25)),
+            0.08 - Math.abs(i - 5) * 0.005,
+            0.04,
+            0.3,
           );
         }
       break;
     case 'spiky':
-      cap();
+      // short hair worked into small gelled points over the top, the front ones lifted forward
+      H(HAIRSHELL('spiky'));
       if (!hatOn)
-        rings(
-          [
-            [1.3, 1],
-            [0.9, 4],
-            [0.45, 6],
-            [0.1, 5],
-          ],
-          0.12,
-          0.045,
-          0.3,
-          0.45,
-        );
-      else rings([[0.1, 5]], 0.08, 0.04, 0, 0.6);
-      fringe(5, 0.11);
-      sides(0.09);
-      break;
-    case 'quiff':
-      cap();
-      if (!hatOn) {
-        spike(new V3(0, S.y * 0.8, S.z * 0.45), new V3(0, 0.75, 1), 0.13, 0.06);
-        spike(new V3(0.035, S.y * 0.85, S.z * 0.2), new V3(0.15, 0.8, 0.8), 0.11, 0.05);
-        spike(new V3(-0.035, S.y * 0.85, S.z * 0.2), new V3(-0.15, 0.8, 0.8), 0.11, 0.05);
-      }
-      rings([[0.2, 5]], 0.06, 0.035, 0, 0.7);
-      sides(0.06);
-      break;
-    case 'afro':
-      if (!hatOn) {
-        // a big puff above and behind the face, with bumps around its edge
-        const C = new V3(0, 0.07, -0.06),
-          R = new V3(0.19, 0.19, 0.18);
-        H(SPH(2), TM(C.x, C.y, C.z, 0, 0, 0, R.toArray()));
-        for (const [e, n] of [
-          [1.0, 5],
-          [0.5, 8],
-          [0.0, 9],
+        for (const [e, n, len] of [
+          [1.38, 1, 0.042],
+          [1.12, 5, 0.044],
+          [0.85, 7, 0.04],
+          [0.62, 5, 0.032],
         ])
           for (let i = 0; i < n; i++) {
-            const a = -2.2 + (4.4 * i) / (n - 1);
-            H(
-              SPH(0),
-              TM(
-                C.x + Math.sin(a) * Math.cos(e) * R.x,
-                C.y + Math.sin(e) * R.y,
-                C.z - Math.cos(a) * Math.cos(e) * R.z,
-                0,
-                0,
-                0,
-                0.055,
-              ),
-            );
+            // f: the angle round from the front (onTop's own angle runs from the back)
+            const f = n === 1 ? 0 : (e < 0.7 ? 1.1 : 2.2) * (1 - (2 * i) / (n - 1)) + (e % 0.2),
+              b = onTop(Math.PI - f, e, 0.99),
+              d = b
+                .clone()
+                .normalize()
+                .add(new V3(0, 0.9, Math.cos(f) > 0.3 ? 0.25 : -0.2));
+            spike(b, d, len * (0.85 + 0.3 * Math.abs(Math.sin(i * 2.7))), 0.024);
           }
-        cap(1.1);
-      } else {
-        cap(1.1);
-        balls([[-0.25, 7]], 0.045, 1.6);
+      break;
+    case 'quiff':
+      // short back and sides, the front swept up and back in one smooth roll
+      H(HAIRSHELL('short'));
+      if (!hatOn) {
+        H(SPH(1), TM(0, 0.118, 0.078, -0.9, 0, 0, [0.064, 0.03, 0.072]), false);
+        H(SPH(1), TM(0.006, 0.14, 0.03, -0.35, 0, 0.06, [0.06, 0.026, 0.065]), false);
       }
+      part(0.04);
+      break;
+    case 'afro':
+      H(HAIRSHELL('short')); // under the volume, only its hairline shows
+      if (!hatOn) H(AFROG(), TM(0, 0.07, -0.062, 0, 0, 0, [0.19, 0.185, 0.178]));
       break;
     case 'curly':
-      cap();
-      if (hatOn) balls([[-0.3, 7]], 0.034, 1.5);
-      else
-        balls(
-          [
-            [1.35, 1],
-            [1.0, 6],
-            [0.6, 9],
-            [0.15, 9],
-          ],
-          0.038,
-        );
-      for (let i = 0; i < 5; i++) {
-        const b = new V3().setFromMatrixPosition(faceAt((i - 2) * 0.03, 0.09, 0.01, 0));
-        H(SPH(0), TM(b.x, b.y, b.z, 0, 0, 0, 0.026));
-      }
+      H(HAIRSHELL(hatOn ? 'short' : 'curly'));
       break;
     case 'bob':
-      cap(1.12);
-      H(SPH(1), TM(0, -0.03, -0.035, 0, 0, 0, [S.x * 1.14, S.y * 0.95, S.z * 0.78]));
-      for (const s of [-1, 1]) spike(new V3(s * 0.105, 0.06, 0.03), new V3(s * 0.08, -1, 0.05), 0.15, 0.04);
-      fringe(6, 0.1, 0.028);
+      H(HAIRSHELL('bob'));
       break;
-    case 'long':
-      cap();
-      H(SPH(1), TM(0, -S.y * 0.8, -S.z * 0.58, 0, 0, 0, [S.x * 1.08, S.y * 1.8, S.z * 0.5]));
-      for (let i = 0; i < 5; i++)
-        spike(
-          new V3((i - 2) * 0.045, -0.33, -0.07 + Math.abs(i - 2) * 0.012),
-          new V3((i - 2) * 0.12, -1, -0.15),
-          0.08,
-          0.03,
-        );
-      for (const s of [-1, 1]) spike(new V3(s * 0.1, 0.06, 0.03), new V3(s * 0.12, -1, 0.06), 0.24, 0.032);
-      fringe(5, 0.09);
+    case 'long': {
+      H(HAIRSHELL('long'));
+      // down the back to between the shoulder blades, flat against it, and a lock falling in front of each shoulder
+      H(SPH(1), TM(0, -0.16, -0.08, 0.12, 0, 0, [0.128, 0.21, 0.06]), false);
+      for (const s of [-1, 1])
+        lock(new V3(s * 0.118, -0.03, 0.035), new V3(s * 0.124, -0.17, 0.04), 0.02, 0.42);
+      part(0);
       break;
+    }
     case 'ponytail':
-      cap(1.08);
-      H(SPH(0), TM(0, 0.07, -S.z * 1.06, 0, 0, 0, 0.032));
-      spike(new V3(0, 0.07, -S.z * 1.12), new V3(0, -1, -0.45), 0.3, 0.05);
-      fringe(5, 0.09);
-      sides(0.08);
+      H(HAIRSHELL('tight'));
+      // gathered at the back of the head in a tie, the tail hanging down the back
+      H(TOR(0.022, 0.007), TM(0, 0.058, -0.136, -1.19, 0, 0), false, 0x1d1f22);
+      H(PTAILG(), TM(0, 0.064, -0.132, 0.38, 0, 0), true);
+      part(0.035);
       break;
     case 'bun':
-      cap(1.08);
-      if (!hatOn) H(SPH(1), TM(0, S.y * 0.95, -S.z * 0.55, 0, 0, 0, 0.058));
-      fringe(4, 0.08);
-      sides(0.11);
+      H(HAIRSHELL('tight'));
+      if (!hatOn) {
+        H(SPH(1), TM(0, 0.142, -0.085, 0, 0, 0, [0.056, 0.05, 0.056]));
+        H(TOR(0.04, 0.008), TM(0, 0.123, -0.07, Math.PI / 2 + 0.7, 0, 0), false, 0x1d1f22);
+      }
+      part(0);
       break;
     case 'braids':
-      cap(1.08);
-      for (const s of [-1, 1])
-        for (let i = 0; i < 6; i++)
-          H(SPH(0), TM(s * 0.095, -0.02 - i * 0.05, -0.07 - i * 0.004, 0, 0, 0, 0.03 - i * 0.002));
-      fringe(5, 0.08);
+      H(HAIRSHELL('tight'));
+      // two plaits behind the ears, their strands crossing left and right all the way down, tied at the end
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < 7; i++)
+          H(
+            SPH(0),
+            TM(s * 0.1, -0.035 - i * 0.04, -0.06 - i * 0.005, 0, 0, (i % 2 ? 0.5 : -0.5) * s, [
+              0.018 - i * 0.001,
+              0.029,
+              0.015,
+            ]),
+            false,
+          );
+        H(SPH(0), TM(s * 0.1, -0.296, -0.093, 0, 0, 0, [0.011, 0.009, 0.011]), false, 0x1d1f22);
+      }
+      part(0);
       break;
     default:
-      // short: a soft swept crop
-      cap();
-      if (!hatOn)
-        rings(
-          [
-            [1.2, 1],
-            [0.8, 5],
-            [0.35, 6],
-          ],
-          0.075,
-          0.042,
-          0.1,
-          0.65,
-        );
-      fringe(5, 0.095);
-      sides(0.07);
+      // short: a short crop, the forehead showing, parted on one side and a touch fuller at the front
+      H(HAIRSHELL('short'));
+      part(0.04);
   }
 }
 

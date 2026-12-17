@@ -540,9 +540,11 @@ function showCP(D, o) {
 }
 function spawnMissionVeh(D, key, id, spot, o) {
   // nothing left standing in its spot (a car kept from a try you quit in, a parked car): it would sit inside
-  // the new one, and you could get into the wrong car
+  // the new one, and you could get into the wrong car. Never this mission's own: the race grid puts the
+  // rivals 3.5 m beside your car.
   for (const e of VEHICLES.slice())
-    if (e !== PL.veh && !e.owned && !e.driver && d2(e.pos.x, e.pos.z, spot.x, spot.z) < 5 * 5) e.remove();
+    if (e !== PL.veh && !e.owned && !e.driver && !e.mission && d2(e.pos.x, e.pos.z, spot.x, spot.z) < 3 * 3)
+      e.remove();
   const v = new Vehicle(id, spot.x, spot.z, spot.h || 0, Object.assign({ mission: true }, o || {}));
   if (spot.y) {
     v.pos.y = spot.y;

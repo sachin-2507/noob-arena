@@ -1885,8 +1885,9 @@ function missionActions(list, dt, t) {
   // police patrol job
   if ((PL.veh && PL.veh.def.police && PL.veh.kind === 'car' && !PL.veh.dead) || (VIG.on && !PL.veh))
     list.push({ label: VIG.on ? 'Stop patrol job' : 'Start patrol job', run: toggleVIG, pri: 4 });
-  // a cab to your waypoint, waved down from the kerb
+  // a cab to your waypoint, waved down from the kerb; the Skyline from the foot of a station's stair
   CAB_actions(list);
+  MET_actions(list);
 }
 
 /* ---------------- taxi job ---------------- */

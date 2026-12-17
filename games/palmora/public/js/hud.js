@@ -347,6 +347,28 @@ function drawMapImage() {
   g.font = `800 ${Math.round(MAPB.px / 100)}px system-ui, sans-serif`;
   g.fillStyle = 'rgba(150,245,235,0.9)';
   label('DOCK VIPERS TURF', 360, 585);
+  // the Skyline: the loop round downtown, its two stations, and its name
+  if (!MET.pts) MET.pts = MET_path();
+  g.save();
+  g.strokeStyle = 'rgba(19,156,152,0.95)';
+  g.lineWidth = Math.max(2, MAPB.px / 380);
+  g.setLineDash([MAPB.px / 160, MAPB.px / 320]);
+  g.beginPath();
+  MET.pts.forEach((p, i) => (i ? g.lineTo(X(p.x), Z(p.z)) : g.moveTo(X(p.x), Z(p.z))));
+  g.closePath();
+  g.stroke();
+  g.setLineDash([]);
+  for (const s of MET_STN) {
+    g.fillStyle = '#ffffff';
+    g.strokeStyle = 'rgba(19,156,152,1)';
+    g.beginPath();
+    g.arc(X(s.x), Z(s.z), MAPB.px / 170, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+  }
+  g.restore();
+  g.fillStyle = 'rgba(150,245,235,0.9)';
+  label('SKYLINE', 0, -330);
 }
 const mm = $('mm'),
   mmg = mm.getContext('2d');

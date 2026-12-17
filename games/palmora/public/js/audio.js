@@ -157,6 +157,10 @@ function initAudio() {
   SND.wind = loopNoise('bandpass', 500, 0.6);
   SND.water = loopNoise('bandpass', 900, 0.8);
   SND.hose = loopNoise('bandpass', 1700, 0.6); // the fire engine's water cannon
+  // the Skyline going over: a deep rumble off the guideway, and the hiss (and on the curves the squeal) of steel
+  // wheels on the rails
+  SND.train = loopNoise('lowpass', 210, 0.9, UI_BUS.sfx, SND.brown);
+  SND.trainHi = loopNoise('bandpass', 2600, 4);
 
   // helicopter: low thumps from a rotor-rate LFO on filtered noise, plus a turbine whine
   const rotor = loopNoise('lowpass', 240, 1.2);
@@ -985,6 +989,9 @@ function updateAudio(dt, st) {
   );
   // the fire engine's water cannon: a roaring hiss while it sprays
   SND.hose.g.gain.setTargetAtTime(!paused && typeof FT_spray !== 'undefined' && FT_spray ? 0.12 : 0, t, 0.06);
+  const met = !paused && STATE === 'play' && typeof MET !== 'undefined' ? MET.sndK : 0;
+  SND.train.g.gain.setTargetAtTime(met * 0.55, t, 0.3);
+  SND.trainHi.g.gain.setTargetAtTime(met * (0.012 + 0.045 * (MET.sndArc || 0)), t, 0.3);
   // boats: water rushing along the hull
   const boat = v && v.kind === 'boat';
   SND.water.g.gain.setTargetAtTime(boat && !paused ? clamp(spd / 25, 0, 1) * 0.12 : 0, t, 0.2);

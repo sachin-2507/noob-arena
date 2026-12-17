@@ -4194,6 +4194,7 @@ function updateParked(fx, fz) {
     () => (TRUCK_build(), TRUCK_wheelGeo(TRUCK_R, 0.42)),
     () => TANK_build(),
     () => JET_build(),
+    () => MET.built || MET_build(), // the Skyline's guideway and train (metro.js): a tenth of a second, done here
     ...Object.keys(VDEFS)
       .filter((k) => VDEFS[k].kind === 'heli')
       .map((k) => () => HELI_geo({ id: k, def: VDEFS[k] })),

@@ -657,6 +657,7 @@ function playTick(rdt) {
     updateFDJ(dt, T);
     updateVIG(dt, T);
     updateCAB(dt);
+    MET_update(dt);
     updateShells(dt, T);
     updateFX(dt);
     updatePAPI();

@@ -3235,6 +3235,7 @@ function updateWeapons(dt) {
   GC_update(dt);
   TANK_update(dt);
   PICK_update(dt);
+  FRZ_update(dt);
   WPN_scopeTick();
   WPN.cool -= dt;
   WPN.sinceShot += dt;
@@ -3706,6 +3707,239 @@ function PICK_update(dt) {
     }
   }
   if (gone) PICK.list = PICK.list.filter((k) => !k.dead);
+}
+
+/* ---------------- frenzies ----------------
+   A red token turning over its own glow, at a few spots round the city. Walk into it and a frenzy starts: a
+   weapon is lent to you, loaded, and the clock runs; wreck (or take down) the count before it runs out. Each pays
+   once, the first time it is beaten (then it is gone); a failed one is back a minute later. The lent gun goes
+   back when it ends (one you own already keeps what it had), and it is never in the save */
+const FRZ_DEFS = [
+  { id: 'scrap', zone: 'industrial', gun: 'launcher', rounds: 14, what: 'car', need: 6, time: 75, pay: 3500 },
+  { id: 'vipers', zone: 'gang', gun: 'smg', rounds: 300, what: 'Viper', need: 8, time: 90, pay: 4000 },
+  { id: 'torch', zone: 'beach', gun: 'flamer', rounds: 500, what: 'car', need: 4, time: 80, pay: 3500 },
+  { id: 'spin', zone: 'downtown', gun: 'minigun', rounds: 800, what: 'car', need: 8, time: 60, pay: 5000 },
+];
+const FRZ = { list: null, on: null, n: 0, tl: 0, loan: null, objKey: '' };
+function FRZ_spot(zn, avoid) {
+  const clear = (x, z) =>
+    !onRoad(x, z) &&
+    !isWater(x, z) &&
+    !collideCircle({ x, z }, 0.8, 0, 1.8) &&
+    !avoid.some((q) => Math.hypot(q.x - x, q.z - z) < 40);
+  // the Vipers' one: thirty metres or so off one of their corners
+  if (zn === 'gang') {
+    const spots = GANG.spots
+      .filter((s) => !s.car)
+      .sort((a, b) => W_hash(a.x * 0.13, a.z * 0.29) - W_hash(b.x * 0.13, b.z * 0.29));
+    for (const s of spots)
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2,
+          x = s.x + Math.sin(a) * 30,
+          z = s.z + Math.cos(a) * 30;
+        if (clear(x, z)) return { x, z };
+      }
+    return null;
+  }
+  // the rest: on a pavement loop of a block of the district (the far end of the order the pickups use)
+  const blocks = PED_BLOCKS.filter((b) => zone(b.i, b.j) === zn).sort(
+    (a, b) => W_hash(b.i * 3.1, b.j * 1.7) - W_hash(a.i * 3.1, a.j * 1.7),
+  );
+  for (const b of blocks)
+    for (let side = 0; side < 4; side++) {
+      const x = side === 0 ? b.x0 : side === 1 ? b.x1 : (b.x0 + b.x1) / 2,
+        z = side === 2 ? b.z0 : side === 3 ? b.z1 : (b.z0 + b.z1) / 2;
+      if (clear(x, z)) return { x, z };
+    }
+  return null;
+}
+function FRZ_init() {
+  const L = [],
+    avoid = (PICK.list || []).slice();
+  for (const d of FRZ_DEFS) {
+    const p = FRZ_spot(d.zone, avoid);
+    if (!p) continue;
+    const k = { ...d, x: p.x, z: p.z, y: groundAt(p.x, p.z), away: 0, mesh: null, ring: null };
+    L.push(k);
+    avoid.push(k);
+  }
+  return L;
+}
+// the token: a red octagon on a black rim, a white burst on both faces with a red heart to it
+let FRZ_GEO = null;
+const FRZ_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.15 });
+function FRZ_geo() {
+  if (FRZ_GEO) return FRZ_GEO;
+  const oct = new THREE.CylinderGeometry(1, 1, 1, 8).rotateX(Math.PI / 2).rotateZ(Math.PI / 8);
+  const sh = new THREE.Shape();
+  for (let k = 0; k < 20; k++) {
+    const a = (k / 20) * Math.PI * 2 + Math.PI / 2,
+      q = k % 2 ? 0.1 : k % 4 ? 0.19 : 0.235;
+    k ? sh.lineTo(Math.cos(a) * q, Math.sin(a) * q) : sh.moveTo(Math.cos(a) * q, Math.sin(a) * q);
+  }
+  const burst = new THREE.ExtrudeGeometry(sh, { depth: 0.1, bevelEnabled: false }).translate(0, 0, -0.05);
+  const parts = [];
+  const P = (g, s, c) =>
+    parts.push({ g, m: new THREE.Matrix4().compose(new V3(), new THREE.Quaternion(), s), c: col3(c) });
+  P(oct, new V3(0.4, 0.4, 0.05), 0x111214);
+  P(oct, new V3(0.36, 0.36, 0.075), 0xc8191b);
+  P(burst, new V3(1, 1, 1), 0xf6f2e8);
+  P(WPN_CYL, new V3(0.07, 0.07, 0.11), 0xc8191b);
+  FRZ_GEO = mergeParts(parts, true);
+  oct.dispose();
+  burst.dispose();
+  return FRZ_GEO;
+}
+function FRZ_can() {
+  return (
+    PL.state === 'foot' &&
+    !PL.swim &&
+    !PL.indoor &&
+    !MS.cur &&
+    !TURF.war &&
+    !TAXI.on &&
+    !PARA.on &&
+    !FDJ.on &&
+    !VIG.on
+  );
+}
+function FRZ_update(dt) {
+  if (FRZ.on && (STATE === 'dead' || PL.state === 'dead')) FRZ_end(false, 'You went down.');
+  if (STATE !== 'play') return;
+  if (!FRZ.list) {
+    if (!GANG.spots || !PICK.list) return;
+    FRZ.list = FRZ_init();
+  }
+  const me = playerXYZ(),
+    t = performance.now() / 1000;
+  for (const k of FRZ.list) {
+    if (k.away > 0) k.away -= dt;
+    const dd = d2(k.x, k.z, me.x, me.z),
+      show = !FRZ.on && k.away <= 0 && !S.frz.includes(k.id) && dd < 110 * 110 && !PL.indoor;
+    if (show && !k.mesh) {
+      k.mesh = new THREE.Mesh(FRZ_geo(), FRZ_MAT);
+      k.ring = new THREE.Mesh(PICK_RING, PICK_glow(0xff2a2a));
+      k.ring.scale.setScalar(1.5);
+      k.ring.position.set(k.x, k.y + 0.04, k.z);
+      k.ring.renderOrder = 3;
+      scene.add(k.mesh, k.ring);
+    } else if (!show && k.mesh) {
+      scene.remove(k.mesh, k.ring);
+      k.mesh = k.ring = null;
+    }
+    if (!k.mesh) continue;
+    k.mesh.position.set(k.x, k.y + 1.15 + Math.sin(t * 2 + k.z) * 0.1, k.z);
+    k.mesh.rotation.set(0, t * 1.4, 0);
+    k.ring.material.opacity = 0.6 + Math.sin(t * 3) * 0.15;
+    if (dd < 1.5 * 1.5 && Math.abs(me.y - k.y) < 1.5) {
+      if (FRZ_can()) FRZ_start(k);
+      else if (!k.told) {
+        k.told = true;
+        toast('Finish what you are on first: a frenzy is a job of its own.', 2200);
+      }
+    } else if (dd > 9) k.told = false;
+  }
+  if (FRZ.on) FRZ_tick(dt, me);
+}
+function FRZ_start(k) {
+  const id = k.gun,
+    d = WPN_DEFS[id];
+  FRZ.on = k;
+  FRZ.n = 0;
+  FRZ.tl = k.time;
+  FRZ.objKey = '';
+  FRZ.loan = { id, had: S.guns.includes(id), ammo: WPN_ammo(id), mag: WPN.mag[id] || 0, cur: WPN.cur };
+  if (!S.guns.includes(id)) S.guns.push(id);
+  S.ammo[id] = Math.min(d.max, Math.max(WPN_ammo(id), k.rounds));
+  WPN.mag[id] = Math.min(d.mag, S.ammo[id]);
+  WPN_select(id, true);
+  // whatever was wrecked or down before it began does not count
+  for (const v of VEHICLES) if (v.dead) v.frzSeen = true;
+  for (const p of GANG.list) if (p.dead) p.frzSeen = true;
+  const many = k.what === 'car' ? 'cars' : k.what + 's';
+  bigMessage(
+    'FRENZY',
+    `${k.what === 'car' ? 'Wreck' : 'Take down'} ${k.need} ${many} in ${k.time} seconds`,
+    2800,
+  );
+  sfx('start');
+}
+function FRZ_tick(dt, me) {
+  const k = FRZ.on;
+  if (MS.cur || PL.indoor) return FRZ_end(false, 'Called off.');
+  if (d2(me.x, me.z, k.x, k.z) > 320 * 320) return FRZ_end(false, 'You went too far.');
+  if (k.what === 'car') {
+    for (const v of VEHICLES)
+      if (v.dead && !v.frzSeen) {
+        v.frzSeen = true;
+        if (!v.fdj && d2(v.pos.x, v.pos.z, me.x, me.z) < 160 * 160) FRZ.n++;
+      }
+  } else
+    for (const p of GANG.list)
+      if (p.dead && !p.frzSeen) {
+        p.frzSeen = true;
+        if (!(p.spot && p.spot.mine) && d2(p.x, p.z, me.x, me.z) < 160 * 160) FRZ.n++;
+      }
+  if (FRZ.n >= k.need) return FRZ_end(true);
+  FRZ.tl -= dt;
+  MS_timer(Math.max(0, FRZ.tl));
+  const left = k.need - FRZ.n,
+    key = `Frenzy: ${k.what === 'car' ? 'wreck' : 'take down'} ${left} more ${left > 1 ? (k.what === 'car' ? 'cars' : k.what + 's') : k.what}`;
+  if (key !== FRZ.objKey) {
+    FRZ.objKey = key;
+    MS_obj(key);
+  }
+  if (FRZ.tl <= 0) FRZ_end(false, 'Out of time.');
+}
+function FRZ_end(won, why) {
+  const k = FRZ.on;
+  if (!k) return;
+  FRZ.on = null;
+  FRZ_return();
+  MS_timer(null);
+  if (!MS.cur) MS_obj('');
+  if (won) {
+    earn(k.pay, 'Frenzy');
+    if (!S.frz.includes(k.id)) S.frz.push(k.id);
+    S.stats.jobs++;
+    bigMessage('FRENZY PASSED', money(k.pay), 2800);
+    sfx('pass');
+    writeSave();
+  } else {
+    k.away = 60;
+    bigMessage('FRENZY FAILED', why || '', 2400);
+    sfx('fail');
+  }
+}
+// the lent gun goes back: taken away if it was not yours, or left with what it had
+function FRZ_return() {
+  const L = FRZ.loan;
+  FRZ.loan = null;
+  if (!L) return;
+  const id = L.id;
+  if (!L.had) {
+    S.guns = S.guns.filter((g) => g !== id);
+    delete S.ammo[id];
+    WPN.mag[id] = 0;
+  } else {
+    S.ammo[id] = L.ammo;
+    WPN.mag[id] = Math.min(L.mag, L.ammo);
+  }
+  const back = L.cur && S.guns.includes(L.cur) ? L.cur : null;
+  if (WPN.cur === id || WPN.cur !== back) WPN_select(back, true);
+  WPN_hud(true);
+}
+// what goes in the save while a gun is on loan: as it was before
+function FRZ_saveView() {
+  const L = FRZ.loan;
+  if (!L) return S;
+  const c = { ...S, ammo: { ...S.ammo } };
+  if (L.had) c.ammo[L.id] = L.ammo;
+  else {
+    c.guns = S.guns.filter((g) => g !== L.id);
+    delete c.ammo[L.id];
+  }
+  return c;
 }
 
 /* ---- the sniper's scope: aimed, the view is through it (player.js: from the eye, a narrow field of view, a slow

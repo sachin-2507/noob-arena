@@ -132,6 +132,7 @@ function newSave() {
     shells: [],
     jumps: [],
     turf: [], // the Dock Vipers' corners you have taken (fort.js TURF_key)
+    frz: [], // the frenzies you have beaten (weapons.js FRZ_DEFS)
     guns: [],
     ammo: {},
     armour: 0,
@@ -195,6 +196,8 @@ function cleanSave(d) {
   f.shells = nums(d.shells);
   f.jumps = nums(d.jumps);
   f.turf = nums(d.turf);
+  if (Array.isArray(d.frz))
+    f.frz = [...new Set(d.frz.filter((id) => typeof id === 'string' && id.length < 20))];
   f.armour = Math.round(num(d.armour, 0, 100, 0));
   if (Array.isArray(d.guns))
     f.guns = [...new Set(d.guns.filter((id) => typeof id === 'string' && WPN_DEFS[id]))];
@@ -223,7 +226,8 @@ function loadGame() {
 }
 function writeSave() {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(S));
+    // (a frenzy's lent gun is never saved: weapons.js FRZ_saveView)
+    localStorage.setItem(SAVE_KEY, JSON.stringify(typeof FRZ_saveView === 'function' ? FRZ_saveView() : S));
     return true;
   } catch (e) {
     return false;

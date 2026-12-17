@@ -1610,6 +1610,57 @@ function FT_rope(ox, oy, oz, vx, vy, vz, fl) {
   FT_ROPE.geometry.attributes.position.needsUpdate = true;
   FT_ROPE.geometry.attributes.normal.needsUpdate = true;
 }
+const FT_VEH = [],
+  FT_SEG = []; // the low stretches of the jet, x0 z0 x1 z1 each
+// squared distance on the ground from (x, z) to the stretch a..b
+function FT_segD2(x, z, ax, az, bx, bz) {
+  const dx = bx - ax,
+    dz = bz - az,
+    l = dx * dx + dz * dz,
+    u = l > 1e-6 ? clamp(((x - ax) * dx + (z - az) * dz) / l, 0, 1) : 0;
+  return d2(x, z, ax + dx * u, az + dz * u);
+}
+let FT_t0 = 0,
+  FT_t1 = 1;
+// one slab of the test below: narrows [FT_t0, FT_t1] to where a..b lies between lo and hi
+function FT_slab(a, b, lo, hi) {
+  const d = b - a;
+  if (Math.abs(d) < 1e-6) {
+    if (a < lo || a > hi) FT_t0 = 2;
+    return;
+  }
+  let u = (lo - a) / d,
+    w = (hi - a) / d;
+  if (u > w) {
+    const q = u;
+    u = w;
+    w = q;
+  }
+  if (u > FT_t0) FT_t0 = u;
+  if (w < FT_t1) FT_t1 = w;
+}
+// how far along the step from p to n the water first meets one of FT_VEH's cars (its box, turned with it), 1 if
+// it meets none: a slab test in each car's own frame (along it, across it, and up from its floor)
+function FT_vehHit(px, py, pz, nx, ny, nz) {
+  let best = 1;
+  for (const o of FT_VEH) {
+    const c = Math.cos(o.h),
+      s = Math.sin(o.h),
+      ax = px - o.pos.x,
+      az = pz - o.pos.z,
+      bx = nx - o.pos.x,
+      bz = nz - o.pos.z,
+      L = o.def.len / 2,
+      W = o.def.wid / 2;
+    FT_t0 = 0;
+    FT_t1 = best;
+    FT_slab(ax * s + az * c, bx * s + bz * c, -L, L);
+    FT_slab(ax * c - az * s, bx * c - bz * s, -W, W);
+    FT_slab(py - o.pos.y, ny - o.pos.y, 0.2, o.def.hgt || 1.5);
+    if (FT_t0 <= FT_t1 && FT_t0 < best) best = FT_t0;
+  }
+  return best;
+}
 function FT_cannon(v, dt) {
   const M = v.mon;
   if (!M) return;
@@ -1662,13 +1713,28 @@ function FT_cannon(v, dt) {
     T = 0;
   FT_LOW.length = 0;
   M.hit = false;
+  // cars in its reach: the water stops on the first one it meets (it used to pass through, and aimed at a
+  // burning car, fell harmlessly behind it)
+  FT_VEH.length = 0;
+  for (const o of VEHICLES)
+    if (
+      o !== v &&
+      o.vis.visible &&
+      !o.sink &&
+      d2(o.pos.x, o.pos.z, FT_P.x, FT_P.z) < (FT_REACH + 6) * (FT_REACH + 6)
+    )
+      FT_VEH.push(o);
+  FT_SEG.length = 0;
   for (let i = 0; i < 18; i++) {
+    const sx = px,
+      sy = py,
+      sz = pz;
     const h = 0.12,
       nx = px + vx * h,
       ny = py + vy * h - 4.9 * h * h,
       nz = pz + vz * h,
       gy = groundAt(nx, nz),
-      b = segBlock(px, py, pz, nx, Math.max(ny, gy), nz);
+      b = Math.min(segBlock(px, py, pz, nx, Math.max(ny, gy), nz), FT_vehHit(px, py, pz, nx, ny, nz));
     if (b < 1 || ny <= gy) {
       const f = b < 1 ? b : clamp((py - groundAt(px, pz)) / Math.max(1e-3, py - ny), 0, 1);
       px += (nx - px) * f;
@@ -1676,6 +1742,7 @@ function FT_cannon(v, dt) {
       pz += (nz - pz) * f;
       T += h * f;
       M.hit = true;
+      if (Math.min(sy, py) - gy < 2.8) FT_SEG.push(sx, sz, px, pz);
       break;
     }
     px = nx;
@@ -1684,6 +1751,7 @@ function FT_cannon(v, dt) {
     vy -= 9.8 * h;
     T += h;
     if (ny - gy < 2.2) FT_LOW.push(nx, nz);
+    if (Math.min(sy, ny) - gy < 2.8) FT_SEG.push(sx, sz, nx, nz);
   }
   M.ix = px;
   M.iy = py;
@@ -1719,13 +1787,18 @@ function FT_cannon(v, dt) {
   if (Math.random() < dt * 4) emit('mist', px, py + 0.4, pz, 0, rand(0.5, 1.5), 0, 1);
   const ux = vx / FT_JET,
     uz = vz / FT_JET;
-  // fires: put out where it falls
-  for (const f of FIRES)
-    if (f.m.visible && f.t < f.life && d2(f.x, f.z, px, pz) < 3.2 * 3.2) {
-      FIRE_douse(f, dt * 9);
-      if (Math.random() < dt * 8)
-        emit('mist', f.x + rand(-1, 1), f.y + 0.6, f.z + rand(-1, 1), 0, rand(1, 2.5), 0, 1);
-    }
+  // fires: put out where it falls, and (a little slower) where the low end of the arc passes through the flames,
+  // as when it clears a burning car's roof by a hand's breadth
+  for (const f of FIRES) {
+    if (!f.m.visible || f.t >= f.life) continue;
+    let k = d2(f.x, f.z, px, pz) < 3.2 * 3.2 ? 9 : 0;
+    for (let q = 0; !k && q < FT_SEG.length; q += 4)
+      if (FT_segD2(f.x, f.z, FT_SEG[q], FT_SEG[q + 1], FT_SEG[q + 2], FT_SEG[q + 3]) < 1.8 * 1.8) k = 6;
+    if (!k) continue;
+    FIRE_douse(f, dt * k);
+    if (Math.random() < dt * 8)
+      emit('mist', f.x + rand(-1, 1), f.y + 0.6, f.z + rand(-1, 1), 0, rand(1, 2.5), 0, 1);
+  }
   // people: knocked off their feet where it falls or where the low end of the arc sweeps through them
   for (const p of PEDS) {
     if (p.dead || p.medic || p.state === 'knocked' || (p.wetT || 0) > T) continue;

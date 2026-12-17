@@ -101,6 +101,8 @@ const UI_ICONS = {
   pk_armour: 'M8 3.5L4 6v14h16V6l-4-2.5c-.6 1.8-2.1 3-4 3s-3.4-1.2-4-3zM4 11h16',
   // a police bribe: a six-pointed star badge
   pk_bribe: 'M12 2.5l2.4 4.2h4.8l-2.4 4.3 2.4 4.3h-4.8L12 19.5l-2.4-4.2H4.8L7.2 11 4.8 6.7h4.8z',
+  // a frenzy: a burst of points
+  frz: 'M12 2l1.8 5.2 4.9-2.6-2.6 4.9L21.3 11l-5.2 1.8 2.6 4.9-4.9-2.6L12 20.3l-1.8-5.2-4.9 2.6 2.6-4.9L2.7 11l5.2-1.8-2.6-4.9 4.9 2.6z',
 };
 for (const id of WPN_LIST) UI_ICONS['pk_' + id] = UI_ICONS[id];
 // colour of each kind of place on the maps
@@ -130,6 +132,7 @@ const UI_BLIP_COL = {
   pk_health: '#2fbf62',
   pk_armour: '#3a8eea',
   pk_bribe: '#ffd23f',
+  frz: '#e8242a',
 };
 for (const id of WPN_LIST) UI_BLIP_COL['pk_' + id] = '#ff8c1a';
 const UI_BLIP_NAME = {
@@ -480,6 +483,11 @@ function drawMinimap(dt) {
   for (const k of PICK.list || [])
     if (k.away <= 0)
       blip(k.x, k.z, (x, y) => g.drawImage(UI_blipSprite(UI_pkType(k), pp), x - pp / 2, y - pp / 2));
+  // frenzies not yet beaten
+  if (!FRZ.on)
+    for (const k of FRZ.list || [])
+      if (k.away <= 0 && !S.frz.includes(k.id))
+        blip(k.x, k.z, (x, y) => g.drawImage(UI_blipSprite('frz', pp), x - pp / 2, y - pp / 2));
   // stunt jumps you have still to do (a done one drops off the minimap; the big map keeps it, faded)
   for (let k = 0; k < RAMPS.length; k++)
     if (!S.jumps.includes(k)) {
@@ -813,6 +821,15 @@ function drawBigMap() {
   // above and one below, not on top of each other
   const pp = Math.round(20 * dpr),
     caps = [];
+  // frenzies not yet beaten (faded while one is back in a minute)
+  for (const k of FRZ.list || []) {
+    if (S.frz.includes(k.id)) continue;
+    const [x, y] = P(k.x, k.z);
+    if (x < -pp || y < -pp || x > W + pp || y > H + pp) continue;
+    g.globalAlpha = k.away > 0 || FRZ.on ? 0.4 : 1;
+    g.drawImage(UI_blipSprite('frz', pp), x - pp / 2, y - pp / 2);
+    g.globalAlpha = 1;
+  }
   for (const k of PICK.list || []) {
     const [x, y] = P(k.x, k.z);
     if (x < -pp || y < -pp || x > W + pp || y > H + pp) continue;

@@ -515,6 +515,44 @@ function sfx(name, dist) {
       // a fist through the air
       burst('bandpass', 900, 0.12, 0.1, 0, 0, 1.2, 600);
       break;
+    case 'caralarm0':
+    case 'caralarm1':
+    case 'caralarm2': {
+      // a car alarm, one cycle of its pattern: a rising whoop, a two-tone warble, or a fast chirp. Held notes
+      // (not the plucked envelope of tone()), square-ish through a small speaker
+      const pat = name.charCodeAt(8) - 48,
+        o = AC.createOscillator(),
+        f = AC.createBiquadFilter(),
+        g = AC.createGain(),
+        v = 0.06 * fall,
+        t0 = t + 0.005;
+      o.type = 'square';
+      f.type = 'bandpass';
+      f.frequency.value = 1500;
+      f.Q.value = 0.8;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(v, t0 + 0.015);
+      if (pat === 0) {
+        o.frequency.setValueAtTime(520, t0);
+        o.frequency.exponentialRampToValueAtTime(1550, t0 + 0.52);
+        g.gain.setValueAtTime(v, t0 + 0.5);
+        g.gain.linearRampToValueAtTime(0.0001, t0 + 0.58);
+      } else if (pat === 1) {
+        o.frequency.setValueAtTime(1150, t0);
+        o.frequency.setValueAtTime(880, t0 + 0.25);
+        g.gain.setValueAtTime(v, t0 + 0.47);
+        g.gain.linearRampToValueAtTime(0.0001, t0 + 0.5);
+      } else {
+        o.frequency.setValueAtTime(1900, t0);
+        o.frequency.exponentialRampToValueAtTime(1300, t0 + 0.12);
+        g.gain.setValueAtTime(v, t0 + 0.12);
+        g.gain.linearRampToValueAtTime(0.0001, t0 + 0.16);
+      }
+      o.connect(f).connect(g).connect(UI_BUS.sfx);
+      o.start(t0);
+      o.stop(t0 + [0.6, 0.52, 0.18][pat]);
+      break;
+    }
     case 'batswing':
       // a heavier whoosh: the bat cutting the air
       burst('bandpass', 520, 0.2, 0.16, 0, 0, 1.4, 380);

@@ -348,6 +348,8 @@ function enterVehicle(v) {
   } else if (!v.owned && !v.mission && v.parked && !v.unlocked) {
     v.unlocked = true;
     if (policeNear(PL.x, PL.z, 60)) addWanted(1, 'Car theft');
+    // breaking in can set its alarm off (it goes on a while as you drive away)
+    if (Math.random() < 0.45) PLR_breakIn = v;
   }
   // where we stood, in the vehicle's frame, so the body can slide into the seat
   const c = Math.cos(v.h),
@@ -362,6 +364,8 @@ function enterVehicle(v) {
   v.parked = false;
   if (v.parkSpot !== undefined) PARKED[v.parkSpot].taken = true;
   PL.veh = v;
+  if (PLR_breakIn === v) CAR_alarm(v, true);
+  PLR_breakIn = null;
   if (v.kind === 'car' && !v.dead) VH_puff(v, 5); // the engine catches
   PL.state = 'vehicle';
   PL.swim = false;
@@ -459,6 +463,7 @@ function exitVehicle(eject) {
   if (typeof onExitVehicle === 'function') onExitVehicle(v);
 }
 
+let PLR_breakIn = null;
 /* hooks the vehicle code calls */
 function onCrash(v, imp) {
   if (v !== PL.veh) return;
@@ -474,6 +479,7 @@ function onVehicleHit(a, b, rv, ram) {
   const other = mine === a ? b : a;
   sfx('crash');
   CAM.shake = Math.min(1, CAM.shake + rv / 30);
+  if (rv > 1.5) CAR_alarm(other);
   // a crime only when you did the ramming (ram > 0: a drove into b); a cruiser or police boat that runs into
   // you while it chases you is not on you
   const iRammed = ram === undefined || (mine === a ? ram >= 0 : ram <= 0);

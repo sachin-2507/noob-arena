@@ -1286,8 +1286,40 @@ function updatePolice(dt, t, P) {
   }
   return null;
 }
+/* ---- car alarms: about half the parked cars have one. A knock (a bat or a fist, a bullet, another car into
+   it, a blast nearby) or a break-in sets it off: the siren cycling through its pattern and the hazard lights
+   flashing, for a quarter of a minute ---- */
+const ALARM = { list: [] };
+function CAR_alarm(v, breakIn) {
+  if (!v || v.dead || v.kind !== 'car' || v.owned || v.mission || v.def.police || v.def.army || v.siren)
+    return;
+  if (v.driver && !(breakIn && v === PL.veh)) return;
+  if (v.alarmable === undefined) v.alarmable = Math.random() < 0.55;
+  if (!v.alarmable) return;
+  const a = ALARM.list.find((e) => e.v === v);
+  if (a) a.t = Math.max(a.t, 10);
+  else ALARM.list.push({ v, t: breakIn ? 9 : 15, ph: 0, pat: Math.floor(Math.random() * 3) });
+}
+function ALARM_update(dt, t) {
+  for (let i = ALARM.list.length - 1; i >= 0; i--) {
+    const a = ALARM.list[i],
+      v = a.v;
+    a.t -= dt;
+    if (a.t <= 0 || v.dead || !VEHICLES.includes(v) || (v.driver && v.driver !== 'player')) {
+      if (v.trSig) TR_showSig(v, 0, t);
+      ALARM.list.splice(i, 1);
+      continue;
+    }
+    TR_showSig(v, 2, t * 1.15);
+    if ((a.ph -= dt) <= 0) {
+      a.ph = [0.62, 0.5, 0.34][a.pat];
+      sfx('caralarm' + a.pat, Math.hypot(v.pos.x - camera.position.x, v.pos.z - camera.position.z) * 0.7);
+    }
+  }
+}
 function updateTraffic(dt, t, fx, fz, P) {
   TR_frameT = t;
+  ALARM_update(dt, t);
   camera.getWorldDirection(TR_CAMF);
   // people on or at the edge of the road, for drivers to look out for
   TR_ROADPEDS.length = 0;

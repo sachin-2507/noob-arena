@@ -935,6 +935,7 @@ function WPN_impact(H, d) {
     const v = H.obj;
     v.damage(d.vdmg);
     VH_shotTyre(v, H.x, H.y, H.z);
+    CAR_alarm(v);
     FX_crash(H.x, H.y, H.z, -WPN_d.x, -WPN_d.z, 6);
     sfx('ricochet', Math.hypot(H.x - PL.x, H.z - PL.z));
   } else if (H.kind === 'water') {
@@ -1250,7 +1251,10 @@ function NADE_blast(x, y, z, R, k, why, ai) {
     if (d < R * 0.33 && segBlock(x, y + 0.3, z, v.pos.x, v.pos.y + 0.8, v.pos.z) >= 1) {
       if (ai && v === PL.veh && !v.def.tank) v.damage(1e4);
       else blowUp(v);
-    } else v.damage(dmg);
+    } else {
+      v.damage(dmg);
+      CAR_alarm(v);
+    }
     if (v.vel && v.kind !== 'plane') {
       const l = Math.hypot(dx, dz) || 1;
       v.vel.x += (dx / l) * 5 * f;
@@ -1528,7 +1532,7 @@ function MEL_update(dt, fire) {
 }
 function MEL_strike(K) {
   const p = MEL_target(false);
-  if (!p) return K.bat && MEL_batCar();
+  if (!p) return MEL_car(K);
   const dx = p.x - PL.x,
     dz = p.z - PL.z,
     l = Math.hypot(dx, dz) || 1;
@@ -1582,8 +1586,8 @@ function MEL_strike(K) {
   else if (p.dead) WPN_crime(3, 'Beat someone to death');
   else if (policeNear(p.x, p.z, 60)) WPN_crime(1, 'Assault');
 }
-// the bat against a car: a dent and sparks off the panel
-function MEL_batCar() {
+// the bat (or a fist) against a car: a dent and sparks off the panel (a fist only thumps it); its alarm may go
+function MEL_car(K) {
   const fx = Math.sin(PL.h),
     fz = Math.cos(PL.h);
   for (const v of VEHICLES) {
@@ -1595,7 +1599,7 @@ function MEL_batCar() {
     let hx = 0,
       hz = 0,
       hit = false;
-    for (const r of [0.9, 1.5, 2.1]) {
+    for (const r of K.bat ? [0.9, 1.5, 2.1] : [0.6, 0.95]) {
       hx = PL.x + fx * r;
       hz = PL.z + fz * r;
       const dx = hx - v.pos.x,
@@ -1609,11 +1613,14 @@ function MEL_batCar() {
       }
     }
     if (!hit) continue;
-    v.damage(4);
-    sfx('clank', 1);
-    FX_burst('spark', hx, PL.y + 1.0, hz, 0.5, 6);
-    CAM.shake = Math.min(1, CAM.shake + 0.1);
-    if (policeNear(v.pos.x, v.pos.z, 50)) WPN_crime(1, 'Vandalism');
+    if (K.bat) {
+      v.damage(4);
+      sfx('clank', 1);
+      FX_burst('spark', hx, PL.y + 1.0, hz, 0.5, 6);
+      CAM.shake = Math.min(1, CAM.shake + 0.1);
+    } else sfx('thud', 1);
+    CAR_alarm(v);
+    if (K.bat && policeNear(v.pos.x, v.pos.z, 50)) WPN_crime(1, 'Vandalism');
     return;
   }
 }

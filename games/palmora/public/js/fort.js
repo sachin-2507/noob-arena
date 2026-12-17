@@ -720,16 +720,118 @@ function buildFort() {
   }
 
   /* ---- three barracks, two floors each, with a porch at each door ---- */
-  for (const [x0, z0, x1, z1] of [
+  /* each with its building number stencilled big on the end wall that faces the road, as every building on a real
+     base is (High: one small mesh for the three) */
+  if (!lo && !WMAT.bldgnum)
+    WMAT.bldgnum = new THREE.MeshStandardMaterial({
+      map: canvasTex(256, 256, (g) => {
+        g.fillStyle = '#2e261c';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.font = 'bold 54px Impact, "Arial Narrow", "Arial Black", sans-serif';
+        ['1201', '1202', '1203'].forEach((t, i) => g.fillText(t, 128, 34 + i * 64));
+      }),
+      alphaTest: 0.5,
+      roughness: 0.9,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+    });
+  for (const [bi, [x0, z0, x1, z1]] of [
     [-522, -888, -472, -876],
     [-522, -932, -472, -920],
     [-522, -962, -472, -950],
-  ]) {
+  ].entries()) {
     building(x0, z0, x1, z1, 7.4, 'stucco', 0xd8c9a3, { base: 0 });
+    // (between the floors' windows, over the middle one; facing west, to the road)
+    if (!lo)
+      gbAt('bldgnum', AX, AZ).face(
+        [x0 - 0.01, 3.05, (z0 + z1) / 2 - 2.2],
+        [0, 0, 4.4],
+        [0, 1.1, 0],
+        0,
+        1 - (bi + 1) / 4,
+        1,
+        1 - bi / 4,
+        WHITE,
+      );
     for (const x of [x0 + 12, x1 - 12]) {
       box('trim', x - 2, 0, z1, x + 2, 0.25, z1 + 2.2, 0xcfc9b8);
       box('trim', x - 2.2, 3.0, z1, x + 2.2, 3.2, z1 + 2.4, 0xb8ad8e, 4, 4, { bottom: true });
       box('trim', x - 0.8, 0.25, z1 - 0.02, x + 0.8, 2.5, z1 + 0.01, 0x5b4a35);
+      // the canopy stands on two steel posts at its outer corners
+      for (const sx of [-1.95, 1.95])
+        bar(x + sx, 0.25, z1 + 2.1, x + sx, 3.0, z1 + 2.1, 0.05, col3(0x6f6a5c));
+    }
+    /* as real barracks are: through-the-wall air-conditioners under the windows (the facade's windows sit every
+       4 m, from the west corner on the front and from the east on the back), sleeved in beige steel with a
+       grille on the face and a drip stain down the wall below */
+    const AC = col3(0xcdc6b2),
+      GR = col3(0x6b6a64),
+      DRIP = col3(0xb5a786);
+    const ac = (x, y, z, out) => {
+      const zz = z + out * 0.34;
+      gbAt('trim', AX, AZ).box(x - 0.36, y, Math.min(z, zz), x + 0.36, y + 0.44, Math.max(z, zz), AC);
+      gbAt('trim', AX, AZ).box(
+        x - 0.3,
+        y + 0.06,
+        Math.min(zz, zz + out * 0.01),
+        x + 0.3,
+        y + 0.38,
+        Math.max(zz, zz + out * 0.01),
+        GR,
+      );
+      gbAt('trim', AX, AZ).box(
+        x - 0.05,
+        y - 0.9,
+        Math.min(z, z + out * 0.005),
+        x + 0.05,
+        y,
+        Math.max(z, z + out * 0.005),
+        DRIP,
+      );
+    };
+    for (let k = 0; k < 12; k++) {
+      const wf = x0 + 2 + k * 4, // a window on the front (south)
+        wb = x1 - 2 - k * 4; // and on the back
+      if (Math.abs(wf - (x0 + 12)) > 2.5 && Math.abs(wf - (x1 - 12)) > 2.5 && W_hash(wf, z1) < 0.45)
+        ac(wf, W_hash(wf, 3) < 0.5 ? 0.38 : 3.88, z1, 1);
+      for (const y of [0.38, 3.88]) if (W_hash(wb, y + z0) < 0.6) ac(wb, y, z0, -1);
+    }
+    /* a steel stair up the east end to the upper floor's end door: a landing on posts, the flight along the wall,
+       treads, stringers and a railing (the old two-storey barracks' kind) */
+    {
+      const ST = col3(0x4d5547),
+        sx0 = x1 + 0.15,
+        sx1 = x1 + 1.35,
+        zl0 = z0 + 6.9, // (so the door falls between the end wall's windows, at 7.25 and 8.75)
+        zl1 = z0 + 9.1,
+        ly = 3.5,
+        zf = zl0 - 5.2; // the flight's foot
+      gbAt('trim', AX, AZ).box(sx0, ly - 0.12, zl0, sx1, ly, zl1, ST);
+      for (const zz of [zl0 + 0.1, zl1 - 0.1]) bar(sx1 - 0.08, 0, zz, sx1 - 0.08, ly - 0.12, zz, 0.06, ST);
+      // the upper end door, and its frame
+      gbAt('trim', AX, AZ).box(x1, ly, zl0 + 0.55, x1 + 0.04, ly + 2.1, zl1 - 0.55, col3(0x5b4a35));
+      gbAt('trim', AX, AZ).box(x1, ly + 2.1, zl0 + 0.45, x1 + 0.06, ly + 2.2, zl1 - 0.45, col3(0xe9e4d6));
+      const n = 19;
+      for (let i = 0; i < n; i++) {
+        const t = (i + 1) / (n + 1),
+          z = zf + (zl0 - zf) * t,
+          y = ly * t;
+        gbAt('trim', AX, AZ).box(sx0 + 0.1, y - 0.04, z - 0.14, sx1 - 0.1, y, z + 0.14, ST);
+      }
+      for (const x of [sx0 + 0.06, sx1 - 0.06]) bar(x, 0, zf, x, ly, zl0, 0.07, ST); // the stringers
+      // the railing up the open side and round the landing
+      bar(sx1 - 0.04, 1.0, zf, sx1 - 0.04, ly + 1.0, zl0, 0.03, ST);
+      bar(sx1 - 0.04, ly + 1.0, zl0, sx1 - 0.04, ly + 1.0, zl1, 0.03, ST);
+      bar(sx0, ly + 1.0, zl1, sx1 - 0.04, ly + 1.0, zl1, 0.03, ST);
+      for (let i = 0; i <= 4; i++) {
+        const z = zf + ((zl0 - zf) * i) / 4,
+          y = (ly * i) / 4;
+        bar(sx1 - 0.04, y, z, sx1 - 0.04, y + 1.0, z, 0.025, ST);
+      }
+      for (const z of [zl0, (zl0 + zl1) / 2, zl1]) bar(sx1 - 0.04, ly, z, sx1 - 0.04, ly + 1.0, z, 0.025, ST);
+      addCol({ x0: sx0, x1: sx1, z0: zl0, z1: zl1, y0: ly - 0.12, y1: ly, noCam: true });
     }
   }
 

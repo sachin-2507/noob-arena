@@ -3727,6 +3727,7 @@ function finishBuckets() {
       'drygrass',
       'trail',
       'worn',
+      'bldgnum',
     ].includes(name);
     m.receiveShadow = true;
     WORLD.add(m);

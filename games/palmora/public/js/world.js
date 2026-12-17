@@ -34,6 +34,8 @@ function zoneOf(i, j) {
 const ZONES = [];
 for (let i = 0; i < NX - 1; i++) for (let j = 0; j < NZ - 1; j++) ZONES[i * (NZ - 1) + j] = zoneOf(i, j);
 const zone = (i, j) => (i < 0 || j < 0 || i >= NX - 1 || j >= NZ - 1 ? null : ZONES[i * (NZ - 1) + j]);
+// the zone of the block a point is in (null on a road at the city's edge or outside)
+const zoneAt = (x, z) => zone(Math.floor((x - RX[0]) / SPC), Math.floor((z - RZ[0]) / SPC));
 const MERGED = { airport: 1, park: 1 };
 function segH(i, j) {
   // road along z = RZ[j], between x = RX[i] and RX[i+1]
@@ -1466,7 +1468,7 @@ function buildGroundAndRoads() {
         const s = sd * (HW + 0.6),
           cx = ox + ux * dir * 2.05 + px * s,
           cz = oz + uz * dir * 2.05 + pz * s,
-          zn = zone(Math.floor((cx - RX[0]) / SPC), Math.floor((cz - RZ[0]) / SPC));
+          zn = zoneAt(cx, cz);
         if (!zn || MERGED[zn]) continue;
         W_TACTILE.push({ x: cx, z: cz, h: Math.atan2(-uz, ux) });
         for (const t of [1.6, 2.5]) W_occAdd(ox + ux * dir * t + px * s, oz + uz * dir * t + pz * s, 0.7);

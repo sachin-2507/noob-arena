@@ -2701,11 +2701,7 @@ function updateCar(v, dt) {
     if (spd > 8 && !onRoad(v.pos.x, v.pos.z) && Math.random() < 0.3) {
       const gx = v.pos.x - sh * d.len * 0.5,
         gz = v.pos.z - ch * d.len * 0.5;
-      if (
-        !inCity(gx, gz) ||
-        zone(Math.floor((gx - RX[0]) / SPC), Math.floor((gz - RZ[0]) / SPC)) !== 'downtown'
-      )
-        emit('dust', gx, v.pos.y + 0.3, gz, 0, 0.5, 0, 1);
+      if (zoneAt(gx, gz) !== 'downtown') emit('dust', gx, v.pos.y + 0.3, gz, 0, 0.5, 0, 1);
     }
   } else if (drowned) {
     vF *= Math.exp(-3 * dt);

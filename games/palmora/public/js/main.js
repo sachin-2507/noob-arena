@@ -778,11 +778,7 @@ function UI_audioState(dt, q, paused) {
   A.passerVr = pv ? UI_closing(pv.pos, pv.vel, q.x, q.z, lvx, lvz) : 0;
   // how busy the streets around you are
   let cf = 0;
-  if (inCity(q.x, q.z)) {
-    const i = Math.floor((q.x - RX[0]) / SPC),
-      j = Math.floor((q.z - RZ[0]) / SPC);
-    cf = UI_CITYF[zone(i, j)] || 0.6;
-  }
+  if (inCity(q.x, q.z)) cf = UI_CITYF[zoneAt(q.x, q.z)] || 0.6;
   A.cityF = damp(A.cityF, cf, 0.5, dt);
   // distance to the water's edge (zero out on the water), plus height: the sea fades as you climb
   const isl = Math.hypot(q.x - ISLAND.x, q.z - ISLAND.z);

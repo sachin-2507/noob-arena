@@ -613,38 +613,81 @@ for (const [key, mat] of [
     if (!spotFree(x, z, 1.6) || roadD(x, z) < 4) continue;
     spots.push([x, z]);
   }
+  // an oak, as in a real park (it was a cylinder under four smooth balls): a short thick grey-brown trunk
+  // with a flared root base that splits into three limbs, under a broad canopy of lumpy leaf clumps, each
+  // lit lighter on top and darker underneath. The trunk is built 5 m tall and scaled evenly per tree
+  const trunkG = mergeFlat([
+    new THREE.CylinderGeometry(0.2, 0.32, 3.6, 8).translate(0, 1.8, 0),
+    new THREE.CylinderGeometry(0.32, 0.52, 0.5, 8).translate(0, 0.25, 0), // root flare
+    ...[0, 2.1, 4.2].map((a) =>
+      new THREE.CylinderGeometry(0.07, 0.16, 2.2, 6)
+        .translate(0, 1.1, 0)
+        .rotateZ(0.62)
+        .rotateY(a)
+        .translate(0, 3.3, 0),
+    ),
+  ]);
   const NT = spots.length,
     trunk = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.16, 0.3, 1, 7),
-      new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.95 }),
+      trunkG,
+      // near black on purpose: this scene is lit hot (0x2b241e rendered as light beige), and this reads back as
+      // sunlit grey-brown bark, about (115, 102, 88) on screen
+      new THREE.MeshStandardMaterial({ color: 0x110d0a, roughness: 0.95 }),
       NT,
     );
-  const fol = new THREE.InstancedMesh(
-    new THREE.IcosahedronGeometry(1, 1),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true }),
-    NT * 4,
-  );
+  // a leaf clump: a lumpy ball (each corner pushed in or out by a hash of where it sits, so shared
+  // corners stay welded), a little flat underneath, shaded light on top to dark below
+  const clump = new THREE.IcosahedronGeometry(1, 1);
+  {
+    const P = clump.attributes.position,
+      col = new Float32Array(P.count * 3),
+      v = new V3();
+    for (let k = 0; k < P.count; k++) {
+      v.fromBufferAttribute(P, k);
+      const h = Math.sin(v.x * 12.9898 + v.y * 78.233 + v.z * 37.719) * 43758.5453;
+      v.multiplyScalar(0.82 + 0.32 * (h - Math.floor(h)));
+      if (v.y < 0) v.y *= 0.78;
+      P.setXYZ(k, v.x, v.y, v.z);
+      const t = 0.42 + 0.68 * THREE.MathUtils.smoothstep(v.y, -0.8, 0.9);
+      col[k * 3] = col[k * 3 + 1] = col[k * 3 + 2] = t;
+    }
+    clump.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    clump.computeVertexNormals();
+  }
+  const NC = 5,
+    fol = new THREE.InstancedMesh(
+      clump,
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.85,
+        flatShading: true,
+        vertexColors: true,
+      }),
+      NT * NC,
+    );
   const m = new THREE.Matrix4(),
     q = new THREE.Quaternion(),
     s = new V3(),
     p = new V3(),
     c = new THREE.Color();
   let fi = 0;
+  const e = new THREE.Euler();
   spots.forEach(([x, z], i) => {
     const y = terrainH(x, z),
-      h = rand(3.5, 6.5);
-    m.compose(p.set(x, y + h / 2 - 0.2, z), q.identity(), s.set(1, h, 1));
+      h = rand(3.5, 6.5),
+      sc = h / 5,
+      turn = rand(0, 6.28);
+    m.compose(p.set(x, y - 0.2, z), q.setFromEuler(e.set(0, turn, 0)), s.set(sc, sc, sc));
     trunk.setMatrixAt(i, m);
-    for (let k = 0; k < 4; k++) {
-      const r = rand(1.2, 2.1) * (k ? 0.8 : 1.1);
+    // one clump crowning the trunk and the rest round it over the ends of the limbs: a broad dome
+    for (let k = 0; k < NC; k++) {
+      const r = rand(1.5, 2.1) * (k ? 0.9 : 1.2) * (0.8 + 0.2 * sc),
+        a = turn + (k - 1) * ((Math.PI * 2) / (NC - 1)) + rand(-0.3, 0.3),
+        out = k ? rand(1.9, 2.4) * sc : 0;
       m.compose(
-        p.set(
-          x + rand(-1, 1) * (k ? 1 : 0),
-          y + h + rand(-0.4, 1.2) * (k ? 1 : 0),
-          z + rand(-1, 1) * (k ? 1 : 0),
-        ),
-        q.setFromEuler(new THREE.Euler(rand(0, 3), rand(0, 3), 0)),
-        s.set(r, r * 0.85, r),
+        p.set(x + Math.cos(a) * out, y + h + (k ? rand(-1.0, -0.3) * sc : 0.5 * sc), z + Math.sin(a) * out),
+        q.setFromEuler(e.set(rand(0, 3), rand(0, 3), 0)),
+        s.set(r, r * 0.8, r),
       );
       fol.setMatrixAt(fi, m);
       c.setRGB(rand(0.06, 0.12), rand(0.2, 0.33), rand(0.03, 0.07));

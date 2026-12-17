@@ -45,6 +45,17 @@ const FT = {
   spawnT: 0,
   t: 0,
 };
+// the base's paving, as the map draws it: concrete (the apron, the hangar's floor, the motor pool), then asphalt
+// (the road in, the cross road, the parade ground). Off these it is grass and earth, which a tank's tracks mark
+const FORT_PAVED = [
+  [-790, -948, -580, -904],
+  [FT.hangar.x0, FT.hangar.z0, FT.hangar.x1, -948],
+  [-462, -994, -430, -912],
+  [FORT.gx - 4.5, -996, FORT.gx + 4.5, CITY.z0],
+  [-790, -904, -430, -896],
+  [-486, -860, -436, -818],
+];
+const FORT_paved = (x, z) => FORT_PAVED.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]);
 // in the fence (and below 60 m: overflying higher up is let be)
 const FORT_inside = (x, z, y = 0) => x > FT.X0 && x < FT.X1 && z > FT.Z0 && z < FT.fz && y < 60;
 // the road in from the avenue, across the coastal promenade and the green belt: no tree, palm or bench on it
@@ -1411,14 +1422,10 @@ function buildFort() {
 function FORT_map(g, X, Z, k) {
   g.save();
   const R = (x0, z0, x1, z1) => g.fillRect(X(x0), Z(z0), (x1 - x0) * k, (z1 - z0) * k);
-  g.fillStyle = '#b9b6ad';
-  R(-790, -948, -580, -904);
-  R(FT.hangar.x0, FT.hangar.z0, FT.hangar.x1, -948);
-  R(-462, -994, -430, -912);
-  g.fillStyle = '#41474d';
-  R(FORT.gx - 4.5, -996, FORT.gx + 4.5, CITY.z0);
-  R(-790, -904, -430, -896);
-  R(-486, -860, -436, -818);
+  FORT_PAVED.forEach((r, i) => {
+    g.fillStyle = i < 3 ? '#b9b6ad' : '#41474d';
+    R(r[0], r[1], r[2], r[3]);
+  });
   g.strokeStyle = 'rgba(70,74,78,0.8)';
   g.lineWidth = Math.max(1, 1.2 * k);
   g.strokeRect(X(FT.X0), Z(FT.Z0), (FT.X1 - FT.X0) * k, (FT.fz - FT.Z0) * k);

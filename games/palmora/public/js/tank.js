@@ -508,6 +508,7 @@ function TANK_tick(v, dt) {
       PL.P.root.rotation.y = tk.yaw;
     }
   }
+  TANK_prints(v, tk);
   // cars in the way: shoved, then crushed flat under the tracks and driven over
   tk.lift = Math.max(0, tk.lift - dt * 1.5);
   if (!v.dead && Math.abs(vF) > 1.2) TANK_crush(v, vF, dt);
@@ -532,6 +533,39 @@ function TANK_tick(v, dt) {
         5200,
       );
     }
+  }
+}
+// track prints: each track presses its pattern into grass, sand and earth (not into paving, or the city's
+// streets) as it rolls, laid down a metre and a bit at a time behind it, the pattern running on unbroken
+const TANK_SOFT = (x, z) => !inCity(x, z) && !FORT_paved(x, z) && isLandXZ(x, z);
+function TANK_prints(v, tk) {
+  if (v.dead || !VEHICLES.includes(v)) return;
+  const P = tk.prints || (tk.prints = [null, null]),
+    cx = Math.cos(v.h),
+    sx = Math.sin(v.h),
+    gy = groundAt(v.pos.x, v.pos.z),
+    down = v.pos.y - gy < 0.4;
+  for (let s = 0; s < 2; s++) {
+    const o = s ? 1.42 : -1.42,
+      x = v.pos.x + cx * o,
+      z = v.pos.z - sx * o,
+      p = P[s];
+    if (!p) {
+      P[s] = { x, z, v: 0 };
+      continue;
+    }
+    const d = Math.hypot(x - p.x, z - p.z);
+    if (d < 1.2) continue;
+    if (d < 5 && down && TANK_SOFT(x, z) && TANK_SOFT(p.x, p.z)) {
+      const v1 = p.v + d / 0.5;
+      FX_track(p.x, p.z, x, z, gy + 0.025, 0.32, p.v, v1);
+      p.v = v1 % 64;
+      // and the dry earth it throws up behind it
+      if (Math.abs(v.spd) > 3 && Math.random() < 0.7)
+        emit('dust', p.x, gy + 0.35, p.z, rand(-0.6, 0.6), 0.7, rand(-0.6, 0.6), 1);
+    }
+    p.x = x;
+    p.z = z;
   }
 }
 // where the player aims: what is under the middle of the screen, out to 500 m

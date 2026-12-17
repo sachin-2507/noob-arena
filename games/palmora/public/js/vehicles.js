@@ -3521,8 +3521,8 @@ function updateCar(v, dt) {
     }
     v.h += v.yawR * dt;
     v.axS += ((vF - vF0) / dt - v.axS) * Math.min(1, dt * 6);
-    // tyre smoke and skid marks when sliding
-    if (v.skidding) {
+    // tyre smoke and skid marks when sliding (not a tank's: its tracks print their own, tank.js)
+    if (v.skidding && !d.tank) {
       const bx = v.pos.x - sh * d.len * 0.32,
         bz = v.pos.z - ch * d.len * 0.32,
         hw = d.wid * 0.4;

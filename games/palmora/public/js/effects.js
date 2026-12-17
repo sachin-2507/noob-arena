@@ -426,20 +426,33 @@ function updateFX(dt) {
   FX_updateMarks(dt);
 }
 
-/* ---------------- skid marks and scorch marks: one ring buffer of quads on the ground ----------------
-   Tyre marks fade out after a minute or so, scorch marks after two. */
+/* ---------------- skid marks, scorch marks and track prints: one ring buffer of quads on the ground ----------------
+   Tyre marks fade out after a minute or so, scorch marks and a tank's track prints after two. The atlas: the tyre
+   mark's profile across u 0-0.25, the scorch 0.25-0.5, the track print 0.5-0.75 (its pattern runs along v, which
+   repeats: a tile is two links) */
 const FX_MARK_TEX = (() => {
   const c = document.createElement('canvas');
-  c.width = 128;
+  c.width = 256;
   c.height = 64;
   const g = c.getContext('2d');
-  const img = g.createImageData(128, 64);
+  const img = g.createImageData(256, 64);
   const rng = seeded(777);
   for (let y = 0; y < 64; y++)
-    for (let x = 0; x < 128; x++) {
-      const i = (y * 128 + x) * 4;
+    for (let x = 0; x < 256; x++) {
+      const i = (y * 256 + x) * 4;
       let a;
-      if (x < 64) {
+      if (x >= 192) a = 0;
+      else if (x >= 128) {
+        // a track print: the band of the shoes pressed in, a deep bar across it where each grouser bit, the
+        // ground squeezed up a little at the edges, and the faint line of the guide horns down the middle
+        const u = (x - 128 + 0.5) / 64,
+          p = (((y + 0.5) / 64) * 2) % 1,
+          edge = sstep(0.0, 0.08, u) * sstep(1.0, 0.92, u),
+          bar = sstep(0.0, 0.05, p) * sstep(0.3, 0.24, p),
+          guide = Math.abs(u - 0.5) < 0.035 ? 0.6 : 1,
+          lip = 1 + 0.35 * (sstep(0.1, 0.02, u) + sstep(0.9, 0.98, u));
+        a = Math.min(1, edge * (0.38 + 0.55 * bar) * guide * lip * (0.82 + rng() * 0.18));
+      } else if (x < 64) {
         // tyre mark: soft edges and lengthwise grooves
         const u = (x + 0.5) / 64;
         const edge = sstep(0.0, 0.18, u) * sstep(1.0, 0.82, u);
@@ -461,9 +474,10 @@ const FX_MARK_TEX = (() => {
   const t = new THREE.CanvasTexture(c);
   t.generateMipmaps = false;
   t.minFilter = THREE.LinearFilter;
+  t.wrapT = THREE.RepeatWrapping;
   return t;
 })();
-const SKID_N = 700;
+const SKID_N = 1000;
 const skGeo = new THREE.BufferGeometry();
 const skPos = new Float32Array(SKID_N * 4 * 3);
 const FX_SK_UV = new Float32Array(SKID_N * 4 * 2),
@@ -680,7 +694,7 @@ function FX_pock(x, y, z, kind) {
   FX_POCK.n++;
   FX_POCK.g.setDrawRange(0, Math.min(FX_POCK.n, FX_POCK_N) * 6);
 }
-function FX_markQuad(ax, az, bx, bz, cx, cz, dx, dz, y, u0, u1, life) {
+function FX_markQuad(ax, az, bx, bz, cx, cz, dx, dz, y, u0, u1, life, v0 = 0, v1 = 1) {
   const o = skHead * 12,
     ou = skHead * 8;
   skPos[o] = ax;
@@ -696,13 +710,13 @@ function FX_markQuad(ax, az, bx, bz, cx, cz, dx, dz, y, u0, u1, life) {
   skPos[o + 10] = y;
   skPos[o + 11] = dz;
   FX_SK_UV[ou] = u0;
-  FX_SK_UV[ou + 1] = 0;
+  FX_SK_UV[ou + 1] = v0;
   FX_SK_UV[ou + 2] = u1;
-  FX_SK_UV[ou + 3] = 0;
+  FX_SK_UV[ou + 3] = v0;
   FX_SK_UV[ou + 4] = u1;
-  FX_SK_UV[ou + 5] = 1;
+  FX_SK_UV[ou + 5] = v1;
   FX_SK_UV[ou + 6] = u0;
-  FX_SK_UV[ou + 7] = 1;
+  FX_SK_UV[ou + 7] = v1;
   const t = FX_SK_U.time.value;
   for (let i = 0; i < 4; i++) {
     FX_SK_B[ou + i * 2] = t;
@@ -721,7 +735,32 @@ function skid(ax, az, bx, bz, y, w) {
   if (wet > 0.6 && Math.random() < wet) return;
   const px = (-dz / l) * w,
     pz = (dx / l) * w;
-  FX_markQuad(ax - px, az - pz, ax + px, az + pz, bx + px, bz + pz, bx - px, bz - pz, y, 0.01, 0.49, 70);
+  FX_markQuad(ax - px, az - pz, ax + px, az + pz, bx + px, bz + pz, bx - px, bz - pz, y, 0.005, 0.245, 70);
+}
+// a tank track's print from a to b, w either side of the line; v0 to v1 along the pattern (a tile is 0.5 m)
+function FX_track(ax, az, bx, bz, y, w, v0, v1) {
+  const dx = bx - ax,
+    dz = bz - az,
+    l = Math.hypot(dx, dz);
+  if (l < 0.05 || l > 4) return;
+  const px = (-dz / l) * w,
+    pz = (dx / l) * w;
+  FX_markQuad(
+    ax - px,
+    az - pz,
+    ax + px,
+    az + pz,
+    bx + px,
+    bz + pz,
+    bx - px,
+    bz - pz,
+    y,
+    0.505,
+    0.745,
+    130,
+    v0,
+    v1,
+  );
 }
 function FX_scorch(x, y, z, r) {
   const a = Math.random() * 6.283,
@@ -737,8 +776,8 @@ function FX_scorch(x, y, z, r) {
     x - c - s,
     z - s + c,
     y + 0.03,
-    0.51,
-    0.99,
+    0.255,
+    0.495,
     150,
   );
 }

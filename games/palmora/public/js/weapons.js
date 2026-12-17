@@ -1473,6 +1473,14 @@ function NADE_blast(x, y, z, R, k, why, ai) {
     if (d > R + 1) continue;
     const f = 1 - d / (R + 1),
       dmg = 160 * f * f;
+    // a tank's armour shrugs off a burst beside it: scarred (its damage() takes the armour off), never blown
+    // up by a grenade or a rocket that only lands close (a direct hit from a shell or rocket is TANK_boom's,
+    // and that hurts), and sixty tonnes are not shoved about
+    if (v.def.tank) {
+      v.damage(dmg * (d < R * 0.33 ? 2 : 1));
+      hurtSome = true;
+      continue;
+    }
     // (the army's, close to what you are driving, sets it burning: you have a few seconds to get out)
     if (d < R * 0.33 && segBlock(x, y + 0.3, z, v.pos.x, v.pos.y + 0.8, v.pos.z) >= 1) {
       if (ai && v === PL.veh && !v.def.tank) v.damage(1e4);

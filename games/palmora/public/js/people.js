@@ -2044,6 +2044,18 @@ function animPerson(P, dt, mode, spd) {
     set(L.knee, 0);
     set(R.knee, 0);
     bodyY = Math.abs(Math.sin(P.ph)) * 0.12;
+  } else if (mode === 'rope') {
+    // fast-roping down from a helicopter: both gloved hands up on the rope in front of the face, one over the
+    // other, the rope pinched between the boots, knees a little bent and the body upright
+    set(AL.g, -2.8, 0.2);
+    set(AR.g, -2.3, -0.2);
+    set(AL.elbow, -0.6);
+    set(AR.elbow, -0.9);
+    set(L.g, -0.32, 0.05);
+    set(R.g, -0.2, -0.05);
+    set(L.knee, 0.55);
+    set(R.knee, 0.4);
+    set(P.spine, 0.04);
   } else if (mode === 'hands') {
     // hands up, palms out by the head, shaking a little, leaning back from the gun
     P.ph += dt * 21;

@@ -927,15 +927,25 @@ function TR_officerOut(v, k) {
   const back = k >= 2 ? -1.2 : 0.2;
   const ox = v.pos.x + Math.cos(v.h) * side * s + Math.sin(v.h) * back,
     oz = v.pos.z - Math.sin(v.h) * side * s + Math.cos(v.h) * back;
+  const ped = TR_officer(ox, v.pos.y, oz, v.h + s * 1.3, v);
+  PEDS.push(ped);
+  WANTED.officers.push(ped);
+  v.ai.out = (v.ai.out || 0) + 1;
+  v.ai.outT = 0;
+  v.officerOut = true;
+}
+// an officer on foot, in the scene but not yet among the people (the caller adds them); car: the one to go
+// back to when it is over (null: they walk off)
+function TR_officer(ox, oy, oz, h, car) {
   const P2 = makePerson(TR_copLook());
-  P2.root.position.set(ox, v.pos.y, oz);
+  P2.root.position.set(ox, oy, oz);
   PED_GROUP.add(P2.root);
   const pb = nearestPedBlock(ox, oz);
-  const ped = {
+  return {
     P: P2,
     x: ox,
     z: oz,
-    y: v.pos.y,
+    y: oy,
     vy: 0,
     b: pb,
     corners: [
@@ -945,7 +955,7 @@ function TR_officerOut(v, k) {
       [pb.x0, pb.z1],
     ],
     ci: 0,
-    h: v.h + s * 1.3,
+    h,
     spd: rand(5.2, 5.9),
     state: 'chase',
     t: 0,
@@ -954,13 +964,8 @@ function TR_officerOut(v, k) {
     vz: 0,
     hp: 100,
     cop: true,
-    car: v,
+    car,
   };
-  PEDS.push(ped);
-  WANTED.officers.push(ped);
-  v.ai.out = (v.ai.out || 0) + 1;
-  v.ai.outT = 0;
-  v.officerOut = true;
 }
 const TR_CP = [];
 // nearest point on the centre line of a road that exists

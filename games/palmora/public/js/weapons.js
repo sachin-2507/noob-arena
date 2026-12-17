@@ -2617,6 +2617,9 @@ const COPHELI = {
   probeT: 0,
   climb: false,
   downed: false,
+  rope: null, // officers fast-roping down (COPHELI_rope)
+  ropeT: 12,
+  ropeTold: false,
 };
 const GUNSHIP = {
   v: null,
@@ -2710,6 +2713,7 @@ function COPHELI_update(dt) {
 function AIR_unit(U, dt) {
   let v = U.v;
   if (v && !VEHICLES.includes(v)) v = U.v = null;
+  if (!v && U.rope) ROPE_end(U);
   const me = playerXYZ(),
     L = WANTED.level,
     army = !!U.army,
@@ -2728,6 +2732,7 @@ function AIR_unit(U, dt) {
   C.thr = C.brk = C.steer = 0;
   v.pitchV = 0;
   if (v.dead || v.burn > 0) {
+    if (U.rope) ROPE_end(U);
     // hit hard: it spins and comes down
     if (!U.downed) {
       U.downed = true;
@@ -2747,6 +2752,7 @@ function AIR_unit(U, dt) {
     dx = me.x - v.pos.x,
     dz = me.z - v.pos.z,
     d = Math.hypot(dx, dz) || 1;
+  if (!army) COPHELI_rope(U, v, me, leave, d, dt);
   // where to: round and round above you, a little ahead if you are on the move; or away when it is over
   let tx, tz;
   if (leave) {
@@ -2764,6 +2770,11 @@ function AIR_unit(U, dt) {
       R = army ? 62 : 26;
     tx = me.x + Math.cos(U.ang) * R + (PL.veh ? PL.veh.vel.x : PL.vx) * lead;
     tz = me.z + Math.sin(U.ang) * R + (PL.veh ? PL.veh.vel.z : PL.vz) * lead;
+  }
+  // over the patch of street it is putting officers down on
+  if (U.rope) {
+    tx = U.rope.x;
+    tz = U.rope.z;
   }
   const ex = tx - v.pos.x,
     ez = tz - v.pos.z,
@@ -2785,7 +2796,9 @@ function AIR_unit(U, dt) {
   let alt =
     Math.max(me.y, groundAt(v.pos.x, v.pos.z, v.pos.y), 0) +
     (d > 90 + (army ? 60 : 0) || leave ? 85 : army ? 44 : 34);
-  if (U.climb) alt = Math.max(alt, v.pos.y + 20);
+  if (U.climb && !U.rope) alt = Math.max(alt, v.pos.y + 20);
+  // roping: it keeps its height on the way and comes straight down over the spot to hover 16 m up
+  if (U.rope) alt = el < 6 ? U.rope.gy + 16 : Math.max(alt, v.pos.y);
   const err = alt - v.pos.y;
   C.up = clamp(err / 6, 0, 1);
   C.down = clamp(-err / 8, 0, 1);
@@ -2793,7 +2806,12 @@ function AIR_unit(U, dt) {
   v.vel.x += ((ex / el) * sp - v.vel.x) * Math.min(1, dt * 0.9);
   v.vel.z += ((ez / el) * sp - v.vel.z) * Math.min(1, dt * 0.9);
   // the nose: along the way when travelling, on you when it is circling close
-  const face = !leave && d < (army ? 150 : 70) ? Math.atan2(dx, dz) : Math.atan2(v.vel.x, v.vel.z);
+  const face =
+    U.rope && U.rope.out
+      ? v.h // (held steady over the spot while the ropes are out)
+      : !leave && d < (army ? 150 : 70)
+        ? Math.atan2(dx, dz)
+        : Math.atan2(v.vel.x, v.vel.z);
   v.h += wrapA(face - v.h) * Math.min(1, dt * 1.2);
   // lean as a real one does: nose down to go, into the turn
   const s = Math.sin(v.h),
@@ -2841,6 +2859,179 @@ function AIR_unit(U, dt) {
       d3 = Math.hypot(me.x - ox, me.y - oy, me.z - oz);
     if (d3 < 80 && segBlock(ox, oy, oz, me.x, me.y + 1, me.z) >= 1)
       COP_shoot(ox, oy, oz, COP_chance(d3 * 0.6, 0.3), 7);
+  }
+}
+/* ---- fast-roping: at three stars and up, with you on foot in the open close by, the police helicopter picks a
+   clear patch of street near you (nothing overhead for its rotor), flies over it, comes down to hover 16 m up and
+   puts two officers down on ropes from its doors, one from each side, a moment apart, as a tactical team does. They
+   slide down braking near the bottom, land, and join the chase on foot; then it lets the ropes go and climbs
+   back up to circle. Shoot it down meanwhile and whoever is still on a rope falls */
+const ROPE_GEO = new THREE.CylinderGeometry(0.022, 0.022, 1, 6, 1, true).translate(0, -0.5, 0);
+const ROPE_MAT = new THREE.MeshStandardMaterial({ color: 0x2b2a27, roughness: 0.95 });
+const ROPES = [];
+const ROPE_P = new V3();
+// where the rope at side s (+1 left, -1 right) hangs from: an arm out over the door
+function ROPE_top(v, s, out) {
+  const c = Math.cos(v.h),
+    sn = Math.sin(v.h);
+  return out.set(v.pos.x + c * s * 1.4, v.pos.y + 1.75, v.pos.z - sn * s * 1.4);
+}
+// a clear patch of street 9-14 m from you that they can see you from, with nothing over it for the rotor
+function ROPE_spot(v, me) {
+  const a0 = Math.atan2(v.pos.x - me.x, v.pos.z - me.z);
+  for (const da of [0, 1, -1, 2, -2, 3]) {
+    for (const r of [11, 14, 9]) {
+      const a = a0 + da * 1.05,
+        x = me.x + Math.sin(a) * r,
+        z = me.z + Math.cos(a) * r;
+      if (isWater(x, z)) continue;
+      const gy = groundAt(x, z, me.y + 2);
+      if (Math.abs(gy - me.y) > 1.2) continue;
+      if (segBlock(x, gy + 1.2, z, me.x, me.y + 1.2, me.z) < 1) continue;
+      let open = true;
+      for (const [ox, oz, lo] of [
+        [0, 0, 0.4],
+        [6, 0, 9],
+        [-6, 0, 9],
+        [0, 6, 9],
+        [0, -6, 9],
+        [1.4, 1.4, 0.6],
+        [-1.4, -1.4, 0.6],
+      ])
+        if (segBlock(x + ox, gy + 40, z + oz, x + ox, gy + lo, z + oz) < 1) {
+          open = false;
+          break;
+        }
+      if (open) return { x, z, gy };
+    }
+  }
+  return null;
+}
+function COPHELI_rope(U, v, me, leave, d, dt) {
+  const R = U.rope;
+  if (WANTED.level < 1) U.ropeTold = false;
+  if (!R) {
+    if (
+      leave ||
+      WANTED.level < 3 ||
+      PL.state !== 'foot' ||
+      PL.indoor ||
+      PL.swim ||
+      d > 60 ||
+      STATE !== 'play' ||
+      (U.ropeT -= dt) > 0
+    )
+      return;
+    // only when the officers on the ground are not already on you (they put a team down where the cars cannot
+    // get to you, or when you have seen off the ones that could)
+    let near = 0,
+      all = 2;
+    for (const o of WANTED.officers) {
+      if (!o.dead) all++;
+      if (o.state !== 'knocked' && (o.x - me.x) ** 2 + (o.z - me.z) ** 2 < 50 * 50) near++;
+    }
+    // (and no more people on foot than the cars may let out: fewer on a phone)
+    if (near >= 3 || all > TR_FOOT_CAP()) {
+      U.ropeT = 3;
+      return;
+    }
+    const sp = ROPE_spot(v, me);
+    if (!sp) {
+      U.ropeT = 2; // nowhere clear yet: look again shortly
+      return;
+    }
+    U.rope = { x: sp.x, z: sp.z, gy: sp.gy, t: 0, out: false, men: [], done: 0 };
+    return;
+  }
+  R.t += dt;
+  if (!R.out) {
+    // getting over the spot and down to hover: give up if it takes too long, or you are off in a car
+    if (R.t > 16 || leave || PL.state !== 'foot') return ROPE_end(U);
+    const ok =
+      Math.hypot(v.pos.x - R.x, v.pos.z - R.z) < 2.5 &&
+      Math.abs(v.pos.y - (R.gy + 16)) < 2 &&
+      Math.hypot(v.vel.x, v.vel.z) < 3;
+    if (!ok) return;
+    R.out = true;
+    R.t = 0;
+    if (!U.ropeTold) {
+      U.ropeTold = true;
+      toast('The police helicopter is putting officers down on ropes!', 2600);
+    }
+  }
+  // the ropes, hanging straight down to the street
+  for (let k = 0; k < 2; k++) {
+    let m = ROPES[k];
+    if (!m) {
+      m = ROPES[k] = new THREE.Mesh(ROPE_GEO, ROPE_MAT);
+      m.castShadow = false;
+      scene.add(m);
+    }
+    ROPE_top(v, k ? -1 : 1, ROPE_P);
+    m.position.copy(ROPE_P);
+    m.scale.y = Math.max(0.5, ROPE_P.y - R.gy + 0.6); // (a coil of it lies on the ground)
+    m.visible = true;
+  }
+  // two officers, one each side, the second a moment after the first
+  for (let k = 0; k < 2; k++) {
+    if (R.men.length === k && R.t > k * 0.9) {
+      ROPE_top(v, k ? -1 : 1, ROPE_P);
+      const ped = TR_officer(ROPE_P.x, ROPE_P.y - 1.15, ROPE_P.z, v.h + (k ? 1 : -1) * 1.5708, null);
+      R.men.push({ ped, k, vy: 0, down: false });
+      sfx('rope', Math.hypot(ROPE_P.x - me.x, ROPE_P.z - me.z));
+    }
+  }
+  for (const M of R.men) {
+    if (M.down) continue;
+    const p = M.ped;
+    ROPE_top(v, M.k ? -1 : 1, ROPE_P);
+    // facing the helicopter's side, the rope in front of the hands: braking hard over the last couple of metres
+    const left = p.y - R.gy;
+    M.vy = left > 2.4 ? Math.min(5.5, M.vy + 9 * dt) : Math.max(0.9, M.vy - 12 * dt);
+    p.y = Math.max(R.gy, p.y - M.vy * dt);
+    p.h = v.h + (M.k ? 1 : -1) * 1.5708;
+    p.x = ROPE_P.x + Math.sin(p.h) * -0.3;
+    p.z = ROPE_P.z + Math.cos(p.h) * -0.3;
+    p.P.root.position.set(p.x, p.y, p.z);
+    p.P.root.rotation.y = p.h;
+    animPerson(p.P, dt, 'rope', 0);
+    if (p.y <= R.gy + 0.01) {
+      // boots down: off the rope and after you
+      M.down = true;
+      R.done++;
+      p.y = R.gy;
+      p.h = Math.atan2(me.x - p.x, me.z - p.z);
+      p.state = 'chase';
+      PEDS.push(p);
+      WANTED.officers.push(p);
+      sfx('step', Math.hypot(p.x - me.x, p.z - me.z));
+    }
+  }
+  // both down: it lets the ropes go and climbs away to circle again
+  if (R.done >= 2) {
+    R.left = (R.left || 0) + dt;
+    if (R.left > 1.2) ROPE_end(U);
+  }
+}
+// the ropes away; anyone still on one falls the rest of the way (the helicopter was hit, or is gone), and a long
+// fall leaves them hurt
+function ROPE_end(U) {
+  const R = U.rope;
+  U.rope = null;
+  U.ropeT = 50;
+  for (const m of ROPES) m.visible = false;
+  if (!R) return;
+  for (const M of R.men) {
+    if (M.down) continue;
+    const p = M.ped;
+    p.state = 'knocked';
+    p.vy = -M.vy;
+    p.vx = p.vz = 0;
+    p.t = 0;
+    p.down = 4;
+    if (p.y - R.gy > 5) p.hp = Math.min(p.hp, 35);
+    PEDS.push(p);
+    WANTED.officers.push(p);
   }
 }
 // the gunship's weapons: rockets in pairs from the pods when its nose is on you (aimed a little ahead of where

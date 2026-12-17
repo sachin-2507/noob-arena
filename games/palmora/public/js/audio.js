@@ -917,6 +917,10 @@ function sfx(name, dist) {
       tone('triangle', 1040 * f, 940 * f, 0.4, 0.016 * fall, w + 0.02, UI_BUS.ambLP);
       break;
     }
+    case 'rope':
+      // someone fast-roping: the hiss of a rope running through gloves, rising as they speed up
+      burst('bandpass', 1300, 2.2, 0.06 * fall, t, UI_BUS.ambLP, 1.6, 2400);
+      break;
     case 'smokepop':
       // the fuse going: a pop, and the canister catching with a rush
       burst('bandpass', 900, 0.05, 0.25 * fall, t);

@@ -1723,19 +1723,55 @@ function buildBeachAndMarina() {
     (Math.abs(z + 220) < 16 && x > bx1 - 24);
   for (let z = LAND.z0 + 30; z < LAND.z1 - 30; z += wr(9, 15)) {
     const n = randiW(1, 3);
+    // an umbrella and its loungers span ~5.4 m across; umbrellas in one row were placed with no spacing, so
+    // two could land on top of each other with their loungers run through one another
+    const rowX = [];
     for (let k = 0; k < n; k++) {
       const x = wr(bx0 + 20, bx1 - 14);
-      if (busy(x, z)) continue;
+      if (busy(x, z) || rowX.some((q) => Math.abs(q - x) < 6)) continue;
+      rowX.push(x);
       const c = wpick(colors);
       BEACH.umbrellas.push({ x, z, c });
       // two loungers facing the sea: a low frame with a raised back rest
       const lc = col3(wrng() < 0.5 ? 0xffffff : c);
       for (const lz of [z - 0.9, z + 0.6]) {
-        ug.box(x + 1.4, 0.22, lz - 0.32, x + 3.1, 0.3, lz + 0.32, lc, 2, 2);
-        ug.box(x + 1.45, 0, lz - 0.3, x + 1.55, 0.22, lz + 0.3, col3(0xcfcfcf), 2, 2);
-        ug.box(x + 2.95, 0, lz - 0.3, x + 3.05, 0.22, lz + 0.3, col3(0xcfcfcf), 2, 2);
-        ug.face([x + 1.4, 0.3, lz + 0.32], [0, 0, -0.64], [-0.45, 0.6, 0], 0, 0, 1, 1, lc);
-        ug.face([x + 0.95, 0.9, lz + 0.32], [0, 0, -0.64], [0.45, -0.6, 0], 0, 0, 1, 1, lc);
+        if (SET.quality === 'low') {
+          ug.box(x + 1.4, 0.22, lz - 0.32, x + 3.1, 0.3, lz + 0.32, lc, 2, 2);
+          ug.box(x + 1.45, 0, lz - 0.3, x + 1.55, 0.22, lz + 0.3, col3(0xcfcfcf), 2, 2);
+          ug.box(x + 2.95, 0, lz - 0.3, x + 3.05, 0.22, lz + 0.3, col3(0xcfcfcf), 2, 2);
+          ug.face([x + 1.4, 0.3, lz + 0.32], [0, 0, -0.64], [-0.45, 0.6, 0], 0, 0, 1, 1, lc);
+          ug.face([x + 0.95, 0.9, lz + 0.32], [0, 0, -0.64], [0.45, -0.6, 0], 0, 0, 1, 1, lc);
+          continue;
+        }
+        // a resort sun lounger, as on a real beach (it was a slab on two blocks): a white aluminium frame of
+        // two side rails on four legs, a cushion in three pads with a seam between each, and a thick back
+        // cushion propped up on the frame, its edges and top drawn so it has depth
+        const frame = col3(0xe9ecef),
+          pad = lc,
+          zA = lz - 0.31,
+          zB = lz + 0.31;
+        for (const zr of [zA, zB - 0.035]) ug.box(x + 1.38, 0.25, zr, x + 3.1, 0.29, zr + 0.035, frame, 2, 2);
+        for (const lx of [x + 1.45, x + 3.0])
+          for (const zr of [zA + 0.005, zB - 0.03])
+            ug.box(lx, 0, zr, lx + 0.035, 0.25, zr + 0.025, frame, 2, 2, { top: false });
+        for (const [a0, a1] of [
+          [1.42, 1.96],
+          [1.98, 2.52],
+          [2.54, 3.08],
+        ])
+          ug.box(x + a0, 0.29, zA + 0.03, x + a1, 0.355, zB - 0.03, pad, 2, 2);
+        // the back cushion: top face, underside, both side edges and the top edge
+        const o = [x + 1.42, 0.33, zB - 0.03],
+          U = [0, 0, -(zB - zA - 0.06)],
+          V = [-0.42, 0.57, 0],
+          th = [-0.05, -0.037, 0]; // thickness, back along the cushion's normal
+        const add = (q, d) => [q[0] + d[0], q[1] + d[1], q[2] + d[2]];
+        const top = add(o, V);
+        ug.face(o, U, V, 0, 0, 1, 1, pad); // the face you lie back on
+        ug.face(add(top, th), U, [-V[0], -V[1], 0], 0, 0, 1, 1, pad); // its back
+        ug.face(top, U, th, 0, 0, 1, 1, pad); // top edge
+        ug.face(o, V, th, 0, 0, 1, 1, pad); // side edges
+        ug.face(add(o, U), th, V, 0, 0, 1, 1, pad);
       }
       if (wrng() < 0.35) {
         const tx = x - wr(2.5, 4),

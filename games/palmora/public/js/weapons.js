@@ -2767,7 +2767,8 @@ function updateWeapons(dt) {
   // (a bat is swung like a fist, by the melee code; ready is for what shoots or is thrown)
   const ready = WPN_ready() && WPN.cur !== null && !WPN_DEFS[WPN.cur].melee;
   // the gun shows in your hand on foot (or out of the car window), stays out of sight in vehicles, water and shops
-  const show = (WPN.cur && PL.state === 'foot' && !PL.indoor && !PL.swim && STATE === 'play') || dby;
+  const show =
+    (WPN.cur && PL.state === 'foot' && (!PL.indoor || ROB.on) && !PL.swim && STATE === 'play') || dby;
   const m = WPN_hold(WPN.cur);
   // a grenade: out of the hand once thrown, the next one taken from the belt after
   const thrown = !!WPN.cur && !!WPN_DEFS[WPN.cur].thrown;
@@ -2804,7 +2805,8 @@ function updateWeapons(dt) {
   $('touch').classList.toggle('scopeup', WPN.scopeTog);
   const fire = (WPN.trig || padFire || touchFire) && !IN.blocked && !WPN_WHEEL.open,
     aim = (WPN.aimHeld || padAim || WPN.scopeTog) && !IN.blocked;
-  const want = ready && (aim || fire || WPN.sinceShot < 1.1) ? 1 : 0;
+  // (held up at a shop counter: covering the cashier)
+  const want = (ready && (aim || fire || WPN.sinceShot < 1.1)) || (ROB.on && PL.indoor) ? 1 : 0;
   WPN.raise = damp(WPN.raise, want, want ? (fire ? 22 : 12) : 6, dt);
   WPN.zoom = damp(WPN.zoom, !ready ? 0 : aim ? 1 : want ? 0.4 : 0, 7, dt);
   // bare hands: FIRE throws punches

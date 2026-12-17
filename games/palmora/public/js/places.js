@@ -12,6 +12,7 @@ const ENTERABLE = {
   clothes: 1,
   barber: 1,
   mart: 1,
+  gas: 1, // Palm Petrol's store: a corner mart inside
   diner: 1,
   pizza: 1,
   jewel: 1,
@@ -3248,6 +3249,7 @@ const PLC_TALK = {
   ],
   barber: ['Barber', () => 'Hey there! Take the free chair when you are ready.', 'Fresh cut. Looking sharp!'],
   mart: ['Cashier', () => 'Hi. Shout if you need anything.', 'Thanks, have a good one.'],
+  gas: ['Cashier', () => 'Hi there. Fill up outside, pay in here.', 'Thanks. Drive safe out there.'],
   diner: ['Server', (n) => `Welcome to ${n}! Order at the counter, hon.`, 'Coming right up!'],
   pizza: ['Pizza chef', () => 'Ciao! Slices are fresh out of the oven.', 'Enjoy, my friend!'],
   guns: [
@@ -3292,7 +3294,7 @@ function PLC_tick() {
   const R = PL.indoor.room;
   const C = R.clerk;
   if (C) {
-    animPerson(C, dt, 'idle', 0);
+    animPerson(C, dt, ROB.on && ROB.R === R ? 'hands' : 'idle', 0);
     // turn towards you when you come close, never fully round
     const wx = R.ox + C.root.position.x,
       wz = R.oz + C.root.position.z;
@@ -3302,6 +3304,7 @@ function PLC_tick() {
     C.root.rotation.y += wrapA(want - C.root.rotation.y) * Math.min(1, dt * 4);
   }
   for (const n of R.npcs) animPerson(n, dt, 'idle', 0);
+  ROB_tick(R, dt);
   if (R.fan) R.fan.rotation.y -= dt * 3.4; // about 32 turns a minute, anticlockwise seen from below
   if (PLC_TX.pole) PLC_TX.pole.offset.y = (PLC_TX.pole.offset.y + dt * 0.25) % 1;
   if (R.fire) {
@@ -3346,6 +3349,7 @@ function enterPlace(p) {
 function leavePlace() {
   const p = PL.indoor.place,
     R = PL.indoor.room;
+  if (ROB.on) ROB_end(true);
   fadeThen(() => {
     PL.indoor = null;
     ROOM_LIGHT.intensity = 0;
@@ -3356,7 +3360,88 @@ function leavePlace() {
     const back = p.face === undefined ? 0 : p.face;
     placePlayer(p.door.x + Math.sin(back) * 1.8, p.door.z + Math.cos(back) * 1.8, back);
     sfx('door');
+    // after a hold-up the alarm is ringing and the police are on their way to the door
+    if (ROB.hot) {
+      ROB.hot = false;
+      WPN_crime(2, 'Armed robbery');
+      WANTED.graceT = Math.max(WANTED.graceT || 0, 5);
+      sfx('caralarm1');
+    }
   });
+}
+
+/* ---------------- hold-ups: in a corner mart, or Palm Petrol's, with a gun on you, at the counter. The cashier's
+   hands go up and they empty the till for you over a few seconds while you keep them covered; walk off early and
+   you get what is in the bag by then. They hit the silent alarm under the counter as they do, so the police are
+   coming when you step back out. A till takes a few minutes to fill again ---------------- */
+const ROB = { on: false, p: null, R: null, t: 0, dur: 6, total: 0, take: 0, hot: false, subT: 0, until: {} };
+const ROB_BEG = [
+  "Okay, okay! Don't shoot!",
+  'Please! Take it, just take it!',
+  'Easy, easy! It is all yours!',
+];
+function ROB_gun() {
+  const ok = (id) =>
+    !!id && !WPN_DEFS[id].melee && !WPN_DEFS[id].thrown && WPN_ammo(id) + (WPN.mag[id] || 0) > 0;
+  return ok(WPN.cur) ? WPN.cur : WPN_owned().find(ok) || null;
+}
+function ROB_can(p, R) {
+  return (
+    (p.type === 'mart' || p.type === 'gas') &&
+    !!R.clerk &&
+    !!R.counter &&
+    !(ROB.until[p.id] > performance.now()) &&
+    !!ROB_gun() &&
+    !(typeof missionNoCops === 'function' && missionNoCops())
+  );
+}
+function ROB_start(p, R) {
+  const g = ROB_gun();
+  if (!g) return;
+  if (WPN.cur !== g) WPN_select(g, true);
+  Object.assign(ROB, { on: true, p, R, t: 0, take: 0, subT: 0.9 });
+  ROB.total = Math.round((rand(160, 380) * (p.type === 'gas' ? 1.3 : 1)) / 5) * 5;
+  sfx('draw');
+  subtitle('Cashier', pick(ROB_BEG), 2.4);
+  PLC_said = 'Cashier';
+}
+function ROB_tick(R, dt) {
+  if (!ROB.on || ROB.R !== R) return;
+  const C = R.clerk,
+    cx = R.ox + C.root.position.x,
+    cz = R.oz + C.root.position.z;
+  // you keep them covered: facing them, the camera over your shoulder on them
+  PL.h = Math.atan2(cx - PL.x, cz - PL.z);
+  camera.getWorldDirection(ROB_V);
+  CAM.yaw += wrapA(PL.h - Math.atan2(ROB_V.x, ROB_V.z)) * Math.min(1, dt * 5);
+  ROB.t += dt;
+  ROB.take = Math.round((ROB.total * clamp((ROB.t - 0.9) / ROB.dur, 0, 1)) / 5) * 5;
+  if (ROB.t > 0.9 && (ROB.subT -= dt) <= 0) {
+    ROB.subT = 0.45;
+    subtitle('Till', `Emptying the till: ${money(ROB.take)}`, 1);
+    if (ROB.take < ROB.total) sfx('click');
+  }
+  if (d2(PL.x, PL.z, R.counter.x, R.counter.z) > 3.6 * 3.6) ROB_end(true);
+  else if (ROB.t >= ROB.dur + 0.9) ROB_end(false);
+}
+const ROB_V = new V3();
+PLC_BUILD.gas = (p) => PLC_BUILD.mart(p); // Palm Petrol's store is a corner mart inside
+function ROB_end(early) {
+  ROB.on = false;
+  ROB.until[ROB.p.id] = performance.now() + 6 * 60e3;
+  const n = ROB.take;
+  if (n > 0) {
+    earn(n, 'Store hold-up');
+    sfx('cash');
+    bigMessage(
+      early ? 'GRABBED WHAT YOU COULD' : 'STORE ROBBED',
+      `+${money(n)} · the alarm is ringing`,
+      2600,
+    );
+    ROB.hot = true;
+  }
+  subtitle('Cashier', early ? 'Get out! Just get out!' : 'That is all of it! Now go, please!', 2.4);
+  PLC_said = 'Cashier';
 }
 function fadeThen(fn) {
   const f = $('fade');
@@ -3508,10 +3593,15 @@ function placeActions(list) {
     const { place: p, room: R } = PL.indoor;
     if (d2(PL.x, PL.z, R.exit.x, R.exit.z) < 1.6 * 1.6)
       list.push({ label: 'Leave', run: leavePlace, pri: 2 });
+    if (ROB.on) return;
+    if (ROB_can(p, R) && d2(PL.x, PL.z, R.counter.x, R.counter.z) < 2.6 * 2.6)
+      list.push({ label: 'Hold up the cashier', run: () => ROB_start(p, R), pri: 3 });
     let near = R.counter && d2(PL.x, PL.z, R.counter.x, R.counter.z) < 2.2 * 2.2;
     if (!near && p.type !== 'home')
       for (const sp of R.spots) if (d2(PL.x, PL.z, R.ox + sp[0], R.oz + sp[1]) < 1.9 * 1.9) near = true;
-    if (near) list.push({ label: shopVerb(p.type), run: () => openShop(p), pri: 3 });
+    // (a cashier you have just held up is not selling you anything)
+    if (near && !(ROB.until[p.id] > performance.now()))
+      list.push({ label: shopVerb(p.type), run: () => openShop(p), pri: 3 });
     if (R.fridge && d2(PL.x, PL.z, R.fridge.x, R.fridge.z) < 1.8 * 1.8)
       list.push({ label: 'Grab a snack', run: PLC_snack, pri: 3 });
     if (R.bed && d2(PL.x, PL.z, R.bed.x, R.bed.z) < 2.2 * 2.2)
@@ -3544,6 +3634,7 @@ function shopVerb(t) {
       clothes: 'Shop clothes',
       barber: 'Get a haircut',
       mart: 'Buy something',
+      gas: 'Buy something',
       diner: 'Order food',
       pizza: 'Order pizza',
       jewel: 'Browse jewellery',
@@ -3783,7 +3874,7 @@ function shopItems(t, tabKey) {
     return SHOP_AIR.map((id) => ({ key: id, name: VDEFS[id].name, price: VDEFS[id].price, veh: true }));
   if (tabKey === 'spray')
     return PAINTS.map((c, i) => ({ key: c, name: 'Colour ' + (i + 1), price: 0, swatch: c }));
-  const list = t === 'mart' ? MART_ITEMS : FOOD[t] || [];
+  const list = t === 'mart' || t === 'gas' ? MART_ITEMS : FOOD[t] || [];
   return list.map((it, i) => ({ key: i, name: it.name, price: it.price, item: it }));
 }
 function vehStats(id) {

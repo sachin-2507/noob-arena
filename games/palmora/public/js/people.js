@@ -2029,6 +2029,19 @@ function animPerson(P, dt, mode, spd) {
     set(L.knee, 0);
     set(R.knee, 0);
     bodyY = Math.abs(Math.sin(P.ph)) * 0.12;
+  } else if (mode === 'hands') {
+    // hands up, palms out by the head, shaking a little, leaning back from the gun
+    P.ph += dt * 21;
+    const sh = Math.sin(P.ph) * 0.035;
+    set(AL.g, -2.55 + sh, 0.62);
+    set(AR.g, -2.55 - sh, -0.62);
+    set(AL.elbow, -1.25);
+    set(AR.elbow, -1.25);
+    set(L.g, 0);
+    set(R.g, 0);
+    set(L.knee, 0.06);
+    set(R.knee, 0.06);
+    set(P.spine, -0.12);
   } else {
     // idle: weight shift and breathing
     P.ph += dt * 1.6;

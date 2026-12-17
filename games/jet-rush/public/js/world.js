@@ -1653,23 +1653,82 @@ transformed.y += sin(uT * 4.3 + fph - position.x * 1.7) * 0.07 * fk;`,
     let tx = 0,
       ty = 0;
     for (let k = 0; k < 7; k++) {
-      const c = new THREE.CylinderGeometry(0.26 - k * 0.015, 0.3 - k * 0.015, 1.5, 6);
+      // open, and a little longer than the step between rings, so each overlaps the next where the trunk bends
+      // (caps hid the gap, at 12 triangles a ring)
+      const c = new THREE.CylinderGeometry(0.26 - k * 0.015, (k ? 0.3 : 0.4) - k * 0.015, 1.7, 6, 1, true);
       c.rotateZ(-k * 0.06);
       c.translate(tx, ty + 0.75, 0);
       seg.push(tint(c, k % 2 ? '#8a6a48' : '#7a5c3e'));
       tx += Math.sin(k * 0.06) * 1.5 + 0.12;
       ty += Math.cos(k * 0.06) * 1.5;
     }
-    for (let k = 0; k < 8; k++) {
-      const leaf = new THREE.ConeGeometry(0.7, 5, 4, 1);
-      leaf.scale(1, 1, 0.18);
-      leaf.translate(0, 2.5, 0);
-      leaf.rotateZ(-1.25 - (k % 2) * 0.25);
-      leaf.rotateY((k / 8) * Math.PI * 2);
-      leaf.translate(tx, ty, 0);
-      seg.push(tint(leaf, k % 2 ? '#3f8a3a' : '#4a9a40'));
+    // a coconut palm's frond, as real ones arch (they were flattened cones): a midrib that rises out of the
+    // crown and bends over and down, carrying a blade of leaflets that hang either side of it (an upside-down
+    // V), widest a third of the way out, ragged at the edge where the leaflet tips are, paler along the rib
+    const frond = (len, lift, bend, col, ribCol) => {
+      const N = 5,
+        pos = [],
+        colr = [];
+      const cA = new THREE.Color(col),
+        cR = new THREE.Color(ribCol);
+      let x = 0,
+        y = 0;
+      const pts = [[0, 0, 0]];
+      for (let i = 1; i <= N; i++) {
+        const t = i / N,
+          a = lift - bend * t * t;
+        x += Math.cos(a) * (len / N);
+        y += Math.sin(a) * (len / N);
+        const w = 0.85 * Math.sin(Math.PI * Math.min(1, t * 1.05)) * (i % 2 ? 1 : 0.72) + 0.04;
+        pts.push([x, y, w]);
+      }
+      const quad = (a, b, c, d, ca, cb, cc, cd) => {
+        pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+        colr.push(...ca, ...cb, ...cc, ...ca, ...cc, ...cd);
+      };
+      const R0 = cR.toArray(),
+        A0 = cA.toArray();
+      for (let i = 0; i < N; i++) {
+        const [x0, y0, w0] = pts[i],
+          [x1, y1, w1] = pts[i + 1];
+        for (const sd of [-1, 1]) {
+          // the leaflets hang down from the rib, by half their width
+          const e0 = [x0, y0 - w0 * 0.5, sd * w0],
+            e1 = [x1, y1 - w1 * 0.5, sd * w1];
+          quad([x0, y0, 0], [x1, y1, 0], e1, e0, R0, R0, A0, A0);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+      g.computeVertexNormals();
+      return g;
+    };
+    for (let k = 0; k < 9; k++) {
+      // an upper ring that still stands up and a lower one that hangs further over
+      const up = k % 2 === 0;
+      const f = up ? frond(4.6, 0.75, 1.9, '#3f8f38', '#a8b85a') : frond(5, 0.35, 2.1, '#2f7a32', '#94a64e');
+      f.rotateY((k / 9) * Math.PI * 2 + (up ? 0 : 0.3));
+      seg.push(f.translate(tx, ty, 0));
     }
-    seg.push(tint(new THREE.SphereGeometry(0.35, 6, 4).translate(tx, ty - 0.2, 0), '#6a4a22'));
+    // one dead frond hanging down against the trunk, brown, as most real palms carry
+    seg.push(
+      frond(3.6, -0.9, 0.6, '#7a5a30', '#9a7a48')
+        .rotateY(2.2)
+        .translate(tx, ty - 0.1, 0),
+    );
+    // the cluster of coconuts under the crown
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2 + 0.5;
+      seg.push(
+        tint(
+          new THREE.IcosahedronGeometry(0.22, 0)
+            .scale(1, 1.15, 1)
+            .translate(tx + Math.cos(a) * 0.3, ty - 0.25 - (k % 2) * 0.15, Math.sin(a) * 0.3),
+          k % 2 ? '#6a5a26' : '#5a6a2a',
+        ),
+      );
+    }
     placeInst(mergeGeos(seg), vcMat({ roughness: 0.85, flatShading: false, side: THREE.DoubleSide }), list);
   }
   const blinkers = [];

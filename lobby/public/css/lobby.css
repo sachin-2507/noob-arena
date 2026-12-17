@@ -700,6 +700,7 @@ body.scrolled .top {
 .mc {
   border-radius: 22px;
   overflow: hidden;
+  touch-action: pan-y; /* the page still scrolls; a sideways swipe is ours (next / previous game) */
   background: var(--glass);
   border: 2px solid var(--line);
   -webkit-backdrop-filter: blur(10px);

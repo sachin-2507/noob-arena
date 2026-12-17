@@ -298,6 +298,30 @@ $('mc').addEventListener('click', (e) => {
   const d = e.target.closest('[data-d]');
   if (d) step(+d.dataset.d, {}, true);
 });
+// on a phone, a swipe across the picked game's card goes to the next or previous game, as the arrows do
+{
+  let sx = 0,
+    sy = 0,
+    st = 0,
+    id = null;
+  const mc = $('mc');
+  mc.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    id = e.pointerId;
+    sx = e.clientX;
+    sy = e.clientY;
+    st = performance.now();
+  });
+  mc.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== id) return;
+    id = null;
+    const dx = e.clientX - sx,
+      dy = e.clientY - sy;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.6 && performance.now() - st < 700)
+      step(dx < 0 ? 1 : -1, {}, true);
+  });
+  mc.addEventListener('pointercancel', () => (id = null));
+}
 document
   .querySelectorAll('[data-invite]')
   .forEach((b) => b.addEventListener('click', () => share(GAMES[cur])));
@@ -476,12 +500,26 @@ addEventListener('keydown', (e) => {
 {
   let prev = null,
     next = 0;
-  // coming back from a game (also from the back/forward cache): a button still held is not a new press
-  addEventListener('pageshow', () => (prev = null));
-  function poll(now) {
+  // polled only while a controller is connected (it ran every frame for good, on every phone, waking the
+  // page sixty times a second for a controller that was never there); the browser tells us when one comes
+  let running = false;
+  const start = () => {
+    if (running) return;
+    running = true;
     requestAnimationFrame(poll);
+  };
+  // coming back from a game (also from the back/forward cache): a button still held is not a new press
+  addEventListener('pageshow', () => {
+    prev = null;
+    start();
+  });
+  function poll(now) {
     const g = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find((x) => x && x.connected);
-    if (!g) return;
+    if (!g) {
+      running = false;
+      return;
+    }
+    requestAnimationFrame(poll);
     if (!prev) prev = g.buttons.map((x) => x.pressed);
     const b = (i) => !!(g.buttons[i] && g.buttons[i].pressed);
     const hit = (i) => b(i) && !prev[i];
@@ -510,8 +548,11 @@ addEventListener('keydown', (e) => {
     }
     prev = g.buttons.map((x) => x.pressed);
   }
-  addEventListener('gamepadconnected', () => setMode('pad'));
-  requestAnimationFrame(poll);
+  addEventListener('gamepadconnected', () => {
+    setMode('pad');
+    start();
+  });
+  start();
 }
 
 /* ---- home-screen app ---- */

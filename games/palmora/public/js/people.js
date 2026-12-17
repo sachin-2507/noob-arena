@@ -2450,8 +2450,8 @@ function updatePeds(dt, fx, fz, threats) {
   const now = typeof T === 'number' ? T : 0;
   // fewer people out late at night, and they hurry in the rain
   const want = Math.round(Q().peds * TR_timeFactor());
-  const wet = typeof WEATHER !== 'undefined' ? WEATHER.wet || 0 : 0,
-    umbOn = typeof WEATHER !== 'undefined' && WEATHER.rain > 0.25;
+  const wet = WEATHER.wet,
+    umbOn = WEATHER.rain > 0.25;
   if (PEDS.length < want && Math.random() < 0.3) spawnPed(fx, fz);
   if ((TR_hazT -= dt) <= 0) {
     TR_hazT = 0.5;

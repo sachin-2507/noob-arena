@@ -2310,7 +2310,7 @@ class Vehicle {
 // traffic on open bikes gets a real rider; car drivers are a simple stand-in behind tinted glass
 function VH_rider(v) {
   const want = v.driver === 'ai' && !v.dead && VEHICLES.includes(v);
-  if (want && !v.rider && typeof makePerson === 'function') {
+  if (want && !v.rider) {
     const P = makePerson(v.driverLook || randomLook());
     P.root.position.set(v.seat.x, v.seat.y, v.seat.z);
     for (let k = 0; k < 4; k++) animPerson(P, 0.5, v.kind === 'bike' ? 'ride' : 'drive', 0);
@@ -2321,7 +2321,7 @@ function VH_rider(v) {
 function VH_dropRider(v) {
   if (!v.rider) return;
   v.vis.remove(v.rider.root);
-  if (typeof disposePerson === 'function') disposePerson(v.rider);
+  disposePerson(v.rider);
   v.rider = null;
 }
 const VH_GLASS_OK = [VH_MAT.side, VH_MAT.shield],
@@ -2489,7 +2489,7 @@ function VH_frame() {
     dt = VH_last ? Math.min(0.05, (now - VH_last) / 1000) : 0.016;
   VH_last = now;
   VH_wetBudget = 3;
-  const night = typeof NIGHTF === 'number' ? NIGHTF : 0;
+  const night = NIGHTF;
   const dark = night > 0.3 || WEATHER.wet > 0.6;
   const blink = now % 1300 < 90;
   for (const v of VEHICLES) {
@@ -2589,8 +2589,7 @@ function vehWalls(v, dt) {
         );
         VH_hitDent(v, px, pz, hit.nx, hit.nz, -vn);
         // hard hits also throw dust and a bigger burst of sparks
-        if (-vn > 9 && typeof FX_crash === 'function')
-          FX_crash(v.pos.x + px, v.pos.y + 0.6, v.pos.z + pz, hit.nx, hit.nz, -vn);
+        if (-vn > 9) FX_crash(v.pos.x + px, v.pos.y + 0.6, v.pos.z + pz, hit.nx, hit.nz, -vn);
       }
     } else if (Math.abs(vt) > 5 && v.kind !== 'boat') {
       // scraping along a wall: friction and a shower of sparks
@@ -2859,7 +2858,7 @@ function updateCar(v, dt) {
 
 /* ---- boats ride a gentle swell; the sea mesh is flat, so the waves are kept small ---- */
 function VH_wave(x, z, t) {
-  const ch = typeof FX_WATER_U !== 'undefined' ? FX_WATER_U.fxChop.value : 0.2;
+  const ch = FX_WATER_U.fxChop.value;
   const A = 0.05 + ch * 0.25;
   return (
     A *

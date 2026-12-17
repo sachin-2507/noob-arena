@@ -2955,6 +2955,27 @@ function PLC_home(p) {
           { tile: 0.5 },
         );
   } else {
+    // every real flat has a window: a wide one on the free stretch of the left wall, between the TV and the
+    // bed, with a sill, a rail and full-length curtains drawn back either side
+    const wa2 = 1.6,
+      ww = 2.6;
+    PLC_window(R, 'l', wa2, 0.9, ww, 1.5, 0xf2f2f0, true);
+    PLC_wbox(R, 'chrome', 'l', wa2, H - 0.2, ww + 1.4, 0.03, 0.03, 0x5a5a5a, 0.12);
+    for (const s of [-1, 1])
+      for (let i = 0; i < 3; i++)
+        PLC_wbox(
+          R,
+          'fabric',
+          'l',
+          wa2 + s * (ww / 2 + 0.18 + i * 0.12),
+          0.04,
+          0.13,
+          H - 0.28,
+          0.06,
+          PLC_tint(V.acc, 1.15),
+          0.1 + (i % 2) * 0.05,
+          { tile: 0.5 },
+        );
     const ba = 0.4;
     PLC_wbox(R, 'wood', 'b', ba, 0, 1.6, 1.95, 0.02, 0x4a3426, 0, { tile: 1 });
     for (const s of [-1, 1])
@@ -3094,10 +3115,12 @@ const PLC_TALK = {
     'Congratulations! Blue skies.',
   ],
 };
+let PLC_said = null; // who last spoke in a shop, so leaving clears their line (it hung on out in the street)
 function PLC_say(type, which, name) {
   const T = PLC_TALK[type];
   if (!T || typeof subtitle !== 'function') return;
   subtitle(T[0], which === 'hi' ? T[1](name || '') : T[2], 3.5);
+  PLC_said = T[0];
 }
 let PLC_last = 0;
 function PLC_tick() {
@@ -3164,6 +3187,9 @@ function leavePlace() {
   fadeThen(() => {
     PL.indoor = null;
     ROOM_LIGHT.intensity = 0;
+    const sub = $('sub').querySelector('b');
+    if (PLC_said && sub && sub.textContent === PLC_said) subtitle('');
+    PLC_said = null;
     R.g.visible = false;
     const back = p.face === undefined ? 0 : p.face;
     placePlayer(p.door.x + Math.sin(back) * 1.8, p.door.z + Math.cos(back) * 1.8, back);

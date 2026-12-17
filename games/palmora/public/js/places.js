@@ -3666,6 +3666,7 @@ function buyHome(p) {
   S.home = p.id;
   sfx('pass');
   bigMessage('PROPERTY BOUGHT', p.name + ' is yours. Sleep there to save.');
+  S.pos = savePos();
   writeSave();
 }
 function sleepHere() {
@@ -3678,6 +3679,9 @@ function sleepHere() {
     }
     S.health = 100;
     S.home = PL.indoor ? PL.indoor.place.id : S.home;
+    // where you are: it saved wherever the last autosave was, so a tab the phone closed under you came back
+    // somewhere across town instead of at the home you slept in
+    S.pos = savePos();
     writeSave();
     toast('You slept well. Game saved.');
   });

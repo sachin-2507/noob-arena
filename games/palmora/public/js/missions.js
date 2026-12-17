@@ -2797,7 +2797,8 @@ function buildShells() {
   for (const p of HELIPADS.slice(0, 6)) spots.push({ x: p.x + 4, z: p.z + 4, y: p.y });
   for (let k = 0; k < 3; k++) spots.push({ x: -70 + r() * 140, z: -250 + r() * 140 });
   spots.push({ x: LAND.x1 + 110, z: -220, y: 0.45 });
-  spots.push({ x: LAND.x1 + 50, z: 520, y: 0.45 });
+  // (on the marina's finger pier: at z 520 it hung in the air over the water between two of them)
+  spots.push({ x: LAND.x1 + 50, z: 501.5, y: 0.45 });
   spots.push({ x: AIRPORT.rect.x0 + 30, z: AIRPORT.rect.z1 - 20 });
   for (const rp of RAMPS.slice(0, 3))
     spots.push({ x: rp.jumpAt.x + rp.dx * 18, z: rp.jumpAt.z + rp.dz * 18, y: 6 });

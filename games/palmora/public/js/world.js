@@ -2086,16 +2086,19 @@ function buildAirport() {
     62 / 8,
     WHITE,
   );
-  apron.face(
-    [ax0 + 60, y, RWY.z - RWY.w / 2],
-    [20, 0, 0],
-    [0, 0, -(RWY.z - RWY.w / 2 - az0 - 70)],
-    0,
-    0,
-    2,
-    6,
-    WHITE,
-  );
+  // the taxiways from the runway up to the apron: by the hangars at the west end, and at the east end, the
+  // airliners' (airliner.js) way off the runway after landing and out to it to take off
+  for (const tx of [ax0 + 60, ax1 - 60])
+    apron.face(
+      [tx, y, RWY.z - RWY.w / 2],
+      [20, 0, 0],
+      [0, 0, -(RWY.z - RWY.w / 2 - az0 - 70)],
+      0,
+      0,
+      2,
+      6,
+      WHITE,
+    );
   // terminal, tower, hangars
   building(ax0 + 120, az0 + 6, ax0 + 260, az0 + 34, 14, 'glass', 0xe4e8ec, { plainRoof: true });
   SIGNS.push({

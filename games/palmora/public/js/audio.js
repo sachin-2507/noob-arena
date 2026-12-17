@@ -844,6 +844,16 @@ function sfx(name, dist) {
     case 'land':
       burst('lowpass', 300, 0.12, 0.3 * fall);
       break;
+    case 'touchdown':
+      // an airliner's mains meeting the runway: the tyres' chirp as they spin up, a thump under it, twice
+      for (const [w, a] of [
+        [0, 1],
+        [0.16, 0.7],
+      ]) {
+        burst('bandpass', 1500, 0.22, 0.1 * a * fall, t + w, UI_BUS.ambLP, 3, 800);
+        burst('lowpass', 160, 0.18, 0.2 * a * fall, t + w, UI_BUS.ambLP);
+      }
+      break;
     case 'start': {
       // starter motor cranking, then the engine catches
       for (let i = 0; i < 4; i++) {

@@ -1570,8 +1570,12 @@ function renderPhone() {
 function savePos() {
   // aboard the Skyline: where it is taking you, at the foot of that station's stair
   if (MET.ride) return { x: MET.ride.to.foot.x, z: MET.ride.to.foot.z, h: MET.ride.to.h + Math.PI };
-  if (PL.indoor)
-    return { x: PL.indoor.place.door.x, z: PL.indoor.place.door.z, h: PL.indoor.place.face || 0 };
+  // indoors: out on the step, as leaving does (the door itself is in the wall's line, and you came back in it)
+  if (PL.indoor) {
+    const p = PL.indoor.place,
+      f = p.face || 0;
+    return { x: p.door.x + Math.sin(f) * 1.8, z: p.door.z + Math.cos(f) * 1.8, h: f };
+  }
   const q = PL.veh ? PL.veh.pos : PL;
   if (PL.veh && (PL.veh.kind === 'boat' || PL.veh.kind === 'plane' || PL.veh.kind === 'heli')) return null;
   // the height too: saved standing on a roof (or a pier, a stoop), you come back on it, not in the street

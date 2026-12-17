@@ -605,11 +605,23 @@ body.scrolled .top {
   border-radius: 50%;
   background: radial-gradient(closest-side, #1a0a40aa, transparent);
 }
+/* curling ribbon, as real party balloons are tied with: each in its balloon's colour, never quite straight,
+   kept a fine even width however the box stretches */
 .strings path {
   stroke: #fff;
-  stroke-width: 1.2;
+  stroke-width: 1.6px;
+  vector-effect: non-scaling-stroke;
   fill: none;
-  opacity: 0.8;
+  opacity: 0.92;
+}
+.strings .ra {
+  stroke: #ffa9c8;
+}
+.strings .rb {
+  stroke: #9fd6ff;
+}
+.strings .rc {
+  stroke: #ffe98a;
 }
 .ped {
   /* a real round podium, not a flat glow: the lit top face with a bright rim where its edge catches the

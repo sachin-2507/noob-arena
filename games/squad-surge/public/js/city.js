@@ -551,8 +551,56 @@ export function buildCity(engine, layout) {
   // --- containers, dumpsters, barriers
   {
     const T = PROP_TYPES.container;
-    const g = new THREE.BoxGeometry(T.w - 0.08, T.h - 0.1, T.d - 0.08);
-    g.translate(0, T.h / 2, 0);
+    // corrugated steel, as on a real ISO container (the walls were flat): trapezoid ribs about 0.28 m apart
+    // pressed 4 cm deep along both long sides and across the front end, over an inner box that closes it
+    const corrugated = (len, along, side, out) => {
+      // a wall `len` long running along `along` ('x' or 'z'), standing at `side` on the other axis, facing
+      // `out` (+1 / -1); single-sided, facing out
+      const pts = [];
+      const pitch = 0.28,
+        n = Math.max(1, Math.round(len / pitch)),
+        p = len / n;
+      for (let i = 0; i < n; i++) {
+        const u = -len / 2 + i * p;
+        pts.push([u, 0], [u + p * 0.3, 0], [u + p * 0.42, -0.04], [u + p * 0.88, -0.04]);
+      }
+      pts.push([len / 2, 0]);
+      const pos = [],
+        uv = [],
+        y0 = 0.12,
+        y1 = T.h - 0.12;
+      const at = (u, d, y) => (along === 'z' ? [side + out * d, y, u] : [u, y, side + out * d]);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [ua, da] = pts[i],
+          [ub, db] = pts[i + 1];
+        let A = at(ua, da, y0),
+          B = at(ub, db, y0),
+          C = at(ub, db, y1),
+          D = at(ua, da, y1);
+        // wind so the face looks outward
+        const flip = (along === 'z') === out > 0;
+        if (flip) [A, B, C, D] = [B, A, D, C];
+        pos.push(...A, ...B, ...C, ...A, ...C, ...D);
+        // one column of the sheet texture along the whole wall: painted steel is one even colour, and the
+        // texture's own streaks stretched over 6 m read as random stripes across the ribs
+        uv.push(0.5, 0, 0.5, 0, 0.5, 1, 0.5, 0, 0.5, 1, 0.5, 1);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.computeVertexNormals();
+      return geo;
+    };
+    const hw = T.w / 2 - 0.05,
+      hd = T.d / 2 - 0.05;
+    const g = mergeGeometries([
+      new THREE.BoxGeometry(T.w - 0.2, T.h - 0.1, T.d - 0.2).translate(0, T.h / 2, 0).toNonIndexed(),
+      // the roof sits on the frame, flush with the walls' outer face
+      new THREE.BoxGeometry(T.w - 0.1, 0.04, T.d - 0.1).translate(0, T.h - 0.07, 0).toNonIndexed(),
+      corrugated(T.d - 0.2, 'z', hw, 1),
+      corrugated(T.d - 0.2, 'z', -hw, -1),
+      corrugated(T.w - 0.2, 'x', -hd, -1),
+    ]);
     // steel frame: corner posts, top and bottom rails, and locking bars on the doors
     const bars = [];
     const post = (x, z) => bars.push(new THREE.BoxGeometry(0.16, T.h, 0.16).translate(x, T.h / 2, z));
@@ -566,6 +614,11 @@ export function buildCity(engine, layout) {
     }
     for (const x of [-0.75, -0.3, 0.3, 0.75])
       bars.push(new THREE.CylinderGeometry(0.03, 0.03, T.h - 0.3, 6).translate(x, T.h / 2, T.d / 2 + 0.02));
+    // the cast corner fittings a crane's twistlocks grab, at all eight corners
+    for (const x of [-T.w / 2 + 0.09, T.w / 2 - 0.09])
+      for (const z of [-T.d / 2 + 0.09, T.d / 2 - 0.09])
+        for (const y of [0.09, T.h - 0.09])
+          bars.push(new THREE.BoxGeometry(0.2, 0.18, 0.2).translate(x, y, z));
     instance(
       byType.container || [],
       [

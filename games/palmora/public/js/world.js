@@ -1273,6 +1273,7 @@ function suburbLot(p) {
       [px - 1, px + 1],
       [dx0 - 0.4, dx0 + 3.6],
     ];
+    W_mailbox(dx0 - 0.2, front < 0 ? p[1] : p[3], front);
     let x = p[0] + 0.6;
     for (const [g0, g1] of gaps.concat([[p[2] - 0.6, p[2] - 0.6]])) {
       if (g0 - x > 1) {
@@ -3416,6 +3417,63 @@ function W_roofEdges(x0, z0, x1, z1, top, rh, ov) {
 /* the front of a suburban house (it had no door at all): a panelled door in a white casing with its knob and
    porch lamp, a concrete stoop, on most a columned portico with a little pediment, and on about half a brick
    chimney up the west gable */
+/* a kerbside mailbox as US suburbs have them, at the lot's front edge zf beside the driveway, its door to the
+   street (o: -1 north, 1 south): a standard box (47 x 16 cm, 22 cm high to the top of its arch) on a 4x4 post with
+   its floor 1.05 m up, the red flag on the side, raised at some houses. Colours from the spot's hash, so the
+   world's random sequence (and so everything else) is unchanged */
+let W_MBOX = null;
+function W_mailbox(x, zf, o) {
+  const lo = SET.quality === 'low';
+  if (!W_MBOX || W_MBOX.lo !== lo) {
+    const arch = new THREE.CylinderGeometry(0.08, 0.08, 0.47, lo ? 4 : 8, 1, false, Math.PI / 2, Math.PI);
+    arch.rotateX(Math.PI / 2);
+    const door = new THREE.CylinderGeometry(0.086, 0.086, 0.014, lo ? 4 : 8, 1, false, Math.PI / 2, Math.PI);
+    door.rotateX(Math.PI / 2);
+    W_MBOX = { lo, arch, door };
+  }
+  const tr = gbAt('trim', x, zf),
+    h = W_hash(x * 1.7, zf * 0.9),
+    h2 = W_hash(zf * 1.3, x * 0.7),
+    body = col3(h < 0.55 ? 0x1b1c1e : h < 0.75 ? 0x9aa0a4 : h < 0.88 ? 0x2f4a38 : 0xeeeeea),
+    post = col3(h2 < 0.5 ? 0xf4f2ec : h2 < 0.85 ? 0x6b4a32 : 0x1d1f22),
+    red = col3(0xc0281f),
+    zd = zf - o * 0.02, // the door's face
+    zb = zd - o * 0.47, // the back
+    z = (a, b) => [Math.min(a, b), Math.max(a, b)],
+    y0 = CURB + 1.03,
+    M = new THREE.Matrix4();
+  let [za, zz] = z(zd - o * 0.36, zd - o * 0.27);
+  tr.box(x - 0.045, CURB, za, x + 0.045, y0 - 0.03, zz, post, 4, 4); // the post
+  [za, zz] = z(zd - o * 0.06, zb + o * 0.02);
+  tr.box(x - 0.07, y0 - 0.03, za, x + 0.07, y0, zz, post, 4, 4); // the board the box sits on
+  [za, zz] = z(zd, zb);
+  tr.box(x - 0.08, y0, za, x + 0.08, y0 + 0.14, zz, body, 4, 4, { bottom: true });
+  W_bake(W_MBOX.arch, 'trim', x, zf, M.makeTranslation(x, y0 + 0.14, (zd + zb) / 2), body);
+  // the door, a little larger than the box, with its latch
+  [za, zz] = z(zd, zd + o * 0.014);
+  tr.box(x - 0.086, y0 - 0.005, za, x + 0.086, y0 + 0.14, zz, body, 4, 4, { bottom: true });
+  W_bake(W_MBOX.door, 'trim', x, zf, M.makeTranslation(x, y0 + 0.14, zd + o * 0.007), body);
+  if (!lo) {
+    [za, zz] = z(zd + o * 0.014, zd + o * 0.03);
+    tr.box(x - 0.012, y0 + 0.17, za, x + 0.012, y0 + 0.21, zz, col3(0x8a8f94), 4, 4);
+  }
+  // the flag, on the side away from the driveway: down along the box, or up for outgoing mail
+  const fx = x - 0.08,
+    up = W_hash(x * 0.3, zf * 2.1) < 0.2;
+  if (up) {
+    [za, zz] = z(zb + o * 0.1, zb + o * 0.125);
+    tr.box(fx - 0.012, y0 + 0.06, za, fx, y0 + 0.36, zz, red, 4, 4, { bottom: true });
+    [za, zz] = z(zb + o * 0.1, zb + o * 0.17);
+    tr.box(fx - 0.012, y0 + 0.28, za, fx, y0 + 0.36, zz, red, 4, 4, { bottom: true });
+  } else {
+    [za, zz] = z(zb + o * 0.1, zb + o * 0.36);
+    tr.box(fx - 0.012, y0 + 0.07, za, fx, y0 + 0.1, zz, red, 4, 4, { bottom: true });
+    [za, zz] = z(zb + o * 0.29, zb + o * 0.37);
+    tr.box(fx - 0.012, y0 + 0.07, za, fx, y0 + 0.15, zz, red, 4, 4, { bottom: true });
+  }
+  [za, zz] = z(zd, zb);
+  addCol({ x0: x - 0.1, x1: x + 0.1, z0: za, z1: zz, y1: y0 + 0.24, noCam: true });
+}
 function W_houseFront(x0, z0, x1, z1, top, rh, front, roofCol) {
   const tr = gbAt('trim', x0, z0),
     hv = W_hash(x0, z0),

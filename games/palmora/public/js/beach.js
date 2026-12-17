@@ -87,7 +87,8 @@ function BCH_loft(B, part, st, at3, seg) {
 // smooth run from the hips to a chest that takes in the shoulders (no ball joints), the limbs tapering from the
 // hip and shoulder down to the ankle and wrist. Each part is tagged 0 skin, 1 swimsuit, 2 top, 3 hair, 4 black
 // (sunglasses)
-function BCH_figure(phi, py, knee, noLegs) {
+function BCH_figure(phi, py, knee, mode) {
+  const guard = mode === 'binos' || mode === 'hips'; // a lifeguard standing on the tower's deck
   const B = VH_geo(),
     part = [],
     sg = (n) => (Q().env ? n : Math.max(5, Math.round(n * 0.5)));
@@ -163,20 +164,63 @@ function BCH_figure(phi, py, knee, noLegs) {
     const [bx, by] = at(0.7, 0.108);
     VH_box(B, W, 0.008, 0.008, 0.02, bx, by, 0, 0, 0, rz);
   });
-  // the arms down by the sides, the elbows a little out, the hands resting by the hips
+  // the arms down by the sides, the elbows a little out, the hands resting by the hips; a lifeguard's either
+  // holding binoculars to the eyes, the elbows down and out, or with the hands on the hips, the elbows out wide
   tag(0, () => {
     for (const sd of [-1, 1]) {
       const sh = P(0.44, -0.01, sd * 0.185),
-        el = P(0.19, 0.0, sd * 0.215),
-        wr = P(-0.05, 0.03, sd * 0.2);
+        el =
+          mode === 'binos'
+            ? P(0.33, 0.17, sd * 0.21)
+            : mode === 'hips'
+              ? P(0.25, -0.03, sd * 0.33)
+              : P(0.19, 0.0, sd * 0.215),
+        wr =
+          mode === 'binos'
+            ? P(0.66, 0.2, sd * 0.065)
+            : mode === 'hips'
+              ? P(0.1, 0.06, sd * 0.19)
+              : P(-0.05, 0.03, sd * 0.2);
       BCH_limb(B, 0.046, 0.036, sh, el, sg(10));
       BCH_limb(B, 0.036, 0.026, el, wr, sg(10));
       VH_ell(B, W, 0.05, 0.018, 0.034, wr[0] + 0.04, wr[1], wr[2], 0, 0, 0, sg(8));
     }
   });
+  if (mode === 'binos') {
+    // the binoculars at the eyes: two barrels and the bridge between them
+    tag(4, () => {
+      for (const sd of [-1, 1]) {
+        const [bx, by] = at(0.695, 0.19);
+        VH_cyl(B, W, 0.027, 0.031, 0.15, bx, by, sd * 0.036, 0, 0, Math.PI / 2, sg(10));
+      }
+      const [bx, by] = at(0.7, 0.16);
+      VH_box(B, W, 0.05, 0.025, 0.05, bx, by, 0, 0, 0, 0);
+    });
+  }
+  if (guard) {
+    // standing, the legs straight down to the feet on the deck, the shorts to mid-thigh; the red rescue tube
+    // leant against the railing beside them
+    tag(1, () => {
+      for (const sd of [-1, 1])
+        BCH_limb(B, 0.094, 0.08, [0, py - 0.02, sd * 0.09], [0.012, py - 0.23, sd * 0.093], sg(12));
+      VH_box(B, W, 0.075, 0.95, 0.14, 0.42, 0.49, 0.85, 0, 0, -0.22);
+    });
+    tag(0, () => {
+      for (const sd of [-1, 1]) {
+        const th = [0.012, py - 0.23, sd * 0.093],
+          kn = [0.025, py - 0.47, sd * 0.095],
+          mid = [0.02, py - 0.6, sd * 0.095],
+          an = [0, py - 0.88, sd * 0.095];
+        BCH_limb(B, 0.074, 0.05, th, kn, sg(12));
+        BCH_limb(B, 0.05, 0.052, kn, mid, sg(12));
+        BCH_limb(B, 0.052, 0.03, mid, an, sg(12));
+        VH_ell(B, W, 0.12, 0.035, 0.048, 0.06, py - 0.915, sd * 0.095, 0, 0, 0, sg(8));
+      }
+    });
+  }
   // the legs: thighs thick at the hip and tapering to the knee, calves to a slim ankle; one straight, the other
   // straight or with its knee drawn up (none for someone standing in the sea: they're under the water)
-  if (!noLegs)
+  if (!mode)
     tag(0, () => {
       for (const sd of [-1, 1]) {
         const hip = [0.04, py - 0.005, sd * 0.088];
@@ -313,7 +357,7 @@ function BCH_build() {
 // people in the sea along the beach: some standing waist-deep in the shallows, some swimming slow circles further
 // out; never near a pier or the marina (boats). Each fixed by its place, like the ones on the sand
 function BCH_buildSea() {
-  BCH.wade = BCH_mesh(BCH_figure(Math.PI / 2, 0, false, true));
+  BCH.wade = BCH_mesh(BCH_figure(Math.PI / 2, 0, false, 'wade'));
   BCH.swim = BCH_mesh(BCH_swimmer());
   if (Q().env) {
     // the ring of rippled, broken water round a swimmer
@@ -337,6 +381,17 @@ function BCH_buildSea() {
     BCH.ring.renderOrder = 2;
     scene.add(BCH.ring);
   }
+  // the lifeguards on the three towers' decks (world.js builds the towers at x = CITY.x1 + 58), one each
+  BCH.binos = BCH_mesh(BCH_figure(Math.PI / 2, 0.95, false, 'binos'));
+  BCH.hips = BCH_mesh(BCH_figure(Math.PI / 2, 0.95, false, 'hips'));
+  BCH.guards = [-560, -140, 300].map((cz, i) => ({
+    x: CITY.x1 + 58 + 1.75,
+    z: cz + 0.3,
+    c: 0.17 + i * 0.29,
+    i,
+    ph: i * 2.1,
+  }));
+  for (const m of [BCH.binos, BCH.hips]) BCH.guards.forEach((g) => BCH_colour(m, g.i, g.c, BCH_GUARD));
   BCH.sea = [];
   const clear = (x0, z0, x1, z1) => {
     for (const p of PIERS)
@@ -369,6 +424,17 @@ function BCH_buildSea() {
 }
 // pick who's in the sea near you (each second) and set their colours; BCH_seaTick moves them every frame
 function BCH_pickSea(me, out) {
+  // the lifeguards: on duty from 9 to 18, drawn within range of the nearest tower
+  BCH.guardsOn =
+    out &&
+    S.time > 9 &&
+    S.time < 18 &&
+    BCH.guards.some((g) => Math.abs(g.x - me.x) < BCH_R() && Math.abs(g.z - me.z) < BCH_R());
+  for (const m of [BCH.binos, BCH.hips]) {
+    m.count = BCH.guardsOn ? 3 : 0;
+    m.visible = !!BCH.guardsOn;
+    for (const a of ['aSkin', 'aSuit', 'aTop', 'aHair']) m.geometry.attributes[a].needsUpdate = true;
+  }
   BCH.seaOn.length = 0;
   let nw = 0,
     ns = 0;
@@ -400,7 +466,25 @@ function BCH_pickSea(me, out) {
 }
 // the swimmers go round, rising a little with each stroke (about one every 1.3 s), and the waders sway and turn
 // a little as the swell lifts them
+function BCH_guardTick() {
+  if (!BCH.guardsOn) return;
+  const t = BCH.clock;
+  for (const g of BCH.guards) {
+    const cyc = 9 + (g.i % 3) * 2.5,
+      binos = Math.floor((t + g.ph * 3) / cyc) % 2 === 0;
+    // look slowly across the water and back, and a little further while they've the binoculars up
+    const yaw = Math.sin(t * 0.11 + g.ph) * (binos ? 0.6 : 0.35);
+    BCH_Q.setFromAxisAngle(BCH_Y, yaw);
+    BCH_M.compose(BCH_P.set(g.x, 2.8, g.z), BCH_Q, BCH_S);
+    (binos ? BCH.binos : BCH.hips).setMatrixAt(g.i, BCH_M);
+    BCH_M.compose(BCH_P.set(g.x, -50, g.z), BCH_Q, BCH_S); // (the other pose: out of sight)
+    (binos ? BCH.hips : BCH.binos).setMatrixAt(g.i, BCH_M);
+  }
+  BCH.binos.instanceMatrix.needsUpdate = true;
+  BCH.hips.instanceMatrix.needsUpdate = true;
+}
 function BCH_seaTick() {
+  BCH_guardTick();
   if (!BCH.seaOn.length) return;
   const t = BCH.clock;
   for (const s of BCH.seaOn) {
@@ -443,10 +527,11 @@ function BCH_seaTick() {
   BCH.swim.instanceMatrix.needsUpdate = true;
   if (BCH.ring) BCH.ring.instanceMatrix.needsUpdate = true;
 }
-function BCH_colour(m, i, c) {
+const BCH_GUARD = [0xd62828]; // lifeguard red
+function BCH_colour(m, i, c, suits) {
   const pick = (a, f) => a[Math.floor(((c * f) % 1) * a.length)];
   const skin = pick(BCH_SKIN, 7.13),
-    suit = pick(BCH_SUIT, 13.7),
+    suit = pick(suits || BCH_SUIT, 13.7),
     woman = (c * 31.3) % 1 < 0.5;
   BCH_set(m, 'aSkin', i, skin);
   BCH_set(m, 'aSuit', i, suit);

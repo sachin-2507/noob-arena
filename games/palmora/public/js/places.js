@@ -1182,6 +1182,65 @@ function PLC_pendant(R, x, z, y, shadeC, bulbC) {
     },
   );
 }
+/* a ceiling fan, as nearly every home in a warm city has over its living room: a canopy at the ceiling, a
+   downrod, the motor, five blades (a 52-inch fan, about 1.4 m across) on brackets, and a frosted light bowl
+   underneath. It has its own little mesh so it can turn slowly while you are in (PLC_tick) */
+function PLC_fan(R, x, z, luxe) {
+  const g = new THREE.Group(),
+    k = new PLC_Kit(),
+    body = luxe ? 0xc9ced3 : 0xf4f2ee,
+    blade = luxe ? 0x3a2a1e : 0xa8784f;
+  k.add(PLC_G.cyl, 'satin', 0, 0.47, 0, 0.16, 0.08, 0.16, { c: body }); // canopy, at the ceiling
+  k.add(PLC_G.cyl8, 'satin', 0, 0.15, 0, 0.032, 0.33, 0.032, { c: body }); // downrod
+  k.add(PLC_G.cyl, 'satin', 0, 0, 0, 0.34, 0.16, 0.34, { c: body }); // motor
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2,
+      c = Math.cos(a),
+      sn = Math.sin(a);
+    k.box('metal', c * 0.235, 0.03, sn * 0.235, 0.14, 0.014, 0.035, body, { ry: -a });
+    k.box('wood', c * 0.46, 0.044, sn * 0.46, 0.46, 0.01, 0.13, blade, { ry: -a, tile: 1 });
+  }
+  k.add(PLC_G.sph, 'satin', 0, -0.04, 0, 0.22, 0.14, 0.22, { c: 0xf4f1ea }); // the light's frosted bowl
+  k.build(g);
+  g.position.set(x, R.H - 0.55, z);
+  R.g.add(g);
+  R.fan = g;
+  // the light it throws on the floor below
+  R.k.quad(
+    'glow',
+    [x - 1.4, 0.006, z - 1.4],
+    [x + 1.4, 0.006, z - 1.4],
+    [x + 1.4, 0.006, z + 1.4],
+    [x - 1.4, 0.006, z + 1.4],
+    { n: [0, 1, 0], c: 0x1c140a },
+  );
+}
+/* the indoor unit of a split air conditioner high on a wall: a white casing with a lighter front panel, the
+   dark slot of the louvre along the bottom with its blade, and a small green power light */
+function PLC_aircon(R, side, a) {
+  const y = R.H - 0.62;
+  PLC_wbox(R, 'satin', side, a, y, 0.92, 0.3, 0.2, 0xeeeeea);
+  PLC_wbox(R, 'satin', side, a, y + 0.075, 0.9, 0.215, 0.012, 0xf7f7f4, 0.2); // front panel
+  PLC_wbox(R, 'gloss', side, a, y + 0.012, 0.84, 0.05, 0.012, 0x2e3236, 0.192); // louvre slot
+  PLC_wbox(R, 'satin', side, a, y + 0.03, 0.82, 0.018, 0.03, 0xe4e4df, 0.2); // louvre blade
+  const [x, z] = PLC_wp(R, side, a + 0.36, 0.213);
+  R.k.add(PLC_G.sph, 'emit', x, y + 0.11, z, 0.014, 0.014, 0.014, { c: 0x48e06a });
+}
+/* a duplex power outlet (or, with sw, a light switch) on a wall, as fitted in every real room: the 7 x 11.5
+   cm plate, and on it either the two outlets with their dark slots and earth hole or the rocker */
+function PLC_outlet(R, side, a, y, sw) {
+  PLC_wbox(R, 'satin', side, a, y, 0.07, 0.115, 0.008, 0xf3f2ee);
+  if (sw) {
+    PLC_wbox(R, 'satin', side, a, y + 0.035, 0.026, 0.045, 0.01, 0xe9e7e1, 0.008);
+    return;
+  }
+  for (const oy of [0.012, 0.062]) {
+    PLC_wbox(R, 'satin', side, a, y + oy, 0.042, 0.042, 0.006, 0xeceae4, 0.008); // the outlet's face
+    for (const s of [-1, 1])
+      PLC_wbox(R, 'paint', side, a + s * 0.008, y + oy + 0.02, 0.003, 0.012, 0.002, 0x2a2a2a, 0.014);
+    PLC_wbox(R, 'paint', side, a, y + oy + 0.006, 0.006, 0.008, 0.002, 0x2a2a2a, 0.014);
+  }
+}
 function PLC_blob(R, x, z, w, d, op) {
   const c = Math.round(255 * (op === undefined ? 1 : op));
   R.k.quad(
@@ -3071,7 +3130,13 @@ function PLC_home(p) {
   PLC_art(R, 'f', -hw + 2.6, 1.7, 1.4, 0.95, 3, 0x2b2622);
   PLC_plant(R, -hw + 0.6, -hd + 0.7, 1.1, true);
   PLC_plant(R, -hw + 0.55, hd - 2.9, 0.8);
-  PLC_pendant(R, -hw + 3.2, la, H - 0.9, 0xf3e9d6);
+  PLC_fan(R, -hw + 3.2, la, V.luxe);
+  // the air conditioner over the bed, the light switch by the door, and outlets by the worktop, the TV and the bed
+  PLC_aircon(R, 'l', hd - 1.25);
+  PLC_outlet(R, 'f', 0.82, 1.1, true);
+  PLC_outlet(R, 'r', ka - 0.25, 1.0);
+  PLC_outlet(R, 'l', la + 1.45, 0.28);
+  PLC_outlet(R, 'b', bx + 1.75, 0.28);
   PLC_downlight(R, 0, 0);
   PLC_downlight(R, 0, -hd + 2);
   PLC_downlight(R, hw - 1.6, hd - 2.2);
@@ -3152,6 +3217,7 @@ function PLC_tick() {
     C.root.rotation.y += wrapA(want - C.root.rotation.y) * Math.min(1, dt * 4);
   }
   for (const n of R.npcs) animPerson(n, dt, 'idle', 0);
+  if (R.fan) R.fan.rotation.y -= dt * 3.4; // about 32 turns a minute, anticlockwise seen from below
   if (PLC_TX.pole) PLC_TX.pole.offset.y = (PLC_TX.pole.offset.y + dt * 0.25) % 1;
   if (R.fire) {
     const f = 0.85 + Math.sin(now * 0.011) * 0.08 + Math.sin(now * 0.027) * 0.06;

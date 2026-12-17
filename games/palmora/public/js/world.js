@@ -3839,12 +3839,58 @@ function W_details() {
   const placeBench = (b) => at(b.x, b.y !== undefined ? b.y : CURB, b.z, b.h);
   inst(benchWood, 'trim', benches, placeBench, true, col3(0x9a6b43));
   inst(benchIron, 'trim', benches, placeBench, true, col3(0x2f3336));
-  // litter bin
-  const binG = mergeGeos([
-    new THREE.CylinderGeometry(0.27, 0.24, 0.85, 10).translate(0, 0.43, 0),
-    new THREE.CylinderGeometry(0.3, 0.3, 0.08, 10).translate(0, 0.9, 0),
-  ]);
-  inst(binG, 'trim', F.bin, (b) => at(b.x, CURB, b.z, b.h), true, col3(0x2f4a3c));
+  // litter bin, after a city street one: a plinth, a fluted steel body with two bands, and a hooded lid with
+  // the slots you push rubbish through (dark, on both sides) under a shallow dome. ~400 of them are baked into
+  // the city, so the flutes are bent into the body's own vertices; low quality keeps the plain can
+  const binPlace = (b) => at(b.x, CURB, b.z, b.h);
+  if (SET.quality === 'low')
+    inst(
+      mergeGeos([
+        new THREE.CylinderGeometry(0.27, 0.24, 0.85, 10).translate(0, 0.43, 0),
+        new THREE.CylinderGeometry(0.3, 0.3, 0.08, 10).translate(0, 0.9, 0),
+      ]),
+      'trim',
+      F.bin,
+      binPlace,
+      true,
+      col3(0x2f4a3c),
+    );
+  else {
+    const hi = SET.quality === 'high',
+      n = hi ? 32 : 24,
+      ring = hi ? 14 : 12,
+      open = (r, h, y) => new THREE.CylinderGeometry(r, r, h, ring, 1, true).translate(0, y, 0);
+    const body = new THREE.CylinderGeometry(0.262, 0.248, 0.7, n, 1, true),
+      bp = body.attributes.position;
+    for (let i = 0; i < bp.count; i++) {
+      const x = bp.getX(i),
+        z = bp.getZ(i),
+        k = 1 + 0.045 * Math.max(0, Math.cos(Math.atan2(z, x) * (n / 2)));
+      bp.setX(i, x * k);
+      bp.setZ(i, z * k);
+    }
+    body.computeVertexNormals();
+    inst(
+      mergeGeos([
+        new THREE.CylinderGeometry(0.27, 0.3, 0.08, ring).translate(0, 0.04, 0), // plinth (capped: no gap at the body's foot)
+        body.translate(0, 0.43, 0),
+        ...(hi ? [open(0.279, 0.035, 0.13), open(0.279, 0.035, 0.74)] : []), // bands
+        open(0.286, 0.22, 0.89), // the hood
+        new THREE.SphereGeometry(0.29, ring, hi ? 3 : 2, 0, Math.PI * 2, 0, Math.PI / 2)
+          .scale(1, 0.38, 1)
+          .translate(0, 1.0, 0),
+      ]),
+      'trim',
+      F.bin,
+      binPlace,
+      true,
+      col3(0x2f4a3c),
+    );
+    // the slots, front and back: dark strips just proud of the hood
+    const slot = (a) =>
+      new THREE.CylinderGeometry(0.289, 0.289, 0.12, 4, 1, true, a - 0.55, 1.1).translate(0, 0.9, 0);
+    inst(mergeGeos([slot(0), slot(Math.PI)]), 'trim', F.bin, binPlace, false, col3(0x0e1110));
+  }
   // hydrant
   // shaped like a real one (matched to a street hydrant photo): a bolted base flange, a banded barrel, a wide
   // upper flange, the domed bonnet with its operating nut, two capped hose outlets on the sides and the big

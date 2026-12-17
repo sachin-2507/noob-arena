@@ -72,7 +72,12 @@ const UI_ICONS = {
   launcher: 'M3 9.5h14v4H3zM17 9.5l4 2-4 2M3 9l-1.5-1v7L3 14M8 13.5l-.8 4h2.3l.8-4',
   // a shield with two rank chevrons: the army base
   army: 'M12 2.5l7.5 3v6c0 4.6-3.2 8.4-7.5 10-4.3-1.6-7.5-5.4-7.5-10v-6zM8 9.5l4 2.5 4-2.5M8 13.5l4 2.5 4-2.5',
+  // pickups: a supply crate; a first-aid cross; a plate carrier
+  pickup: 'M3.5 9h17v11h-17zM2.5 5.5h19V9h-19zM12 9v11M8.5 14.5h7',
+  pk_health: 'M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5z',
+  pk_armour: 'M8 3.5L4 6v14h16V6l-4-2.5c-.6 1.8-2.1 3-4 3s-3.4-1.2-4-3zM4 11h16',
 };
+for (const id of ['pistol', 'smg', 'grenade', 'launcher']) UI_ICONS['pk_' + id] = UI_ICONS[id];
 // colour of each kind of place on the maps
 const UI_BLIP_COL = {
   clothes: '#e85d9e',
@@ -93,6 +98,13 @@ const UI_BLIP_COL = {
   rico: '#f2c230',
   ramp: '#ff6a3d',
   army: '#5d6b32',
+  pickup: '#ff8c1a',
+  pk_pistol: '#ff8c1a',
+  pk_smg: '#ff8c1a',
+  pk_grenade: '#ff8c1a',
+  pk_launcher: '#ff8c1a',
+  pk_health: '#2fbf62',
+  pk_armour: '#3a8eea',
 };
 const UI_BLIP_NAME = {
   home: 'Homes',
@@ -113,7 +125,12 @@ const UI_BLIP_NAME = {
   bank: 'Bank',
   ramp: 'Stunt jumps',
   army: 'Army base',
+  pickup: 'Pickups',
 };
+// a pickup's map badge, and its name
+const UI_pkType = (k) => 'pk_' + (k.id || k.kind);
+const UI_pkName = (k) =>
+  k.kind === 'health' ? 'First-aid kit' : k.kind === 'armour' ? 'Body armour' : WPN_DEFS[k.id].name;
 function UI_icon(name, cls) {
   const d = UI_ICONS[name];
   if (!d) return '';
@@ -383,6 +400,11 @@ function drawMinimap(dt) {
   blip(UI_FORT_GATE.x, UI_FORT_GATE.z, (x, y) =>
     g.drawImage(UI_blipSprite('army', bp), x - bp / 2, y - bp / 2),
   );
+  // pickups lying ready (smaller, and only when in range)
+  const pp = Math.round(15 * dpr);
+  for (const k of PICK.list || [])
+    if (k.away <= 0)
+      blip(k.x, k.z, (x, y) => g.drawImage(UI_blipSprite(UI_pkType(k), pp), x - pp / 2, y - pp / 2));
   // stunt jumps you have still to do (a done one drops off the minimap; the big map keeps it, faded)
   for (let k = 0; k < RAMPS.length; k++)
     if (!S.jumps.includes(k)) {
@@ -513,7 +535,7 @@ function UI_renderLegend() {
   const types = [];
   for (const p of PLACES) if (p.door && UI_BLIP_COL[p.type] && !types.includes(p.type)) types.push(p.type);
   if (RAMPS.length) types.push('ramp');
-  types.push('army');
+  types.push('army', 'pickup');
   $('UI_legend').innerHTML = types
     .map(
       (t) =>
@@ -528,6 +550,7 @@ $('UI_legend').addEventListener('click', (e) => {
   const q = me();
   if (b.dataset.lg === 'ramp') return UI_routeJump(q);
   if (b.dataset.lg === 'army') return UI_routeFort(q);
+  if (b.dataset.lg === 'pickup') return UI_routePickup(q);
   let best = null,
     bd = Infinity;
   for (const p of PLACES)
@@ -548,6 +571,32 @@ $('UI_legend').addEventListener('click', (e) => {
   drawBigMap();
   toast('Route set to ' + best.name + '.');
 });
+// the pickups chip: a route to the nearest one lying ready (inside the fort counts too: it is a long way in)
+function UI_routePickup(q) {
+  let best = null,
+    bd = Infinity;
+  for (const k of PICK.list || []) {
+    const d = d2(k.x, k.z, q.x, q.z);
+    if (k.away <= 0 && d < bd) {
+      bd = d;
+      best = k;
+    }
+  }
+  if (!best) return toast('Every pickup has been taken. They are back a few minutes after.');
+  const fort = FORT_inside(best.x, best.z);
+  WAYPOINT = fort ? { x: UI_FORT_GATE.x, z: UI_FORT_GATE.z } : { x: best.x, z: best.z };
+  gpsT = 0;
+  gpsPath = roadPath(q.x, q.z, WAYPOINT.x, WAYPOINT.z);
+  BM.cx = best.x;
+  BM.cz = best.z;
+  BM.zoom = Math.max(BM.zoom, 1.6);
+  drawBigMap();
+  toast(
+    fort
+      ? `Route set to Fort Palmora: ${UI_pkName(best)}, at the back of the hangar.`
+      : `Route set to the nearest pickup: ${UI_pkName(best)}.`,
+  );
+}
 // the army base chip: a route to Fort Palmora's front gate (the tank and the helicopter are inside, under guard)
 const UI_FORT_GATE = { x: FORT.gx, z: FORT.z1 + 6 };
 function UI_routeFort(q) {
@@ -667,6 +716,28 @@ function drawBigMap() {
     const [x, y] = P(UI_FORT_GATE.x, UI_FORT_GATE.z);
     g.drawImage(UI_blipSprite('army', bp), x - bp / 2, y - bp / 2);
     if (names) caption('Fort Palmora · tank, helicopter', x, y);
+  }
+  // pickups: one taken is faded until it is back. Two close together (the fort's pair) have their names one
+  // above and one below, not on top of each other
+  const pp = Math.round(20 * dpr),
+    caps = [];
+  for (const k of PICK.list || []) {
+    const [x, y] = P(k.x, k.z);
+    if (x < -pp || y < -pp || x > W + pp || y > H + pp) continue;
+    g.globalAlpha = k.away > 0 ? 0.4 : 1;
+    g.drawImage(UI_blipSprite(UI_pkType(k), pp), x - pp / 2, y - pp / 2);
+    g.globalAlpha = 1;
+    if (!names) continue;
+    const t = UI_pkName(k) + (k.away > 0 ? ' · back soon' : ''),
+      w = g.measureText(t).width,
+      clash = caps.some(
+        (c) => Math.abs(c[0] - x) < (c[2] + w) / 2 + 6 * dpr && Math.abs(c[1] - y) < 16 * dpr,
+      );
+    caps.push([x, y, w]);
+    if (clash) {
+      g.strokeText(t, x, y - pp / 2 - 15 * dpr);
+      g.fillText(t, x, y - pp / 2 - 15 * dpr);
+    } else caption(t, x, y - (bp - pp) / 2);
   }
   for (let k = 0; k < RAMPS.length; k++) {
     const r = RAMPS[k],

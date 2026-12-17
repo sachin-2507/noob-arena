@@ -65,10 +65,12 @@ function TR_laneFor(turn, cur) {
 const TR_TURNV = { S: 99, R: 5.2, L: 7, U: 3.6 };
 
 /* ---------------- route planning ---------------- */
-function TR_newAI(v, fromId, toId, mode) {
+// plan: the junctions to take after toId, in order (an ambulance's way to a patient); then it drives at random
+function TR_newAI(v, fromId, toId, mode, plan) {
   const ai = v.ai || (v.ai = {});
   Object.assign(ai, {
     mode: mode || ai.mode || 'traffic',
+    plan: plan || null,
     route: [fromId, toId],
     k: 0,
     pts: [],
@@ -92,7 +94,7 @@ function TR_newAI(v, fromId, toId, mode) {
   });
   if (ai.cruise === undefined) ai.cruise = rand(10, 14);
   const r = ai.route;
-  r.push(TR_chooseNext(r[0], r[1]));
+  r.push(ai.plan && ai.plan.length ? ai.plan.shift() : TR_chooseNext(r[0], r[1]));
   const A = NODES[r[0]],
     B = NODES[r[1]],
     C = NODES[r[2]];
@@ -110,7 +112,8 @@ function TR_newAI(v, fromId, toId, mode) {
 }
 function TR_appendLeg(ai) {
   const r = ai.route;
-  while (r.length < ai.k + 4) r.push(TR_chooseNext(r[r.length - 2], r[r.length - 1]));
+  while (r.length < ai.k + 4)
+    r.push(ai.plan && ai.plan.length ? ai.plan.shift() : TR_chooseNext(r[r.length - 2], r[r.length - 1]));
   const A = NODES[r[ai.k]],
     B = NODES[r[ai.k + 1]],
     C = NODES[r[ai.k + 2]],
@@ -208,7 +211,7 @@ function TR_reroute(v) {
     }
   }
   if (!best) return false;
-  TR_newAI(v, bFrom, bTo);
+  TR_newAI(v, bFrom, bTo, undefined, v.ai && v.ai.replan ? v.ai.replan(bTo) : null);
   // start from where we are, aiming down the lane
   const A = NODES[bFrom],
     B = NODES[bTo];
@@ -543,6 +546,11 @@ function driveAI(v, dt, t) {
       }
     }
   }
+  // an ambulance on a call edges through a red light instead of waiting at it
+  if (hold && ai.emerg) {
+    hold = false;
+    target = Math.min(target, 7);
+  }
   // what is on our path
   const n = clamp(Math.ceil((sp * 2.4 + 12) / 2.4), 6, TR_NS);
   let gap = TR_pathBlock(v, n);
@@ -572,7 +580,7 @@ function driveAI(v, dt, t) {
   }
   // sirens behind: slow down and keep to the kerb
   let siren = false;
-  for (const c of WANTED.cops) {
+  for (const c of AMB.v && AMB.ph === 'go' ? [AMB.v, ...WANTED.cops] : WANTED.cops) {
     if (!c.siren || c === v) continue;
     const dx = c.pos.x - v.pos.x,
       dz = c.pos.z - v.pos.z;
@@ -582,10 +590,13 @@ function driveAI(v, dt, t) {
     }
   }
   // stalled car or the player's car in our lane: wait, honk, then drive around it
-  const stalled = ob && ob.speed < 0.5 && (!ob.ai || ob.driver !== 'ai' || ob.dead || ob.ai.mode === 'chase');
+  const stalled =
+    ob &&
+    ob.speed < 0.5 &&
+    (!ob.ai || ob.driver !== 'ai' || ob.dead || ob.ai.mode === 'chase' || ob.ai.onScene || ai.emerg);
   if (stalled && gap < 14 && !hold) {
     ai.blockT += dt;
-    if (ai.blockT > 2.2 && ai.offT === 0 && (!stop || ds > 22)) {
+    if (ai.blockT > (ai.emerg ? 1 : 2.2) && ai.offT === 0 && (!stop || ds > 22 || ai.emerg)) {
       const sx = ob.pos.x - v.pos.x,
         sz = ob.pos.z - v.pos.z;
       const side = -sx * TR_T.dz + sz * TR_T.dx; // > 0: the obstacle sits right of our line
@@ -1326,7 +1337,7 @@ function WIT_report(x, z, why, victim) {
   let best = null,
     bd = 32 * 32;
   for (const q of PEDS) {
-    if (q === victim || q.cop || q.soldier || q.dead || q.gone) continue;
+    if (q === victim || q.cop || q.soldier || q.medic || q.dead || q.gone) continue;
     if (q.state === 'knocked' || q.state === 'getup' || q.state === 'fight') continue;
     const d = d2(q.x, q.z, x, z);
     if (d > bd || d < 9) continue;
@@ -1412,10 +1423,344 @@ function WIT_update(dt, t) {
     addWanted(1, WIT.why + ' (a witness called it in)');
   }
 }
+/* ---- the ambulance: someone left lying dead near a road, not far from you, and one comes for them with its
+   siren going, by the shortest way through the streets (other traffic pulls over; it edges through red
+   lights). It pulls up level with them, two paramedics get out of the back and hurry over, kneel and work on
+   them, and bring them round; then they walk back and it drives off as ordinary traffic. Steal it, wreck it or
+   scare the crew off and the call is over. One at a time ---- */
+const AMB = {
+  v: null,
+  ph: '',
+  p: null,
+  crew: [],
+  t: 0,
+  treat: 0,
+  cool: 20,
+  e1: 0,
+  e2: 0,
+  rx: 0,
+  rz: 0,
+  dx: 0,
+  dz: 0,
+};
+const AMB_HOP = new Int16Array(NX * NZ),
+  AMB_PAR = new Int32Array(NX * NZ);
+// shortest ways to junction e1 from everywhere, never through e2 (the far end of the patient's street)
+function AMB_bfs(e1, e2) {
+  AMB_HOP.fill(-1);
+  AMB_HOP[e1] = 0;
+  AMB_HOP[e2] = 999;
+  const q = [e1];
+  for (let i = 0; i < q.length; i++) {
+    const id = q[i];
+    for (const m of NODES[id].nb)
+      if (AMB_HOP[m] === -1) {
+        AMB_HOP[m] = AMB_HOP[id] + 1;
+        AMB_PAR[m] = id;
+        q.push(m);
+      }
+  }
+  return q;
+}
+// from a junction to the patient's street and along it: [id, ..., e1, e2]
+function AMB_path(id) {
+  if (AMB_HOP[id] < 0 || id === AMB.e2) return null;
+  const out = [id];
+  while (id !== AMB.e1) out.push((id = AMB_PAR[id]));
+  out.push(AMB.e2);
+  return out;
+}
+function AMB_look() {
+  return Object.assign(randomLook(), {
+    top: 'polo',
+    topCol: 0xf2f4f6,
+    bottom: 'trousers',
+    botCol: 0x1f2a3d,
+    shoes: 'boots',
+    shoeCol: 0x16171a,
+    hat: 'none',
+  });
+}
+// a body to collect: dead a while, outdoors and on land, near a road, neither too near you nor too far
+function AMB_find(fx, fz) {
+  for (const p of PEDS) {
+    if (!p.dead || p.state !== 'knocked' || p.t < 6 || p.ambNo || p.gone) continue;
+    const d = d2(p.x, p.z, fx, fz);
+    if (d < 18 * 18 || d > 150 * 150) continue;
+    if (isWater(p.x, p.z) || (p.y || 0) > groundAt(p.x, p.z) + 1.5) {
+      p.ambNo = true;
+      continue;
+    }
+    return p;
+  }
+  return null;
+}
+function AMB_send(p, fx, fz) {
+  const rp = TR_roadPoint(p.x, p.z);
+  p.ambNo = true; // one try each
+  if (!rp || d2(rp.x, rp.z, p.x, p.z) > 20 * 20) return false;
+  // the street: between which two junctions, and not right at one of them
+  let a = null,
+    b = null;
+  const iv = RX.indexOf(rp.x);
+  if (iv >= 0) {
+    let j = 0;
+    while (j < NZ - 2 && RZ[j + 1] <= rp.z) j++;
+    a = NODES[nodeId(iv, j)];
+    b = NODES[nodeId(iv, j + 1)];
+  } else {
+    const jh = RZ.indexOf(rp.z);
+    if (jh < 0) return false;
+    let i = 0;
+    while (i < NX - 2 && RX[i + 1] <= rp.x) i++;
+    a = NODES[nodeId(i, jh)];
+    b = NODES[nodeId(i + 1, jh)];
+  }
+  if (!a || !b || !a.nb.includes(b.id)) return false;
+  if (d2(rp.x, rp.z, a.x, a.z) < 14 * 14 || d2(rp.x, rp.z, b.x, b.z) < 14 * 14) return false;
+  // come down the side of the street the patient is on
+  const dx = Math.sign(b.x - a.x),
+    dz = Math.sign(b.z - a.z);
+  if (-dz * (p.x - rp.x) + dx * (p.z - rp.z) < 0) [a, b] = [b, a];
+  Object.assign(AMB, {
+    e1: a.id,
+    e2: b.id,
+    rx: rp.x,
+    rz: rp.z,
+    dx: Math.sign(b.x - a.x),
+    dz: Math.sign(b.z - a.z),
+  });
+  // set off from the nearest junction it can come from unseen, out of sight and not too close
+  let start = null;
+  for (const id of AMB_bfs(a.id, b.id)) {
+    if (AMB_HOP[id] < 2 || id === b.id) continue;
+    const n = NODES[id],
+      dp = Math.hypot(n.x - fx, n.z - fz);
+    if (dp > 85 && dp < 280 && !(dp < 190 && TR_inView(n.x, n.z, 0.25))) {
+      start = n;
+      break;
+    }
+  }
+  if (!start) return false;
+  const path = AMB_path(start.id),
+    to = NODES[path[1]];
+  const ux = Math.sign(to.x - start.x),
+    uz = Math.sign(to.z - start.z);
+  const tmp = { ai: { mode: 'medic' } };
+  const ai = TR_newAI(tmp, path[0], path[1], 'medic', path.slice(2));
+  const s = rand(14, 24),
+    x = start.x + ux * s - uz * ai.laneEnd,
+    z = start.z + uz * s + ux * ai.laneEnd;
+  if (VEHICLES.some((o) => d2(o.pos.x, o.pos.z, x, z) < 12 * 12)) {
+    p.ambNo = false;
+    return false;
+  }
+  const v = new Vehicle('ambulance', x, z, Math.atan2(ux, uz));
+  v.ai = ai;
+  ai.cruise = 16;
+  ai.emerg = true;
+  ai.replan = (to2) => (AMB_bfs(AMB.e1, AMB.e2), (AMB_path(to2) || []).slice(1));
+  ai.pts.unshift({
+    x: start.x + ux * (s - 4) - uz * ai.laneEnd,
+    z: start.z + uz * (s - 4) + ux * ai.laneEnd,
+  });
+  v.driver = 'ai';
+  v.driverLook = AMB_look();
+  v.siren = true;
+  v.vel.set(ux * 9, 0, uz * 9);
+  v.spd = 9;
+  Object.assign(AMB, { v, ph: 'go', p, crew: [], t: 0, treat: 0 });
+  return true;
+}
+// a paramedic gets out of the back
+function AMB_crewOut(v, k) {
+  const fx = Math.sin(v.h),
+    fz = Math.cos(v.h),
+    s = k ? 0.55 : -0.55,
+    back = v.def.len / 2 + 0.55;
+  const x = v.pos.x - fx * back + fz * s,
+    z = v.pos.z - fz * back - fx * s;
+  const P2 = makePerson(AMB_look());
+  P2.root.position.set(x, v.pos.y, z);
+  PED_GROUP.add(P2.root);
+  const pb = nearestPedBlock(x, z);
+  const m = {
+    P: P2,
+    x,
+    z,
+    y: v.pos.y,
+    vy: 0,
+    b: pb,
+    corners: [
+      [pb.x0, pb.z0],
+      [pb.x1, pb.z0],
+      [pb.x1, pb.z1],
+      [pb.x0, pb.z1],
+    ],
+    ci: 0,
+    h: v.h + Math.PI,
+    spd: 3.6,
+    state: 'medic',
+    t: 0,
+    idleT: 99,
+    vx: 0,
+    vz: 0,
+    hp: 100,
+    medic: true,
+    medicK: k,
+    work: false,
+    gx: x,
+    gz: z,
+    fh: 0,
+  };
+  PEDS.push(m);
+  return m;
+}
+// where each kneels: either side of the patient's chest (two thirds of the way from the hips to the head, as
+// they lie), facing them
+const AMB_HIP = new THREE.Vector3(),
+  AMB_HEAD = new THREE.Vector3();
+function AMB_kneel(m, p, k) {
+  p.P.hips.getWorldPosition(AMB_HIP);
+  p.P.headC.getWorldPosition(AMB_HEAD);
+  let ax = AMB_HEAD.x - AMB_HIP.x,
+    az = AMB_HEAD.z - AMB_HIP.z;
+  const l = Math.hypot(ax, az) || 1;
+  const cx = AMB_HIP.x + ax * 0.62,
+    cz = AMB_HIP.z + az * 0.62;
+  ax /= l;
+  az /= l;
+  const s = k ? 0.66 : -0.66;
+  m.gx = cx - az * s;
+  m.gz = cz + ax * s;
+  m.fh = Math.atan2(cx - m.gx, cz - m.gz);
+}
+// over: the crew who are still about go back to being people, and the van drives off with its lights off
+function AMB_end() {
+  const v = AMB.v;
+  for (const m of AMB.crew)
+    if (!m.gone && !m.dead && m.state === 'medic') {
+      m.state = 'flee';
+      m.thx = m.x;
+      m.thz = m.z;
+    }
+  if (v && v.ai) {
+    v.siren = false;
+    v.ai.mode = 'traffic';
+    v.ai.emerg = false;
+    v.ai.onScene = false;
+    v.ai.replan = null;
+    v.ai.plan = null;
+    v.ai.cruise = rand(10, 13);
+  }
+  Object.assign(AMB, { v: null, ph: '', p: null, crew: [], cool: rand(25, 45) });
+}
+function AMB_update(dt, fx, fz) {
+  if (!AMB.v) {
+    if ((AMB.cool -= dt) > 0) return;
+    AMB.cool = 2.5;
+    if (WANTED.level >= 3 || (typeof missionNoCops === 'function' && missionNoCops())) return;
+    const p = AMB_find(fx, fz);
+    if (p) AMB_send(p, fx, fz);
+    return;
+  }
+  const v = AMB.v,
+    p = AMB.p;
+  AMB.t += dt;
+  // stolen, wrecked or gone; or it never got there
+  if (v.dead || v.driver !== 'ai' || !VEHICLES.includes(v) || (AMB.ph === 'go' && AMB.t > 75))
+    return AMB_end();
+  if (AMB.ph === 'go') {
+    if (!p.dead || p.gone) AMB_end();
+    return;
+  }
+  if (AMB.ph === 'park') {
+    AMB.crew = [AMB_crewOut(v, 0), AMB_crewOut(v, 1)];
+    AMB.ph = 'work';
+    AMB.t = 0;
+  }
+  for (const m of AMB.crew) if (m.gone || m.dead || m.state !== 'medic') return AMB_end();
+  if (AMB.ph === 'work') {
+    if (p.gone || !p.dead) {
+      AMB.ph = 'back';
+      AMB.t = 0;
+    } else {
+      let at = 0;
+      AMB.crew.forEach((m, k) => {
+        AMB_kneel(m, p, k);
+        m.work = d2(m.x, m.z, m.gx, m.gz) < 0.1;
+        at += m.work;
+      });
+      if (at) AMB.treat += dt;
+      // brought round after a few seconds' work (or given up on, if they cannot get to them)
+      if (AMB.treat > 6.5) {
+        p.dead = false;
+        p.hp = 55;
+        p.down = 0;
+        p.burnT = 0;
+        p.thx = PL.x;
+        p.thz = PL.z;
+        AMB.ph = 'back';
+        AMB.t = 0;
+      } else if (AMB.t > 30) {
+        AMB.ph = 'back';
+        AMB.t = 0;
+      }
+    }
+    if (AMB.ph !== 'back') return;
+  }
+  // back to the van and in at the back
+  const bx = Math.sin(v.h),
+    bz = Math.cos(v.h),
+    back = v.def.len / 2 + 0.5;
+  for (let k = AMB.crew.length - 1; k >= 0; k--) {
+    const m = AMB.crew[k];
+    m.work = false;
+    m.gx = v.pos.x - bx * back + bz * (m.medicK ? 0.5 : -0.5);
+    m.gz = v.pos.z - bz * back - bx * (m.medicK ? 0.5 : -0.5);
+    if (d2(m.x, m.z, m.gx, m.gz) < 0.36 || AMB.t > 25) {
+      const i = PEDS.indexOf(m);
+      if (i >= 0) removePed(i);
+      AMB.crew.splice(k, 1);
+    }
+  }
+  if (!AMB.crew.length) AMB_end();
+}
+// driving to the call: flat out with the siren until on the patient's street heading their way, then slowing to
+// pull up level with them; once there it waits, lights going, for the crew
+function AMB_drive(v, dt, t) {
+  const ai = v.ai;
+  if (AMB.v !== v) {
+    ai.mode = 'traffic';
+    return driveAI(v, dt, t);
+  }
+  if (AMB.ph !== 'go') {
+    ai.onScene = true;
+    v.ctl.thr = 0;
+    v.ctl.brk = v.spd > 0.4 ? 1 : 0;
+    v.ctl.steer = 0;
+    v.ctl.hb = v.spd < 0.4 ? 1 : 0;
+    return;
+  }
+  const ox = v.pos.x - AMB.rx,
+    oz = v.pos.z - AMB.rz;
+  const along = -(ox * AMB.dx + oz * AMB.dz),
+    side = Math.abs(ox * AMB.dz - oz * AMB.dx),
+    fwd = Math.sin(v.h) * AMB.dx + Math.cos(v.h) * AMB.dz;
+  if (side < 8 && fwd > 0.6 && along > -6 && along < 50) {
+    ai.cruise = clamp(Math.sqrt(2 * 3.4 * Math.max(0, along - 1)), 0, 16);
+    if (along < 3 && v.spd < 2.5) {
+      AMB.ph = 'park';
+      return AMB_drive(v, dt, t);
+    }
+  } else ai.cruise = 16;
+  driveAI(v, dt, t);
+}
 function updateTraffic(dt, t, fx, fz, P) {
   TR_frameT = t;
   ALARM_update(dt, t);
   WIT_update(dt, t);
+  AMB_update(dt, fx, fz);
   camera.getWorldDirection(TR_CAMF);
   // people on or at the edge of the road, for drivers to look out for
   TR_ROADPEDS.length = 0;
@@ -1450,7 +1795,8 @@ function updateTraffic(dt, t, fx, fz, P) {
       v.ctl.brk = 1;
       continue;
     }
-    if (ai.mode === 'chase' && WANTED.level > 0) driveCop(v, dt, t, P);
+    if (ai.mode === 'medic') AMB_drive(v, dt, t);
+    else if (ai.mode === 'chase' && WANTED.level > 0) driveCop(v, dt, t, P);
     else {
       if (ai.mode === 'chase') TR_copLeave(v);
       if (ai.out > 0) {

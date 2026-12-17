@@ -93,6 +93,22 @@ const VDEFS = {
     grip: 11,
     steer: 0.55,
   },
+  ambulance: {
+    name: 'Ambulance',
+    kind: 'car',
+    body: 'van',
+    len: 5.2,
+    wid: 2.05,
+    hgt: 2.3,
+    wr: 0.38,
+    accel: 8.5,
+    top: 40,
+    brake: 15,
+    grip: 7.4,
+    steer: 0.5,
+    color: 0xf6f7f8,
+    medic: true,
+  },
   van: {
     name: 'Box Van',
     kind: 'car',
@@ -514,6 +530,7 @@ const VMAT = {
   }),
   brake: new THREE.MeshBasicMaterial({ color: 0xff3030 }),
   red: new THREE.MeshBasicMaterial({ color: 0xff2a2a }),
+  lampW: new THREE.MeshBasicMaterial({ color: 0xfff6e6 }),
   blue: new THREE.MeshBasicMaterial({ color: 0x2a5bff }),
   off: new THREE.MeshStandardMaterial({ color: 0x333333 }),
   seat: new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.8 }),
@@ -545,6 +562,8 @@ const VH_UV = {
   tread: VH_R(128, 128, 256, 256),
   grille: VH_R(258, 2, 382, 62),
   police: VH_R(258, 66, 510, 126),
+  amb: VH_R(258, 132, 510, 190),
+  life: VH_R(257, 193, 319, 255),
   badge: VH_R(448, 2, 508, 62),
   full: [0, 0, 1, 1],
 };
@@ -656,6 +675,38 @@ const VH_ATLAS = canvasTex(VH_TW, VH_TH, (g) => {
     g.lineTo(478 + Math.cos(a) * r, 32 + Math.sin(a) * r);
   }
   g.fill();
+  // an ambulance's side lettering, and the star of life: a blue six-armed cross edged in white, with the white
+  // staff and the serpent wound round it
+  g.clearRect(256, 128, 256, 128);
+  g.fillStyle = '#c4161c';
+  g.font = 'bold 58px Arial, Helvetica, sans-serif';
+  g.fillText('AMBULANCE', 384, 161, 246);
+  g.save();
+  g.translate(288, 224);
+  for (const [c, hw, hl] of [
+    ['#ffffff', 9.5, 30],
+    ['#1f5bb5', 7.5, 28],
+  ]) {
+    g.fillStyle = c;
+    for (let k = 0; k < 3; k++) {
+      g.save();
+      g.rotate((k * Math.PI) / 3);
+      g.fillRect(-hw, -hl, hw * 2, hl * 2);
+      g.restore();
+    }
+  }
+  g.fillStyle = '#ffffff';
+  g.fillRect(-1.6, -21, 3.2, 42);
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 2.2;
+  g.beginPath();
+  for (let y = -15; y <= 17; y++) g.lineTo(Math.sin(y * 0.42) * 5, y);
+  g.stroke();
+  g.beginPath();
+  g.arc(Math.sin(-15 * 0.42) * 5, -16.5, 2.4, 0, Math.PI * 2);
+  g.fillStyle = '#ffffff';
+  g.fill();
+  g.restore();
 });
 // soft broken foam for boat wakes
 const VH_FOAM = canvasTex(64, 64, (g, w, h) => {
@@ -1352,7 +1403,18 @@ function VH_driverGeo(k, seat, hip, wy, wz) {
   return VH_build(B);
 }
 function VH_carGeo(d) {
-  const key = 'car' + d.body + d.len + '|' + d.wid + '|' + d.hgt + '|' + d.wr + (d.police ? 'p' : '');
+  const key =
+    'car' +
+    d.body +
+    d.len +
+    '|' +
+    d.wid +
+    '|' +
+    d.hgt +
+    '|' +
+    d.wr +
+    (d.police ? 'p' : '') +
+    (d.medic ? 'm' : '');
   if (GEO_CACHE[key]) return GEO_CACHE[key];
   const L = d.len,
     W = d.wid,
@@ -1625,6 +1687,48 @@ function VH_carGeo(d) {
     }
     decal = VH_build(DC);
   }
+  /* an ambulance, after a modular box ambulance: white, a red band at the waist all round and a thin one under
+     the roof, AMBULANCE down each side of the box with the star of life ahead of it, and the star on the rear
+     doors. Above the waist the box sides lean in a little (see VH_taper), so the decals there lean with them */
+  if (d.medic) {
+    const RED = 0xc4161c,
+      DC = VH_geo(),
+      tt = (y) => clamp((y - belt) / Math.max(0.1, roof - belt), 0, 1),
+      xAt = (y) => xE * (1 - tumble * tt(y) * (0.6 + 0.4 * tt(y)));
+    const lean = (B2, uv, f, sx, y, h, w, z) => {
+      const xa = xAt(y - h / 2),
+        xb = xAt(y + h / 2);
+      VH_box(
+        B2,
+        0xffffff,
+        0.004,
+        h,
+        w,
+        sx * ((xa + xb) / 2 + 0.007),
+        y,
+        z,
+        0,
+        0,
+        sx * Math.atan2(xa - xb, h),
+        uv,
+        f,
+      );
+    };
+    const yb = belt - 0.36,
+      yl = belt + (roof - belt) * 0.3,
+      yr = roof - 0.2;
+    for (const sx of [-1, 1]) {
+      VH_box(B, RED, 0.008, 0.22, L * 0.82, sx * (xE + 0.004), yb, 0);
+      const xr = xAt(yr) + 0.004;
+      VH_box(B, RED, 0.008, 0.06, L * 0.44, sx * xr, yr, -L * 0.13);
+      const f = sx > 0 ? 0 : 1;
+      lean(DC, VH_UV.amb, f, sx, yl, 0.38, 1.6, -L * 0.205);
+      lean(DC, VH_UV.life, f, sx, yl, 0.5, 0.5, 0);
+    }
+    VH_box(B, RED, W * 0.86, 0.22, 0.008, 0, yb, -zF - 0.004);
+    VH_box(DC, 0xffffff, 0.42, 0.42, 0.004, 0, yb - 0.34, -zF - 0.008, 0, 0, 0, VH_UV.life, 5);
+    decal = VH_build(DC);
+  }
   // the lamp clusters round the lit parts, after real ones: a dark bezel behind each lamp, the amber indicator
   // and the white reversing lamp inboard of the red tail lamp (they stay dark: nobody is signalling or
   // reversing), the front indicators under the headlamps, and red reflectors on the rear bumper
@@ -1711,6 +1815,22 @@ function buildCar(v) {
       emissive: 0xffd94a,
       emissiveIntensity: 0.6,
     });
+  }
+  if (d.medic) {
+    // warning lamps on the box's top corners, red at the corners and white in the middle at the front; they
+    // alternate side to side while the siren is on (see the update)
+    const xr = (W / 2) * 0.95 - 0.19,
+      zf = L * 0.3 - 0.12,
+      zr = -L * 0.47 + 0.1;
+    v.medLights = [];
+    for (const [x, z, lit, ph, sx] of [
+      [xr, zf, VMAT.red, 0, 0.34],
+      [-xr, zf, VMAT.red, 1, 0.34],
+      [0, zf, VMAT.lampW, 2, 0.5],
+      [xr, zr, VMAT.red, 1, 0.34],
+      [-xr, zr, VMAT.red, 0, 0.34],
+    ])
+      v.medLights.push({ m: part(v.vis, BOX, VMAT.off, x, G.roof + 0.09, z, sx, 0.17, 0.2), lit, ph });
   }
   if (d.police) {
     part(v.vis, BOX, VMAT.dark, 0, G.roof + 0.04, -L * 0.04, 1.3, 0.06, 0.3);
@@ -3557,6 +3677,12 @@ function updateVehicle(v, dt, t) {
     const on = Math.floor(t * 6) % 2;
     v.lightbar[0].material = on ? VMAT.red : VMAT.off;
     v.lightbar[1].material = on ? VMAT.off : VMAT.blue;
+  }
+  if (v.medLights) {
+    const on = v.siren && !v.dead ? Math.floor(t * 5) % 2 : -1,
+      fast = Math.floor(t * 11) % 2;
+    for (const L of v.medLights)
+      L.m.material = on >= 0 && (L.ph === 2 ? fast === 1 : L.ph === on) ? L.lit : VMAT.off;
   }
 }
 /* a puff of exhaust from the tailpipe (rear, a little off centre, like the chrome pipe the builder adds) */

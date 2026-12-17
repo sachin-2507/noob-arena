@@ -2333,6 +2333,26 @@ function TR_pose(p, dt, mode, spd, kind) {
     TR_mix(AL.g, -0.95 - 0.6 * l, -0.35 + 0.25 * l, w);
     TR_mix(AL.elbow, -2.05 + 1.95 * l, null, w);
     hx = 0.12;
+  } else if (k === 'medic') {
+    // kneeling at a patient's side: one giving chest compressions (stiff arms, the shoulders rocking over the
+    // hands about twice a second), the other bent over them with a hand at their neck and one on their head
+    TR_legIK(P, 0.56, -0.34, w);
+    if (p.medicK) {
+      TR_mix(P.spine, 0.62 + Math.sin(t * 1.7) * 0.04, null, w);
+      TR_mix(AL.g, -1.35, -0.1, w);
+      TR_mix(AL.elbow, -0.5, null, w);
+      TR_mix(AR.g, -1.0 + Math.sin(t * 1.3) * 0.1, 0.3, w);
+      TR_mix(AR.elbow, -0.95, null, w);
+      hx = 0.45;
+    } else {
+      const c = Math.max(0, Math.sin(t * 11.5));
+      TR_mix(P.spine, 0.72 + c * 0.09, null, w);
+      TR_mix(AL.g, -0.95 - c * 0.05, -0.26, w);
+      TR_mix(AR.g, -0.95 - c * 0.05, 0.26, w);
+      TR_mix(AL.elbow, -0.04, null, w);
+      TR_mix(AR.elbow, -0.04, null, w);
+      hx = 0.3;
+    }
   } else if (k === 'burn') {
     // on fire: arms thrown up and beating at the flames, out of step with each other, the head jerking about
     const a = Math.sin(t * 13),
@@ -2733,6 +2753,18 @@ function updatePeds(dt, fx, fz, threats) {
           tz = p.z - (fz - p.z);
           spd = 1.3;
           mode = 'walk';
+        }
+      } else if (st === 'medic') {
+        // a paramedic off the ambulance (traffic.js): hurrying to the patient, kneeling over them, back to the van
+        const dg = d2(p.x, p.z, p.gx, p.gz);
+        if (dg > 0.04) {
+          tx = p.gx;
+          tz = p.gz;
+          spd = dg > 9 ? 3.6 : 1.4;
+          mode = spd > 3 ? 'run' : 'walk';
+        } else {
+          faceH = p.fh;
+          if (p.work) pose = 'medic';
         }
       } else if (p.cop && st === 'block') {
         // at a roadblock (traffic.js): at the post behind the cars, facing the way you will come; firing when

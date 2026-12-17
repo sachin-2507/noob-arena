@@ -788,6 +788,13 @@ function UI_audioState(dt, q, paused) {
         cop = c;
       }
     }
+  if (AMB.v && AMB.ph === 'go') {
+    const d = Math.hypot(AMB.v.pos.x - q.x, AMB.v.pos.z - q.z);
+    if (d < sd) {
+      sd = d;
+      cop = AMB.v;
+    }
+  }
   A.sirenDist = sd;
   A.sirenVr = cop ? UI_closing(cop.pos, cop.vel, q.x, q.z, lvx, lvz) : 0;
   // nearest moving car that is not yours

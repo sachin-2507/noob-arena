@@ -34,6 +34,9 @@ function zoneOf(i, j) {
 const ZONES = [];
 for (let i = 0; i < NX - 1; i++) for (let j = 0; j < NZ - 1; j++) ZONES[i * (NZ - 1) + j] = zoneOf(i, j);
 const zone = (i, j) => (i < 0 || j < 0 || i >= NX - 1 || j >= NZ - 1 ? null : ZONES[i * (NZ - 1) + j]);
+// the nearest north-south road (an index into RX) to x, and east-west road (into RZ) to z
+const roadI = (x) => clamp(Math.round((x - RX[0]) / SPC), 0, NX - 1);
+const roadJ = (z) => clamp(Math.round((z - RZ[0]) / SPC), 0, NZ - 1);
 // the zone of the block a point is in (null on a road at the city's edge or outside)
 const zoneAt = (x, z) => zone(Math.floor((x - RX[0]) / SPC), Math.floor((z - RZ[0]) / SPC));
 const MERGED = { airport: 1, park: 1 };
@@ -56,8 +59,8 @@ const nodeOK = (i, j) =>
 const inCity = (x, z) => x >= CITY.x0 && x <= CITY.x1 && z >= CITY.z0 && z <= CITY.z1;
 function onRoad(x, z) {
   if (!inCity(x, z)) return false;
-  const i = clamp(Math.round((x - RX[0]) / SPC), 0, NX - 1),
-    j = clamp(Math.round((z - RZ[0]) / SPC), 0, NZ - 1);
+  const i = roadI(x),
+    j = roadJ(z);
   const nx = Math.abs(x - RX[i]) <= HW,
     nz = Math.abs(z - RZ[j]) <= HW;
   if (nx && nz) return nodeOK(i, j);
@@ -85,8 +88,8 @@ for (let i = 0; i < NX; i++)
 function nearestNode(x, z) {
   let best = null,
     bd = 1e18;
-  const ci = clamp(Math.round((x - RX[0]) / SPC), 0, NX - 1),
-    cj = clamp(Math.round((z - RZ[0]) / SPC), 0, NZ - 1);
+  const ci = roadI(x),
+    cj = roadJ(z);
   for (let i = ci - 2; i <= ci + 2; i++)
     for (let j = cj - 2; j <= cj + 2; j++) {
       const n = i >= 0 && j >= 0 && i < NX && j < NZ && NODES[nodeId(i, j)];
@@ -543,8 +546,10 @@ const WORLD = new THREE.Group();
 scene.add(WORLD);
 const CHUNK = 480;
 const BUCKETS = new Map(); // "mat|chunk" -> GB
+const gbKey = (matName, x, z) =>
+  matName + '|' + Math.floor((x + 1000) / CHUNK) + ',' + Math.floor((z + 1000) / CHUNK);
 function gbAt(matName, x, z) {
-  const k = matName + '|' + Math.floor((x + 1000) / CHUNK) + ',' + Math.floor((z + 1000) / CHUNK);
+  const k = gbKey(matName, x, z);
   let g = BUCKETS.get(k);
   if (!g) BUCKETS.set(k, (g = new GB()));
   return g;
@@ -2946,13 +2951,7 @@ function buildProps() {
         TL.pedList.push({ node: n, ns: side ? !ns : ns });
       }
       // the street name sign hung on the arm, facing the same traffic: it names the street they cross
-      W_streetSign(
-        x,
-        z,
-        fx,
-        fz,
-        ns ? W_AVENUES.length + Math.round((n.z - RZ[0]) / SPC) : Math.round((n.x - RX[0]) / SPC),
-      );
+      W_streetSign(x, z, fx, fz, ns ? W_AVENUES.length + roadJ(n.z) : roadI(n.x));
       tlBulbAt(l, 'g');
       l.s = ''; // so the first update colours every bulb
       addCol({ cx: x, cz: z, r: 0.15, y1: 6.8, noTop: true, noCam: true });
@@ -3496,8 +3495,7 @@ const wpickH = (a, h) => a[Math.floor(h * a.length) % a.length];
    out from the post at (x, z), facing (fx, fz). Baked into the shop-sign mesh, so it lights up at night like
    the internally lit signs many cities hang there; on Low only where that mesh is already being drawn */
 function W_streetSign(x, z, fx, fz, k) {
-  const key = 'shopsign|' + Math.floor((x + 1000) / CHUNK) + ',' + Math.floor((z + 1000) / CHUNK);
-  if (SET.quality === 'low' && !BUCKETS.has(key)) return;
+  if (SET.quality === 'low' && !BUCKETS.has(gbKey('shopsign', x, z))) return;
   const g = gbAt('shopsign', x, z),
     ax = fz,
     az = -fx, // along the arm

@@ -768,8 +768,8 @@ const UI_AREAS = {
 };
 function UI_streetAt(x, z) {
   if (!inCity(x, z)) return '';
-  const i = clamp(Math.round((x - RX[0]) / SPC), 0, NX - 1),
-    j = clamp(Math.round((z - RZ[0]) / SPC), 0, NZ - 1),
+  const i = roadI(x),
+    j = roadJ(z),
     dx = Math.abs(x - RX[i]),
     dz = Math.abs(z - RZ[j]);
   if (dx <= HW && dz <= HW) return null;

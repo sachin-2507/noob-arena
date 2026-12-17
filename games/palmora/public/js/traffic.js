@@ -930,8 +930,8 @@ function TR_roadPoint(x, z) {
   let best = 1e18,
     bx = 0,
     bz = 0;
-  const i = clamp(Math.round((x - RX[0]) / SPC), 0, NX - 1),
-    j = clamp(Math.round((z - RZ[0]) / SPC), 0, NZ - 1);
+  const i = roadI(x),
+    j = roadJ(z);
   for (let ii = i - 1; ii <= i + 1; ii++) {
     if (ii < 0 || ii >= NX) continue;
     const px = RX[ii],

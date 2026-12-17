@@ -282,8 +282,8 @@ function frame(now, bg) {
     for (let i = 0; i < (LOWFX ? 2 : 3); i++) {
       const a = Math.random() * 6.28;
       drop(
-        FTN.x + Math.cos(a) * 0.3,
-        FTN.y + 2.9,
+        FTN.x + Math.cos(a) * 0.1,
+        FTN.y + 3.2, // the jet off the bowl's finial
         FTN.z + Math.sin(a) * 0.3,
         Math.cos(a) * (1.2 + Math.random() * 0.8),
         4 + Math.random() * 2,
@@ -293,6 +293,7 @@ function frame(now, bg) {
         1.6,
       );
     }
+    ftnSheetTex.offset.y = (time * 0.9) % 1; // the fountain's falling sheet flows down
     const wa = water.geometry.attributes.position,
       wb = water.userData.base;
     for (let i = 0; i < wa.count; i++) {

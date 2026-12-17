@@ -417,19 +417,56 @@ for (let i = -2; i <= 1; i++)
     } else building(cx, cz, rand(12, 19), rand(12, 19), pick([4.2, 7.4, 7.4, 10.6, 13.8]));
   }
 const FTN = new V3(TOWN.x, terrainH(TOWN.x, TOWN.z), TOWN.z);
+/* The town-square fountain as real ones are built (it was four boxes, a cylinder and a flat bowl): a square
+   basin with a plinth and an overhanging moulded coping, capped piers at its corners, a turned baluster
+   pedestal and a lathe-turned bowl holding water, a streaked sheet of water spilling from the bowl's lip
+   and scrolling down as it falls, foam where it lands, and a jet on top. The stone is one mesh; the colliders
+   are as before */
+// the falling sheet's streaks (main.js scrolls them down)
+const ftnSheetTex = canvasTex(
+  64,
+  128,
+  (c, w, h) => {
+    for (let i = 0; i < 46; i++) {
+      const x = Math.random() * w,
+        wd = 1 + Math.random() * 2.5;
+      let y = -Math.random() * h;
+      while (y < h) {
+        const len = 10 + Math.random() * 50;
+        c.fillStyle = `rgba(255,255,255,${0.2 + Math.random() * 0.5})`;
+        c.fillRect(x, y, wd, len);
+        y += len + Math.random() * 14;
+      }
+    }
+  },
+  1,
+);
+ftnSheetTex.repeat.set(5, 1);
 {
-  const stone = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.8 });
+  // dark on purpose, like the concrete: this sun turned the old pale stone white
+  const stone = new THREE.MeshStandardMaterial({ color: 0x4f4a43, roughness: 0.85 });
   const y = FTN.y;
+  const B = (w, h, d, x, yy, z) => new THREE.BoxGeometry(w, h, d).translate(x, yy, z);
+  const parts = [];
   for (const [x, z, w, d] of [
     [0, -4, 8.6, 0.6],
     [0, 4, 8.6, 0.6],
     [-4, 0, 0.6, 8.6],
     [4, 0, 0.6, 8.6],
   ]) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.75, d), stone);
-    m.position.set(FTN.x + x, y + 0.37, FTN.z + z);
-    m.castShadow = m.receiveShadow = true;
-    scene.add(m);
+    // a run of wall, built along x and turned for the runs along z
+    const len = Math.max(w, d),
+      th = Math.min(w, d),
+      run = (dl, h, dt, yy) =>
+        B(len + dl, h, th + dt, 0, 0, 0)
+          .rotateY(w > d ? 0 : Math.PI / 2)
+          .translate(x, yy, z);
+    parts.push(
+      run(0, 0.6, 0, 0.3), // the wall
+      run(0.2, 0.12, 0.2, 0.06), // the plinth
+      run(0.16, 0.09, 0.24, 0.645), // the coping, overhanging both faces
+      run(0.1, 0.05, 0.16, 0.715), // its upper step
+    );
     addCollider(
       FTN.x + x - w / 2,
       y - 0.5,
@@ -439,15 +476,65 @@ const FTN = new V3(TOWN.x, terrainH(TOWN.x, TOWN.z), TOWN.z);
       FTN.z + z + d / 2,
     );
   }
-  const p = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 2.6, 16), stone);
-  p.position.set(FTN.x, y + 1.3, FTN.z);
-  p.castShadow = true;
-  scene.add(p);
+  // capped piers at the corners
+  for (const x of [-4, 4])
+    for (const z of [-4, 4]) parts.push(B(0.8, 0.95, 0.8, x, 0.475, z), B(0.92, 0.1, 0.92, x, 1.0, z));
+  const lathe = (pts, seg) =>
+    new THREE.LatheGeometry(
+      pts.map(([r, h]) => new THREE.Vector2(r, h)),
+      seg,
+    );
+  // the pedestal: a turned baluster from a square-ish base up to the bowl
+  parts.push(
+    B(1.3, 0.3, 1.3, 0, 0.15, 0),
+    lathe(
+      [
+        [0.58, 0.3],
+        [0.58, 0.42],
+        [0.46, 0.5],
+        [0.4, 0.8],
+        [0.5, 1.15],
+        [0.44, 1.45],
+        [0.3, 1.75],
+        [0.27, 2.05],
+        [0.38, 2.15],
+        [0.38, 2.25],
+        [0.3, 2.3],
+      ],
+      18,
+    ),
+    // the bowl: up its underside to a rolled lip, then down inside to the water
+    lathe(
+      [
+        [0.3, 2.3],
+        [0.7, 2.38],
+        [1.25, 2.55],
+        [1.62, 2.72],
+        [1.7, 2.82],
+        [1.64, 2.88],
+        [1.5, 2.86],
+        [1.45, 2.75],
+        [0, 2.72],
+      ],
+      28,
+    ),
+    // a finial in the bowl that the top jet rises from
+    lathe(
+      [
+        [0.22, 2.72],
+        [0.16, 2.95],
+        [0.2, 3.05],
+        [0.08, 3.2],
+        [0.0, 3.25],
+      ],
+      12,
+    ),
+  );
+  const st = new THREE.Mesh(mergeFlat(parts), stone);
+  st.position.copy(FTN);
+  st.castShadow = st.receiveShadow = true;
+  scene.add(st);
   addCollider(FTN.x - 0.5, y - 0.5, FTN.z - 0.5, FTN.x + 0.5, y + 2.6, FTN.z + 0.5);
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 0.7, 0.5, 24), stone);
-  bowl.position.set(FTN.x, y + 2.6, FTN.z);
-  bowl.castShadow = true;
-  scene.add(bowl);
   const fw = new THREE.Mesh(
     new THREE.PlaneGeometry(7.4, 7.4),
     new THREE.MeshPhysicalMaterial({
@@ -461,6 +548,43 @@ const FTN = new V3(TOWN.x, terrainH(TOWN.x, TOWN.z), TOWN.z);
   fw.rotation.x = -Math.PI / 2;
   fw.position.set(FTN.x, y + 0.5, FTN.z);
   scene.add(fw);
+  // water standing in the bowl
+  const bw = new THREE.Mesh(new THREE.CircleGeometry(1.5, 28).rotateX(-Math.PI / 2), fw.material);
+  bw.position.set(FTN.x, y + 2.8, FTN.z);
+  scene.add(bw);
+  // the sheet spilling from the bowl's lip, flaring as it falls into the basin, and the foam where it lands
+  const sheet = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.72, 1.85, 2.84 - 0.5, 40, 1, true),
+    new THREE.MeshStandardMaterial({
+      color: 0xdff3ff,
+      map: ftnSheetTex,
+      roughness: 0.1,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  sheet.position.set(FTN.x, y + (2.84 + 0.5) / 2, FTN.z);
+  scene.add(sheet);
+  const foam = new THREE.Mesh(
+    new THREE.RingGeometry(1.65, 2.3, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({
+      map: canvasTex(128, 32, (c, w, h) => {
+        for (let i = 0; i < 500; i++) {
+          c.fillStyle = `rgba(255,255,255,${Math.random() * 0.6})`;
+          c.beginPath();
+          c.arc(Math.random() * w, Math.random() * h, 0.5 + Math.random() * 2, 0, 7);
+          c.fill();
+        }
+      }),
+      transparent: true,
+      opacity: 0.6,
+      depthWrite: false,
+    }),
+  );
+  foam.position.set(FTN.x, y + 0.51, FTN.z);
+  scene.add(foam);
 }
 // dark on purpose: this scene's sun is strong (2.4 under ACES), so a mid grey washed out to white
 const concrete = new THREE.MeshStandardMaterial({ color: 0x3e3c38, roughness: 0.92, vertexColors: true });

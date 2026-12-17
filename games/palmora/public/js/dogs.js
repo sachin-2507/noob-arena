@@ -351,7 +351,7 @@ function DOG_update(dt) {
 // one dog drawn as instance n: the stride, the head, the tail, and sitting (g.sit 0 to 1). happy: tail up and
 // wagging hard; alert: head up
 function DOG_pose(g, n, dt, happy, alert) {
-  g.y = groundAt(g.x, g.z);
+  g.y = groundAt(g.x, g.z) + (g.bed || 0);
   // the gait: the stride runs with the ground covered (a walk under about 1.8 m/s, a trot over it, a run at
   // full stretch over 5)
   const sit = g.sit || 0,
@@ -428,6 +428,8 @@ function DOG_done(m, k) {
    out with you, waits at the door while you're inside, stays when told and comes when called, and goes for
    anyone squaring up to you or holding you up. It is in the save */
 const RSC = { x: -9.5, z: -107, built: false, pen: [], px: -9.7, pz: -110.6 };
+// the bed in the pen (from the pen's centre) and the top of its cushion
+const RSC_BED = { dx: -0.7, dz: -0.5, r: 0.36, top: 0.125 };
 const RSC_FEE = 250;
 const PET_NAMES = [
   'Biscuit',
@@ -698,8 +700,25 @@ function RSC_update(dt, me, n) {
     if ((g.wt -= dt) <= 0) {
       g.wt = rand(3, 8);
       g.wantSit = Math.random() < (near ? 0.6 : 0.45);
-      g.tx = RSC.px + rand(-0.85, 0.85);
-      g.tz = RSC.pz + rand(-0.55, 0.55);
+      // (they picked spots blind to each other and ended up standing inside one another) a spot clear of the
+      // other dogs and where they are heading; now and then the bed, for a sit on it, if nobody has it
+      const bx = RSC.px + RSC_BED.dx,
+        bz = RSC.pz + RSC_BED.dz;
+      const clear = (x, z) =>
+        RSC.pen.every(
+          (o) =>
+            o === g ||
+            (Math.hypot(x - o.x, z - o.z) > 0.85 && Math.hypot(x - (o.tx ?? o.x), z - (o.tz ?? o.z)) > 0.85),
+        );
+      if (g.wantSit && Math.random() < 0.5 && clear(bx, bz)) {
+        g.tx = bx;
+        g.tz = bz;
+      } else
+        for (let k = 0; k < 8; k++) {
+          g.tx = RSC.px + rand(-0.85, 0.85);
+          g.tz = RSC.pz + rand(-0.55, 0.55);
+          if (clear(g.tx, g.tz)) break;
+        }
     }
     const dx = (g.tx ?? g.x) - g.x,
       dz = (g.tz ?? g.z) - g.z,
@@ -711,8 +730,40 @@ function RSC_update(dt, me, n) {
     } else if (near) g.h += wrapA(Math.atan2(me.x - g.x, me.z - g.z) - g.h) * Math.min(1, dt * 3);
     g.sp += clamp(want - g.sp, -dt * 6, dt * 4);
     const st = Math.min(g.sp * dt, dist);
-    g.x = clamp(g.x + Math.sin(g.h) * st, RSC.px - 0.95, RSC.px + 0.95);
-    g.z = clamp(g.z + Math.cos(g.h) * st, RSC.pz - 0.65, RSC.pz + 0.65);
+    g.x += Math.sin(g.h) * st;
+    g.z += Math.cos(g.h) * st;
+    // two dogs never share the same space: a nudge apart, the one walking giving way
+    for (const o of RSC.pen) {
+      if (o === g) continue;
+      const ox = g.x - o.x,
+        oz = g.z - o.z,
+        od = Math.hypot(ox, oz) || 0.01;
+      // a dog is about a metre long and a third of that wide: shoulder to shoulder 0.42 m apart, nose to tail 0.9
+      const ux = ox / od,
+        uz = oz / od,
+        need =
+          0.42 +
+          0.48 *
+            Math.max(
+              Math.abs(Math.sin(g.h) * ux + Math.cos(g.h) * uz),
+              Math.abs(Math.sin(o.h) * ux + Math.cos(o.h) * uz),
+            );
+      if (od < need) {
+        const k = (need - od) * (o.sp > g.sp ? 0.5 : 1) * Math.min(1, dt * 8);
+        g.x += (ox / od) * k;
+        g.z += (oz / od) * k;
+      }
+    }
+    // inside the wire, nose and tail too: about 0.5 m of dog either side of the middle, along the way it faces
+    const ax = Math.abs(Math.sin(g.h)),
+      az = Math.abs(Math.cos(g.h));
+    const lx = 1.3 - 0.08 - 0.5 * ax - 0.14 * az,
+      lz = 1.0 - 0.08 - 0.5 * az - 0.14 * ax;
+    g.x = clamp(g.x, RSC.px - lx, RSC.px + lx);
+    g.z = clamp(g.z, RSC.pz - lz, RSC.pz + lz);
+    // up on the cushion when standing on the bed
+    const onBed = Math.hypot(g.x - RSC.px - RSC_BED.dx, g.z - RSC.pz - RSC_BED.dz) < RSC_BED.r;
+    g.bed = (g.bed || 0) + ((onBed ? RSC_BED.top : 0) - (g.bed || 0)) * Math.min(1, dt * 10);
     g.sit += clamp((g.wantSit && g.sp < 0.25 ? 1 : 0) - g.sit, -dt * 3, dt * 2);
     if (near && (g.bark -= dt) <= 0) {
       g.bark = rand(3, 7);
@@ -726,6 +777,7 @@ function RSC_adopt(g) {
   if (S.pet || !RSC.pen.includes(g)) return;
   if (!spend(RSC_FEE)) return toast(`The adoption fee is ${money(RSC_FEE)}.`);
   RSC.pen.splice(RSC.pen.indexOf(g), 1);
+  g.bed = 0; // (off the cushion: on the ground with you)
   S.pet = { name: g.name, coat: g.coat.getHex() };
   PET.g = g;
   PET.stay = false;

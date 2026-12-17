@@ -750,6 +750,19 @@ body.scrolled .top {
 .art .kick .new {
   background: var(--pink);
 }
+/* the player's own record in this game */
+.art .kick .rec {
+  color: var(--sun);
+}
+/* read out by screen readers, not shown (e.g. the "games" after a section's count) */
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 .art b {
   position: absolute;
   z-index: 1;

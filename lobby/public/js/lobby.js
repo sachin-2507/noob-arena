@@ -47,6 +47,55 @@ function loadLast() {
   return out;
 }
 let last = loadLast();
+/* The player's own record in the games that keep one, read from that game's save on this device and shown on
+   the picked game's art. Every field is checked, so a missing, old or damaged save just shows nothing. */
+const pos = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+const RECORD = {
+  'rail-rush': [
+    'rail-rush-save-v1',
+    (j) => pos(j.bestScore) && `Best ${plural(pos(j.bestScore), 'pt')} · ${pos(j.bestDist)} m`,
+  ],
+  'jet-rush': [
+    'jet-rush-save',
+    (j) =>
+      j.stats &&
+      pos(j.stats.races) &&
+      `${plural(pos(j.stats.races), 'race')} · ${plural(pos(j.stats.wins), 'win')}`,
+  ],
+  'saddle-smash': [
+    'saddle-smash',
+    (j) => pos(j.races) && `${plural(pos(j.races), 'race')} · ${plural(pos(j.wins), 'win')}`,
+  ],
+  'squad-surge': [
+    'squad-surge/v1',
+    (j) => {
+      let n = 0;
+      if (j.stars && typeof j.stars === 'object')
+        for (const v of Object.values(j.stars)) n += Math.min(3, pos(v));
+      return n && `${n} ★ earned`;
+    },
+  ],
+  sudoku: [
+    'sudoku-save',
+    (j) => {
+      let n = 0;
+      if (j.stats && typeof j.stats === 'object')
+        for (const st of Object.values(j.stats)) n += pos(st && st.won);
+      return n && `${plural(n, 'puzzle')} solved`;
+    },
+  ],
+};
+function record(id) {
+  const r = RECORD[id];
+  if (!r) return '';
+  const j = store.get(r[0], null);
+  try {
+    return (j && typeof j === 'object' && !Array.isArray(j) && r[1](j)) || '';
+  } catch (e) {
+    return '';
+  }
+}
 function ago(t) {
   const s = (Date.now() - t) / 1000;
   if (s < 90) return 'just now';
@@ -121,7 +170,7 @@ const card = (i, eager) => {
   return `<button class="gc" type="button" data-i="${i}"><span class="im"><img src="${esc(thumb(g.img))}" alt="" loading="${eager ? 'eager' : 'lazy'}" width="480" height="270"></span><span class="tx"><b>${esc(g.name)}</b><small>${esc([g.genre, players(g)].filter(Boolean).join(' · '))}</small></span>${isNew(g) ? '<span class="nw">NEW</span>' : ''}</button>`;
 };
 const group = (c, name, ids, eager) =>
-  `<div class="grp" data-c="${c}"><h3>${esc(name)}<small>${ids.length}</small></h3><div class="lane">${ids.map((i, k) => card(i, eager && k < 3)).join('')}</div></div>`;
+  `<div class="grp" data-c="${c}"><h3>${esc(name)}<small><span class="vh">, </span>${ids.length}<span class="vh"> ${ids.length === 1 ? 'game' : 'games'}</span></small></h3><div class="lane">${ids.map((i, k) => card(i, eager && k < 3)).join('')}</div></div>`;
 function renderList() {
   const recent = GAMES.map((g, i) => i)
     .filter((i) => last[GAMES[i].id])
@@ -247,6 +296,8 @@ function select(i, { focus = false, smooth = true, card: tapped = null } = {}) {
   if (isNew(g)) kick.push('<span class="new">NEW</span>');
   if (g.genre) kick.push(`<span>${esc(g.genre)}</span>`);
   if (last[g.id]) kick.push(`<span>Played ${esc(ago(last[g.id]))}</span>`);
+  const rec = record(g.id);
+  if (rec) kick.push(`<span class="rec">${esc(rec)}</span>`);
   const meta = [];
   if (players(g)) meta.push(`<span><b>${esc(players(g))}</b>${pl(g)}</span>`);
   if (g.tags.includes('online')) meta.push('<span>Online</span>');

@@ -643,6 +643,7 @@ function building(x0, z0, x1, z1, h, style, col, o) {
     const hg = gbAt('house', x0, z0);
     hg.tri([x1, top, z1], [x1, top, z0], [x1, top + rh, zc], [0, 0, 1, 0, 0.5, rh / vs], c);
     hg.tri([x0, top, z0], [x0, top, z1], [x0, top + rh, zc], [0, 0, 1, 0, 0.5, rh / vs], c);
+    W_roofEdges(x0, z0, x1, z1, top, rh, ov);
   } else if (!o.plainRoof) {
     // cornice, parapet and rooftop clutter
     const rg = gbAt('roof', x0, z0),
@@ -1227,13 +1228,17 @@ function suburbLot(p) {
   const w = wr(11, 15),
     d = wr(9, 12),
     two = wrng() < 0.4;
-  building(cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, two ? 6 : 3.4, 'house', wpick(PASTEL), {
-    pitched: wr(2, 3.2),
-    roofCol: wpick([0xffffff, 0xb0b0b0, 0x8f7a6e]),
+  const col = wpick(PASTEL),
+    rh = wr(2, 3.2),
+    roofCol = wpick([0xffffff, 0xb0b0b0, 0x8f7a6e]);
+  const top = building(cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, two ? 6 : 3.4, 'house', col, {
+    pitched: rh,
+    roofCol,
   });
   // driveway out to the street, a front path, a low hedge along the front, and a car on some
   const rs = W_roadSides(p[0], p[1], p[2], p[3]);
   const front = rs.n ? -1 : rs.s ? 1 : 0;
+  W_houseFront(cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, top, rh, front, roofCol);
   const dg = gbAt('drive', cx, cz),
     dx0 = cx + w / 2 + 1;
   const za = front < 0 ? p[1] - SWK : cz - d / 2,
@@ -1243,7 +1248,7 @@ function suburbLot(p) {
   if (front) {
     const pz0 = front < 0 ? p[1] : cz + d / 2,
       pz1 = front < 0 ? cz - d / 2 : p[3],
-      px = cx - w / 4;
+      px = W_doorX(cx - w / 2, cx + w / 2, front);
     gbAt('path', cx, cz).face(
       [px - 0.7, CURB + 0.02, pz1],
       [1.4, 0, 0],
@@ -3341,6 +3346,148 @@ function W_bake(geo, bucket, x, z, mtx, col) {
   } else for (let k = 0; k < nv; k++) g.ix.push(base + k);
   g.v += nv;
 }
+/* a steady 0..1 from a position: varies the details of houses without drawing on the city's random sequence
+   (drawing on it would reshuffle every building made after them) */
+const W_hash = (x, z) => {
+  const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return s - Math.floor(s);
+};
+/* the house siding texture leaves its ground-floor middle column (4 m into each 8 m repeat, counted from
+   where the wall's texture starts) without a window: the front door goes there */
+const W_doorX = (x0, x1, front) => (front < 0 ? x1 - 4 : x0 + 4);
+/* a pitched roof's edges, as on a real house: white fascia boards along the eaves with aluminium gutters on
+   them and a downspout from each end back to the wall and down it, and under each gable overhang a soffit
+   and a rake board along the sloping edge (the roof was bare planes: open sky showed under the overhangs) */
+function W_roofEdges(x0, z0, x1, z1, top, rh, ov) {
+  const tr = gbAt('trim', x0, z0),
+    fw = col3(0xf2f0ea),
+    gu = col3(0xe6e6e2),
+    X0 = x0 - ov,
+    X1 = x1 + ov,
+    Z0 = z0 - ov,
+    Z1 = z1 + ov,
+    zc = (z0 + z1) / 2;
+  // a face turned to look along (nx, ny, nz)
+  const face = (o, U, V, nx, ny, nz) => {
+    const cx = U[1] * V[2] - U[2] * V[1],
+      cy = U[2] * V[0] - U[0] * V[2],
+      cz = U[0] * V[1] - U[1] * V[0];
+    if (cx * nx + cy * ny + cz * nz < 0) tr.face(o, V, U, 0, 0, 1, 1, fw);
+    else tr.face(o, U, V, 0, 0, 1, 1, fw);
+  };
+  for (const s of [-1, 1]) {
+    const ze = s < 0 ? Z0 : Z1,
+      zw = s < 0 ? z0 : z1;
+    tr.box(X0, top - 0.2, ze - 0.025, X1, top + 0.03, ze + 0.025, fw, 4, 4, { bottom: true });
+    const g0 = ze + s * 0.025,
+      g1 = ze + s * 0.16;
+    tr.box(X0, top - 0.19, Math.min(g0, g1), X1, top - 0.05, Math.max(g0, g1), gu, 4, 4, { bottom: true });
+    for (const x of [x0 + 0.3, x1 - 0.3]) {
+      const a = ze + s * 0.06,
+        b = ze + s * 0.14;
+      if (SET.quality !== 'low') {
+        // the elbows from the gutter back under the eave to the wall
+        tr.box(x - 0.04, top - 0.3, Math.min(a, b), x + 0.04, top - 0.19, Math.max(a, b), gu, 4, 4);
+        tr.box(x - 0.04, top - 0.38, Math.min(zw, b), x + 0.04, top - 0.3, Math.max(zw, b), gu, 4, 4, {
+          bottom: true,
+        });
+      }
+      const w0 = zw + s * 0.01,
+        w1 = zw + s * 0.09;
+      tr.box(x - 0.04, CURB, Math.min(w0, w1), x + 0.04, top - 0.3, Math.max(w0, w1), gu, 4, 4);
+    }
+    // gable overhangs: soffit under each slope, rake board along its edge
+    for (const [xa, xb, e] of [
+      [X0, x0, -1],
+      [x1, X1, 1],
+    ]) {
+      face([xa, top, ze], [xb - xa, 0, 0], [0, rh, zc - ze], 0, -1, 0);
+      const xr = e < 0 ? X0 : X1;
+      face([xr, top - 0.2, ze], [0, rh, zc - ze], [0, 0.2, 0], e, 0, 0);
+    }
+  }
+}
+/* the front of a suburban house (it had no door at all): a panelled door in a white casing with its knob and
+   porch lamp, a concrete stoop, on most a columned portico with a little pediment, and on about half a brick
+   chimney up the west gable */
+function W_houseFront(x0, z0, x1, z1, top, rh, front, roofCol) {
+  const tr = gbAt('trim', x0, z0),
+    hv = W_hash(x0, z0),
+    zc = (z0 + z1) / 2,
+    M = new THREE.Matrix4(),
+    white = col3(0xf4f2ec);
+  if (W_hash(z0, x0) < 0.5) {
+    const brick = col3(wpickH([0x8a4d3c, 0x7a4636, 0x9a5a44], hv)),
+      cap = col3(0xb8b4ac),
+      yt = top + rh + 0.7;
+    tr.box(x0 - 0.85, CURB, zc - 0.75, x0, top - 0.6, zc + 0.75, brick, 4, 4);
+    tr.box(x0 - 0.85, top - 0.6, zc - 0.75, x0, top - 0.45, zc + 0.75, brick, 4, 4); // the shoulder
+    tr.box(x0 - 0.65, top - 0.45, zc - 0.45, x0 - 0.1, yt, zc + 0.45, brick, 4, 4);
+    tr.box(x0 - 0.72, yt, zc - 0.52, x0 - 0.03, yt + 0.1, zc + 0.52, cap, 4, 4, { bottom: true });
+    tr.box(x0 - 0.48, yt + 0.1, zc - 0.12, x0 - 0.27, yt + 0.3, zc + 0.12, col3(0x3a3533), 4, 4);
+    addCol({ x0: x0 - 0.85, x1: x0, z0: zc - 0.75, z1: zc + 0.75, y1: yt + 0.1 });
+  }
+  if (!front) return;
+  const dx = W_doorX(x0, x1, front),
+    zw = front < 0 ? z0 : z1,
+    o = front, // outward
+    zr = (a, b) => [Math.min(zw + o * a, zw + o * b), Math.max(zw + o * a, zw + o * b)],
+    yb = CURB + 0.17, // the door sill, on the stoop
+    dc = col3(wpickH([0x23384f, 0x7d2424, 0x2f4a38, 0x222222, 0xf0eee8, 0x2c6c6c], hv)),
+    box = (xa, ya, a, xb, yb2, b, c) => {
+      const [za, zb] = zr(a, b);
+      tr.box(xa, ya, za, xb, yb2, zb, c, 4, 4);
+    };
+  // casing: two jambs and a head round the opening, the door set back in it
+  box(dx - 0.62, yb, 0, dx - 0.5, yb + 2.26, 0.06, white);
+  box(dx + 0.5, yb, 0, dx + 0.62, yb + 2.26, 0.06, white);
+  box(dx - 0.68, yb + 2.14, 0, dx + 0.68, yb + 2.3, 0.07, white);
+  box(dx - 0.5, yb, 0, dx + 0.5, yb + 2.14, 0.025, dc);
+  if (SET.quality !== 'low') {
+    // four panels, a shade lighter (darker on a white door), just proud of the door's face
+    const pc = W_shade(dc, dc.r + dc.g + dc.b > 2 ? 0.9 : 1.14),
+      zp = zw + o * 0.03;
+    for (const [px, py] of [
+      [-0.22, 0.22],
+      [0.22, 0.22],
+      [-0.22, 1.25],
+      [0.22, 1.25],
+    ]) {
+      const ph = py > 1 ? 0.7 : 0.82;
+      tr.face([dx + px - o * 0.16, yb + py, zp], [o * 0.32, 0, 0], [0, ph, 0], 0, 0, 1, 1, pc);
+    }
+  }
+  box(dx + 0.36, yb + 0.92, 0.025, dx + 0.42, yb + 0.98, 0.09, col3(0xc9a24a)); // knob
+  box(dx - 0.92, yb + 1.72, 0, dx - 0.78, yb + 2.02, 0.16, col3(0x2e2a26)); // porch lamp
+  // concrete stoop, a step you can stand on
+  box(dx - 0.9, CURB, 0, dx + 0.9, yb, 1.15, col3(0xc8c4bc));
+  const [sa, sb] = zr(0, 1.15);
+  addCol({ x0: dx - 0.9, x1: dx + 0.9, z0: sa, z1: sb, y1: yb, noCam: true });
+  if (hv < 0.65) {
+    // portico: two columns on the stoop holding a canopy with a pediment over the door
+    const colG = new THREE.CylinderGeometry(0.08, 0.095, 2.43, 8, 1, true).translate(0, 2.43 / 2, 0);
+    for (const sx of [-0.78, 0.78]) {
+      const cz = zw + o * 1.0;
+      W_bake(colG, 'trim', dx + sx, cz, M.makeTranslation(dx + sx, yb, cz), white);
+      addCol({ cx: dx + sx, cz, r: 0.12, y1: yb + 2.43 });
+    }
+    colG.dispose();
+    const yc = yb + 2.43;
+    box(dx - 1.1, yc, 0, dx + 1.1, yc + 0.18, 1.3, white);
+    const ze = zw + o * 1.3,
+      ph = 0.42,
+      tg = gbAt('tiles', x0, z0),
+      rc = col3(roofCol || 0xffffff);
+    W_faceUp(tg, [dx - 1.2, yc + 0.18, zw], [0, 0, ze - zw], [1.2, ph, 0], 1, 1, rc);
+    W_faceUp(tg, [dx + 1.2, yc + 0.18, zw], [0, 0, ze - zw], [-1.2, ph, 0], 1, 1, rc);
+    const a = [dx - 1.1, yc + 0.18, ze],
+      b = [dx + 1.1, yc + 0.18, ze],
+      t = [dx, yc + 0.18 + ph - 0.04, ze];
+    if (o > 0) tr.tri(a, b, t, [0, 0, 1, 0, 0.5, 1], white);
+    else tr.tri(b, a, t, [0, 0, 1, 0, 0.5, 1], white);
+  }
+}
+const wpickH = (a, h) => a[Math.floor(h * a.length) % a.length];
 function W_curbTop(x0, z0, x1, z1, skip) {
   // skip: sides that continue into the same merged zone (park, airport) get no kerb
   skip = skip || {};

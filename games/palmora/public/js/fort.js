@@ -1172,6 +1172,53 @@ function buildFort() {
       0.4,
       col3(0x2b2d30),
     );
+    /* as real ones are built: each leg on a concrete footing; the cabin's sheet steel ribbed (pressed stiffeners
+       outside every half metre) under a capping rail; the ladder caged from head height up (hoops and straps,
+       so a slip is caught) with its rails carried on up as grab handles over the wall; and a radio mast on the
+       roof's peak with its red warning lamp */
+    const dir = lz > z ? 1 : -1,
+      dk = W_shade(col3(c), 0.82),
+      cr = col3(0x4a5040);
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1]) {
+        const ax = x + sx * 2,
+          az = z + sz * 2;
+        box('trim', ax - 0.32, 0, az - 0.32, ax + 0.32, 0.22, az + 0.32, 0x9c9a92);
+        addCol({ x0: ax - 0.32, x1: ax + 0.32, z0: az - 0.32, z1: az + 0.32, y1: 0.22, noCam: true });
+      }
+    for (let k = -4; k <= 4; k++) {
+      const u = k * 0.45;
+      box('trim', x + u - 0.025, fl + 0.2, z - 1.98, x + u + 0.025, fl + 1.18, z - 1.95, dk);
+      box('trim', x + u - 0.025, fl + 0.2, z + 1.95, x + u + 0.025, fl + 1.18, z + 1.98, dk);
+      box('trim', x - 1.98, fl + 0.2, z + u - 0.025, x - 1.95, fl + 1.18, z + u + 0.025, dk);
+      box('trim', x + 1.95, fl + 0.2, z + u - 0.025, x + 1.98, fl + 1.18, z + u + 0.025, dk);
+    }
+    for (const [a0, b0, a1, b1] of [
+      [-2.0, -2.0, 2.0, -1.8],
+      [-2.0, 1.8, 2.0, 2.0],
+      [-2.0, -1.8, -1.8, 1.8],
+      [1.8, -1.8, 2.0, 1.8],
+    ])
+      box('trim', x + a0, fl + 1.2, z + b0, x + a1, fl + 1.26, z + b1, cr);
+    const hoop = new THREE.TorusGeometry(0.42, 0.018, 4, 10, Math.PI);
+    for (let y = 2.4; y < fl - 0.1; y += 0.9)
+      bake(hoop, 'trim', x, y, lz, 0, 1, 1, 1, st, dir * (Math.PI / 2));
+    for (const a2 of [0.35, 1.0, 1.57, 2.14, 2.8])
+      bar(
+        x + Math.cos(a2) * 0.42,
+        2.4,
+        lz + dir * Math.sin(a2) * 0.42,
+        x + Math.cos(a2) * 0.42,
+        fl - 0.4,
+        lz + dir * Math.sin(a2) * 0.42,
+        0.014,
+        st,
+      );
+    hoop.dispose();
+    for (const sx of [-0.25, 0.25]) bar(x + sx, fl + 0.2, lz, x + sx, fl + 1.3, lz - dir * 0.12, 0.03, st);
+    bar(x, ry + 1.05, z, x, ry + 3.3, z, 0.025, col3(0x3a3c3e));
+    for (const y of [ry + 1.9, ry + 2.6]) bar(x - 0.18, y, z, x + 0.18, y, z, 0.012, col3(0x3a3c3e));
+    box('trim', x - 0.05, ry + 3.3, z - 0.05, x + 0.05, ry + 3.42, z + 0.05, 0xd0241c);
     addCol({ x0: x - 2, x1: x + 2, z0: z - 2, z1: z + 2, y0: fl - 0.1, y1: ry + 1.1 });
   }
   // sandbagged posts: at the gate, either side of the hangar's doors, by the headquarters

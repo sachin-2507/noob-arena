@@ -304,13 +304,47 @@ function groundAt(x, z, y) {
 }
 
 /* ---------------- geometry builder: merges thousands of boxes into a few meshes ---------------- */
+/* a growing typed array that takes push(a, b, ...) (up to six values) like an Array. The city is built
+   straight into 4-byte numbers: plain arrays held each number in 8 bytes or more while it was built, and
+   were then copied again into typed arrays for the GPU, about twice the memory at the peak of loading */
+class W_Buf {
+  constructor(T) {
+    this.T = T;
+    this.a = new T(1024);
+    this.length = 0;
+  }
+  push(a, b, c, d, e, f) {
+    const n = arguments.length,
+      i = this.length;
+    if (i + n > this.a.length) this.grow(n);
+    const A = this.a;
+    A[i] = a;
+    if (n > 1) A[i + 1] = b;
+    if (n > 2) A[i + 2] = c;
+    if (n > 3) A[i + 3] = d;
+    if (n > 4) A[i + 4] = e;
+    if (n > 5) A[i + 5] = f;
+    this.length = i + n;
+  }
+  grow(n) {
+    let c = this.a.length * 2;
+    while (c < this.length + n) c *= 2;
+    const b = new this.T(c);
+    b.set(this.a.subarray(0, this.length));
+    this.a = b;
+  }
+  // the filled part, in an array of its own exact size
+  take(T) {
+    return T && T !== this.T ? new T(this.a.subarray(0, this.length)) : this.a.slice(0, this.length);
+  }
+}
 class GB {
   constructor() {
-    this.p = [];
-    this.n = [];
-    this.u = [];
-    this.c = [];
-    this.ix = [];
+    this.p = new W_Buf(Float32Array);
+    this.n = new W_Buf(Float32Array);
+    this.u = new W_Buf(Float32Array);
+    this.c = new W_Buf(Float32Array);
+    this.ix = new W_Buf(Uint32Array);
     this.v = 0;
   }
   face(o, U, V, u0, v0, u1, v1, col) {
@@ -379,15 +413,11 @@ class GB {
   }
   geometry() {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.setIndex(
-      this.v > 65535
-        ? new THREE.Uint32BufferAttribute(this.ix, 1)
-        : new THREE.Uint16BufferAttribute(this.ix, 1),
-    );
+    g.setAttribute('position', new THREE.BufferAttribute(this.p.take(), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.n.take(), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(this.u.take(), 2));
+    g.setAttribute('color', new THREE.BufferAttribute(this.c.take(), 3));
+    g.setIndex(new THREE.BufferAttribute(this.ix.take(this.v > 65535 ? Uint32Array : Uint16Array), 1));
     g.computeBoundingSphere();
     return g;
   }
@@ -3106,6 +3136,7 @@ function finishBuckets() {
   for (const [k, gb] of BUCKETS) {
     const name = k.split('|')[0];
     const m = new THREE.Mesh(gb.geometry(), matByName(name));
+    BUCKETS.delete(k); // its build buffers can go now, not after the last bucket
     if (m.geometry.boundingSphere.radius < 600) W_CULL.push(m);
     m.castShadow = ![
       'sidewalk',

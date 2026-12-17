@@ -790,7 +790,18 @@ class PLC_Kit {
     this.b = {};
   }
   bucket(mk) {
-    return this.b[mk] || (this.b[mk] = { p: [], n: [], u: [], c: [], i: [], v: 0 });
+    // built straight into 4-byte typed arrays (W_Buf, world.js), like the city's buckets
+    return (
+      this.b[mk] ||
+      (this.b[mk] = {
+        p: new W_Buf(Float32Array),
+        n: new W_Buf(Float32Array),
+        u: new W_Buf(Float32Array),
+        c: new W_Buf(Float32Array),
+        i: new W_Buf(Uint32Array),
+        v: 0,
+      })
+    );
   }
   // add a template shape: position (x,y,z), scale (sx,sy,sz); o: rx/ry/rz, c colour, tile (world uv size), uv rect
   add(geo, mk, x, y, z, sx, sy, sz, o) {
@@ -901,11 +912,11 @@ class PLC_Kit {
       const B = this.b[key];
       if (!B.v) continue;
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(B.u, 2));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(B.c, 3));
-      geo.setIndex(B.i);
+      geo.setAttribute('position', new THREE.BufferAttribute(B.p.take(), 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(B.n.take(), 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(B.u.take(), 2));
+      geo.setAttribute('color', new THREE.BufferAttribute(B.c.take(), 3));
+      geo.setIndex(new THREE.BufferAttribute(B.i.take(B.v > 65535 ? Uint32Array : Uint16Array), 1));
       geo.computeBoundingSphere();
       const m = new THREE.Mesh(geo, PLC_m(key));
       const d = PLC_MDEF[key];

@@ -2030,13 +2030,17 @@ const VH_FUS = [
   [0.18, 4.15],
   [0, 4.2],
 ];
+// unindexed, as VH_smooth needs (it reads each three vertices as a triangle: on the lathe's indexed geometry it
+// paired up the wrong vertices and gave the fuselages normals pointing every way, so they shaded brown and blotchy)
 function VH_lathe(pts, scale, seg, phi0, phiL) {
   return new THREE.LatheGeometry(
     pts.map((p) => new THREE.Vector2(p[0] * scale, p[1])),
     seg,
     phi0 || 0,
     phiL || Math.PI * 2,
-  ).rotateX(Math.PI / 2);
+  )
+    .rotateX(Math.PI / 2)
+    .toNonIndexed();
 }
 // a wing panel from a planform (x span, z chord), thickness t, with dihedral
 function VH_panel(B, hex, pts, t, y, dih, flip) {
@@ -3348,7 +3352,8 @@ function updateHeli(v, dt) {
 
 function updateVehicle(v, dt, t) {
   if (v.kind === 'plane') {
-    updatePlane(v, dt);
+    if (v.ai && v.ai.fighter && !v.dead) FTR_fly(v, dt);
+    else updatePlane(v, dt);
     if (v.def.jet) JET_tick(v, dt);
     v.root.position.copy(v.pos);
   } else {

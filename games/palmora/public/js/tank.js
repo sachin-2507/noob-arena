@@ -638,6 +638,7 @@ function TANK_rocket(P, D, sp0, v, base, lock) {
   s.v = v;
   s.lock = lock || null; // an aircraft its seeker has locked on to (the launcher's), steered for in flight
   s.top = s.life = s.turn = 0; // a missile's own speed, flight time and turn rate (the jet's set them)
+  s.decoy = null; // a flare it has gone for instead of its target
   s.ai = !!v && v.driver === 'ai'; // the army's: what it blows up is not your crime
   s.p.copy(P);
   s.vel.copy(D).multiplyScalar(sp0);
@@ -657,8 +658,24 @@ function TANK_shells(dt) {
       s.vel.y -= 1.5 * dt;
       // the seeker: turns it (gently, so a hard-turning helicopter can still slip it) for where the aircraft
       // will be when it gets there
-      const L = s.lock;
-      if (L && !L.dead && VEHICLES.includes(L) && s.t > 0.15) {
+      const L = s.lock,
+        F = s.decoy;
+      if (F && F.t > 0) {
+        // decoyed: it chases the flare as it falls away behind you, and bursts when it reaches it
+        TANK_V2.copy(F.p).sub(s.p);
+        const fd = TANK_V2.length(),
+          sp = s.vel.length();
+        if (fd < 8) s.t = 99;
+        else {
+          TANK_V2.divideScalar(fd);
+          TANK_D.copy(s.vel).divideScalar(sp);
+          const ang = TANK_D.angleTo(TANK_V2);
+          if (ang > 1e-4) {
+            const k = Math.min(1, ((s.turn || 1.1) * 2 * dt) / ang);
+            s.vel.copy(TANK_D.lerp(TANK_V2, k).normalize().multiplyScalar(sp));
+          }
+        }
+      } else if (L && !L.dead && VEHICLES.includes(L) && s.t > 0.15) {
         const sp = s.vel.length(),
           tgo = Math.min(2, s.p.distanceTo(L.pos) / sp);
         TANK_V2.set(L.pos.x + L.vel.x * tgo, L.pos.y + 1.5 + (L.vy || 0) * tgo, L.pos.z + L.vel.z * tgo)
@@ -689,7 +706,7 @@ function TANK_shells(dt) {
     // a rocket's proximity fuse: one passing within a few metres of an aircraft in the air goes off beside it (a
     // direct hit on a moving helicopter at a hundred metres and more is down to luck). Yours, for any aircraft
     // but your own; the army's, only for the one you are flying
-    if (rocket)
+    if (rocket && !s.decoy)
       for (const o of VEHICLES) {
         if (o === s.v || (s.ai ? o !== PL.veh : o === PL.veh)) continue;
         if (o.dead || o.ground || (o.kind !== 'heli' && o.kind !== 'plane')) continue;
@@ -730,6 +747,7 @@ function TANK_shells(dt) {
         WPN_alarm(null, s.p.x, s.p.z, s.ai);
       } else if (H.kind)
         TANK_boom(H.x - TANK_D.x * 0.4, H.y - TANK_D.y * 0.4, H.z - TANK_D.z * 0.4, H, rocket, s.ai);
+      else if (s.decoy && s.t >= 99) explode(s.p.x, s.p.y, s.p.z, 0.5); // it found the flare: a burst in the sky
       continue;
     }
     s.p.addScaledVector(TANK_D, step);
@@ -841,13 +859,14 @@ function TANK_hud(v) {
     R = heli ? HELI_rk(v) : null;
   const left = heli ? R.reload : v.tk.reload,
     ready = left <= 0;
-  const key = (heli ? 'rk' + R.n : 'tank') + (ready ? 1 : Math.ceil(left * 4));
+  const key = (heli ? 'rk' + R.n + '|' + FLR.n : 'tank') + (ready ? 1 : Math.ceil(left * 4));
   if (key !== TANK_hudKey) {
     TANK_hudKey = key;
     el.hidden = false;
     el.classList.remove('empty');
     el.innerHTML = heli
-      ? `<span class="nm">Rockets</span><span class="am"><b>${ready ? R.n : left.toFixed(1) + ' s'}</b></span>`
+      ? `<span class="nm">Rockets</span><span class="am"><b>${ready ? R.n : left.toFixed(1) + ' s'}</b></span>` +
+        FLR_hud()
       : `<span class="nm">Main gun</span><span class="am"><b>${ready ? 'READY' : left.toFixed(1) + ' s'}</b></span>`;
   }
   TANK_pipper(v, 500);
@@ -878,6 +897,9 @@ function TANK_update(dt) {
         : null;
   if (v && v.kind === 'heli') HELI_tick(v, dt);
   else if (v && v.def.jet) JET_weapons(v, dt);
+  FTR_update(dt);
+  MW_update(dt);
+  FLR_update(dt);
   TANK_hud(v);
 }
 
@@ -1482,7 +1504,7 @@ function JET_weapons(v, dt) {
       0,
     ).s = 1.3;
     // the gun's tearing buzz: one sound for every few rounds (the rounds come too fast to voice each)
-    if ((W.snd = (W.snd + 1) % 3) === 1) sfx('cannon');
+    if ((W.snd = (W.snd + 1) % 3) === 1) sfx('jetgun');
   }
   if (msl && W.msl > 0 && W.mcool <= 0) {
     W.mcool = 0.45;
@@ -1508,14 +1530,15 @@ function JET_weapons(v, dt) {
 function JET_hud(v) {
   const W = JET_arm(v);
   const el = $('UI_wpn');
-  const key = 'jet' + W.rnd + '|' + W.msl + '|' + (W.gunRe > 0) + (W.mslRe > 0);
+  const key = 'jet' + W.rnd + '|' + W.msl + '|' + (W.gunRe > 0) + (W.mslRe > 0) + FLR.n;
   if (el && key !== TANK_hudKey) {
     TANK_hudKey = key;
     el.hidden = false;
     el.classList.remove('empty');
     el.innerHTML =
       `<span class="nm">Cannon</span><span class="am"><b>${W.gunRe > 0 ? 'ARMING' : W.rnd}</b></span>` +
-      `<span class="nm">Missiles</span><span class="am"><b>${W.mslRe > 0 ? 'ARMING' : W.msl}</b></span>`;
+      `<span class="nm">Missiles</span><span class="am"><b>${W.mslRe > 0 ? 'ARMING' : W.msl}</b></span>` +
+      FLR_hud();
   }
   let box = $('UI_lock');
   if (!box) {
@@ -1533,4 +1556,351 @@ function JET_hud(v) {
       box.style.transform = `translate(${((TANK_V2.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px,${((-TANK_V2.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px)`;
     } else box.hidden = true;
   } else box.hidden = true;
+}
+
+/* ---------------- the army's fighter, scrambled against you in the air ----------------
+   Four stars and up with you flying (a plane, a helicopter, the stolen jet), the air force sends a fighter up
+   after you. It comes in fast from a long way off, leads you as a fighter pilot does (aims where you will be),
+   slows to sit behind you and fires bursts from its cannon when its nose is on you, and launches a missile now
+   and then from a distance. The missiles home on you: turn hard across them, or drop flares (army aircraft
+   carry them) and most will go for the flares instead. Shoot it down and it goes up, and another is sent */
+const FTR = {
+    v: null,
+    t: 10,
+    told: false,
+    gunT: 2,
+    burst: 0,
+    rnd: 0,
+    mslT: 7,
+    msl: 4,
+    probeT: 0,
+    climb: false,
+    downed: false,
+    passT: 0,
+    ext: 0, // seconds left extending away after a pass
+  },
+  FTR_TURN = 0.45, // rad/s: about a 5 g turn at its speed
+  FTR_V = new V3(),
+  FTR_A = new V3(),
+  FTR_Q = new THREE.Quaternion(),
+  FTR_E = new THREE.Euler();
+function FTR_want() {
+  const v = PL.veh;
+  return (
+    STATE === 'play' &&
+    WANTED.level >= 4 &&
+    !!v &&
+    !v.dead &&
+    (v.kind === 'plane' || v.kind === 'heli') &&
+    !v.ground &&
+    v.pos.y - Math.max(0, groundAt(v.pos.x, v.pos.z, v.pos.y)) > 25
+  );
+}
+function FTR_spawn(me) {
+  const a = Math.random() * 6.283,
+    x = me.x + Math.cos(a) * 1300,
+    z = me.z + Math.sin(a) * 1300;
+  const v = new Vehicle('armyjet', x, z, Math.atan2(me.x - x, me.z - z));
+  v.pos.y = Math.max(me.y + 60, 170);
+  v.root.position.copy(v.pos);
+  v.driver = 'ai';
+  v.ai = { mode: 'air', fighter: true, tgt: new V3().copy(me), sp: 150 };
+  v.dir = new V3(Math.sin(v.h), 0, Math.cos(v.h));
+  v.bank = 0;
+  v.ground = false;
+  v.thr = 1;
+  v.spd = 150;
+  FTR.v = v;
+  FTR.downed = false;
+  FTR.gunT = 2;
+  FTR.burst = 0;
+  FTR.mslT = rand(5, 8);
+  FTR.msl = 4;
+  FTR.ext = 0;
+  if (!FTR.told) {
+    FTR.told = true;
+    toast(
+      `The air force has scrambled a fighter after you! ${
+        PL.veh && PL.veh.def.army
+          ? MOBILE
+            ? 'Tap FLARES when a missile comes, and turn hard.'
+            : 'Press V for flares when a missile comes, and turn hard.'
+          : 'Turn hard across its missiles, or get down.'
+      }`,
+      5200,
+    );
+  }
+}
+// its flight: along a velocity that turns (at a fighter's rate, no more) towards the point the brain picks,
+// banked into the turn; no stalls or throttle to manage. Shot down, the plane model takes over as a wreck
+function FTR_fly(v, dt) {
+  const A = v.ai;
+  FTR_V.copy(A.tgt).sub(v.pos);
+  const dist = FTR_V.length() || 1;
+  FTR_V.divideScalar(dist);
+  const h0 = Math.atan2(v.dir.x, v.dir.z),
+    ang = v.dir.angleTo(FTR_V);
+  if (ang > 1e-4) {
+    FTR_A.crossVectors(v.dir, FTR_V);
+    if (FTR_A.lengthSq() < 1e-8) FTR_A.set(0, 1, 0);
+    FTR_Q.setFromAxisAngle(FTR_A.normalize(), Math.min(ang, FTR_TURN * dt));
+    v.dir.applyQuaternion(FTR_Q).normalize();
+  }
+  v.dir.y = clamp(v.dir.y, -0.6, 0.7);
+  v.dir.normalize();
+  v.spd += clamp(A.sp - v.spd, -35 * dt, 16 * dt);
+  v.vel.copy(v.dir).multiplyScalar(v.spd);
+  v.pos.addScaledVector(v.vel, dt);
+  v.h = Math.atan2(v.dir.x, v.dir.z);
+  const yawRate = wrapA(v.h - h0) / Math.max(dt, 1e-4);
+  v.bank += (clamp(-yawRate / FTR_TURN, -1, 1) * 1.2 - v.bank) * Math.min(1, dt * 3);
+  v.q.setFromEuler(FTR_E.set(-Math.asin(v.dir.y), v.h, v.bank, 'YXZ'));
+  v.root.quaternion.copy(v.q);
+  v.thr = v.spd > 138 ? 1 : 0.8;
+  v.ground = false;
+}
+function FTR_update(dt) {
+  let v = FTR.v;
+  if (v && !VEHICLES.includes(v)) v = FTR.v = null;
+  const want = FTR_want(),
+    me = playerXYZ();
+  if (!v) {
+    if (!want)
+      FTR.t = Math.max(FTR.t, 9); // the first one some seconds after you are seen flying
+    else if ((FTR.t -= dt) <= 0) {
+      FTR.t = 50;
+      FTR_spawn(me);
+    }
+    return;
+  }
+  if (v.dead) {
+    // the wreck: gone once it is down and out of the way
+    if (v.ground && d2(v.pos.x, v.pos.z, me.x, me.z) > 300 * 300) {
+      v.remove();
+      FTR.v = null;
+    }
+    return;
+  }
+  if (v.burn > 0) {
+    // hit hard enough to burn: it goes up there and then, and falls
+    if (!FTR.downed) {
+      FTR.downed = true;
+      WPN_crime(5, 'Shot down an army jet');
+      toast('Fighter down!', 2000);
+    }
+    blowUp(v);
+    return;
+  }
+  const A = v.ai,
+    d = Math.hypot(me.x - v.pos.x, me.y - v.pos.y, me.z - v.pos.z);
+  // a roar as it goes by close
+  if ((FTR.passT -= dt) <= 0 && d < 140) {
+    FTR.passT = 4;
+    sfx('jetpass', d);
+  }
+  if (!want) {
+    // called off: it climbs away, and is gone well out of sight
+    A.tgt.copy(v.pos).addScaledVector(v.dir, 600);
+    A.tgt.y = v.pos.y + 120;
+    A.sp = 150;
+    if (d > 1700) {
+      v.remove();
+      FTR.v = null;
+    }
+    return;
+  }
+  const T = PL.veh;
+  // lead pursuit: where you will be by the time it gets there (for the gun, a fraction of a second ahead)
+  const tgo = clamp(d / 240, 0.3, 2.5);
+  A.tgt.set(T.pos.x + T.vel.x * tgo, T.pos.y + 1.5 + (T.vel.y || T.vy || 0) * tgo, T.pos.z + T.vel.z * tgo);
+  // head on, it passes to one side of you rather than through you
+  if (d < 700 && T.vel.x * v.dir.x + T.vel.z * v.dir.z < -0.3 * (Math.hypot(T.vel.x, T.vel.z) || 1)) {
+    A.tgt.x += v.dir.z * 45;
+    A.tgt.z -= v.dir.x * 45;
+  }
+  A.tgt.y = Math.max(A.tgt.y, Math.max(0, groundAt(A.tgt.x, A.tgt.z, A.tgt.y)) + 35);
+  // never into the towers or the ground: a look ahead, and up if anything is in the way
+  if ((FTR.probeT -= dt) <= 0) {
+    FTR.probeT = 0.2;
+    const L = 260;
+    FTR.climb =
+      segBlock(
+        v.pos.x,
+        v.pos.y,
+        v.pos.z,
+        v.pos.x + v.dir.x * L,
+        v.pos.y + v.dir.y * L,
+        v.pos.z + v.dir.z * L,
+      ) < 1 ||
+      v.pos.y + v.dir.y * 120 < Math.max(0, groundAt(v.pos.x + v.dir.x * 120, v.pos.z + v.dir.z * 120)) + 30;
+  }
+  if (FTR.climb) A.tgt.set(v.pos.x + v.dir.x * 80, v.pos.y + 200, v.pos.z + v.dir.z * 80);
+  FTR_V.set(T.pos.x - v.pos.x, T.pos.y - v.pos.y, T.pos.z - v.pos.z).divideScalar(d || 1);
+  const onNose = v.dir.dot(FTR_V),
+    tSp = T.vel.length();
+  // too close (it overshot, or you turned across it): it breaks away, extends out and comes round again
+  if (FTR.ext <= 0 && d < 110) FTR.ext = rand(2.5, 3.5);
+  if (FTR.ext > 0) {
+    // straight on past you and up a little, then the turn back in
+    FTR.ext -= dt;
+    A.tgt.set(v.pos.x + v.dir.x * 500, v.pos.y + 50, v.pos.z + v.dir.z * 500);
+    if (FTR.climb) A.tgt.y = v.pos.y + 200;
+    A.sp = 175;
+    FTR.burst = 0;
+    return;
+  }
+  // fast from far, faster than you can go even flat out; once behind you it sits about 320 m back, where its
+  // gun is deadly and it is hard to shake
+  A.sp = onNose > 0.8 ? clamp(tSp + clamp((d - 320) * 0.09, -30, 45), 82, 175) : onNose > 0.5 ? 155 : 145;
+  // the gun: bursts with its nose on you, close enough, and a clear line
+  FTR.gunT -= dt;
+  const aim = Math.acos(clamp(onNose, -1, 1));
+  if (FTR.burst <= 0 && FTR.gunT <= 0 && aim < 0.06 && d < 650 && d > 60) {
+    if (segBlock(v.pos.x, v.pos.y + 1.9, v.pos.z, T.pos.x, T.pos.y + 1.5, T.pos.z) >= 1) {
+      FTR.burst = 1.1;
+      FTR.rnd = 0;
+    } else FTR.gunT = 0.4;
+  }
+  if (FTR.burst > 0) {
+    FTR.burst -= dt;
+    FTR.rnd -= dt;
+    if (FTR.burst <= 0) FTR.gunT = rand(2.2, 3.8);
+    while (FTR.rnd <= 0 && FTR.burst > 0) {
+      FTR.rnd += 0.06;
+      JET_gunLine(v, TANK_V, TANK_D);
+      // a hit is likelier close and dead astern, never certain
+      const hit = Math.random() < clamp(0.5 - d / 1600, 0.08, 0.45) * (aim < 0.03 ? 1 : 0.6),
+        m = hit ? 0 : rand(4, 10);
+      TANK_V2.set(T.pos.x + rand(-m, m), T.pos.y + 1.5 + rand(-m, m) * 0.6, T.pos.z + rand(-m, m));
+      WPN_tracer(TANK_V, TANK_V2);
+      if (hit) {
+        T.damage(3.5);
+        FX_spawn(FX_KIND.mflash, TANK_V2.x, TANK_V2.y, TANK_V2.z, 0, 0, 0).s = 1.4;
+        if (Math.random() < 0.3) FX_burst('spark', TANK_V2.x, TANK_V2.y, TANK_V2.z, 6, 4, true);
+        if (Math.random() < 0.3) sfx('ricochet', 2);
+      }
+      if ((FTR.snd = ((FTR.snd || 0) + 1) % 3) === 1) sfx('jetgun', d * 0.25);
+    }
+  }
+  // a missile: from a distance, with you somewhere ahead, four a sortie and time between
+  if ((FTR.mslT -= dt) <= 0 && FTR.msl > 0) {
+    if (
+      aim < 0.6 &&
+      d > 220 &&
+      d < 950 &&
+      segBlock(v.pos.x, v.pos.y + 2, v.pos.z, T.pos.x, T.pos.y + 1.5, T.pos.z) >= 1
+    ) {
+      FTR.msl--;
+      FTR.mslT = rand(9, 13);
+      const sx = FTR.msl % 2 ? 1 : -1;
+      v.vis.updateWorldMatrix(true, false);
+      TANK_M.copy(v.vis.matrixWorld);
+      TANK_V.set(sx * 3.0, JET_Y - 0.65, -0.5).applyMatrix4(TANK_M);
+      const s = TANK_rocket(TANK_V, v.dir, 30, v, v.vel, T);
+      s.top = 290;
+      s.life = 8;
+      s.turn = 1.5;
+      FX_spawn(FX_KIND.mflash, TANK_V.x, TANK_V.y, TANK_V.z, 0, 0, 0).s = 3;
+      sfx('rocket', d * 0.2);
+      if (!MW.told) {
+        MW.told = true;
+        toast(
+          T.def.army
+            ? MOBILE
+              ? 'Missile coming! Tap FLARES and turn hard.'
+              : 'Missile coming! Press V for flares and turn hard.'
+            : 'Missile coming! Turn hard across it.',
+          3600,
+        );
+      }
+    } else FTR.mslT = 1;
+  }
+}
+
+/* ---- the missile warning, and flares (the army's aircraft carry them): a salvo of six burning flares thrown
+   out either side, falling and trailing smoke. A missile homing on you sees them and, more often than not,
+   goes for them instead. Six salvos, then a wait while the dispensers are reloaded ---- */
+const MW = { on: false, beep: 0, told: false };
+const FLR = { n: 6, cool: 0, re: 0, padPrev: false, list: [] };
+const FLR_N = 6;
+const FLR_hud = () =>
+  `<span class="nm">Flares</span><span class="am"><b>${FLR.n > 0 ? FLR.n : 'RELOAD'}</b></span>`;
+function MW_update(dt) {
+  const v = PL.veh;
+  let on = false;
+  if (v && !v.dead) for (const s of TANK_SH) if (s.on && s.ai && s.lock === v) on = true;
+  if (on !== MW.on) {
+    MW.on = on;
+    let el = $('UI_mw');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'UI_mw';
+      $('hud').appendChild(el);
+    }
+    el.textContent = !on
+      ? ''
+      : v.def.army
+        ? `MISSILE · ${MOBILE ? 'FLARES' : 'V = FLARES'}`
+        : 'MISSILE · TURN HARD';
+    el.hidden = !on;
+  }
+  if (on && (MW.beep -= dt) <= 0) {
+    MW.beep = 0.22;
+    sfx('mwarn');
+  }
+}
+function FLR_update(dt) {
+  const v = PL.veh,
+    can = !!v && !v.dead && !!v.def.army && (v.kind === 'plane' || v.kind === 'heli') && STATE === 'play';
+  $('touch').classList.toggle('flares', can);
+  FLR.cool -= dt;
+  if (FLR.re > 0 && (FLR.re -= dt) <= 0) FLR.n = FLR_N;
+  const padA = !!(PAD.s && PAD.s.b[0] > 0.5);
+  const press = IN.pressed.flare || (padA && !FLR.padPrev);
+  FLR.padPrev = padA;
+  if (can && press && !IN.blocked && !v.ground) {
+    if (FLR.n <= 0) toast('Flares reloading…', 1200);
+    else if (FLR.cool <= 0) {
+      FLR.cool = 0.8;
+      FLR.n--;
+      if (FLR.n <= 0) FLR.re = 14;
+      sfx('flare');
+      const sh = Math.sin(v.h),
+        ch = Math.cos(v.h),
+        salvo = [];
+      for (let i = 0; i < 6; i++) {
+        const side = i % 2 ? 1 : -1,
+          f =
+            FLR.list.find((o) => o.t <= 0) ||
+            (FLR.list.push({ p: new V3(), vl: new V3(), t: 0, smk: 0 }), FLR.list[FLR.list.length - 1]);
+        f.p.set(v.pos.x - sh * 4, v.pos.y + 1.2, v.pos.z - ch * 4);
+        const out = 10 + i * 2.5;
+        f.vl.set(
+          v.vel.x * 0.55 + ch * side * out + rand(-2, 2),
+          (v.vel.y || v.vy || 0) * 0.5 - 4 - i * 1.5,
+          v.vel.z * 0.55 - sh * side * out + rand(-2, 2),
+        );
+        f.t = 2.8 + Math.random() * 0.6;
+        salvo.push(f);
+      }
+      // the missiles after you: most take the bait
+      for (const s of TANK_SH)
+        if (s.on && s.ai && s.lock === v && Math.random() < 0.85) {
+          s.lock = null;
+          s.decoy = salvo[Math.floor(Math.random() * salvo.length)];
+        }
+    }
+  }
+  for (const f of FLR.list) {
+    if (f.t <= 0) continue;
+    f.t -= dt;
+    f.vl.multiplyScalar(Math.exp(-0.9 * dt));
+    f.vl.y -= 5 * dt;
+    f.p.addScaledVector(f.vl, dt);
+    FX_spawn(FX_KIND.mflash, f.p.x, f.p.y, f.p.z, 0, 0, 0).s = 1.5 + Math.random() * 0.6;
+    if ((f.smk -= dt) <= 0) {
+      f.smk = MOBILE ? 0.08 : 0.05;
+      FX_spawn(FX_KIND.tire, f.p.x, f.p.y, f.p.z, rand(-0.2, 0.2), rand(0, 0.3), rand(-0.2, 0.2)).s = 0.9;
+    }
+  }
 }

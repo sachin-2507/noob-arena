@@ -75,6 +75,8 @@ const UI_ICONS = {
     'M1.5 12.5l4.5-1.5h16v1.6H10l-1.2 1.6H6.6l-.5-1.6H4.2l-2.7 1.5zM8 8.3h8v2H8zM9.5 10.3v.7M14.5 10.3v.7M12 8.3V7',
   // a launch tube with its flared back end, the rocket's nose out of the front, the grip under it
   launcher: 'M3 9.5h14v4H3zM17 9.5l4 2-4 2M3 9l-1.5-1v7L3 14M8 13.5l-.8 4h2.3l.8-4',
+  flare:
+    'M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6zM12 2.5v3.5M12 18v3.5M2.5 12H6M18 12h3.5M5.3 5.3l2.5 2.5M16.2 16.2l2.5 2.5M5.3 18.7l2.5-2.5M16.2 7.8l2.5-2.5',
   // a shield with two rank chevrons: the army base
   army: 'M12 2.5l7.5 3v6c0 4.6-3.2 8.4-7.5 10-4.3-1.6-7.5-5.4-7.5-10v-6zM8 9.5l4 2.5 4-2.5M8 13.5l4 2.5 4-2.5',
   // pickups: a supply crate; a first-aid cross; a plate carrier

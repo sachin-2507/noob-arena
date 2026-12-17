@@ -1637,6 +1637,42 @@ body.UI_down #prompt {
   background: rgba(255, 179, 71, 0.75);
   border-color: rgba(255, 220, 160, 0.9);
 }
+/* flares: only in the army's aircraft, which carry them */
+#touch:not(.flares) .tb.flare {
+  display: none !important;
+}
+.tb.flare {
+  border-color: rgba(255, 210, 120, 0.7);
+  background: rgba(110, 70, 10, 0.5);
+}
+/* a missile homing on you: a red warning, blinking, under the top of the screen */
+#UI_mw {
+  position: fixed;
+  left: 50%;
+  top: 30%; /* clear of the toasts at the top and the aim in the middle */
+  transform: translateX(-50%);
+  z-index: 5;
+  padding: 6px 14px;
+  border: 2px solid #ff3b2b;
+  border-radius: 8px;
+  background: rgba(60, 6, 0, 0.55);
+  color: #ff5a48;
+  font:
+    800 15px/1 system-ui,
+    sans-serif;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: mwBlink 0.44s steps(2, jump-none) infinite;
+}
+#UI_mw[hidden] {
+  display: none;
+}
+@keyframes mwBlink {
+  50% {
+    opacity: 0.25;
+  }
+}
 /* the fighter jet: a missile button beside the fire button (the cannon) */
 #touch:not(.jet) .tb.msl {
   display: none !important;

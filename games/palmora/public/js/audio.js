@@ -505,11 +505,25 @@ function sfx(name, dist) {
       tone('sine', 72, 26, 1.1, 0.95 * fall);
       if (!PL.indoor && inCity(PL.x, PL.z)) burst('bandpass', 700, 1.1, 0.22 * fall, t + 0.16, 0, 0.6, 180);
       break;
-    case 'cannon':
+    case 'jetgun':
       // an aircraft's rotary cannon: the rounds run together into one tearing, buzzing roar
       burst('bandpass', 900, 0.16, 0.55 * fall, 0, 0, 1.2, 380);
       burst('lowpass', 500, 0.2, 0.6 * fall, 0, 0, 0, 120);
       tone('sawtooth', 95, 80, 0.15, 0.09 * fall);
+      break;
+    case 'jetpass':
+      // a fighter going by close: a rushing roar rising and falling away, the turbine's whine in it
+      burst('lowpass', 900, 2.4, 0.75 * fall, 0, 0, 0, 160);
+      burst('bandpass', 2600, 1.6, 0.2 * fall, 0, 0, 0.8, 900);
+      tone('sawtooth', 210, 120, 1.8, 0.05 * fall);
+      break;
+    case 'mwarn':
+      // the missile warning in the headset: a fast, high, insistent tone
+      tone('square', 1650, 1650, 0.11, 0.045);
+      break;
+    case 'flare':
+      // the dispensers firing: a string of sharp pops
+      for (let i = 0; i < 6; i++) burst('highpass', 2200, 0.05, 0.25, t + i * 0.05);
       break;
     case 'seek':
       // a missile's seeker growling in the headset

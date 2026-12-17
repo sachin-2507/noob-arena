@@ -1233,6 +1233,9 @@ function updatePolice(dt, t, P) {
       if (d < 140 && segBlock(hv.pos.x, hv.pos.y - 0.5, hv.pos.z, P.x, (P.y || 0) + 1.5, P.z) >= 1)
         seen = true;
     }
+    // the fighter after you in the air has you on its radar
+    if (!seen && P.inAir && typeof FTR !== 'undefined' && FTR.v && !FTR.v.dead && VEHICLES.includes(FTR.v))
+      seen = Math.hypot(FTR.v.pos.x - P.x, FTR.v.pos.z - P.z) < 1500;
     // the marine unit keeps you in sight across open water
     for (const b of WANTED.boats) {
       if (seen || !b.ai.chase) continue;

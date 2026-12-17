@@ -32,6 +32,7 @@ const KEYMAP = {
   KeyG: 'mission',
   KeyX: 'skip',
   KeyB: 'back',
+  KeyV: 'flare',
 };
 const keys = {};
 addEventListener('keydown', (e) => {

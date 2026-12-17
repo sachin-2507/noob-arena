@@ -737,12 +737,27 @@ function updateAudio(dt, st) {
   SND.wind.g.gain.setTargetAtTime(w * w * (open || st.inAir ? 0.22 : 0.08), t, 0.25);
   SND.wind.f.frequency.setTargetAtTime(300 + w * 1400, t, 0.3);
   // helicopter
-  const heli = v && v.kind === 'heli' && !paused;
-  const thr = heli ? v.thr || 0 : 0;
+  let heli = v && v.kind === 'heli' && !paused,
+    thr = heli ? v.thr || 0 : 0,
+    hv = 1;
+  // or the police helicopter overhead, fading with distance
+  const ph = !heli && !paused && typeof COPHELI !== 'undefined' ? COPHELI.v : null;
+  if (ph && !ph.dead) {
+    const d = Math.hypot(
+      ph.pos.x - camera.position.x,
+      ph.pos.y - camera.position.y,
+      ph.pos.z - camera.position.z,
+    );
+    hv = clamp(1 - d / 260, 0, 1) ** 2 * 0.85 * (st.indoor ? 0.2 : 1);
+    if (hv > 0.005) {
+      heli = true;
+      thr = 1;
+    }
+  }
   SND.rotor.lfo.o.frequency.setTargetAtTime(3 + thr * 3.5, t, 0.3);
-  SND.rotor.lfo.g.gain.setTargetAtTime(heli ? 0.22 * (0.3 + thr) : 0, t, 0.1);
-  SND.rotor.g.gain.setTargetAtTime(heli ? 0.2 * (0.3 + thr) : 0, t, 0.1);
-  SND.rotor.twg.gain.setTargetAtTime(heli ? 0.006 + thr * 0.006 : 0, t, 0.3);
+  SND.rotor.lfo.g.gain.setTargetAtTime(heli ? 0.22 * (0.3 + thr) * hv : 0, t, 0.1);
+  SND.rotor.g.gain.setTargetAtTime(heli ? 0.2 * (0.3 + thr) * hv : 0, t, 0.1);
+  SND.rotor.twg.gain.setTargetAtTime(heli ? (0.006 + thr * 0.006) * hv : 0, t, 0.3);
   SND.rotor.tw.frequency.setTargetAtTime(700 + thr * 500, t, 0.5);
   // a car driving past
   const pv = paused ? null : st.passer;

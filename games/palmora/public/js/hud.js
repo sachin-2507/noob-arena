@@ -894,7 +894,13 @@ function updateHUD(dt) {
     }
   }
   if (U.show > 0 && (U.show -= dt) <= 0) $('UI_street').classList.remove('on');
-  // health and stamina
+  // armour, health and stamina
+  const ar = Math.round(clamp(S.armour || 0, 0, 100));
+  if (ar !== UI_H.ar) {
+    UI_H.ar = ar;
+    $('arm').hidden = !ar;
+    $('armfill').style.transform = `scaleX(${ar / 100})`;
+  }
   const hp = Math.round(clamp(S.health, 0, 100));
   if (hp !== UI_H.hp) {
     UI_H.hp = hp;

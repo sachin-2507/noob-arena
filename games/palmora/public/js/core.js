@@ -122,6 +122,7 @@ function newSave() {
     jumps: [],
     guns: [],
     ammo: {},
+    armour: 0,
     stats: {
       driven: 0,
       flown: 0,
@@ -180,6 +181,7 @@ function cleanSave(d) {
   f.story = Math.floor(num(d.story, 0, MISSIONS.length, 0));
   f.shells = nums(d.shells);
   f.jumps = nums(d.jumps);
+  f.armour = Math.round(num(d.armour, 0, 100, 0));
   if (Array.isArray(d.guns))
     f.guns = [...new Set(d.guns.filter((id) => typeof id === 'string' && WPN_DEFS[id]))];
   if (isObj(d.ammo))

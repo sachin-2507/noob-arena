@@ -178,8 +178,16 @@ function playerXYZ() {
   if (PL.veh) return { x: PL.veh.pos.x, y: PL.veh.pos.y, z: PL.veh.pos.z };
   return { x: PL.x, y: PL.y, z: PL.z };
 }
-function hurt(n, why) {
+// arm: a bullet or a blast, which body armour (S.armour) takes most of until it is used up
+function hurt(n, why, arm) {
   if (PL.state === 'dead' || n <= 0 || (typeof godMode !== 'undefined' && godMode)) return;
+  if (arm && S.armour > 0) {
+    const a = Math.min(S.armour, Math.round(n * 0.8));
+    S.armour -= a;
+    n -= a;
+    if (typeof sfx === 'function') sfx('impact');
+    if (n <= 0) return;
+  }
   S.health = Math.max(0, S.health - n);
   PL.hurtT = 0;
   if (typeof flashHurt === 'function') flashHurt();
@@ -493,9 +501,10 @@ function onExplosion(v) {
       d = Math.hypot(dx, dz) || 1,
       f = 9 * (1 - d / 8) + 3;
     PLR_knock((dx / d) * f, (dz / d) * f, 4 + f * 0.4, 2.4, 6);
-    hurt(60, 'Explosion');
+    hurt(60, 'Explosion', true);
   }
-  if (v.driver === 'player' || d2(v.pos.x, v.pos.z, PL.x, PL.z) < 900) {
+  // (bringing the police helicopter down is its own crime: see COPHELI_update)
+  if (v.id !== 'policeheli' && (v.driver === 'player' || d2(v.pos.x, v.pos.z, PL.x, PL.z) < 900)) {
     if (policeNear(v.pos.x, v.pos.z, 100)) addWanted(1, 'Explosion');
   }
 }

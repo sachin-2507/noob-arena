@@ -2246,6 +2246,14 @@ function TR_pose(p, dt, mode, spd, kind) {
     TR_mix(AR.g, -1.45, -0.1, w);
     TR_mix(AR.elbow, -0.15, null, w);
     TR_mix(AL.g, -0.3, 0.2, w);
+  } else if (k === 'aimgun') {
+    // an officer's two-handed pistol stance: both arms out at you, the left hand cupping the right
+    const up = p.aimP || 0;
+    TR_mix(AR.g, -1.5 - up, 0.14, w);
+    TR_mix(AR.elbow, -0.06, null, w);
+    TR_mix(AL.g, -1.4 - up, -0.42, w);
+    TR_mix(AL.elbow, -0.42, null, w);
+    hx = -up * 0.6;
   } else if (k === 'cower') {
     TR_legIK(P, 0.44 + Math.sin(t * 20) * 0.004, -0.14, w);
     TR_mix(AL.g, -2.6, 0.55, w);
@@ -2584,7 +2592,12 @@ function updatePeds(dt, fx, fz, threats) {
         const pd = Math.hypot(fx - p.x, fz - p.z);
         if (st === 'chase') {
           if (!wanted) p.state = 'return';
-          else if (plFoot) {
+          else if (typeof COP_fight === 'function' && COP_fight(p, pd, dt)) {
+            // armed police stand their ground and shoot
+            faceH = Math.atan2(fx - p.x, fz - p.z);
+            pose = 'aimgun';
+            p.lostT = 0;
+          } else if (plFoot) {
             p.lostT = 0;
             if (pd > 1.25) {
               tx = fx;

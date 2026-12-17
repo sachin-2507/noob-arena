@@ -3748,7 +3748,16 @@ function shopItems(t, tabKey) {
         (WPN_DEFS[id].thrown
           ? ` · a box of ${WPN_DEFS[id].give}`
           : ` · comes with ${WPN_DEFS[id].mag * 3} rounds`),
-    }));
+    })).concat({
+      key: 'armour',
+      name: 'Body armour',
+      price: 650,
+      armour: true,
+      sub:
+        S.armour >= 100
+          ? 'Plate carrier · yours is as good as new'
+          : `Plate carrier · takes most of a bullet or a blast until it is spent${S.armour > 0 ? ` · yours is at ${Math.round(S.armour)}%` : ''}`,
+    });
   if (tabKey === 'ammo')
     return WPN_owned().map((id) => ({
       key: id,
@@ -3813,13 +3822,15 @@ function renderShop() {
       ? 'Wearing'
       : it.gun && S.guns.includes(it.key)
         ? 'Owned'
-        : it.veh && S.garage.some((g) => g.id === it.key)
-          ? 'Owned'
-          : owned && p.type !== 'barber'
+        : it.armour && S.armour >= 100
+          ? 'Worn'
+          : it.veh && S.garage.some((g) => g.id === it.key)
             ? 'Owned'
-            : it.price
-              ? money(it.price)
-              : '';
+            : owned && p.type !== 'barber'
+              ? 'Owned'
+              : it.price
+                ? money(it.price)
+                : '';
     h += `<button class="item${sel ? ' on' : ''}" data-k="${esc(it.key)}">${it.swatch !== undefined ? `<i class="sw" style="background:#${it.swatch.toString(16).padStart(6, '0')}"></i>` : ''}<span>${esc(it.name)}${it.veh || it.sub ? `<small>${esc(it.veh ? vehStats(it.key) : it.sub)}</small>` : ''}</span><b>${esc(tag)}</b></button>`;
   }
   h += '</div>';
@@ -3940,6 +3951,7 @@ function shopTotal() {
   }
   if (!SHOP.sel) return null;
   if (SHOP.sel.gun && S.guns.includes(SHOP.sel.key)) return null; // one of each is plenty
+  if (SHOP.sel.armour && S.armour >= 100) return null;
   return SHOP.sel.price;
 }
 function buySel() {
@@ -3983,6 +3995,15 @@ function buySel() {
     return;
   }
   const it = SHOP.sel;
+  if (it.armour) {
+    spend(total);
+    S.armour = 100;
+    toast('Body armour on. It shows as the blue bar over your health.', 3000);
+    sfx('cash');
+    PLC_say('guns', 'buy');
+    renderShop();
+    return;
+  }
   if (it.gun || it.ammo) {
     const id = it.key,
       d = WPN_DEFS[id];

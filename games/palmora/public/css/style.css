@@ -1015,6 +1015,24 @@ button.sw:active {
   transition: transform 0.3s;
   border-radius: 4px;
 }
+#arm {
+  height: 4px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.5);
+  margin-top: 8px;
+  margin-bottom: -5px;
+  overflow: hidden;
+}
+#arm[hidden] {
+  display: none;
+}
+#arm i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #3d8bfd, #7fb6ff);
+  transform-origin: left center;
+  transition: transform 0.3s;
+}
 #hp i.low {
   background: linear-gradient(90deg, #ff3b3b, #ff7a6b);
   animation: lowhp 0.9s ease-in-out infinite;

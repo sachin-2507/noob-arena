@@ -223,6 +223,17 @@ const VDEFS = {
     stall: 26,
   },
   dragonfly: { name: 'Dragonfly', kind: 'heli', price: 160000, len: 9, wid: 2.2, hgt: 3, top: 50 },
+  // the air unit: comes over from three stars (weapons.js flies it)
+  policeheli: {
+    name: 'Police helicopter',
+    kind: 'heli',
+    police: true,
+    len: 9,
+    wid: 2.2,
+    hgt: 3,
+    top: 50,
+    color: 0x1d2f6f,
+  },
   // the marine unit: comes out after you when you run by sea; a touch slower than the Wave Runner flat out
   patrolboat: {
     name: 'Police Boat',
@@ -2204,6 +2215,19 @@ function buildHeli(v) {
   VH_quad(sb, { r: 1, g: 0.1, b: 0.05 }, 1.2, 1.2, 0, 3.0, -0.5, 'u');
   v.strobe = VH_mesh(v.vis, VH_build(sb), VH_MAT.glowNav);
   v.strobe.visible = false;
+  if (v.def.police) {
+    // the air unit: a white band along the cabin and tail boom, and a searchlight under the nose
+    const pb = VH_geo();
+    const band = new THREE.SphereGeometry(1, 22, 3, 0, Math.PI * 2, 1.8, 0.28)
+      .scale(1.2 * 1.012, 1.14 * 1.012, 1.92 * 1.012)
+      .translate(0, 1.75, 0.6);
+    VH_add(pb, band, 0xf2f2ee);
+    band.dispose();
+    VH_box(pb, 0xf2f2ee, 0.075, 0.5, 0.44, 0, 2.3, -4.7); // on the fin
+    VH_cyl(pb, 0x2a2c30, 0.13, 0.16, 0.26, 0, 0.66, 1.75, 0.5, 0, 0, 10);
+    VH_cyl(pb, 0xfff8e0, 0.12, 0.12, 0.02, 0, 0.54, 1.81, 0.5, 0, 0, 10);
+    VH_mesh(v.vis, VH_build(pb), VH_MAT.trim, true);
+  }
   v.seat = { x: 0.35, y: 1.0, z: 0.9 };
   v.radius = 1.4;
   v.half = 2.2;

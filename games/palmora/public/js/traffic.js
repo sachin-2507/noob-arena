@@ -1210,6 +1210,13 @@ function updatePolice(dt, t, P) {
       if (d < 45 && segBlock(o.x, o.y + 1.6, o.z, P.x, (P.y || 0) + 1.5, P.z) >= 1) seen = true;
     }
     if (P.inBoat || P.inAir) seen = seen && nearest < 40;
+    // the helicopter overhead keeps you in sight anywhere it can see down to you
+    const hv = typeof COPHELI !== 'undefined' ? COPHELI.v : null;
+    if (!seen && hv && !hv.dead && !hv.burn && VEHICLES.includes(hv)) {
+      const d = Math.hypot(hv.pos.x - P.x, hv.pos.z - P.z);
+      if (d < 140 && segBlock(hv.pos.x, hv.pos.y - 0.5, hv.pos.z, P.x, (P.y || 0) + 1.5, P.z) >= 1)
+        seen = true;
+    }
     // the marine unit keeps you in sight across open water
     for (const b of WANTED.boats) {
       if (seen || !b.ai.chase) continue;
@@ -1269,7 +1276,7 @@ function updateTraffic(dt, t, fx, fz, P) {
   if (civ < Q().traffic * (0.4 + 0.6 * TR_timeFactor()) && Math.random() < 0.25) spawnTrafficCar(fx, fz);
   for (let i = VEHICLES.length - 1; i >= 0; i--) {
     const v = VEHICLES[i];
-    if (!v.ai || v.driver !== 'ai' || v.ai.mode === 'race' || v.ai.mode === 'sea') {
+    if (!v.ai || v.driver !== 'ai' || v.ai.mode === 'race' || v.ai.mode === 'sea' || v.ai.mode === 'air') {
       if (v.trSig) TR_showSig(v, 0, t);
       continue;
     }

@@ -1015,7 +1015,7 @@ function NADE_boom(g) {
   ) {
     const f = 1 - d / (NADE_REACH * 0.85),
       l = Math.hypot(dx, dz) || 1;
-    hurt(Math.round(130 * f * f + 8), 'Caught in a grenade blast');
+    hurt(Math.round(130 * f * f + 8), 'Caught in a grenade blast', true);
     if (f > 0.25 && PL.state === 'foot')
       PLR_knock((dx / l) * 9 * f, (dz / l) * 9 * f, 2 + 4 * f, 1 + f, rand(-6, 6));
   }
@@ -1098,6 +1098,373 @@ function NADE_arc(show) {
   NADE_LAND.visible = G.touch;
 }
 
+/* ---- the police fight back. From three stars, or two with a gun out (or fired lately), officers on foot draw
+   their pistols: where they can see you they stop and shoot, a round every second or so, rather than walk up
+   to cuff you (close in on someone unarmed, they still go for the cuffs). From three stars the passenger in a
+   patrol car shoots from the window, and the air unit comes over: it circles above, keeps you in sight from up
+   there (cover overhead hides you), lights you up at night, and from four stars a marksman aboard shoots too.
+   It can be shot down. Body armour, from the gun shop, takes most of a bullet or a blast until it is spent ---- */
+function COP_lethal() {
+  const L = WANTED.level;
+  return L >= 3 || (L >= 2 && (WPN.cur !== null || WPN.sinceShot < 30));
+}
+const COP_v = new V3(),
+  COP_t = new V3(),
+  COP_G = { geo: null };
+// an officer's pistol, in the right hand along the forearm (it points where the arm points)
+function COP_gun(p, on) {
+  if (!p.gun) {
+    if (!on) return;
+    if (!COP_G.geo) COP_G.geo = WPN_model('pistol').geometry;
+    const m = new THREE.Mesh(COP_G.geo, WPN_MAT);
+    m.position.set(0, -RIG.fo - 0.05, 0.004);
+    m.rotation.x = Math.PI / 2;
+    p.P.armR.elbow.add(m);
+    p.gun = m;
+  }
+  p.gun.visible = !!on;
+}
+// how likely a round is to hit: worse further off, at speed, and with you on the ground
+function COP_chance(d, base) {
+  const spd = PL.veh ? PL.veh.speed : Math.hypot(PL.vx, PL.vz);
+  return base * clamp(1.15 - d / 30, 0.2, 1) * clamp(1 - spd / 14, 0.3, 1) * (PL.knock > 0 ? 0.6 : 1);
+}
+// one round from (ox, oy, oz) at you
+function COP_shoot(ox, oy, oz, k, dmg) {
+  const me = playerXYZ(),
+    veh = PL.veh;
+  COP_t.set(me.x, me.y + (veh ? 0.9 : PL.knock > 0 ? 0.4 : 1.2), me.z);
+  let hit = Math.random() < k;
+  if (!hit) {
+    // a near miss: past your head, or into the street at your feet
+    const a = Math.random() * 6.283,
+      r = rand(0.5, 1.6);
+    COP_t.x += Math.cos(a) * r;
+    COP_t.z += Math.sin(a) * r;
+    COP_t.y += rand(-1.1, 0.8);
+  }
+  // a wall in the way takes it
+  const f = segBlock(ox, oy, oz, COP_t.x, COP_t.y, COP_t.z);
+  if (f < 1) {
+    hit = false;
+    COP_t.set(ox + (COP_t.x - ox) * f, oy + (COP_t.y - oy) * f, oz + (COP_t.z - oz) * f);
+  }
+  WPN_tracer(COP_v.set(ox, oy, oz), COP_t);
+  FX_spawn(FX_KIND.mflash, ox, oy, oz, 0, 0, 0).s = 0.8;
+  sfx('shot', Math.hypot(ox - camera.position.x, oz - camera.position.z));
+  if (hit) {
+    if (veh) {
+      // into the bodywork; now and then through it
+      veh.damage(3);
+      for (let i = 0; i < 3; i++)
+        FX_spawn(FX_KIND.spark, COP_t.x, COP_t.y, COP_t.z, rand(-2, 2), rand(0.5, 3), rand(-2, 2)).gy = me.y;
+      sfx('ricochet', 6);
+      if (veh.kind === 'bike' || Math.random() < 0.2) hurt(Math.round(dmg * 0.6), 'Shot by the police', true);
+    } else {
+      hurt(dmg, 'Shot by the police', true);
+      FX_burst('hit', COP_t.x, COP_t.y, COP_t.z, 1, 4);
+      sfx('hitflesh', 2);
+      CAM.shake = Math.min(1, CAM.shake + 0.12);
+    }
+  } else {
+    // a crack as it goes past close, grit where it lands
+    if (Math.hypot(COP_t.x - me.x, COP_t.z - me.z) < 2.2) sfx('ricochet', 3);
+    for (let i = 0; i < 2; i++)
+      FX_spawn(
+        FX_KIND.spark,
+        COP_t.x,
+        COP_t.y,
+        COP_t.z,
+        rand(-1.5, 1.5),
+        rand(0.5, 2.5),
+        rand(-1.5, 1.5),
+      ).gy = COP_t.y - 1.5;
+  }
+}
+// an officer on foot (state 'chase'): stand and shoot (true), or carry on running at you (false)
+function COP_fight(p, pd, dt) {
+  const on = COP_lethal() && !p.dead && STATE === 'play' && !PL.indoor && (PL.state === 'foot' || !!PL.veh);
+  COP_gun(p, on);
+  if (!on || pd > 32) return false;
+  const me = playerXYZ();
+  if ((p.losT = (p.losT || 0) - dt) <= 0) {
+    p.losT = rand(0.25, 0.4);
+    p.los = segBlock(p.x, p.y + 1.45, p.z, me.x, me.y + 1.2, me.z) >= 1;
+  }
+  if (!p.los) return false;
+  // close in on someone unarmed: go for the cuffs
+  if (pd < 3.5 && PL.state === 'foot' && !WPN.cur) return false;
+  p.aimP = clamp(Math.atan2(me.y + 1.1 - (p.y + 1.4), pd), -0.6, 0.6);
+  if (p.fireT === undefined) p.fireT = rand(0.6, 1.3); // a moment to draw and take aim
+  p.fireT -= dt;
+  if (p.fireT <= 0 && Math.abs(wrapA(Math.atan2(me.x - p.x, me.z - p.z) - p.h)) < 0.35) {
+    p.fireT = rand(1.1, 1.9);
+    p.gun.updateWorldMatrix(true, false);
+    COP_v.set(0, 0.084, 0.16).applyMatrix4(p.gun.matrixWorld);
+    COP_shoot(COP_v.x, COP_v.y, COP_v.z, COP_chance(pd, 0.32), 5);
+  }
+  return true;
+}
+function COP_update(dt) {
+  const lethal = COP_lethal();
+  // guns go away when they are not needed (or the officer is down)
+  for (const p of PEDS) if (p.gun) p.gun.visible = lethal && p.state === 'chase' && !p.dead;
+  if (WANTED.level >= 3 && STATE === 'play' && !PL.indoor && (PL.state === 'foot' || PL.veh)) {
+    const me = playerXYZ();
+    for (const c of WANTED.cops) {
+      if (c.dead || !c.ai || c.kind !== 'car' || c.ai.out > 0) continue; // its officers are out on foot
+      const d = Math.hypot(c.pos.x - me.x, c.pos.z - me.z);
+      if (d > 34 || d < 3) {
+        c.gunT = Math.max(c.gunT || 0, 0.6);
+        continue;
+      }
+      if (c.gunT === undefined) c.gunT = rand(1, 2);
+      if ((c.gunT -= dt) > 0) continue;
+      c.gunT = rand(1.1, 2);
+      // the passenger leans out on your side
+      const s = Math.sin(c.h),
+        co = Math.cos(c.h),
+        side = (me.x - c.pos.x) * co - (me.z - c.pos.z) * s >= 0 ? 1 : -1,
+        w = c.def.wid / 2 + 0.15;
+      const ox = c.pos.x + co * side * w + s * 0.2,
+        oz = c.pos.z - s * side * w + co * 0.2,
+        oy = c.pos.y + 1.25;
+      if (segBlock(ox, oy, oz, me.x, me.y + 1, me.z) < 1) continue;
+      COP_shoot(ox, oy, oz, COP_chance(d, 0.3) * (c.speed > 8 ? 0.6 : 1), 6);
+    }
+  }
+  COPHELI_update(dt);
+}
+
+/* the air unit */
+const COPHELI = {
+  v: null,
+  t: 6,
+  ang: Math.random() * 6.283,
+  fireT: 3,
+  probeT: 0,
+  climb: false,
+  downed: false,
+};
+const COPHELI_BEAM = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.12, 2.6, 1, 18, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({
+    color: 0xfff4d6,
+    transparent: true,
+    opacity: 0.1,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    fog: false,
+  }),
+);
+COPHELI_BEAM.visible = false;
+COPHELI_BEAM.renderOrder = 4;
+scene.add(COPHELI_BEAM);
+// the pool of light on the ground: bright in the middle, soft at the rim, a touch longer than wide
+const COPHELI_POOL = new THREE.Mesh(
+  new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({
+    color: 0xfff2cc,
+    transparent: true,
+    opacity: 0.3,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  }),
+);
+COPHELI_POOL.visible = false;
+COPHELI_POOL.renderOrder = 4;
+scene.add(COPHELI_POOL);
+const COPHELI_aim = new V3();
+function COPHELI_spawn(me) {
+  const a = Math.random() * 6.283,
+    x = me.x + Math.cos(a) * 320,
+    z = me.z + Math.sin(a) * 320;
+  const v = new Vehicle('policeheli', x, z, Math.atan2(me.x - x, me.z - z));
+  v.pos.y = Math.max(0, groundAt(x, z)) + 85;
+  v.root.position.copy(v.pos);
+  v.driver = 'ai';
+  v.ai = { mode: 'air' };
+  v.thr = 1;
+  v.ground = false;
+  v.siren = true;
+  COPHELI.v = v;
+  COPHELI.downed = false;
+  COPHELI_aim.set(me.x, me.y, me.z);
+}
+function COPHELI_update(dt) {
+  let v = COPHELI.v;
+  if (v && !VEHICLES.includes(v)) v = COPHELI.v = null;
+  const me = playerXYZ(),
+    L = WANTED.level,
+    night = NIGHTF > 0.25;
+  COPHELI_BEAM.visible = COPHELI_POOL.visible = false;
+  if (!v) {
+    if (L < 3)
+      COPHELI.t = 6; // it is up about six seconds after the third star
+    else if (STATE === 'play' && !PL.indoor && (COPHELI.t -= dt) <= 0) {
+      COPHELI.t = 40;
+      COPHELI_spawn(me);
+    }
+    return;
+  }
+  const C = v.ctl;
+  C.thr = C.brk = C.steer = 0;
+  v.pitchV = 0;
+  if (v.dead || v.burn > 0) {
+    // hit hard: it spins and comes down
+    if (!COPHELI.downed) {
+      COPHELI.downed = true;
+      if (L > 0) WPN_crime(Math.min(5, L + 1), 'Downed the police helicopter');
+    }
+    C.up = 0;
+    C.down = 1;
+    if (!v.ground) v.h += dt * 3.2;
+    if (v.dead && v.ground && Math.hypot(v.pos.x - me.x, v.pos.z - me.z) > 160) {
+      v.remove();
+      COPHELI.v = null;
+    }
+    return;
+  }
+  const leave = L < 3,
+    dx = me.x - v.pos.x,
+    dz = me.z - v.pos.z,
+    d = Math.hypot(dx, dz) || 1;
+  // where to: round and round above you, a little ahead if you are on the move; or away when it is over
+  let tx, tz;
+  if (leave) {
+    tx = v.pos.x - (dx / d) * 120;
+    tz = v.pos.z - (dz / d) * 120;
+    if (d > 420) {
+      v.remove();
+      COPHELI.v = null;
+      return;
+    }
+  } else {
+    COPHELI.ang += dt * 0.16;
+    const lead = PL.veh ? 1.6 : 0.8;
+    tx = me.x + Math.cos(COPHELI.ang) * 26 + (PL.veh ? PL.veh.vel.x : PL.vx) * lead;
+    tz = me.z + Math.sin(COPHELI.ang) * 26 + (PL.veh ? PL.veh.vel.z : PL.vz) * lead;
+  }
+  const ex = tx - v.pos.x,
+    ez = tz - v.pos.z,
+    el = Math.hypot(ex, ez) || 1,
+    ux = ex / el,
+    uz = ez / el;
+  // height: well above the street and you, and over any tower in its way (three looks ahead across the
+  // rotor's width, towards where it is going)
+  if ((COPHELI.probeT -= dt) <= 0) {
+    COPHELI.probeT = 0.3;
+    COPHELI.climb = false;
+    for (const o of [-4.5, 0, 4.5]) {
+      const x0 = v.pos.x - uz * o,
+        z0 = v.pos.z + ux * o;
+      if (segBlock(x0, v.pos.y + 0.5, z0, x0 + ux * 20, v.pos.y + 0.5, z0 + uz * 20) < 1)
+        COPHELI.climb = true;
+    }
+  }
+  // far off it cruises high over the towers, and comes down to circle low once it is over you
+  let alt = Math.max(me.y, groundAt(v.pos.x, v.pos.z, v.pos.y), 0) + (d > 90 || leave ? 85 : 34);
+  if (COPHELI.climb) alt = Math.max(alt, v.pos.y + 20);
+  const err = alt - v.pos.y;
+  C.up = clamp(err / 6, 0, 1);
+  C.down = clamp(-err / 8, 0, 1);
+  const sp = Math.min(leave ? 30 : 27, el * 0.7) * (COPHELI.climb ? 0.35 : 1);
+  v.vel.x += ((ex / el) * sp - v.vel.x) * Math.min(1, dt * 0.9);
+  v.vel.z += ((ez / el) * sp - v.vel.z) * Math.min(1, dt * 0.9);
+  // the nose: along the way when travelling, on you when it is circling close
+  const face = !leave && d < 70 ? Math.atan2(dx, dz) : Math.atan2(v.vel.x, v.vel.z);
+  v.h += wrapA(face - v.h) * Math.min(1, dt * 1.2);
+  // lean as a real one does: nose down to go, into the turn
+  const s = Math.sin(v.h),
+    c = Math.cos(v.h);
+  const fwd = v.vel.x * s + v.vel.z * c,
+    side = v.vel.x * c - v.vel.z * s;
+  v.rollV = clamp(-side / 30, -1, 1) * 0.18;
+  v.vis.rotation.set(clamp(fwd / 27, -0.5, 1) * 0.16, 0, v.rollV);
+  // the searchlight sweeps after you at night
+  COPHELI_aim.x += (me.x - COPHELI_aim.x) * Math.min(1, dt * 2.2);
+  COPHELI_aim.z += (me.z - COPHELI_aim.z) * Math.min(1, dt * 2.2);
+  COPHELI_aim.y = groundAt(COPHELI_aim.x, COPHELI_aim.z, me.y + 1);
+  if (night && !leave && d < 160) {
+    const lx = v.pos.x + s * 1.75,
+      ly = v.pos.y + 0.5,
+      lz = v.pos.z + c * 1.75;
+    const len = Math.hypot(COPHELI_aim.x - lx, COPHELI_aim.y - ly, COPHELI_aim.z - lz);
+    COPHELI_BEAM.position.set(lx, ly, lz);
+    COPHELI_BEAM.lookAt(COPHELI_aim);
+    COPHELI_BEAM.scale.set(1, 1, len);
+    COPHELI_BEAM.material.opacity = 0.09 * NIGHTF;
+    if (!COPHELI_POOL.material.map) {
+      COPHELI_POOL.material.map = NADE_DOT;
+      COPHELI_POOL.material.needsUpdate = true;
+    }
+    // stretched along the line from the helicopter, as a slanting beam's footprint is
+    COPHELI_POOL.position.set(COPHELI_aim.x, COPHELI_aim.y + 0.06, COPHELI_aim.z);
+    COPHELI_POOL.rotation.y = Math.atan2(COPHELI_aim.x - lx, COPHELI_aim.z - lz);
+    const slant = clamp(
+      Math.hypot(COPHELI_aim.x - lx, COPHELI_aim.z - lz) / Math.max(1, ly - COPHELI_aim.y),
+      0,
+      2,
+    );
+    COPHELI_POOL.scale.set(1, 1, 1 + slant * 0.35);
+    COPHELI_POOL.material.opacity = 0.5 * NIGHTF;
+    COPHELI_BEAM.visible = COPHELI_POOL.visible = true;
+  }
+  // the marksman (four stars and up)
+  if (L >= 4 && !leave && STATE === 'play' && !PL.indoor && (COPHELI.fireT -= dt) <= 0) {
+    COPHELI.fireT = rand(1.4, 2.4);
+    const ox = v.pos.x + c * 1.3,
+      oy = v.pos.y + 1.3,
+      oz = v.pos.z - s * 1.3,
+      d3 = Math.hypot(me.x - ox, me.y - oy, me.z - oz);
+    if (d3 < 80 && segBlock(ox, oy, oz, me.x, me.y + 1, me.z) >= 1)
+      COP_shoot(ox, oy, oz, COP_chance(d3 * 0.6, 0.3), 7);
+  }
+}
+
+/* body armour, worn: a plate carrier over the top, built to your own build from the torso's shape */
+const VEST = {
+  m: null,
+  body: null,
+  mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }),
+};
+function VEST_update() {
+  const P = PL.P;
+  const on = (S.armour || 0) > 0 && P && PL.state !== 'dead';
+  if (!on) {
+    if (VEST.m) VEST.m.visible = false;
+    return;
+  }
+  const body = P.look && P.look.body === 'f' ? 'f' : 'm';
+  if (!VEST.m || VEST.body !== body || VEST.m.parent !== P.spine) {
+    if (VEST.m) {
+      VEST.m.parent && VEST.m.parent.remove(VEST.m);
+      VEST.m.geometry.dispose();
+    }
+    const D = BUILD[body],
+      zs = RIG.zs,
+      I = new THREE.Matrix4(),
+      M = (x, y, z, w, h, d) =>
+        new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion(), new V3(w, h, d));
+    const shell = lathe((y) => D.prof(y) + 0.024, 0.15, 0.45, 10, zs, false, false).scale(0.97, 1, 1);
+    const parts = [{ g: shell, m: I, c: col3(0x2a303b) }];
+    // shoulder straps, three magazine pouches across the front, a patch on the chest
+    for (const sx of [-1, 1])
+      parts.push({ g: WPN_BOX, m: M(sx * 0.1, 0.5, 0, 0.07, 0.07, 0.27 * zs * 1.4), c: col3(0x2a303b) });
+    const fz = D.prof(0.22) * zs + 0.03;
+    for (const x of [-0.075, 0, 0.075])
+      parts.push({ g: WPN_BOX, m: M(x, 0.22, fz, 0.062, 0.09, 0.04), c: col3(0x222831) });
+    parts.push({ g: WPN_BOX, m: M(0, 0.38, D.prof(0.38) * zs + 0.026, 0.11, 0.04, 0.01), c: col3(0xc9ccd2) });
+    VEST.m = new THREE.Mesh(mergeParts(parts, true), VEST.mat);
+    shell.dispose();
+    VEST.m.castShadow = true;
+    VEST.body = body;
+    P.spine.add(VEST.m);
+  }
+  VEST.m.visible = true;
+}
+
 /* ---- the tracer: a bright streak from the barrel that fades in a blink ---- */
 const WPN_TR = [];
 const WPN_TR_MAT = new THREE.MeshBasicMaterial({
@@ -1121,10 +1488,11 @@ function WPN_tracer(a, H) {
       WPN_TR.push(m);
     }
   }
-  const len = Math.hypot(H.x - a.x, H.y - a.y, H.z - a.z);
+  const len = Math.hypot(H.x - a.x, H.y - a.y, H.z - a.z) || 0.01;
   // only the far part of the path: the streak starts a little out of the barrel, like a real tracer's glow
-  const s = Math.min(1.2, len * 0.3);
-  m.position.set(a.x + WPN_d.x * s, a.y + WPN_d.y * s, a.z + WPN_d.z * s);
+  const s = Math.min(1.2, len * 0.3),
+    k = s / len;
+  m.position.set(a.x + (H.x - a.x) * k, a.y + (H.y - a.y) * k, a.z + (H.z - a.z) * k);
   m.lookAt(H.x, H.y, H.z);
   m.scale.set(0.014, 0.014, Math.max(0.01, len - s));
   m.material.opacity = 0.85;
@@ -1334,6 +1702,8 @@ function updateWeapons(dt) {
   WPN_tracers(dt);
   WPN_crosshair(dt);
   NADE_update(dt);
+  COP_update(dt);
+  VEST_update();
   WPN.cool -= dt;
   WPN.sinceShot += dt;
   WPN.kick = Math.max(0, WPN.kick - dt * 9);

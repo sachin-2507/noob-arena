@@ -708,8 +708,17 @@ function VH_box(B, hex, sx, sy, sz, x, y, z, rx, ry, rz, rect, face) {
   VH_add(B, g, hex, rect, face);
   g.dispose();
 }
-function VH_ell(B, hex, sx, sy, sz, x, y, z, rx, ry, rz) {
-  const g = VH_place(new THREE.SphereGeometry(1, 12, 8).scale(sx, sy, sz), x, y, z, rx, ry, rz);
+// seg: segments round (12 when left out); small parts use fewer
+function VH_ell(B, hex, sx, sy, sz, x, y, z, rx, ry, rz, seg) {
+  const g = VH_place(
+    new THREE.SphereGeometry(1, seg || 12, seg ? Math.max(3, Math.round(seg * 0.6)) : 8).scale(sx, sy, sz),
+    x,
+    y,
+    z,
+    rx,
+    ry,
+    rz,
+  );
   VH_add(B, g, hex);
   g.dispose();
 }
@@ -938,6 +947,53 @@ function VH_splitCabin(g, holes) {
   return out;
 }
 
+// rebuild a non-indexed geometry triangle by triangle: fn(centre, normal, material) gives each triangle's
+// new material index, or -1 to drop it. Groups come out in material order
+const VH_rt = [new V3(), new V3(), new V3(), new V3()];
+function VH_retri(g, fn) {
+  const at = g.attributes,
+    names = Object.keys(at),
+    p = at.position.array,
+    nt = at.position.count / 3,
+    mat = new Int8Array(nt),
+    dest = new Int8Array(nt),
+    [c, n, e1, e2] = VH_rt;
+  for (const gr of g.groups)
+    for (let t = gr.start / 3; t < (gr.start + gr.count) / 3; t++) mat[t] = gr.materialIndex;
+  for (let t = 0; t < nt; t++) {
+    const o = t * 9;
+    c.set(
+      (p[o] + p[o + 3] + p[o + 6]) / 3,
+      (p[o + 1] + p[o + 4] + p[o + 7]) / 3,
+      (p[o + 2] + p[o + 5] + p[o + 8]) / 3,
+    );
+    e1.set(p[o + 3] - p[o], p[o + 4] - p[o + 1], p[o + 5] - p[o + 2]);
+    e2.set(p[o + 6] - p[o], p[o + 7] - p[o + 1], p[o + 8] - p[o + 2]);
+    n.crossVectors(e1, e2).normalize();
+    dest[t] = fn(c, n, mat[t]);
+  }
+  const out = new THREE.BufferGeometry(),
+    arrs = names.map(() => []);
+  let start = 0;
+  for (const m of [...new Set(dest)].filter((m) => m >= 0).sort((a, b) => a - b)) {
+    let cnt = 0;
+    for (let t = 0; t < nt; t++) {
+      if (dest[t] !== m) continue;
+      names.forEach((nm, i) => {
+        const s = at[nm].itemSize,
+          a = at[nm].array;
+        for (let k = t * 3 * s; k < (t + 1) * 3 * s; k++) arrs[i].push(a[k]);
+      });
+      cnt += 3;
+    }
+    out.addGroup(start, cnt, m);
+    start += cnt;
+  }
+  names.forEach((nm, i) => out.setAttribute(nm, new THREE.Float32BufferAttribute(arrs[i], at[nm].itemSize)));
+  g.dispose();
+  return out;
+}
+
 /* ---- wheels: tyre with tread, a rim face from the atlas on both sides ---- */
 function VH_wheelGeo(r, w, wire) {
   const key = 'wh' + r + '|' + w + (wire ? 'w' : '');
@@ -1021,6 +1077,87 @@ function VH_rearScreen(g, P, L, W, H, belt, bev) {
   else g.addGroup(n0, added, 1);
   return { pivot: at(0, vb + 0.04), up: [0, dv / len, du / len], n: [0, ny, nz], tilt: Math.atan2(ny, -nz) };
 }
+/* ---- the traffic driver: one merged mesh sat in the driver's seat ----
+   Seated proportions of a real adult: shoulders about 0.5 m above the seat, the top of the head
+   about 0.85 m, the back against the seat leaning back with it; the arms bend at the elbow and the
+   hands hold the wheel at ten to two. Skin, hair and clothes vary between looks */
+const VH_WHEEL_TILT = 0.35; // the top of the wheel leans forward, away from the driver
+const VH_DRIVERS = [
+  { skin: 0xe2b896, hair: 0x2b1d14, shirt: 0x2d3f66, hairdo: 'short' },
+  { skin: 0x8a5a3c, hair: 0x15110e, shirt: 0xe6e4df, hairdo: 'crop', sleeves: true },
+  { skin: 0xc99168, hair: 0x5e3f24, shirt: 0x8c2f33, hairdo: 'long' },
+  { skin: 0x5b3b27, hair: 0x0f0d0c, shirt: 0x3f5f44, hairdo: 'crop' },
+  { skin: 0xf0cdb0, hair: 0xc4a066, shirt: 0x6a7480, hairdo: 'long', sleeves: true },
+  { skin: 0xd8a886, hair: 0x8e8c8a, shirt: 0x27282d, hairdo: 'short', sleeves: true },
+];
+const VH_DRIVERS_POLICE = [
+  { skin: 0xdcae8c, hair: 0x2b1d14, shirt: 0x1f2b46, hairdo: 'crop', cap: true },
+  { skin: 0x7a4e33, hair: 0x15110e, shirt: 0x1f2b46, hairdo: 'crop', cap: true },
+];
+function VH_driverGeo(k, seat, hip, wy, wz) {
+  const B = VH_geo(),
+    x = seat.x,
+    z = seat.z,
+    SK = k.skin,
+    SH = k.shirt;
+  // body: chest leaning back with the seat, the trapezius sloping from the shoulders up to a short neck
+  VH_ell(B, SH, 0.18, 0.27, 0.11, x, hip + 0.3, z - 0.16, -0.15, 0, 0, 10);
+  VH_ell(B, SH, 0.19, 0.085, 0.105, x, hip + 0.525, z - 0.19, 0, 0, 0, 10);
+  for (const s of [1, -1])
+    VH_ell(B, SH, 0.08, 0.075, 0.085, x + s * 0.165, hip + 0.505, z - 0.19, 0, 0, 0, 7);
+  VH_cyl(B, SK, 0.046, 0.052, 0.12, x, hip + 0.62, z - 0.178, -0.1, 0, 0, 8);
+  // head (hy: its centre) with nose, ears, eyes and brows on the face's curve, and a mouth
+  const hy = hip + 0.735,
+    f = z - 0.15;
+  VH_ell(B, SK, 0.077, 0.105, 0.095, x, hy, f, 0, 0, 0, 10);
+  VH_ell(B, SK, 0.015, 0.025, 0.022, x, hy - 0.015, f + 0.092, 0.2, 0, 0, 5);
+  for (const s of [1, -1]) {
+    VH_ell(B, SK, 0.012, 0.028, 0.02, x + s * 0.076, hy - 0.005, f - 0.01, 0, 0, 0, 5);
+    VH_ell(B, 0x231c18, 0.011, 0.008, 0.005, x + s * 0.03, hy + 0.018, f + 0.084, 0, 0, 0, 5);
+    VH_box(B, k.hair, 0.03, 0.007, 0.01, x + s * 0.031, hy + 0.036, f + 0.079, 0, 0, -s * 0.12);
+  }
+  VH_box(B, new THREE.Color(SK).multiplyScalar(0.62).getHex(), 0.03, 0.006, 0.008, x, hy - 0.05, f + 0.08);
+  // hair (and the police cap)
+  if (k.hairdo === 'crop') VH_ell(B, k.hair, 0.08, 0.062, 0.098, x, hy + 0.05, f - 0.012, -0.15, 0, 0, 9);
+  else VH_ell(B, k.hair, 0.083, 0.072, 0.1, x, hy + 0.048, f - 0.015, -0.1, 0, 0, 9);
+  if (k.hairdo === 'long') VH_ell(B, k.hair, 0.086, 0.14, 0.055, x, hy - 0.06, f - 0.065, 0.1, 0, 0, 8);
+  if (k.cap) {
+    VH_cyl(B, 0x1a2236, 0.088, 0.083, 0.07, x, hy + 0.095, f - 0.005, -0.08, 0, 0, 10);
+    VH_box(B, 0x0c0d10, 0.13, 0.012, 0.075, x, hy + 0.06, f + 0.09, 0.28, 0, 0);
+    VH_box(B, 0xc9a54a, 0.03, 0.03, 0.006, x, hy + 0.1, f + 0.08, -0.08, 0, 0);
+  }
+  // arms: two-bone reach from the shoulder to the rim at ten to two, the elbow dropping down and out
+  const c = Math.cos(VH_WHEEL_TILT),
+    sn = Math.sin(VH_WHEEL_TILT);
+  for (const s of [1, -1]) {
+    const S = [x + s * 0.175, hip + 0.495, z - 0.19];
+    const H = [x + s * 0.139, wy + 0.08 * c + 0.02 * sn, wz + 0.08 * sn - 0.02 * c];
+    const a = 0.3,
+      b = 0.31,
+      dx = H[0] - S[0],
+      dy = H[1] - S[1],
+      dz = H[2] - S[2],
+      dl = Math.hypot(dx, dy, dz),
+      u = [dx / dl, dy / dl, dz / dl];
+    let E;
+    if (dl >= a + b - 0.005) E = S.map((v, i) => v + u[i] * dl * (a / (a + b)));
+    else {
+      const along = (a * a - b * b + dl * dl) / (2 * dl),
+        up = Math.sqrt(Math.max(0, a * a - along * along));
+      // bend: down and out, square to the shoulder-hand line
+      let n = [s * 0.45, -1, 0];
+      const dot = n[0] * u[0] + n[1] * u[1] + n[2] * u[2];
+      n = n.map((v, i) => v - dot * u[i]);
+      const nl = Math.hypot(...n);
+      E = S.map((v, i) => v + u[i] * along + (n[i] / nl) * up);
+    }
+    VH_tube(B, SH, 0.043, S, E);
+    VH_ell(B, k.sleeves ? SH : SK, 0.037, 0.037, 0.037, E[0], E[1], E[2], 0, 0, 0, 6);
+    VH_tube(B, k.sleeves ? SH : SK, 0.034, E, H);
+    VH_ell(B, SK, 0.03, 0.044, 0.026, H[0], H[1], H[2], VH_WHEEL_TILT, 0, 0, 6);
+  }
+  return VH_build(B);
+}
 function VH_carGeo(d) {
   const key = 'car' + d.body + d.len + '|' + d.wid + '|' + d.hgt + '|' + d.wr + (d.police ? 'p' : '');
   if (GEO_CACHE[key]) return GEO_CACHE[key];
@@ -1035,7 +1172,10 @@ function VH_carGeo(d) {
   const belt = Math.min(gp[0][1], gp[3][1]);
   const roof = Math.max(...P.map((p) => p[1])) * H;
   const tumble = d.body === 'van' ? 0.05 : d.body === 'suv' || d.body === 'pickup' ? 0.1 : 0.15;
-  const seat = { x: W * 0.22, y: H * 0.93 - 1.33, z: -L * 0.05 };
+  // the van and the pickup have a short cab: their driver sits in it, behind the windscreen, not back in the
+  // load bay (van) or half inside the cab's back wall (pickup)
+  const cab = d.body === 'van' || d.body === 'pickup';
+  const seat = { x: W * 0.22, y: H * 0.93 - 1.33, z: cab ? gp[3][0] - 1.2 : -L * 0.05 };
   // side windows: the glass outline pulled in to leave pillars; four doors get a B-pillar
   const win = VH_offsetPoly(gp, [-0.05, -0.02, -0.06, 0.035]);
   const zB = seat.z - 0.3;
@@ -1063,13 +1203,30 @@ function VH_carGeo(d) {
     const pts = VH_area(h) > 0 ? h : h.slice().reverse();
     s.holes.push(new THREE.Path(pts.map((q) => new THREE.Vector2(q[0], q[1]))));
   }
-  const body = VH_layAlong(VH_splitCabin(VH_extrude(s, W, bev, 8), holes), W, bev);
+  let body = VH_layAlong(VH_splitCabin(VH_extrude(s, W, bev, 8), holes), W, bev);
   VH_taper(body, L, sill, belt, roof, tumble);
   VH_smooth(body, 0.75);
+  /* the windscreen is an opening, like a real one: the painted panel under the screen glass and the cabin
+     lining behind it go, between the A-pillars (the cockpit view used to look at a dark wall, and nobody
+     could see the driver from in front). The rear screen stays solid dark glass */
+  const pillarIn = (c) => {
+    const t = clamp((c.y - belt) / Math.max(0.1, roof - belt), 0, 1),
+      e = clamp((Math.abs(c.z) - L * 0.36) / (L * 0.14), 0, 1);
+    return Math.abs(c.x) < (W / 2) * (1 - tumble * t * (0.6 + 0.4 * t)) * (1 - 0.08 * e * e) - 0.1;
+  };
+  // the screen's band of the side profile: the glass outline pulled in at the rear screen, roof and sill,
+  // pushed out at the windscreen so it takes in the paint over it (raked ones like the supercar's too)
+  const scr = VH_offsetPoly(gp, [-0.1, -0.06, 0.14, -0.03]);
+  body = VH_retri(body, (c, n, m) => {
+    if (c.y < belt || !pillarIn(c)) return m;
+    if (m === 0 && n.z > 0.1 && VH_inPoly(scr, c.z, c.y)) return -1;
+    if (m === 1 && n.z < -0.15 && c.z > seat.z + 0.2) return -1;
+    return m;
+  });
   // glass: the glasshouse pushed out a little at the screens, sides just outside the body
   const go = VH_offsetPoly(gp, [0.075, 0, 0.075, 0]);
   const GW = W + 0.03;
-  const glass = VH_layAlong(
+  let glass = VH_layAlong(
     VH_extrude(new THREE.Shape(go.map((q) => new THREE.Vector2(q[0], q[1]))), GW, bev, 2),
     GW,
     bev,
@@ -1077,6 +1234,8 @@ function VH_carGeo(d) {
   const rs = VH_REAR_SCREEN[d.body] ? VH_rearScreen(glass, P, L, W, H, belt, bev) : null;
   VH_taper(glass, L, sill, belt, roof, tumble);
   VH_smooth(glass, 0.75);
+  // the windscreen glass joins the side windows' tinted, see-through group (no extra draw)
+  glass = VH_retri(glass, (c, n, m) => (m === 1 && n.z > 0.15 && c.z > 0 ? 0 : m));
 
   /* trim, interior and details, all in one mesh */
   const B = VH_geo();
@@ -1192,18 +1351,25 @@ function VH_carGeo(d) {
       0,
     );
   }
-  // interior: dashboard, steering wheel, seats seen through the side glass
+  // interior: dashboard, steering wheel, seats seen through the side glass. Seats and wheel go by the
+  // seat height, not the window line: a low supercar sits its people low, or the headrests come up
+  // through the roof. The wheel is a reach from the shoulders, its top leaning away from the driver
+  // and the column running forward and down into the dash, like a real one
   const fb = Math.max(...holes[0].filter((q) => q[1] < belt + 0.2).map((q) => q[0]), seat.z + 0.6);
+  const hip = seat.y + 0.39,
+    swY = Math.min(belt + 0.1, hip + 0.62),
+    swZ = Math.min(fb - 0.42, seat.z + 0.3);
   VH_box(B, 0x1d1e21, W * 0.82, 0.16, 0.5, 0, belt - 0.02, fb - 0.12);
-  VH_tor(B, 0x111214, 0.16, 0.022, seat.x, belt + 0.1, fb - 0.42, -0.35, 0);
-  VH_box(B, 0x111214, 0.04, 0.04, 0.3, seat.x, belt + 0.03, fb - 0.3, -0.35, 0, 0);
+  VH_tor(B, 0x111214, 0.16, 0.022, seat.x, swY, swZ, VH_WHEEL_TILT, 0);
+  VH_ell(B, 0x18191c, 0.05, 0.05, 0.03, seat.x, swY, swZ, VH_WHEEL_TILT, 0, 0, 8);
+  VH_tube(B, 0x111214, 0.024, [seat.x, swY, swZ], [seat.x, belt - 0.05, fb - 0.33]);
   for (const sx of [-1, 1]) {
-    VH_box(B, SEAT, 0.46, 0.62, 0.12, sx * seat.x, belt + 0.02, seat.z - 0.3, -0.18, 0, 0);
-    VH_box(B, SEAT, 0.25, 0.17, 0.1, sx * seat.x, belt + 0.43, seat.z - 0.38, -0.1, 0, 0);
+    VH_box(B, SEAT, 0.46, 0.62, 0.12, sx * seat.x, hip + 0.29, seat.z - 0.3, -0.18, 0, 0);
+    VH_box(B, SEAT, 0.25, 0.17, 0.1, sx * seat.x, hip + 0.7, seat.z - 0.38, -0.1, 0, 0);
   }
   const rearMost = Math.min(...holes[holes.length - 1].map((q) => q[0]));
   if (seat.z - 1.15 > rearMost + 0.05 && d.body !== 'pickup' && d.body !== 'van')
-    VH_box(B, SEAT, W * 0.74, 0.58, 0.14, 0, belt + 0.01, seat.z - 1.1, -0.15, 0, 0);
+    VH_box(B, SEAT, W * 0.74, 0.58, 0.14, 0, hip + 0.27, seat.z - 1.1, -0.15, 0, 0);
   if (d.body === 'van') VH_box(B, 0x1b1c1f, W * 0.9, H * 0.8, 0.04, 0, H * 0.55, seat.z - 0.5);
   // body-specific bits
   if (d.body === 'pickup') {
@@ -1280,13 +1446,8 @@ function VH_carGeo(d) {
     VH_quad(GR, 1, 1.1, 0.8, sx * W * 0.32, tailY, -zF - 0.03, 'b');
   }
   VH_quad(GF, 0.22, W * 2.2, 11, 0, 0.06, zF + 5.5, 'u');
-  // a stand-in driver for traffic (a dark shape behind tinted glass)
-  const DB = VH_geo();
-  VH_box(DB, 0x3a4250, 0.42, 0.5, 0.24, seat.x, belt + 0.04, seat.z - 0.12);
-  VH_ell(DB, 0xd8a684, 0.1, 0.12, 0.11, seat.x, belt + 0.42, seat.z - 0.1);
-  VH_ell(DB, 0x241c18, 0.11, 0.08, 0.12, seat.x, belt + 0.48, seat.z - 0.12);
-  VH_box(DB, 0x3a4250, 0.08, 0.08, 0.36, seat.x + 0.17, belt + 0.12, seat.z + 0.12, -0.3, 0, 0);
-  VH_box(DB, 0x3a4250, 0.08, 0.08, 0.36, seat.x - 0.17, belt + 0.12, seat.z + 0.12, -0.3, 0, 0);
+  // traffic drivers, seen through the glass: a few looks per model (police wear the uniform)
+  const drv = (d.police ? VH_DRIVERS_POLICE : VH_DRIVERS).map((k) => VH_driverGeo(k, seat, hip, swY, swZ));
   return (GEO_CACHE[key] = {
     body,
     glass,
@@ -1295,7 +1456,7 @@ function VH_carGeo(d) {
     tail: VH_build(TB),
     glowF: VH_build(GF),
     glowR: VH_build(GR),
-    drv: VH_build(DB),
+    drv,
     decal,
     roof: roof + bev,
     seat,
@@ -1337,7 +1498,7 @@ function buildCar(v) {
     VH_mesh(v.vis, G.glowF, VH_MAT.glowF),
     VH_mesh(v.vis, G.glowR, VH_MAT.glowR),
   );
-  v.ghost = VH_mesh(v.vis, G.drv, VH_MAT.trim);
+  v.ghost = VH_mesh(v.vis, G.drv[(Math.random() * G.drv.length) | 0], VH_MAT.trim);
   v.ghost.visible = false;
   if (d.taxi) {
     const sign = part(v.vis, BOX, VMAT.white, 0, G.roof + 0.11, -L * 0.04, 0.7, 0.22, 0.28);

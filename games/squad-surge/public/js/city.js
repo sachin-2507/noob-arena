@@ -1114,17 +1114,50 @@ export function buildCity(engine, layout) {
       ],
       { castShadow: hi },
     );
-    const tank = new THREE.CylinderGeometry(0.48, 0.48, 0.62, 16).translate(0, 0.62, 0);
-    const roofT = new THREE.ConeGeometry(0.5, 0.18, 16).translate(0, 1.02, 0);
-    const legs = [
+    // a rooftop water tower as they stand on real city roofs (it was a rusty drum on four sticks): a barrel of
+    // weathered wooden staves bound by steel hoops, under a conical roof with a finial, on a steel stand of
+    // four legs braced crosswise under a deck. Built 1 unit tall and wide, sized per roof. The staves are the
+    // ribbed sheet texture wrapped round, stained grey-brown; the steel is one instanced part
+    const tankWood = mergeGeometries([
+      new THREE.CylinderGeometry(0.44, 0.45, 0.52, 20, 1, true).translate(0, 0.56, 0),
+      new THREE.CircleGeometry(0.45, 20).rotateX(Math.PI / 2).translate(0, 0.3, 0),
+      new THREE.ConeGeometry(0.48, 0.17, 20, 1, true).translate(0, 0.905, 0),
+      new THREE.CircleGeometry(0.48, 20).rotateX(Math.PI / 2).translate(0, 0.82, 0), // the roof's eaves, from below
+    ]);
+    const steel = [];
+    for (const y of [0.36, 0.47, 0.6, 0.74])
+      steel.push(new THREE.CylinderGeometry(0.452, 0.456, 0.014, 20, 1, true).translate(0, y, 0));
+    steel.push(new THREE.CylinderGeometry(0.008, 0.02, 0.05, 5).translate(0, 1.01, 0)); // finial
+    steel.push(new THREE.BoxGeometry(0.96, 0.02, 0.96).translate(0, 0.29, 0)); // deck
+    for (const [x, z] of [
       [-0.3, -0.3],
       [0.3, -0.3],
       [-0.3, 0.3],
       [0.3, 0.3],
-    ].map(([x, z]) => new THREE.BoxGeometry(0.05, 0.32, 0.05).translate(x, 0.16, z));
+    ])
+      steel.push(new THREE.BoxGeometry(0.035, 0.29, 0.035).translate(x, 0.145, z));
+    // cross bracing on all four sides of the stand
+    const brL = Math.hypot(0.6, 0.25),
+      brA = Math.atan2(0.25, 0.6);
+    for (const [ry, off] of [
+      [0, 0.3],
+      [0, -0.3],
+      [Math.PI / 2, 0.3],
+      [Math.PI / 2, -0.3],
+    ])
+      for (const sg of [-1, 1])
+        steel.push(
+          new THREE.BoxGeometry(brL, 0.018, 0.018)
+            .rotateZ(sg * brA)
+            .translate(0, 0.15, off)
+            .rotateY(ry),
+        );
     instance(
       sized(rb.tank || []),
-      [{ geo: mergeGeometries([tank, roofT, ...legs]), mat: mats.get('rust', { repeat: [1, 1] }) }],
+      [
+        { geo: tankWood, mat: mats.get('metalSheet', { repeat: [3, 1], color: 0x7d6a55 }) },
+        { geo: mergeGeometries(steel), mat: M.gun },
+      ],
       { castShadow: hi },
     );
     instance(

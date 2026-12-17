@@ -45,22 +45,12 @@ const shared = {
   beaconAmberM: mat(0xffc933, { emissive: 0xffaa00, emissiveIntensity: 1.5 }),
   clearLedM: mat(0xffd23f, { emissive: 0xffb800, emissiveIntensity: 1.3 }),
   destLedMats: [0xff4f8b, 0xffd23f, 0x00f0ff, 0x4dffb8].map((c) => new THREE.MeshBasicMaterial({ color: c })),
-  coinCoreGeo: new THREE.CylinderGeometry(0.4, 0.4, 0.09, 18),
-  coinRimGeo: new THREE.TorusGeometry(0.39, 0.045, 8, 22),
-  coinBarGeo: new THREE.BoxGeometry(0.1, 0.36, 0.13),
   coinMat: new THREE.MeshStandardMaterial({
     color: 0xffd23f,
     emissive: 0xff9f1a,
     emissiveIntensity: 0.38,
     metalness: 0.85,
     roughness: 0.18,
-  }),
-  coinTrimMat: new THREE.MeshStandardMaterial({
-    color: 0xffe885,
-    emissive: 0xffb830,
-    emissiveIntensity: 0.45,
-    metalness: 0.9,
-    roughness: 0.12,
   }),
 };
 shared.wheelGeo.rotateZ(Math.PI * 0.5);
@@ -795,7 +785,7 @@ export function freeEntity(root) {
 
 const ROOF_R = 0.28; // radius of the cove where a car's roof turns down into its sides
 let KIT = null;
-/* Merge indexed geometries (position, normal, uv) into one. */
+/* Merge geometries (position, normal, uv; indexed or not) into one indexed geometry. */
 function mergeParts(list) {
   const pos = [],
     nor = [],
@@ -811,7 +801,8 @@ function mergeParts(list) {
       nor.push(N.getX(k), N.getY(k), N.getZ(k));
       uv.push(U.getX(k), U.getY(k));
     }
-    for (let k = 0; k < q.index.count; k++) idx.push(q.index.getX(k) + base);
+    const I = q.index; // non-indexed parts (an extrude) count their corners in order
+    for (let k = 0, n = I ? I.count : P.count; k < n; k++) idx.push((I ? I.getX(k) : k) + base);
     base += P.count;
   }
   const out = new THREE.BufferGeometry();
@@ -1058,15 +1049,73 @@ export function createBarrier(kind, tex) {
   return g;
 }
 
+// A gold coin as real ones are struck (it was a disc, a torus and a bar: three meshes, so three draw calls a
+// coin and a hundred or more with a run of coins in view): a raised rim round a recessed field, a five-point
+// star standing up from each face, and a reeded edge (every other corner of the edge drawn in). One shape,
+// built once, faces along x so the coin spins about y as before.
+let COIN_GEO = null;
+function coinGeo() {
+  if (COIN_GEO) return COIN_GEO;
+  const N = 28;
+  const prof = [
+    [0, -0.035],
+    [0.335, -0.035],
+    [0.345, -0.05],
+    [0.41, -0.05],
+    [0.42, -0.04],
+    [0.42, 0.04],
+    [0.41, 0.05],
+    [0.345, 0.05],
+    [0.335, 0.035],
+    [0, 0.035],
+  ];
+  const body = new THREE.LatheGeometry(
+    prof.map(([r, y]) => new THREE.Vector2(r, y)),
+    N,
+  );
+  const P = body.attributes.position;
+  for (let i = 0; i <= N; i++)
+    if (i % 2)
+      for (const j of [4, 5]) {
+        const k = i * prof.length + j;
+        P.setX(k, P.getX(k) * 0.965);
+        P.setZ(k, P.getZ(k) * 0.965);
+      }
+  // hard edges, so the step up to the rim and each reed of the edge catch the light (smooth normals blurred
+  // them into a plain disc)
+  const bodyF = body.toNonIndexed();
+  bodyF.computeVertexNormals();
+  const star = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2,
+      r = i % 2 ? 0.085 : 0.2;
+    if (i) star.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    else star.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  // chamfered, as a struck star is: its sloped edges catch the light where the flat top shades like the field
+  const starG = () =>
+    new THREE.ExtrudeGeometry(star, {
+      depth: 0.012,
+      bevelEnabled: true,
+      bevelThickness: 0.012,
+      bevelSize: 0.022,
+      bevelSegments: 1,
+    });
+  COIN_GEO = mergeParts([
+    bodyF,
+    starG()
+      .rotateX(-Math.PI / 2)
+      .translate(0, 0.045, 0), // stands proud of the rim
+    starG()
+      .rotateX(Math.PI / 2)
+      .translate(0, -0.045, 0),
+  ]).rotateZ(Math.PI / 2);
+  SHARED_GEO.add(COIN_GEO);
+  return COIN_GEO;
+}
 export function createCoin() {
   const g = new THREE.Group();
-  const core = new THREE.Mesh(shared.coinCoreGeo, shared.coinMat);
-  core.rotation.z = Math.PI * 0.5;
-  const rim = new THREE.Mesh(shared.coinRimGeo, shared.coinTrimMat);
-  rim.rotation.y = Math.PI * 0.5;
-  const bar = new THREE.Mesh(shared.coinBarGeo, shared.coinTrimMat);
-  bar.rotation.y = Math.PI * 0.5;
-  g.add(core, rim, bar);
+  g.add(new THREE.Mesh(coinGeo(), shared.coinMat));
   return g;
 }
 

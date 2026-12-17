@@ -87,7 +87,7 @@ function BCH_loft(B, part, st, at3, seg) {
 // smooth run from the hips to a chest that takes in the shoulders (no ball joints), the limbs tapering from the
 // hip and shoulder down to the ankle and wrist. Each part is tagged 0 skin, 1 swimsuit, 2 top, 3 hair, 4 black
 // (sunglasses)
-function BCH_figure(phi, py, knee) {
+function BCH_figure(phi, py, knee, noLegs) {
   const B = VH_geo(),
     part = [],
     sg = (n) => (Q().env ? n : Math.max(5, Math.round(n * 0.5)));
@@ -175,23 +175,60 @@ function BCH_figure(phi, py, knee) {
     }
   });
   // the legs: thighs thick at the hip and tapering to the knee, calves to a slim ankle; one straight, the other
-  // straight or with its knee drawn up
+  // straight or with its knee drawn up (none for someone standing in the sea: they're under the water)
+  if (!noLegs)
+    tag(0, () => {
+      for (const sd of [-1, 1]) {
+        const hip = [0.04, py - 0.005, sd * 0.088];
+        const up = knee && sd > 0;
+        const kn = up ? [0.4, py + 0.24, sd * 0.1] : [0.48, py - 0.02, sd * 0.088];
+        const an = up ? [0.76, py - 0.04, sd * 0.1] : [0.9, py - 0.035, sd * 0.084];
+        BCH_limb(B, 0.085, 0.05, hip, kn, sg(12));
+        // the calf: fuller just below the knee, then down to the ankle
+        const mid = [kn[0] + (an[0] - kn[0]) * 0.3, kn[1] + (an[1] - kn[1]) * 0.3, kn[2]];
+        BCH_limb(B, 0.05, 0.052, kn, mid, sg(12));
+        BCH_limb(B, 0.052, 0.03, mid, an, sg(12));
+        // the foot: flat on the ground for the bent leg, toes up for a straight one
+        if (up) VH_ell(B, W, 0.11, 0.028, 0.042, an[0] + 0.07, an[1] - 0.012, an[2], 0, 0, 0, sg(8));
+        else VH_ell(B, W, 0.036, 0.1, 0.04, an[0] + 0.02, an[1] + 0.06, an[2], 0, 0, 0.3, sg(8));
+      }
+    });
+  const g = VH_build(B);
+  g.setAttribute('part', new THREE.Float32BufferAttribute(part, 1));
+  return g;
+}
+// a swimmer doing the breaststroke, as you see one from the beach: the head up out of the water facing the way they
+// swim, the neck, the top of the back and shoulders just breaking the surface (with a swimsuit strap across a
+// woman's back), the arms reaching forward under the water. Modelled with the water line at y 0, heading +x
+function BCH_swimmer() {
+  const B = VH_geo(),
+    part = [],
+    W = 0xffffff,
+    sg = (n) => (Q().env ? n : Math.max(5, Math.round(n * 0.5)));
+  const tag = (id, f) => {
+    const n0 = B.pos.length / 3;
+    f();
+    for (let i = n0; i < B.pos.length / 3; i++) part.push(id);
+  };
   tag(0, () => {
+    // the back and shoulders, just awash, the body sloping down to the legs behind
+    VH_ell(B, W, 0.2, 0.07, 0.19, -0.07, -0.07, 0, 0, 0, 0.1, sg(14));
+    VH_ell(B, W, 0.26, 0.09, 0.15, -0.36, -0.17, 0, 0, 0, 0.18, sg(12));
+    BCH_limb(B, 0.058, 0.052, [0.04, -0.05, 0], [0.12, 0.05, 0], sg(10));
+    // the head, upright, face forward; the jaw and nose
+    VH_ell(B, W, 0.098, 0.112, 0.078, 0.14, 0.125, 0, 0, 0, 0, sg(14));
+    VH_ell(B, W, 0.055, 0.05, 0.055, 0.19, 0.065, 0, 0, 0, 0, sg(10));
+    VH_ell(B, W, 0.03, 0.022, 0.014, 0.24, 0.125, 0, 0, 0, 0, sg(6));
+    // the arms reaching forward under the water, the hands together in front
     for (const sd of [-1, 1]) {
-      const hip = [0.04, py - 0.005, sd * 0.088];
-      const up = knee && sd > 0;
-      const kn = up ? [0.4, py + 0.24, sd * 0.1] : [0.48, py - 0.02, sd * 0.088];
-      const an = up ? [0.76, py - 0.04, sd * 0.1] : [0.9, py - 0.035, sd * 0.084];
-      BCH_limb(B, 0.085, 0.05, hip, kn, sg(12));
-      // the calf: fuller just below the knee, then down to the ankle
-      const mid = [kn[0] + (an[0] - kn[0]) * 0.3, kn[1] + (an[1] - kn[1]) * 0.3, kn[2]];
-      BCH_limb(B, 0.05, 0.052, kn, mid, sg(12));
-      BCH_limb(B, 0.052, 0.03, mid, an, sg(12));
-      // the foot: flat on the ground for the bent leg, toes up for a straight one
-      if (up) VH_ell(B, W, 0.11, 0.028, 0.042, an[0] + 0.07, an[1] - 0.012, an[2], 0, 0, 0, sg(8));
-      else VH_ell(B, W, 0.036, 0.1, 0.04, an[0] + 0.02, an[1] + 0.06, an[2], 0, 0, 0.3, sg(8));
+      BCH_limb(B, 0.045, 0.036, [0.0, -0.04, sd * 0.17], [0.26, -0.1, sd * 0.24], sg(8));
+      BCH_limb(B, 0.036, 0.026, [0.26, -0.1, sd * 0.24], [0.5, -0.08, sd * 0.1], sg(8));
     }
   });
+  // the strap of a woman's swimsuit across her back (the skin's colour on a man's)
+  tag(2, () => VH_ell(B, W, 0.045, 0.072, 0.192, -0.13, -0.075, 0, 0, 0, 0.1, sg(12)));
+  // wet hair, close over the back and top of the head
+  tag(3, () => VH_ell(B, W, 0.1, 0.112, 0.083, 0.12, 0.14, 0, 0, 0, 0, sg(12)));
   const g = VH_build(B);
   g.setAttribute('part', new THREE.Float32BufferAttribute(part, 1));
   return g;
@@ -271,15 +308,163 @@ function BCH_build() {
         });
     }
   }
+  BCH_buildSea();
+}
+// people in the sea along the beach: some standing waist-deep in the shallows, some swimming slow circles further
+// out; never near a pier or the marina (boats). Each fixed by its place, like the ones on the sand
+function BCH_buildSea() {
+  BCH.wade = BCH_mesh(BCH_figure(Math.PI / 2, 0, false, true));
+  BCH.swim = BCH_mesh(BCH_swimmer());
+  if (Q().env) {
+    // the ring of rippled, broken water round a swimmer
+    const tex = canvasTex(128, 128, (g, w, h) => {
+      const r = g.createRadialGradient(64, 64, 20, 64, 64, 63);
+      r.addColorStop(0, 'rgba(255,255,255,0)');
+      r.addColorStop(0.45, 'rgba(255,255,255,0.55)');
+      r.addColorStop(0.62, 'rgba(255,255,255,0.18)');
+      r.addColorStop(0.8, 'rgba(255,255,255,0.32)');
+      r.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = r;
+      g.fillRect(0, 0, w, h);
+    });
+    BCH.ring = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.8 }),
+      BCH_N() * 2, // (one for each in the sea: swimmers first, then waders)
+    );
+    BCH.ring.count = 0;
+    BCH.ring.frustumCulled = false;
+    BCH.ring.renderOrder = 2;
+    scene.add(BCH.ring);
+  }
+  BCH.sea = [];
+  const clear = (x0, z0, x1, z1) => {
+    for (const p of PIERS)
+      if (p.x0 - 25 < x1 && p.x1 + 25 > x0 && p.z0 - 25 < z1 && p.z1 + 25 > z0) return false;
+    return isWater(x0, z0) && isWater(x1, z1) && isWater(x0, z1) && isWater(x1, z0);
+  };
+  for (let z = LAND.z0 + 40; z < LAND.z1 - 40; z += 13) {
+    const h = W_hash(z * 0.37, 911),
+      c = W_hash(z * 1.31, 77);
+    if (h < 0.42) {
+      const x = LAND.x1 + 2.5 + W_hash(z, 3.3) * 7,
+        zz = z + (W_hash(z, 5.1) - 0.5) * 8;
+      if (clear(x - 1, zz - 1, x + 1, zz + 1))
+        BCH.sea.push({
+          x,
+          z: zz,
+          swim: false,
+          h: (W_hash(zz, x) < 0.6 ? Math.PI : 0) + (W_hash(x, zz) - 0.5) * 1.2,
+          c,
+          ph: h * 40,
+        });
+    } else if (h < 0.72) {
+      const r = 3.5 + W_hash(z, 7.7) * 6,
+        x = LAND.x1 + 9 + r + W_hash(z, 9.9) * 16;
+      if (clear(x - r - 1, z - r - 1, x + r + 1, z + r + 1))
+        BCH.sea.push({ x, z, swim: true, r, w: (0.55 / r) * (W_hash(r, z) < 0.5 ? 1 : -1), c, ph: h * 60 });
+    }
+  }
+  BCH.seaOn = [];
+}
+// pick who's in the sea near you (each second) and set their colours; BCH_seaTick moves them every frame
+function BCH_pickSea(me, out) {
+  BCH.seaOn.length = 0;
+  let nw = 0,
+    ns = 0;
+  if (out && me.x > 600)
+    for (const s of BCH.sea) {
+      if (Math.abs(s.x - me.x) > BCH_R() || Math.abs(s.z - me.z) > BCH_R()) continue;
+      const m = s.swim ? BCH.swim : BCH.wade,
+        i = s.swim ? ns : nw;
+      if (i >= BCH_N()) continue;
+      if (s.swim) ns++;
+      else nw++;
+      s.i = i;
+      BCH.seaOn.push(s);
+      BCH_colour(m, i, s.c);
+    }
+  for (const [m, n] of [
+    [BCH.wade, nw],
+    [BCH.swim, ns],
+  ]) {
+    m.count = n;
+    m.visible = n > 0;
+    for (const a of ['aSkin', 'aSuit', 'aTop', 'aHair']) m.geometry.attributes[a].needsUpdate = true;
+  }
+  BCH.ns = ns;
+  if (BCH.ring) {
+    BCH.ring.count = ns + nw;
+    BCH.ring.visible = ns + nw > 0;
+  }
+}
+// the swimmers go round, rising a little with each stroke (about one every 1.3 s), and the waders sway and turn
+// a little as the swell lifts them
+function BCH_seaTick() {
+  if (!BCH.seaOn.length) return;
+  const t = BCH.clock;
+  for (const s of BCH.seaOn) {
+    let x = s.x,
+      z = s.z,
+      yaw = s.h,
+      y;
+    if (s.swim) {
+      const a = s.ph + t * s.w;
+      x += Math.cos(a) * s.r;
+      z += Math.sin(a) * s.r;
+      // heading along the circle: d/da (cos a, sin a), turned by the sign of w
+      const dx = -Math.sin(a) * Math.sign(s.w),
+        dz = Math.cos(a) * Math.sign(s.w);
+      yaw = Math.atan2(-dz, dx);
+      const st = Math.sin(t * 4.8 + s.ph);
+      y = WATER_Y - 0.03 + 0.045 * Math.max(0, st) - 0.015;
+      BCH_Q.setFromEuler(BCH_E.set(0, yaw, 0.08 * st));
+    } else {
+      y = WATER_Y - 0.08 + 0.025 * Math.sin(t * 0.9 + s.ph);
+      BCH_Q.setFromEuler(
+        BCH_E.set(0, yaw + 0.18 * Math.sin(t * 0.13 + s.ph), 0.02 * Math.sin(t * 0.9 + s.ph)),
+      );
+    }
+    BCH_M.compose(BCH_P.set(x, y, z), BCH_Q, BCH_S);
+    (s.swim ? BCH.swim : BCH.wade).setMatrixAt(s.i, BCH_M);
+    if (BCH.ring) {
+      // the swimmer's ring a little ahead (the bow wave), the wader's close round the body
+      BCH_Q.identity();
+      const k = s.swim ? 1 : 0.62;
+      BCH_M.compose(
+        BCH_P.set(x + Math.cos(yaw) * 0.05 * k, WATER_Y + 0.02, z - Math.sin(yaw) * 0.05 * k),
+        BCH_Q,
+        BCH_V.set(k, 1, k),
+      );
+      BCH.ring.setMatrixAt(s.swim ? s.i : BCH.ns + s.i, BCH_M);
+    }
+  }
+  BCH.wade.instanceMatrix.needsUpdate = true;
+  BCH.swim.instanceMatrix.needsUpdate = true;
+  if (BCH.ring) BCH.ring.instanceMatrix.needsUpdate = true;
+}
+function BCH_colour(m, i, c) {
+  const pick = (a, f) => a[Math.floor(((c * f) % 1) * a.length)];
+  const skin = pick(BCH_SKIN, 7.13),
+    suit = pick(BCH_SUIT, 13.7),
+    woman = (c * 31.3) % 1 < 0.5;
+  BCH_set(m, 'aSkin', i, skin);
+  BCH_set(m, 'aSuit', i, suit);
+  BCH_set(m, 'aTop', i, woman ? suit : skin);
+  BCH_set(m, 'aHair', i, pick(BCH_HAIR, 5.71));
 }
 const BCH_M = new THREE.Matrix4(),
   BCH_Q = new THREE.Quaternion(),
   BCH_P = new THREE.Vector3(),
   BCH_S = new THREE.Vector3(1, 1, 1),
   BCH_Y = new THREE.Vector3(0, 1, 0),
-  BCH_C = new THREE.Color();
+  BCH_C = new THREE.Color(),
+  BCH_E = new THREE.Euler(0, 0, 0, 'YXZ'),
+  BCH_V = new THREE.Vector3();
 function BCH_update(dt) {
   if (STATE !== 'play') return;
+  BCH.clock = (BCH.clock || 0) + dt;
+  if (BCH.built) BCH_seaTick();
   if ((BCH.t -= dt) > 0) return;
   BCH.t = 1;
   if (!BCH.built) BCH_build();
@@ -307,18 +492,13 @@ function BCH_update(dt) {
         BCH_S,
       );
       m.setMatrixAt(i, BCH_M);
-      const c = s.c,
-        pick = (a, f) => a[Math.floor(((c * f) % 1) * a.length)];
-      const skin = pick(BCH_SKIN, 7.13),
-        suit = pick(BCH_SUIT, 13.7),
-        woman = (c * 31.3) % 1 < 0.5;
-      BCH_set(m, 'aSkin', i, skin);
-      BCH_set(m, 'aSuit', i, suit);
-      BCH_set(m, 'aTop', i, woman ? suit : skin);
-      BCH_set(m, 'aHair', i, pick(BCH_HAIR, 5.71));
+      BCH_colour(m, i, s.c);
       if (!s.lounge && nt < BCH_N()) {
         BCH.towel.setMatrixAt(nt, BCH_M);
-        BCH.towel.setColorAt(nt++, BCH_C.setHex(pick(BCH_TOWEL, 3.37)));
+        BCH.towel.setColorAt(
+          nt++,
+          BCH_C.setHex(BCH_TOWEL[Math.floor(((s.c * 3.37) % 1) * BCH_TOWEL.length)]),
+        );
       }
     }
   meshes.forEach((m, k) => {
@@ -331,6 +511,8 @@ function BCH_update(dt) {
   BCH.towel.visible = nt > 0;
   BCH.towel.instanceMatrix.needsUpdate = true;
   if (BCH.towel.instanceColor) BCH.towel.instanceColor.needsUpdate = true;
+  BCH_pickSea(me, out);
+  BCH_seaTick();
 }
 function BCH_set(m, a, i, hex) {
   BCH_C.setHex(hex);

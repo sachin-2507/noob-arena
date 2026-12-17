@@ -367,7 +367,7 @@ const VOX = { last: 0, live: 0 };
 function sfxVoice(kind, fem, dist, pm) {
   if (!AC || !UI_BUS.sfx || AC.state !== 'running') return;
   const fall = dist === undefined ? 1 : clamp(1 - dist / 90, 0, 1) ** 1.5;
-  if (fall < 0.03) return;
+  if (!(fall >= 0.03)) return;
   const now = AC.currentTime;
   // no wall of screaming: a few voices at once, spaced out
   if (VOX.live >= 3 || now - VOX.last < (kind === 'scream' ? 0.3 : 0.12)) return;
@@ -469,7 +469,7 @@ function UI_surface() {
 function sfx(name, dist) {
   if (!AC) return;
   const fall = dist === undefined ? 1 : clamp(1 - dist / 120, 0, 1) ** 1.5;
-  if (fall <= 0) return;
+  if (!(fall > 0)) return; // (and a distance that came out NaN: a sound dropped, not the whole frame)
   const t = AC.currentTime;
   switch (name) {
     case 'horn': {

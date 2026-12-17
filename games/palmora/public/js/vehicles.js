@@ -2755,6 +2755,7 @@ class Vehicle {
     if (this.rotorDisc) this.rotorDisc.material.dispose();
     if (this.blur) this.blur.material.dispose();
     VH_dropRider(this);
+    if (this.pass) GC_pass(this); // (a crew car's passenger: fort.js)
     VH_undent(this);
   }
   damage(n) {

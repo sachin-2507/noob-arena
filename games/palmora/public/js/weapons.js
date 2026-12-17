@@ -2912,6 +2912,7 @@ function updateWeapons(dt) {
   FORT_update(dt);
   GANG_update(dt);
   MUG_update(dt);
+  GC_update(dt);
   TANK_update(dt);
   PICK_update(dt);
   WPN_scopeTick();

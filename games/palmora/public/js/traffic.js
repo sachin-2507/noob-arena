@@ -989,12 +989,16 @@ function driveCop(v, dt, t, P) {
     return;
   }
   v.officerOut = false;
-  const seenNow = WANTED.seen || WANTED.lose < 1.2;
-  if (WANTED.lkx === undefined) TR_witness();
+  // (a Dock Vipers crew car drives the same way, on what its own crew has seen of you: fort.js GC)
+  const crew = !!ai.crew,
+    seenNow = crew ? ai.seen : WANTED.seen || WANTED.lose < 1.2;
+  if (!crew && WANTED.lkx === undefined) TR_witness();
+  const lkx = crew ? ai.lkx : WANTED.lkx,
+    lkz = crew ? ai.lkz : WANTED.lkz;
   const dist = Math.hypot(P.x - v.pos.x, P.z - v.pos.z);
   // lost you: drive to where you were last seen, then cruise around looking
   if (!seenNow) {
-    const gd = Math.hypot(WANTED.lkx - v.pos.x, WANTED.lkz - v.pos.z);
+    const gd = Math.hypot(lkx - v.pos.x, lkz - v.pos.z);
     if (gd < 25 || ai.search) {
       if (!ai.search) {
         ai.search = true;
@@ -1011,8 +1015,8 @@ function driveCop(v, dt, t, P) {
     ai.path = null;
     TR_showSig(v, 0, t);
   }
-  const gx = seenNow ? P.x : WANTED.lkx,
-    gz = seenNow ? P.z : WANTED.lkz;
+  const gx = seenNow ? P.x : lkx,
+    gz = seenNow ? P.z : lkz;
   // where to aim: chase, cut off ahead, or take a slot around a slow car to box it in
   const psp = Math.hypot(P.vx || 0, P.vz || 0);
   let ax = gx,
@@ -1159,7 +1163,7 @@ function driveCop(v, dt, t, P) {
       ai.revN = (ai.revN || 0) + 1;
       ai.path = null;
       // it cannot get any nearer you on foot: the crew goes in on foot from here
-      if (P.onFoot && seenNow && dist < 45 && ai.revN >= 2) TR_crewOut(v);
+      if (P.onFoot && seenNow && dist < 45 && ai.revN >= 2) (crew ? GC_out : TR_crewOut)(v);
     }
     return;
   }
@@ -1186,7 +1190,7 @@ function driveCop(v, dt, t, P) {
   // you are on foot close by: they stop and an officer gets out
   if ((P.onFoot && seenNow && dist < 18 && v.speed < 1.5 && ai.los) || ai.footT > 3) {
     ai.footT = 0;
-    TR_crewOut(v);
+    (crew ? GC_out : TR_crewOut)(v);
   }
 }
 // out of the car on foot: one or two officers, or the squad from the back of an army truck (fort.js)
@@ -1929,7 +1933,7 @@ function updateTraffic(dt, t, fx, fz, P) {
         (far > 320 * 320 || (far > 230 * 230 && !TR_inView(v.pos.x, v.pos.z, 0.2)))) ||
       (ai.mode === 'leave' && far > 200 * 200 && !ai.out) ||
       (v.dead && far > 150 * 150) ||
-      (ai.mode === 'chase' && far > 360 * 360 && !ai.out) ||
+      ((ai.mode === 'chase' || ai.mode === 'crew') && far > 360 * 360 && !ai.out) ||
       (hopeless && (unseen || far > 160 * 160) && !ai.out && !v.vig)
     ) {
       v.remove();
@@ -1941,7 +1945,7 @@ function updateTraffic(dt, t, fx, fz, P) {
       continue;
     }
     if (ai.mode === 'medic' || ai.mode === 'fire') EMS_drive(v, dt, t, ai.mode === 'medic' ? AMB : FTK);
-    else if (ai.mode === 'chase' && WANTED.level > 0) driveCop(v, dt, t, P);
+    else if ((ai.mode === 'chase' && WANTED.level > 0) || ai.mode === 'crew') driveCop(v, dt, t, P);
     else {
       if (ai.mode === 'chase') TR_copLeave(v);
       if (ai.out > 0) {

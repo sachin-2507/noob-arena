@@ -1906,7 +1906,9 @@ function GANG_update(dt) {
       for (const p of s.members) GANG_remove(p);
       s.members.length = 0;
       s.filled = false;
+      if (s.car) s.gone = true; // (a car crew's spot: they were all it had)
     } else if (
+      !s.car &&
       !s.filled &&
       !spawned &&
       d < 170 &&
@@ -1921,6 +1923,7 @@ function GANG_update(dt) {
       if (s.members.length >= s.n) s.filled = true;
     }
   }
+  if (GANG.spots.some((s) => s.gone)) GANG.spots = GANG.spots.filter((s) => !s.gone);
 }
 
 /* ---- street muggings: now and then, out in the city, someone is held up on the pavement in front of you. A man
@@ -2127,4 +2130,231 @@ function MUG_end() {
   MUG.mark = null;
   MUG.p = MUG.v = null;
   MUG.ph = '';
+}
+
+/* ---- the crew's wheels: when the Dock Vipers are up in arms and you are getting away (driving off, or out of
+   their sight down the street), they send a car after you. A dark teal saloon or a muscle car with two of them in
+   it comes looking for you, chases you through the streets the way the police do (on what they can see of you),
+   and the one in the passenger seat leans out of the window and shoots. Stop near it on foot and they get out and
+   come at you; wreck it, or get well away from it for long enough, and that is the end of it ---- */
+const GC = { v: null, s: null, cool: 15, lostT: 0, fireT: 1.5, burst: 0 };
+const GC_CARS = ['stallion', 'venturo', 'coaster'];
+const GC_P = new V3();
+function GC_update(dt) {
+  if (STATE !== 'play') return;
+  const v = GC.v;
+  if (!v) {
+    if ((GC.cool -= dt) > 0 || !GANG.spots || PL.indoor || MS.cur || PL.state === 'dead') return;
+    const me = playerXYZ();
+    let s = null;
+    for (const q of GANG.spots)
+      if (q.hostile > 0 && !q.car && Math.hypot(me.x - q.x, me.z - q.z) < 260) s = q;
+    if (!s || (!PL.veh && Math.hypot(me.x - s.x, me.z - s.z) < 45)) return;
+    GC.cool = 4; // (no road clear to come from just now: try again shortly)
+    GC_spawn(s, me);
+    return;
+  }
+  const A = v.ai,
+    me = playerXYZ(),
+    d = Math.hypot(me.x - v.pos.x, me.z - v.pos.z);
+  if (!VEHICLES.includes(v) || v.dead || v.driver !== 'ai' || A.mode !== 'crew') {
+    // wrecked, or the car taken off them (the passenger gets out and has a go at you)
+    if (VEHICLES.includes(v) && !v.dead && v.driver !== 'ai' && v.pass) GC_out(v, true);
+    if (v.pass) GC_pass(v);
+    if (v.ai && v.ai.mode === 'crew') v.ai.mode = 'traffic'; // (no longer theirs: no teal blip on the map)
+    return GC_end(rand(60, 110));
+  }
+  // what the crew can see of you, a few times a second
+  if ((GC.seeT = (GC.seeT || 0) - dt) <= 0) {
+    GC.seeT = 0.3;
+    A.seen =
+      d < 95 &&
+      PL.state !== 'dead' &&
+      !PL.indoor &&
+      segBlock(v.pos.x, v.pos.y + 1.3, v.pos.z, me.x, me.y + 1.2, me.z) >= 1;
+  }
+  if (A.seen) {
+    A.lkx = me.x;
+    A.lkz = me.z;
+    GC.lostT = 0;
+  } else GC.lostT += dt;
+  // given up: you got away, went indoors or went down
+  if (GC.lostT > 28 || d > 330 || PL.indoor || PL.state === 'dead') {
+    TR_copLeave(v);
+    return GC_end(rand(70, 130));
+  }
+  // the drive-by, in short bursts: the passenger out of their window when you are on the right, the driver one-
+  // handed out of theirs when you are on the left (nobody shoots back over their shoulder)
+  const b = wrapA(Math.atan2(me.x - v.pos.x, me.z - v.pos.z) - v.h),
+    phR = b + Math.PI / 2,
+    phL = b - Math.PI / 2,
+    can = A.seen && d < 32 && !PL.indoor,
+    who = !can
+      ? null
+      : v.pass && phR > -1.3 && phR < 1.9
+        ? v.pass
+        : v.rider && phL > -1.9 && phL < 1.3
+          ? v.rider
+          : null;
+  GC_arm(v.pass, who === v.pass ? phR : null, false, me);
+  GC_arm(v.rider, who && who === v.rider ? phL : null, true, me);
+  if (!who) {
+    if (GC.fireT < 0.6) GC.fireT = 0.6; // (a moment to bring it up again)
+    return;
+  }
+  if ((GC.fireT -= dt) <= 0) {
+    GC.burst = GC.burst > 0 ? GC.burst - 1 : randi(2, 4);
+    GC.fireT = GC.burst > 0 ? 0.17 : rand(1.1, 2);
+    who.gcGun.updateWorldMatrix(true, false);
+    COP_v.set(0, 0.084, 0.16).applyMatrix4(who.gcGun.matrixWorld);
+    COP_shoot(COP_v.x, COP_v.y, COP_v.z, COP_chance(d * 1.25, 0.2), 6, 'Shot in a drive-by');
+    WPN_alarm(null, v.pos.x, v.pos.z, true);
+  }
+}
+// one of them with a pistol out of their window at you (phi: where you are from straight out of that side), or
+// back to sitting (the driver's hand back on the wheel)
+const GC_DN = new V3(0, -1, 0),
+  GC_Q = new THREE.Quaternion();
+function GC_arm(P, phi, left, me) {
+  if (!P) return;
+  const A = left ? P.armL : P.armR;
+  if (phi === null) {
+    if (!P.gcAim) return;
+    P.gcAim = false;
+    P.gcGun.visible = false;
+    A.g.rotation.copy(P.gcRest.g);
+    A.elbow.rotation.copy(P.gcRest.e);
+    P.spine.rotation.y = P.spine.rotation.z = 0;
+    P.root.position.y = P.gcRest.y;
+    return;
+  }
+  if (!P.gcGun) {
+    if (!COP_G.geo) COP_G.geo = WPN_model('pistol').geometry;
+    const m = new THREE.Mesh(COP_G.geo, WPN_MAT);
+    m.position.set(0, -RIG.fo - 0.05, 0.004);
+    m.rotation.x = Math.PI / 2;
+    A.elbow.add(m);
+    P.gcGun = m;
+    P.gcRest = { g: A.g.rotation.clone(), e: A.elbow.rotation.clone(), y: P.root.position.y };
+  }
+  P.gcAim = true;
+  P.gcGun.visible = true;
+  // sat up off the seat, turned into it a little at the waist and leaning over to the window (further out to
+  // shoot forward or back, the shoulder in the window then), the arm straight at you from there
+  const sp = clamp(phi, -1.1, 1.1) * 0.3,
+    lean = 0.16 + 0.35 * clamp(Math.abs(phi) - 0.5, 0, 1);
+  P.root.position.y = P.gcRest.y + 0.14;
+  P.spine.rotation.y = sp;
+  P.spine.rotation.z = left ? -lean : lean;
+  A.elbow.rotation.set(-0.08, 0, 0);
+  // (worked out in the shoulder's own frame, so it holds whatever the seat, the lean and the car are doing; the
+  // pistol ends up held on its side across a window, as it so often is)
+  const par = A.g.parent;
+  par.updateWorldMatrix(true, false);
+  A.g.getWorldPosition(GC_P);
+  GC_P.set(me.x - GC_P.x, me.y + (PL.veh ? 0.9 : 1.1) - GC_P.y, me.z - GC_P.z).normalize();
+  GC_P.applyQuaternion(par.getWorldQuaternion(GC_Q).invert());
+  A.g.quaternion.setFromUnitVectors(GC_DN, GC_P);
+}
+// a car out of sight on the roads round you, coming your way
+function GC_spawn(s, me) {
+  const c = spawnTrafficCar(me.x, me.z, { id: pick(GC_CARS), min: 100, max: 210, mode: 'crew' });
+  if (!c) return;
+  const seed = c.uid * 3.7 + 11;
+  if (c.paint) c.paint.color.setHex(W_hash(seed, 1) < 0.5 ? 0x0e5c57 : 0x14211f);
+  c.driverLook = GANG_look(seed);
+  VH_dropRider(c); // (sat in it already as an ordinary driver)
+  const A = c.ai;
+  A.crew = true;
+  A.cruise = 27;
+  A.path = null;
+  A.repath = 0;
+  A.out = 0;
+  A.losT = 0;
+  A.los = false;
+  A.role = 2; // alongside you when you slow down, on your left: you are on the shooter's side
+  A.uidSide = -4.2;
+  A.seen = false;
+  A.lkx = me.x;
+  A.lkz = me.z;
+  // the passenger, sat beside the driver
+  const P = makePerson(GANG_look(seed + 5));
+  P.root.position.set(-c.seat.x, c.seat.y, c.seat.z);
+  for (let k = 0; k < 4; k++) animPerson(P, 0.5, 'drive', 0);
+  GC_sit(P);
+  c.vis.add(P.root);
+  c.pass = P;
+  GC.v = c;
+  GC.s = s;
+  GC.lostT = 0;
+  GC.fireT = 1.5;
+  GC.burst = 0;
+}
+// hands in the lap
+function GC_sit(P) {
+  P.armR.g.rotation.set(-0.55, 0, 0.12);
+  P.armR.elbow.rotation.set(-0.9, 0, 0);
+  P.armL.g.rotation.set(-0.55, 0, -0.12);
+  P.armL.elbow.rotation.set(-0.9, 0, 0);
+  P.spine.rotation.y = 0;
+}
+function GC_pass(v) {
+  v.vis.remove(v.pass.root);
+  disposePerson(v.pass);
+  v.pass = null;
+}
+function GC_end(cool) {
+  GC.v = GC.s = null;
+  GC.cool = cool;
+}
+// out of the car and at you: both of them, or the passenger alone (the car taken off them). They are crew like
+// those on a corner, with the car where they got out as theirs
+function GC_out(v, passOnly) {
+  const s = {
+    x: v.pos.x,
+    z: v.pos.z,
+    n: 2,
+    members: [],
+    hostile: 30,
+    warn: 0,
+    said: true,
+    filled: true,
+    car: true,
+  };
+  GANG.spots.push(s);
+  const rx = Math.cos(v.h),
+    rz = -Math.sin(v.h),
+    off = (v.def.wid || 1.9) / 2 + 0.6;
+  for (const side of passOnly ? [-1] : [1, -1]) {
+    // the driver out of the left door, the passenger out of the right
+    const x = v.pos.x + rx * off * side + Math.sin(v.h) * 0.3,
+      z = v.pos.z + rz * off * side + Math.cos(v.h) * 0.3;
+    GANG_spawn(s, s.members.length);
+    const p = s.members[s.members.length - 1];
+    if (side < 0 && v.pass) {
+      // the one who was sat there (the same face)
+      PED_GROUP.remove(p.P.root);
+      disposePerson(p.P);
+      p.P = makePerson(GANG_look(v.uid * 3.7 + 11 + 5));
+      PED_GROUP.add(p.P.root);
+    } else if (side > 0 && v.driverLook) {
+      PED_GROUP.remove(p.P.root);
+      disposePerson(p.P);
+      p.P = makePerson(v.driverLook);
+      PED_GROUP.add(p.P.root);
+    }
+    p.x = p.hx = x;
+    p.z = p.hz = z;
+    p.y = groundAt(x, z, v.pos.y + 1);
+    p.h = v.h + side * 1.57;
+    p.P.root.position.set(p.x, p.y, p.z);
+  }
+  if (v.pass) GC_pass(v);
+  if (passOnly) return;
+  v.driver = null;
+  v.ctl.thr = 0;
+  v.ctl.brk = 1;
+  v.ai.mode = 'traffic';
+  GC_end(rand(60, 110));
+  GANG_say(s, 'mad');
 }

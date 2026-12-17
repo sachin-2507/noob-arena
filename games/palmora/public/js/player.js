@@ -559,7 +559,8 @@ function updatePlayer(dt, t) {
     CAM.mode = (CAM.mode + 1) % 4;
     toast('🎥 ' + PLR_CAM_NAMES[CAM.mode], 900);
   }
-  if (IN.pressed.radio && WPN.cur && PL.state === 'foot') WPN_reload();
+  if (IN.pressed.radio && WPN.cur === 'charge' && PL.state === 'foot') CHG_det();
+  else if (IN.pressed.radio && WPN.cur && PL.state === 'foot') WPN_reload();
   else if (IN.pressed.radio) {
     SET.radio = (SET.radio + 1) % STATIONS.length;
     saveSettings();

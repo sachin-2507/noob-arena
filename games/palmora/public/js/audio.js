@@ -587,6 +587,20 @@ function sfx(name, dist) {
       burst('bandpass', 700, 0.22, 0.16, 0, 0, 1.4, 1500); // the arm's swing
       tone('triangle', 2600, 1800, 0.18, 0.05, t + 0.03); // the lever springing off
       break;
+    // a remote charge: the receiver arming (two short beeps); stuck down (a soft slap and a beep); the
+    // detonator pressed (its click and the receivers answering)
+    case 'chgarm':
+      tone('square', 2900, 2900, 0.045, 0.035);
+      tone('square', 2900, 2900, 0.045, 0.035, t + 0.09);
+      break;
+    case 'chgstick':
+      burst('lowpass', 900, 0.05, 0.22 * fall, 0, 0, 1.2);
+      tone('square', 3300, 3300, 0.05, 0.03 * fall, t + 0.06);
+      break;
+    case 'chgdet':
+      burst('highpass', 2800, 0.015, 0.2);
+      for (let i = 0; i < 3; i++) tone('square', 3600, 3600, 0.04, 0.03, t + 0.05 + i * 0.07);
+      break;
     case 'clink':
       tone('triangle', rand(1700, 2300), rand(900, 1200), 0.09, 0.14 * fall);
       burst('bandpass', rand(2500, 3400), 0.04, 0.16 * fall, 0, 0, 2);

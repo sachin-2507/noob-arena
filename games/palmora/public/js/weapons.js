@@ -239,6 +239,28 @@ const WPN_DEFS = {
     kick: 0,
     snd: 'lighter',
   },
+  // a block of plastic explosive with a radio receiver and a blasting cap taped to it: thrown, it sticks to
+  // whatever it lands on (a wall, the street, a car's roof or door, and then goes where the car goes) and goes
+  // off when you press the detonator: R (the controller's d-pad up) with the charges in hand, or BOOM on a phone
+  charge: {
+    name: 'Remote charges',
+    short: 'Charges',
+    ammoName: 'Remote charges',
+    blurb: 'Plastic explosive with a radio detonator · sticks to walls and cars · goes off when you say',
+    price: 2400,
+    thrown: true,
+    sticky: true,
+    mag: 1,
+    give: 3,
+    rate: 0.8,
+    range: 30,
+    reload: 0,
+    box: 3,
+    boxPrice: 1800,
+    max: 8,
+    kick: 0,
+    snd: 'chgarm',
+  },
   bat: {
     name: 'Baseball bat',
     short: 'Bat',
@@ -410,6 +432,23 @@ function WPN_model(id) {
     R(WPN_CYL, 0.026, 0.026, 0.016, 0, 0.068, 0, steel, UP); // fuse head
     B(0.008, 0.094, 0.014, 0.035, 0.022, 0, steel, 0); // the lever (spoon)
     B(0.004, 0.022, 0.022, -0.017, 0.08, 0, 0xb0b3b5); // the pull ring
+  } else if (id === 'charge') {
+    const od = 0x4f5636,
+      tape = 0x8e9294;
+    // an M112 demolition block to its real size (28 x 5 x 3.8 cm) in its olive film wrapper with the yellow
+    // lettering along it; two turns of grey tape holding the receiver on top (its red light and its whip
+    // antenna); the blasting cap pushed into one end, its two leads running up to the receiver
+    B(0.051, 0.038, 0.279, 0, 0, 0, od);
+    for (const x of [-0.012, -0.004, 0.004]) B(0.0028, 0.0015, 0.12, x, 0.0192, -0.055, 0x7e7442); // its print
+    B(0.0515, 0.039, 0.004, 0, 0, 0.13, 0x3c4229); // the seam of the wrapper at the end
+    B(0.04, 0.026, 0.07, 0, 0.032, 0.065, 0x1d1f21); // the receiver
+    for (const z of [0.03, 0.1]) B(0.055, 0.069, 0.024, 0, 0.0125, z, tape);
+    B(0.008, 0.004, 0.008, 0.01, 0.0455, 0.065, 0xd21c14); // its light
+    B(0.006, 0.003, 0.006, -0.01, 0.0455, 0.065, 0x2a2c2e); // the arming switch
+    R(WPN_CYL, 0.004, 0.004, 0.13, -0.012, 0.11, 0.045, 0x16181a, UP); // the antenna
+    R(WPN_CYL, 0.0075, 0.0075, 0.05, 0, 0.004, -0.152, 0xb8bcc0); // the blasting cap
+    B(0.003, 0.003, 0.18, 0.005, 0.0205, -0.06, 0xc0281e); // its leads, along the top to the receiver
+    B(0.003, 0.003, 0.18, -0.004, 0.0205, -0.06, 0xd8c23a);
   } else if (id === 'molotov') {
     const glass = 0x5f7536,
       rag = 0xd8ccae;
@@ -615,6 +654,7 @@ const WPN_MUZZLE = {
   grenade: [0, 0],
   smoke: [0, 0],
   molotov: [0, 0],
+  charge: [0, 0],
   bat: [0, 0.7],
   knife: [0, 0.22],
 };
@@ -1264,7 +1304,7 @@ function NADE_get(kind) {
   const geo = NADE_GEO[kind] || (NADE_GEO[kind] = WPN_model(kind).geometry);
   let g = NADES.find((n) => !n.on);
   if (!g) {
-    if (NADES.length >= 10) return null; // (smoke canisters lie burning for most of a minute)
+    if (NADES.length >= 14) return null; // (smoke canisters lie burning for most of a minute; charges wait)
     const m = new THREE.Mesh(geo, WPN_MAT);
     m.castShadow = true;
     scene.add(m);
@@ -1341,7 +1381,12 @@ function NADE_release() {
     vx: WPN_v.x + PL.vx * 0.5,
     vy: WPN_v.y,
     vz: WPN_v.z + PL.vz * 0.5,
-    fuse: id === 'molotov' ? 99 : id === 'smoke' ? 1.6 : NADE_FUSE,
+    fuse: id === 'molotov' ? 99 : id === 'smoke' ? 1.6 : id === 'charge' ? 1e9 : NADE_FUSE,
+    stuck: false,
+    veh: null,
+    hitV: null,
+    hitW: null,
+    blink: 0,
     smk: -1,
     acc: 0,
     hissT: 0,
@@ -1351,7 +1396,9 @@ function NADE_release() {
     spin: rand(8, 14),
   });
   g.m.position.set(g.x, g.y, g.z);
+  g.m.rotation.set(0, PL.h, 0, 'YXZ');
   g.m.visible = true;
+  if (g.led) g.led.visible = false;
   sfx('throw');
   WPN_hud(true);
 }
@@ -1386,6 +1433,8 @@ function NADE_step(g, h) {
       bz = segBlock(g.x, ny, g.z, g.x, ny, nz) < 1 || step(g.x, nz);
     if (bx || !bz) g.vx *= -0.42;
     if (bz || !bx) g.vz *= -0.42;
+    // (the way the wall faces, for a charge that sticks to it)
+    g.hitW = bx || !bz ? [Math.sign(g.vx) || 1, 0] : [0, Math.sign(g.vz) || 1];
     hit = Math.hypot(g.vx, g.vz) * 2;
     nx = g.x;
     nz = g.z;
@@ -1398,12 +1447,14 @@ function NADE_step(g, h) {
     const roof = v.pos.y + v.def.hgt * 0.92;
     if (g.y >= roof - 0.06) {
       hit = Math.abs(g.vy);
+      g.hitV = v;
       ny = roof + NADE_R;
       g.vy = g.vy < -1.2 ? -g.vy * 0.3 : 0;
       g.vx *= 0.6;
       g.vz *= 0.6;
     } else {
       hit = Math.hypot(g.vx, g.vz);
+      g.hitV = v;
       g.vx = -g.vx * 0.22 + (v.vel ? v.vel.x : 0); // a door panel soaks up most of it
       g.vz = -g.vz * 0.22 + (v.vel ? v.vel.z : 0);
       nx = g.x;
@@ -1440,9 +1491,18 @@ function NADE_update(dt) {
   for (const g of NADES) {
     if (!g.on) continue;
     g.fuse -= dt;
+    if (g.kind === 'charge' && CHG_tick(g, dt)) continue;
     if (!g.rest) {
       const steps = Math.min(8, Math.ceil((Math.hypot(g.vx, g.vy, g.vz) * dt) / 0.2) || 1);
-      for (let i = 0; i < steps; i++) NADE_step(g, dt / steps);
+      for (let i = 0; i < steps; i++) {
+        NADE_step(g, dt / steps);
+        // a charge sticks to the first thing it touches (in the sea it just sinks)
+        if (g.kind === 'charge' && g.touch && !g.wet) {
+          CHG_stick(g);
+          break;
+        }
+      }
+      if (g.stuck) continue;
       g.m.rotation.x += g.spin * dt;
       g.m.rotation.z += g.spin * 0.4 * dt;
       g.spin *= Math.exp(-dt * (g.y - groundAt(g.x, g.z, g.y + 0.3) < 0.1 ? 3 : 0.2));
@@ -1537,7 +1597,146 @@ function NADE_boom(g) {
     WPN_alarm(null, x, z);
     return;
   }
+  if (g.kind === 'charge') {
+    // a pound and a quarter of plastic explosive: a bigger blast than a grenade's, and whatever it is stuck to
+    // takes the whole of it (enough to wreck any car, and to badly hurt a tank: two finish one)
+    const v = g.veh;
+    g.veh = null;
+    if (v && !v.dead && VEHICLES.includes(v)) {
+      if (v.def.tank) v.damage(460);
+      else v.damage(1e4);
+    }
+    return NADE_blast(x, y, z, 10.5, 0.85, 'Caught in a charge going off');
+  }
   NADE_blast(x, y, z, NADE_REACH, 0.55, 'Caught in a grenade blast');
+}
+/* ---- remote charges: one sticks where it first touches, lying flat on the street or a roof, standing against
+   a wall or a car's door, and rides along with a car it is on; the light on its receiver blinks. The
+   detonator sets every one off, nearest first, a moment apart ---- */
+const CHG = { told: false, padPrev: false };
+const CHG_LED_GEO = new THREE.BoxGeometry(0.012, 0.005, 0.012),
+  CHG_LED_MAT = new THREE.MeshBasicMaterial({ color: 0xff3020 });
+function CHG_stick(g) {
+  const v = g.hitV,
+    m = g.m;
+  g.stuck = g.rest = true;
+  g.vx = g.vy = g.vz = 0;
+  g.rx = g.rz = 0;
+  g.lh = rand(-0.4, 0.4);
+  if (v) {
+    // on a car: where on it in its own space, flush with the roof, a door, the nose or the tail
+    const s = Math.sin(v.h),
+      c = Math.cos(v.h),
+      ox = g.x - v.pos.x,
+      oz = g.z - v.pos.z,
+      hw = v.def.wid / 2,
+      hl = v.def.len / 2,
+      roof = v.def.hgt * 0.92;
+    let lx = ox * c - oz * s,
+      lz = ox * s + oz * c,
+      ly = g.y - v.pos.y;
+    if (ly >= roof - 0.1) ly = roof + 0.019;
+    else if (Math.abs(lx) / hw > Math.abs(lz) / hl) {
+      lx = Math.sign(lx) * (hw + 0.02);
+      g.rz = lx > 0 ? -Math.PI / 2 : Math.PI / 2;
+      g.lh = 0;
+      ly = clamp(ly, 0.35, roof - 0.15);
+    } else {
+      lz = Math.sign(lz) * (hl + 0.02);
+      g.rx = lz > 0 ? Math.PI / 2 : -Math.PI / 2;
+      g.lh = 0;
+      ly = clamp(ly, 0.35, roof - 0.15);
+    }
+    Object.assign(g, { veh: v, lx, ly, lz });
+    CHG_follow(g);
+  } else if (g.hitW && g.y - groundAt(g.x, g.z, g.y + 0.3) > 0.12) {
+    // on a wall: up against it, standing on end, the receiver facing out
+    const [nx, nz] = g.hitW;
+    for (let i = 0; i < 10; i++) {
+      const tx = g.x - nx * 0.03,
+        tz = g.z - nz * 0.03;
+      if (segBlock(g.x, g.y, g.z, tx, g.y, tz) < 1) break;
+      g.x = tx;
+      g.z = tz;
+    }
+    m.rotation.set(Math.PI / 2, Math.atan2(nx, nz), 0, 'YXZ');
+  } else {
+    // on the ground: lying flat
+    g.y = groundAt(g.x, g.z, g.y + 0.3) + 0.019;
+    m.rotation.set(0, m.rotation.y + g.lh, 0, 'YXZ');
+  }
+  m.position.set(g.x, g.y, g.z);
+  if (!g.led) {
+    g.led = new THREE.Mesh(CHG_LED_GEO, CHG_LED_MAT);
+    g.led.position.set(0.01, 0.047, 0.065);
+    m.add(g.led);
+  }
+  g.led.visible = true;
+  g.blink = 0;
+  sfx('chgstick', Math.hypot(g.x - PL.x, g.z - PL.z));
+  if (!CHG.told && SET.help) {
+    CHG.told = true;
+    toast(
+      MOBILE || IN.mode === 'touch'
+        ? 'Charge set. BOOM sets off every charge you have placed.'
+        : IN.mode === 'pad'
+          ? 'Charge set. D-pad up (with the charges in hand) sets them all off.'
+          : 'Charge set. R (with the charges in hand) sets them all off.',
+      4200,
+    );
+  }
+}
+// where a charge on a car is now (it turns and moves with it)
+function CHG_follow(g) {
+  const v = g.veh,
+    s = Math.sin(v.h),
+    c = Math.cos(v.h);
+  g.x = v.pos.x + g.lx * c + g.lz * s;
+  g.z = v.pos.z - g.lx * s + g.lz * c;
+  g.y = v.pos.y + g.ly;
+  g.m.rotation.set(g.rx, v.h + g.lh, g.rz, 'YXZ');
+}
+// a stuck charge, each frame: riding along, blinking; true when it needs nothing more this frame
+function CHG_tick(g, dt) {
+  if (!g.stuck) return false;
+  if (g.veh) {
+    // the car taken away (out of sight and cleared from the street): it goes with it
+    if (!VEHICLES.includes(g.veh)) {
+      g.veh = null;
+      g.on = g.m.visible = false;
+      return true;
+    }
+    CHG_follow(g);
+    g.m.position.set(g.x, g.y, g.z);
+  }
+  // a short blink once a second; quick once the detonator has been pressed
+  g.blink += dt;
+  g.led.visible = g.fuse < 1e8 ? g.blink % 0.12 < 0.06 : g.blink % 1 < 0.1;
+  if (g.fuse <= 0) NADE_boom(g);
+  return true;
+}
+// charges out and waiting (placed, or on their way)
+function CHG_live() {
+  let n = 0;
+  for (const g of NADES) if (g.on && g.kind === 'charge' && g.fuse > 1e8) n++;
+  return n;
+}
+// the detonator: every charge out goes off, nearest first, a beat apart
+function CHG_det() {
+  const L = NADES.filter((g) => g.on && g.kind === 'charge' && g.fuse > 1e8);
+  if (!L.length) return false;
+  const me = playerXYZ();
+  L.sort((a, b) => d2(a.x, a.z, me.x, me.z) - d2(b.x, b.z, me.x, me.z));
+  L.forEach((g, i) => (g.fuse = 0.3 + i * 0.14));
+  sfx('chgdet');
+  return true;
+}
+// the detonator's buttons: R (or the controller's d-pad up) with the charges in hand; BOOM on a touch screen,
+// whatever is in your hands or whatever you are driving
+function CHG_input() {
+  const n = CHG_live();
+  $('touch').classList.toggle('det', n > 0 && STATE === 'play');
+  if (n && IN.pressed.det && !IN.blocked) CHG_det();
 }
 /* a blast: reach R metres, k the size of the fireball. Grenades (8 m) and tank shells (11 m) */
 // ai: set off by the army or the police, not you: no crime of yours
@@ -3489,7 +3688,11 @@ function WPN_hud(force) {
   if (!el) return;
   const id = WPN.cur,
     owned = S.guns && S.guns.length;
-  const key = !owned ? '' : id ? id + WPN.mag[id] + '/' + WPN_ammo(id) + (WPN.reloadT > 0) : 'fist';
+  const key = !owned
+    ? ''
+    : id
+      ? id + WPN.mag[id] + '/' + WPN_ammo(id) + (WPN.reloadT > 0) + (id === 'charge' ? CHG_live() : '')
+      : 'fist';
   if (!force && key === WPN_hudKey) return;
   WPN_hudKey = key;
   el.hidden = !owned;
@@ -3507,9 +3710,10 @@ function WPN_hud(force) {
             : 'FIRE';
   if (!id) el.innerHTML = `${UI_icon('fist')}<span class="nm">Hands</span>`;
   else if (WPN_DEFS[id].melee) el.innerHTML = `${UI_icon(id)}<span class="nm">${WPN_DEFS[id].short}</span>`;
-  else if (WPN_DEFS[id].thrown)
-    el.innerHTML = `${UI_icon(id)}<span class="am"><b>×${WPN_ammo(id)}</b></span>`;
-  else {
+  else if (WPN_DEFS[id].thrown) {
+    const set = id === 'charge' ? CHG_live() : 0;
+    el.innerHTML = `${UI_icon(id)}<span class="am"><b>×${WPN_ammo(id)}</b>${set ? `<small>${set} set</small>` : ''}</span>`;
+  } else {
     const left = WPN_ammo(id) - WPN.mag[id];
     el.innerHTML = `${UI_icon(id)}<span class="am"><b>${WPN.reloadT > 0 ? '··' : WPN.mag[id]}</b><small>${Math.max(0, left)}</small></span>`;
   }
@@ -3555,6 +3759,7 @@ function updateWeapons(dt) {
   FLM_tick(dt);
   WPN_tracers(dt);
   WPN_crosshair(dt);
+  CHG_input();
   NADE_update(dt);
   FIRE_update(dt);
   GAS_update(dt);

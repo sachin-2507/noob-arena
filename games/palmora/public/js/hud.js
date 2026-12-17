@@ -75,6 +75,10 @@ const UI_ICONS = {
   // a smoke canister with its cloud rising off the top
   smoke:
     'M9 10h6v10a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zM10 8h4v2h-4zM14 8.6l2.6 1.4M9 13.5h6M8 6a2.4 2.4 0 0 1 4.3-1.6A2.2 2.2 0 0 1 16.4 6',
+  // a block of plastic explosive with the receiver taped on top and its antenna
+  charge: 'M3 12.5h18v5H3zM9 10h6v2.5H9zM13.5 10V4.5M7.5 12v5.5M16.5 12v5.5M11 11.2h1',
+  // the detonator: a box held in the hand, its antenna and the big button
+  det: 'M8 9h8v12H8zM14 9V3M12 13a2 2 0 1 1 0 4a2 2 0 1 1 0-4z',
   // a bottle with a rag in its neck, and the flame on it
   molotov:
     'M10 9.5V7h4v2.5l1.5 2.5V20a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-8zM10.5 7V5.5h3V7M12 5.5c-1.4-1-1-2.6 0-3.5.3 1 1.4 1.4 1.4 2.6M9 14h6',

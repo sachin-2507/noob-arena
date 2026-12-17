@@ -1645,6 +1645,14 @@ body.UI_down #prompt {
 #touch:not(.flares) .tb.flare {
   display: none !important;
 }
+/* the detonator: while remote charges are set */
+#touch:not(.det) .tb.det {
+  display: none !important;
+}
+.tb.det {
+  border-color: rgba(255, 90, 70, 0.9);
+  background: rgba(130, 18, 10, 0.62);
+}
 .tb.flare {
   border-color: rgba(255, 210, 120, 0.7);
   background: rgba(110, 70, 10, 0.5);

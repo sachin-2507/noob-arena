@@ -532,7 +532,7 @@ function buildFort() {
       L = zf - zb,
       cg = gbAt('container', AX, AZ),
       OUT = col3(0xa3aa9c),
-      IN = col3(0x6f7469),
+      IN = col3(0x9aa096), // (lined inside with pale insulated panels, as most are)
       xs = [];
     for (let k = 0; k <= 20; k++) xs.push(-half + (k / 20) * half * 2);
     // the shell: the walls and the arch, outside and in (the inside darker)
@@ -610,6 +610,136 @@ function buildFort() {
     for (let z = zb + 6; z < zf - 3; z += 8)
       for (const dx of [-9, 0, 9])
         box('trim', cx + dx - 0.15, yAt(dx) - 1.3, z - 1.2, cx + dx + 0.15, yAt(dx) - 1.2, z + 1.2, 0xf6f3e6);
+    /* fitted out as a working hangar is: the floor marked (a yellow guide line in from the doors, the bay the
+       tank stands in, red hatching where the fire point is kept clear), and round the walls the kit of the job:
+       rolling tool chests, a workbench with its vise, drums of oil on a pallet, a ground power cart, a fire
+       extinguisher on its stand by the doors, steel shelving across the back */
+    {
+      const YL = col3(0xe8b923),
+        RD = col3(0xc4302b);
+      MK(cx - 0.08, zb + 30, cx + 0.08, zf - 0.5, YL); // (MK takes its corners low then high)
+      const tz = zb + 21; // (the tank's bay: FORT_update parks it here)
+      for (const [a, b, c2, d] of [
+        [cx - 3.2, tz - 5.2, cx + 3.2, tz - 5.05],
+        [cx - 3.2, tz + 5.05, cx + 3.2, tz + 5.2],
+        [cx - 3.2, tz - 5.2, cx - 3.05, tz + 5.2],
+        [cx + 3.05, tz - 5.2, cx + 3.2, tz + 5.2],
+      ])
+        MK(a, b, c2, d, YL);
+      // the fire point's keep-clear box by the doors, hatched
+      const fx = H.x1 - 3.2,
+        fzz = zf - 3;
+      for (let k = 0; k < 5; k++) MK(fx - 1.2 + k * 0.5, fzz - 1.2, fx - 1.05 + k * 0.5, fzz + 1.2, RD);
+      // the extinguisher on its stand: a red bottle, its black hose and nozzle
+      box('trim', fx - 0.25, 0, fzz - 0.25, fx + 0.25, 0.08, fzz + 0.25, 0x8a8f93);
+      bar(fx, 0.08, fzz, fx, 0.86, fzz, 0.11, RD);
+      bar(fx, 0.86, fzz, fx, 0.98, fzz, 0.04, col3(0x1d1d1d));
+      bar(fx + 0.08, 0.95, fzz, fx + 0.13, 0.4, fzz + 0.05, 0.015, col3(0x1d1d1d));
+      // rolling tool chests along the west wall, red, drawers lined across their faces
+      for (let k = 0; k < 3; k++) {
+        const z = zb + 8 + k * 1.5,
+          x = H.x0 + 0.95;
+        box('trim', x - 0.35, 0.12, z - 0.6, x + 0.35, 1.05, z + 0.6, 0xb3261e);
+        for (let d = 0; d < 6; d++)
+          box('trim', x + 0.35, 0.22 + d * 0.14, z - 0.55, x + 0.37, 0.235 + d * 0.14, z + 0.55, 0x5b1210);
+        box('trim', x + 0.36, 0.95, z - 0.4, x + 0.42, 0.97, z + 0.4, 0xc9ced4); // the handle
+        for (const dz of [-0.5, 0.5])
+          box('trim', x - 0.08, 0, z + dz - 0.06, x + 0.08, 0.12, z + dz + 0.06, 0x1d1d1d);
+      }
+      // the workbench beside them: a thick wooden top on steel legs, a shelf under it, the vise at its end
+      {
+        const x = H.x0 + 0.9,
+          za = zb + 13.5,
+          zb2 = za + 3;
+        box('trim', x - 0.45, 0.88, za, x + 0.45, 0.94, zb2, 0x9a7650);
+        box('trim', x - 0.4, 0.2, za + 0.05, x + 0.4, 0.23, zb2 - 0.05, 0x5f6468);
+        for (const [dx, zz] of [
+          [-0.4, za + 0.05],
+          [0.4, za + 0.05],
+          [-0.4, zb2 - 0.05],
+          [0.4, zb2 - 0.05],
+        ])
+          bar(x + dx, 0, zz, x + dx, 0.88, zz, 0.03, col3(0x5f6468));
+        box('trim', x + 0.15, 0.94, zb2 - 0.4, x + 0.4, 1.1, zb2 - 0.15, 0x2f4a6b);
+      }
+      // drums of oil, four to a pallet, by the east wall
+      const drum = new THREE.CylinderGeometry(1, 1, 1, 12);
+      for (const [px, pz] of [
+        [H.x1 - 1.4, zb + 6],
+        [H.x1 - 1.4, zb + 8],
+      ]) {
+        box('trim', px - 0.6, 0, pz - 0.6, px + 0.6, 0.14, pz + 0.6, 0xa58a62);
+        for (const [dx, dz] of [
+          [-0.3, -0.3],
+          [0.3, -0.3],
+          [-0.3, 0.3],
+          [0.3, 0.3],
+        ]) {
+          const c = W_hash(px + dx, pz + dz) < 0.5 ? 0x2d4a8a : 0x4b5a32;
+          bake(drum, 'trim', px + dx, 0.58, pz + dz, 0, 0.29, 0.88, 0.29, col3(c));
+          for (const y of [0.35, 0.8])
+            bake(drum, 'trim', px + dx, y, pz + dz, 0, 0.295, 0.03, 0.295, W_shade(col3(c), 0.8));
+        }
+      }
+      // the ground power cart: an olive box on four small wheels, its cable coiled on top
+      {
+        const x = H.x1 - 2.2,
+          z = zb + 14;
+        box('trim', x - 0.6, 0.3, z - 1.0, x + 0.6, 1.3, z + 1.0, 0x4b5320);
+        box('trim', x - 0.62, 1.0, z - 0.8, x - 0.6, 1.25, z - 0.2, 0x2a2d22); // its panel
+        for (const [dx, dz] of [
+          [-0.5, -0.8],
+          [0.5, -0.8],
+          [-0.5, 0.8],
+          [0.5, 0.8],
+        ])
+          bake(drum, 'trim', x + dx, 0.18, z + dz, 0, 0.18, 0.1, 0.18, col3(0x1d1d1d), 0, Math.PI / 2);
+        bake(
+          new THREE.TorusGeometry(0.32, 0.04, 6, 14),
+          'trim',
+          x,
+          1.35,
+          z + 0.3,
+          0,
+          1,
+          1,
+          1,
+          col3(0x1d1d1d),
+          Math.PI / 2,
+        );
+        box('trim', x - 0.08, 1.3, z - 1.3, x + 0.08, 1.5, z - 1.0, 0x5f6468); // the tow bar's eye
+      }
+      // steel shelving along the back wall, three shelves of crates and boxes
+      for (let k = 0; k < 4; k++) {
+        const x0s = cx - 14 + k * 3.2,
+          x1s = x0s + 3;
+        for (const xx of [x0s, x1s])
+          for (const zz of [zb + 0.4, zb + 1.2]) bar(xx, 0, zz, xx, 2.6, zz, 0.03, col3(0x3d6a9e));
+        for (const y of [0.15, 1.0, 1.85, 2.55])
+          box('trim', x0s, y, zb + 0.4, x1s, y + 0.05, zb + 1.2, 0xe08a2c);
+        for (let sh = 0; sh < 3; sh++)
+          for (let b = 0; b < 3; b++) {
+            if (W_hash(k * 7 + sh, b) < 0.3) continue;
+            const y = 0.2 + sh * 0.85,
+              bw = 0.6 + W_hash(k, sh * 3 + b) * 0.3,
+              bh = 0.35 + W_hash(b, k + sh) * 0.3,
+              bx = x0s + 0.2 + b * 0.95;
+            box(
+              'trim',
+              bx,
+              y,
+              zb + 0.5,
+              bx + bw,
+              y + bh,
+              zb + 1.1,
+              W_hash(sh, b + k) < 0.5 ? 0x8f7a55 : 0x5b6b45,
+            );
+          }
+      }
+      addCol({ x0: H.x0 + 0.3, x1: H.x0 + 1.4, z0: zb + 7, z1: zb + 16.6, y1: 1.1, noCam: true });
+      addCol({ x0: H.x1 - 2.8, x1: H.x1 - 0.7, z0: zb + 5.3, z1: zb + 15, y1: 1.4, noCam: true });
+      addCol({ x0: cx - 14, x1: cx - 1.2, z0: zb, z1: zb + 1.3, y1: 2.6, noCam: true });
+    }
     // solid where it is: the walls, the back, the door posts and lintel, the roof in three steps
     addCol({ x0: H.x0 - 0.3, x1: H.x0 + 0.3, z0: zb, z1: zf, y1: wall + 1 });
     addCol({ x0: H.x1 - 0.3, x1: H.x1 + 0.3, z0: zb, z1: zf, y1: wall + 1 });

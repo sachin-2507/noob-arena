@@ -1418,6 +1418,42 @@ TX.rail = canvasTex(64, 32, (g, w, h) => {
   g.fillRect(0, h - 3, w, 3);
   for (let x = 2; x < w; x += 6) g.fillRect(x, 0, 2, h);
 });
+/* chain-link fabric, 0.48 m square: galvanised wire woven into 6 cm diamonds. A data texture, so the clear
+   texels can keep the wire's colour: the mipmaps a distant fence is drawn with then fade it to a light grey
+   haze, as a real one looks, instead of averaging in black */
+TX.chain = (() => {
+  const S = 128,
+    d = 16,
+    c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  const wires = (w, col) => {
+    g.strokeStyle = col;
+    g.lineWidth = w;
+    g.beginPath();
+    for (let k = -8; k <= 16; k++) {
+      g.moveTo(k * d, 0);
+      g.lineTo(k * d + S, S);
+      g.moveTo(k * d, 0);
+      g.lineTo(k * d - S, S);
+    }
+    g.stroke();
+  };
+  wires(2.4, '#6f777c');
+  wires(1.2, '#d0d5d8');
+  const px = new Uint8Array(g.getImageData(0, 0, S, S).data.buffer);
+  for (let i = 0; i < px.length; i += 4)
+    if (px[i + 3] === 0) ((px[i] = 160), (px[i + 1] = 167), (px[i + 2] = 171));
+  const t = new THREE.DataTexture(px, S, S, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = ANISO;
+  t.encoding = THREE.sRGBEncoding;
+  t.needsUpdate = true;
+  return t;
+})();
 /* ---- tree bark ---- */
 // tree bark: grey-brown with long furrows running up the trunk and paler ridges between them, a few
 // patches of grey lichen

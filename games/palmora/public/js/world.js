@@ -508,6 +508,16 @@ const WMAT = {
     metalness: 0.3,
     side: THREE.DoubleSide,
   }),
+  // chain-link fabric: blended, not alpha-tested, so it thins to a haze with distance instead of vanishing
+  chain: new THREE.MeshStandardMaterial({
+    map: TX.chain,
+    transparent: true,
+    depthWrite: false,
+    alphaTest: 0.02,
+    roughness: 0.5,
+    metalness: 0.3,
+    side: THREE.DoubleSide,
+  }),
   hedge: new THREE.MeshStandardMaterial({ map: TX.hedge, roughness: 1 }),
   rock: new THREE.MeshStandardMaterial({
     map: TX.rock,
@@ -1286,15 +1296,53 @@ function industrial(x0, z0, x1, z1) {
         st = randiW(1, 3);
       W_containers(cx, cz, st, cc);
     }
-  // chain-link fence round the yard with a gate on the south side
-  const fg = gbAt('rail', x0, z0),
-    fc = col3(0xa7adb2),
+  // chain-link fence round the yard with a gate on the south side: the fabric hangs from a top rail on round
+  // galvanised posts, a line post at most every 3 m and a heavier capped terminal post at each end and either
+  // side of the gate (on Low the fabric is the plain railing, so no extra draw)
+  const lo = SET.quality === 'low',
+    fg = gbAt(lo ? 'rail' : 'chain', x0, z0),
+    fc = lo ? col3(0xa7adb2) : WHITE,
     fh = 2.2,
-    gx = (x0 + x1) / 2;
-  fg.face([x0 + 1, CURB, z0 + 32], [0, 0, z1 - z0 - 33], [0, fh, 0], 0, 0, (z1 - z0 - 33) / 0.6, 1, fc);
-  fg.face([x1 - 1, CURB, z0 + 32], [0, 0, z1 - z0 - 33], [0, fh, 0], 0, 0, (z1 - z0 - 33) / 0.6, 1, fc);
-  fg.face([x0 + 1, CURB, z1 - 1], [gx - 6 - x0 - 1, 0, 0], [0, fh, 0], 0, 0, (gx - 7 - x0) / 0.6, 1, fc);
-  fg.face([gx + 6, CURB, z1 - 1], [x1 - 1 - gx - 6, 0, 0], [0, fh, 0], 0, 0, (x1 - gx - 7) / 0.6, 1, fc);
+    gx = (x0 + x1) / 2,
+    seg = lo ? 4 : 6,
+    steel = col3(0x80888d),
+    M = new THREE.Matrix4(),
+    lineG = new THREE.CylinderGeometry(0.03, 0.03, fh + 0.02, seg, 1, true).translate(0, (fh + 0.02) / 2, 0),
+    endG = mergeGeos([
+      new THREE.CylinderGeometry(0.037, 0.037, fh + 0.08, seg, 1, true).translate(0, (fh + 0.08) / 2, 0),
+      new THREE.SphereGeometry(0.043, seg, 2, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, fh + 0.08, 0),
+    ]);
+  const run = (ax, az, bx, bz) => {
+    const L = Math.hypot(bx - ax, bz - az),
+      alongX = Math.abs(bx - ax) > Math.abs(bz - az),
+      n = Math.ceil(L / 3);
+    fg.face(
+      [ax, CURB + 0.05, az],
+      [bx - ax, 0, bz - az],
+      [0, fh - 0.05, 0],
+      0,
+      0,
+      lo ? L / 0.6 : L / 0.48,
+      lo ? 1 : (fh - 0.05) / 0.48,
+      fc,
+    );
+    for (let k = 0; k <= n; k++) {
+      const x = ax + ((bx - ax) * k) / n,
+        z = az + ((bz - az) * k) / n;
+      W_bake(k === 0 || k === n ? endG : lineG, 'trim', x, z, M.makeTranslation(x, CURB, z), steel);
+    }
+    const rail = new THREE.CylinderGeometry(0.021, 0.021, L, seg, 1, true);
+    if (alongX) rail.rotateZ(Math.PI / 2);
+    else rail.rotateX(Math.PI / 2);
+    W_bake(rail, 'trim', ax, az, M.makeTranslation((ax + bx) / 2, CURB + fh, (az + bz) / 2), steel);
+    rail.dispose();
+  };
+  run(x0 + 1, z0 + 32, x0 + 1, z1 - 1);
+  run(x1 - 1, z0 + 32, x1 - 1, z1 - 1);
+  run(x0 + 1, z1 - 1, gx - 6, z1 - 1);
+  run(gx + 6, z1 - 1, x1 - 1, z1 - 1);
+  lineG.dispose();
+  endG.dispose();
   addCol({ x0: x0 + 0.9, x1: x0 + 1.1, z0: z0 + 32, z1: z1 - 1, y1: CURB + fh, noCam: true });
   addCol({ x0: x1 - 1.1, x1: x1 - 0.9, z0: z0 + 32, z1: z1 - 1, y1: CURB + fh, noCam: true });
   addCol({ x0: x0 + 1, x1: gx - 6, z0: z1 - 1.1, z1: z1 - 0.9, y1: CURB + fh, noCam: true });
@@ -3160,6 +3208,7 @@ function finishBuckets() {
       'path',
       'curb',
       'rail',
+      'chain',
       'shopsign',
       'rock',
       'sand',

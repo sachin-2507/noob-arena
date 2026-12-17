@@ -104,6 +104,38 @@ function defaultLook(fem) {
     eyeCol: EYE_COLS[0],
   };
 }
+// a weighted pick by Math.random (never the world's seeded one)
+function wpickR(a, w) {
+  let t = 0;
+  for (const x of w) t += x;
+  let r = Math.random() * t;
+  for (let i = 0; i < a.length; i++) if ((r -= w[i]) < 0) return a[i];
+  return a[a.length - 1];
+}
+// the clothes colours townspeople wear (the shop's CLOTH_COLS stay for the player): neutrals, then the muted
+// colours real clothes come in, then what goes with each kind of trousers and shoes
+const PED_NEUTRALS = [
+  0xffffff, 0xf2f0ea, 0x1d1f22, 0x2b2d31, 0x4a4d52, 0x6e7378, 0xa9adb1, 0x1f2a44, 0x2c3e5c, 0xd8cbb0,
+  0xc8b894, 0x8b7d65, 0x4b5320, 0x5a3e2b,
+];
+const PED_COLOURS = [
+  0x8c1c2b, 0xb23a48, 0x2f6d4f, 0x3f7cac, 0x87b5d6, 0xd9a441, 0xc46a4f, 0xe8a0a8, 0x6b4f8a, 0x2a7f8a,
+  0xe56b4e, 0xd62f3f, 0x2d6cdf, 0xffd23f,
+];
+const PED_BOTTOMS = {
+  jeans: [0x2a3f66, 0x3b5a8a, 0x5b7fae, 0x1f2b44, 0x2a3f66, 0x1d1f22, 0x4a4d52],
+  trousers: [0x1d1f22, 0x2b2d31, 0x4a4d52, 0x1f2a44, 0xc8b894, 0x8b7d65],
+  cargo: [0x4b5320, 0x6b6a4a, 0xc8b894, 0x4a4d52, 0x1d1f22],
+  shorts: [0xc8b894, 0x3b5a8a, 0x1f2a44, 0x6e7378, 0x1d1f22, 0x4b5320, 0xf2f0ea, 0x87b5d6],
+  skirt: [0x1d1f22, 0x1f2a44, 0x8c1c2b, 0xd8cbb0, 0x3b5a8a, 0x6e7378, 0x2f6d4f],
+  swim: [0x2d6cdf, 0xd62f3f, 0x22a6b3, 0xf28b1d, 0x1d1f22, 0x2fa84f, 0x1f2a44],
+};
+const PED_SHOES = {
+  sneakers: [0xffffff, 0xffffff, 0xf2f0ea, 0x1d1f22, 0x6e7378, 0x1f2a44, 0xd62f3f],
+  boots: [0x5a3e2b, 0x1d1f22, 0x8b5a2b, 0x3b2a1e],
+  sandals: [0x5a3e2b, 0x1d1f22, 0x8b5a2b, 0xd8cbb0],
+  loafers: [0x5a3e2b, 0x1d1f22, 0x3b2a1e],
+};
 function randomLook() {
   const fem = Math.random() < 0.5;
   const L = defaultLook(fem);
@@ -113,25 +145,60 @@ function randomLook() {
       ? ['long', 'ponytail', 'bun', 'bob', 'curly', 'braids', 'afro']
       : ['short', 'buzz', 'quiff', 'spiky', 'bald', 'curly', 'afro', 'short'],
   );
-  L.hairCol = Math.random() < 0.85 ? randi(0, 5) : randi(6, HAIR_COLS.length - 1);
+  // hair and eye colours as they really go with the skin: dark skins with black or dark brown hair and brown
+  // eyes, blonde, red and light eyes only among the lighter ones; a few grey heads, the odd dyed one
+  const sk = L.skin,
+    hr = Math.random();
+  L.hairCol =
+    hr < 0.08
+      ? 5
+      : hr < 0.105
+        ? randi(7, HAIR_COLS.length - 1)
+        : sk >= 4
+          ? wpickR([0, 1], [5, 1])
+          : sk === 3
+            ? wpickR([0, 1, 2], [5, 4, 1])
+            : sk === 2
+              ? wpickR([0, 1, 2, 3], [4, 4, 2, 0.5])
+              : wpickR([0, 1, 2, 3, 4, 6], [1.5, 3, 3, 2, 2, 0.8]);
+  L.eyeCol =
+    EYE_COLS[
+      sk >= 3
+        ? wpickR([0, 1], [4, 6])
+        : sk === 2
+          ? wpickR([0, 1, 2, 3, 4, 6], [5, 2, 1.5, 1, 0.5, 0.5])
+          : wpickR([0, 1, 2, 3, 4, 5, 6, 7], [3, 1, 1.5, 0.5, 1, 0.5, 2.5, 1])
+    ];
   if (!fem && Math.random() < 0.3) L.beard = pick(['stubble', 'full', 'goatee', 'mustache']);
   L.top = pick(
     fem
       ? ['tee', 'tank', 'dress', 'hawaii', 'hoodie', 'polo']
       : ['tee', 'tee', 'tank', 'polo', 'hawaii', 'hoodie', 'jacket', 'suit'],
   );
-  L.topCol = pick(CLOTH_COLS);
+  // dressed like a real street crowd: mostly black, white, greys, navy, beige, olive and brown, some colour
+  L.topCol =
+    L.top === 'suit'
+      ? pick([0x1d1f22, 0x2b2d31, 0x4a4d52, 0x1f2a44, 0x6e7378, 0xc8b894])
+      : L.top === 'hawaii' || L.top === 'dress' || Math.random() < 0.38
+        ? pick(PED_COLOURS)
+        : pick(PED_NEUTRALS);
   L.bottom = pick(
     fem ? ['shorts', 'skirt', 'jeans', 'trousers'] : ['jeans', 'shorts', 'cargo', 'trousers', 'swim'],
   );
   if (L.top === 'suit') L.bottom = 'trousers';
-  L.botCol = pick([0x2d6cdf, 0x1d2f6f, 0x1d1f22, 0x8a8f96, 0xf3d2b3, 0x7a5236, 0x556b2f, 0xffffff]);
+  L.botCol = L.top === 'suit' ? L.topCol : pick(PED_BOTTOMS[L.bottom]);
   L.shoes = pick(['sneakers', 'sneakers', 'boots', 'sandals', 'loafers']);
-  L.shoeCol = pick([0xffffff, 0x1d1f22, 0x7a5236, 0xd62f3f]);
+  L.shoeCol = pick(PED_SHOES[L.shoes]);
   if (Math.random() < 0.25) L.hat = pick(['cap', 'beanie', 'sunhat', 'fedora']);
-  L.hatCol = pick(CLOTH_COLS);
+  L.hatCol =
+    L.hat === 'sunhat'
+      ? pick([0xe8dcc0, 0xd8c39a, 0xf2f0ea, 0x1d1f22])
+      : L.hat === 'fedora'
+        ? pick([0x2b2d31, 0x5a3e2b, 0x8b7d65, 0xc8b894])
+        : Math.random() < 0.7
+          ? pick(PED_NEUTRALS)
+          : pick(PED_COLOURS);
   if (Math.random() < 0.3) L.glasses = pick(['shades', 'aviator', 'round']);
-  L.eyeCol = Math.random() < 0.55 ? EYE_COLS[0] : pick(EYE_COLS);
   return L;
 }
 

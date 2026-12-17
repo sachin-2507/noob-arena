@@ -131,6 +131,12 @@ function openCreator() {
   setLook(PL.P, CR.look);
   renderCreator();
 }
+// what the character creator offers; the rest is bought in the city
+const CR_OFFER = {
+  top: ['tee', 'tank', 'polo', 'hawaii', 'hoodie', 'dress'],
+  bottom: ['jeans', 'shorts', 'cargo', 'skirt', 'swim'],
+  shoes: ['sneakers', 'sandals', 'boots'],
+};
 function renderCreator() {
   const L = CR.look;
   const keep = $('crBody').scrollTop;
@@ -159,11 +165,11 @@ function renderCreator() {
     <div class="row"><span>Eyes</span>${sw(EYE_COLS, 'eyeCol', L.eyeCol === undefined ? EYE_COLS[0] : L.eyeCol)}</div>
     <div class="row wrap"><span>Beard</span>${opts('beard', L.beard)}</div>
     <h4>Clothes</h4>
-    <div class="row wrap"><span>Top</span>${opts('top', L.top, ['tee', 'tank', 'polo', 'hawaii', 'hoodie', 'dress'])}</div>
+    <div class="row wrap"><span>Top</span>${opts('top', L.top, CR_OFFER.top)}</div>
     <div class="row"><span>Colour</span>${sw(CLOTH_COLS, 'topCol', L.topCol)}</div>
-    <div class="row wrap"><span>Bottom</span>${opts('bottom', L.bottom, ['jeans', 'shorts', 'cargo', 'skirt', 'swim'])}</div>
+    <div class="row wrap"><span>Bottom</span>${opts('bottom', L.bottom, CR_OFFER.bottom)}</div>
     <div class="row"><span>Colour</span>${sw(CLOTH_COLS, 'botCol', L.botCol)}</div>
-    <div class="row wrap"><span>Shoes</span>${opts('shoes', L.shoes, ['sneakers', 'sandals', 'boots'])}</div>
+    <div class="row wrap"><span>Shoes</span>${opts('shoes', L.shoes, CR_OFFER.shoes)}</div>
     <p class="sub">You can buy many more clothes, haircuts and jewellery in the city.</p>`;
   const B = $('crBody');
   B.scrollTop = keep;
@@ -190,7 +196,26 @@ $('crBack').addEventListener('click', () => {
   setTimeout(() => location.reload(), 320);
 });
 $('crRandom').addEventListener('click', () => {
-  CR.look = randomLook();
+  // a townsperson's look, kept to what the creator offers (no free suit, hat or sunglasses) in its colours
+  const L = randomLook(),
+    near = (c) => {
+      let best = CLOTH_COLS[0],
+        bd = 1e9;
+      for (const x of CLOTH_COLS) {
+        const d =
+          ((x >> 16) - (c >> 16)) ** 2 +
+          (((x >> 8) & 255) - ((c >> 8) & 255)) ** 2 +
+          ((x & 255) - (c & 255)) ** 2;
+        if (d < bd) ((bd = d), (best = x));
+      }
+      return best;
+    };
+  for (const cat in CR_OFFER) if (!CR_OFFER[cat].includes(L[cat])) L[cat] = CR_OFFER[cat][0];
+  L.topCol = near(L.topCol);
+  L.botCol = near(L.botCol);
+  L.hat = 'none';
+  L.glasses = 'none';
+  CR.look = L;
   setLook(PL.P, CR.look);
   renderCreator();
 });

@@ -2978,30 +2978,55 @@ function W_umbrellaCanopy() {
   g.computeVertexNormals();
   return g;
 }
+// merge parts into one geometry, keeping each part's index: a corner shared by several triangles is stored
+// once. (It used to un-index every part first, about three times the vertices, which every prop baked into
+// the city paid for at load and in memory: the ~430 hydrants alone came to 430,000 vertices.)
 function mergeGeos(list) {
-  const p = [],
-    n = [],
-    u = [],
-    idx = [];
-  let base = 0;
-  for (let g of list) {
-    if (g.index) g = g.toNonIndexed();
+  let nv = 0,
+    ni = 0;
+  for (const g of list) {
+    nv += g.attributes.position.count;
+    ni += g.index ? g.index.count : g.attributes.position.count;
+  }
+  const p = new Float32Array(nv * 3),
+    n = new Float32Array(nv * 3),
+    u = new Float32Array(nv * 2),
+    idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  let ov = 0,
+    oi = 0;
+  for (const g of list) {
     const P = g.attributes.position,
       N = g.attributes.normal,
-      U = g.attributes.uv;
-    for (let k = 0; k < P.count; k++) {
-      p.push(P.getX(k), P.getY(k), P.getZ(k));
-      n.push(N.getX(k), N.getY(k), N.getZ(k));
-      u.push(U ? U.getX(k) : 0, U ? U.getY(k) : 0);
-      idx.push(base + k);
+      U = g.attributes.uv,
+      c = P.count;
+    for (let k = 0; k < c; k++) {
+      const i = (ov + k) * 3;
+      p[i] = P.getX(k);
+      p[i + 1] = P.getY(k);
+      p[i + 2] = P.getZ(k);
+      n[i] = N.getX(k);
+      n[i + 1] = N.getY(k);
+      n[i + 2] = N.getZ(k);
+      if (U) {
+        u[(ov + k) * 2] = U.getX(k);
+        u[(ov + k) * 2 + 1] = U.getY(k);
+      }
     }
-    base += P.count;
+    if (g.index) {
+      const I = g.index;
+      for (let k = 0; k < I.count; k++) idx[oi + k] = ov + I.getX(k);
+      oi += I.count;
+    } else {
+      for (let k = 0; k < c; k++) idx[oi + k] = ov + k;
+      oi += c;
+    }
+    ov += c;
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
-  g.setIndex(idx);
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(u, 2));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
   return g;
 }
 const W_TLC = new THREE.Color();
@@ -3166,27 +3191,49 @@ function W_split(src, size) {
   }
   return out;
 }
-/* append a transformed copy of a small geometry to a merged bucket */
-const W_bn = new THREE.Matrix3(),
-  W_bv = new V3();
+const W_bn = new THREE.Matrix3();
+/* append a transformed copy of a small geometry to a merged city bucket. The transform is written out by hand
+   on the raw arrays (it ran through Vector3 calls per corner, the slowest part of building the city) */
 function W_bake(geo, bucket, x, z, mtx, col) {
   const g = gbAt(bucket, x, z),
-    P = geo.attributes.position,
-    N = geo.attributes.normal,
-    U = geo.attributes.uv,
-    base = g.v;
-  W_bn.getNormalMatrix(mtx);
-  for (let k = 0; k < P.count; k++) {
-    W_bv.fromBufferAttribute(P, k).applyMatrix4(mtx);
-    g.p.push(W_bv.x, W_bv.y, W_bv.z);
-    W_bv.fromBufferAttribute(N, k).applyMatrix3(W_bn).normalize();
-    g.n.push(W_bv.x, W_bv.y, W_bv.z);
-    g.u.push(U ? U.getX(k) : 0, U ? U.getY(k) : 0);
-    g.c.push(col.r, col.g, col.b);
+    P = geo.attributes.position.array,
+    N = geo.attributes.normal.array,
+    U = geo.attributes.uv ? geo.attributes.uv.array : null,
+    nv = geo.attributes.position.count,
+    base = g.v,
+    e = mtx.elements,
+    gp = g.p,
+    gn = g.n,
+    gu = g.u,
+    gc = g.c;
+  const b = W_bn.getNormalMatrix(mtx).elements;
+  for (let k = 0; k < nv; k++) {
+    const i = k * 3,
+      px = P[i],
+      py = P[i + 1],
+      pz = P[i + 2],
+      nx = N[i],
+      ny = N[i + 1],
+      nz = N[i + 2];
+    gp.push(
+      e[0] * px + e[4] * py + e[8] * pz + e[12],
+      e[1] * px + e[5] * py + e[9] * pz + e[13],
+      e[2] * px + e[6] * py + e[10] * pz + e[14],
+    );
+    const mx = b[0] * nx + b[3] * ny + b[6] * nz,
+      my = b[1] * nx + b[4] * ny + b[7] * nz,
+      mz = b[2] * nx + b[5] * ny + b[8] * nz,
+      l = Math.hypot(mx, my, mz) || 1;
+    gn.push(mx / l, my / l, mz / l);
+    if (U) gu.push(U[k * 2], U[k * 2 + 1]);
+    else gu.push(0, 0);
+    gc.push(col.r, col.g, col.b);
   }
-  if (geo.index) for (let k = 0; k < geo.index.count; k++) g.ix.push(base + geo.index.getX(k));
-  else for (let k = 0; k < P.count; k++) g.ix.push(base + k);
-  g.v += P.count;
+  if (geo.index) {
+    const I = geo.index.array;
+    for (let k = 0; k < I.length; k++) g.ix.push(base + I[k]);
+  } else for (let k = 0; k < nv; k++) g.ix.push(base + k);
+  g.v += nv;
 }
 function W_curbTop(x0, z0, x1, z1, skip) {
   // skip: sides that continue into the same merged zone (park, airport) get no kerb

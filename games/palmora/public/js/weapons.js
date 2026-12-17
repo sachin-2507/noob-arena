@@ -156,6 +156,31 @@ const WPN_DEFS = {
     spin: true,
     waist: true,
   },
+  // a handheld flamethrower: the fuel canister slung under the barrel, a pilot light at the nozzle; held at the hip,
+  // it throws a stream of burning fuel about eleven metres that sets people, cars and the ground alight (FLM_shoot)
+  flamer: {
+    name: 'Flamethrower',
+    ammoName: 'Fuel',
+    blurb: 'Burning fuel thrown 11 m · sets people, cars and the ground alight · 6 seconds a canister',
+    price: 22000,
+    mag: 100,
+    dmg: 0,
+    rate: 0.06,
+    auto: true,
+    spread: 0,
+    range: 11,
+    reload: 3,
+    box: 100,
+    boxPrice: 300,
+    max: 500,
+    kick: 0.002,
+    vdmg: 0,
+    snd: 'flame',
+    long: true,
+    waist: true,
+    flamer: true,
+    lh: [0.36, -0.08], // the left hand on the front grip under the barrel
+  },
   grenade: {
     name: 'Grenades',
     ammoName: 'Grenades',
@@ -450,6 +475,26 @@ function WPN_model(id) {
     for (const z of [-0.01, 0.13]) B(0.044, 0.036, 0.02, 0, 0.112, z, black);
     // the bipod's legs folded up under the fore-end
     for (const sx of [-1, 1]) B(0.012, 0.012, 0.2, sx * 0.014, 0.012, 0.36, black);
+  } else if (id === 'flamer') {
+    const black = 0x1b1c1e,
+      dark = 0x33373b,
+      steel = 0x6d7277,
+      red = 0xa3231c;
+    B(0.06, 0.08, 0.3, 0, 0.06, 0.08, dark); // the body
+    C(0.05, 0.05, 0.46, 0, 0.075, 0.45, steel); // the barrel
+    C(0.08, 0.08, 0.14, 0, 0.075, 0.74, black); // the nozzle's shroud
+    for (let k = 0; k < 4; k++) B(0.084, 0.01, 0.012, 0, 0.075, 0.7 + k * 0.025, 0x0c0c0d); // its vents
+    C(0.03, 0.03, 0.02, 0, 0.075, 0.815, 0x3a3d40); // the nozzle
+    B(0.02, 0.03, 0.06, 0, 0.125, 0.72, black); // the igniter on top
+    C(0.12, 0.12, 0.36, 0, -0.03, 0.34, red); // the fuel canister slung under the barrel
+    C(0.1, 0.1, 0.02, 0, -0.03, 0.525, 0x7a1a14); // its end caps
+    C(0.1, 0.1, 0.02, 0, -0.03, 0.155, 0x7a1a14);
+    R(WPN_CYL, 0.036, 0.036, 0.016, 0, 0.034, 0.25, 0xe9e9e4, UP); // its pressure gauge, face up
+    B(0.012, 0.03, 0.012, 0, 0.03, 0.18, black); // the valve
+    B(0.03, 0.1, 0.045, 0, -0.01, -0.012, black, 0.3); // the rear grip
+    B(0.03, 0.11, 0.04, 0, -0.03, 0.56, black, 0.15); // the front grip under the barrel
+    B(0.006, 0.02, 0.008, 0, 0.012, 0.04, 0x0c0c0d); // the trigger
+    B(0.05, 0.07, 0.05, 0, 0.06, -0.1, black); // the end cap
   } else if (id === 'minigun') {
     // the rear spade grips are where the right hand closes (the origin); the receiver ahead of them, the barrels
     // turning about an axis 4 cm up: their cluster goes in a mesh of its own (userData.spin) so it can turn
@@ -532,6 +577,7 @@ const WPN_MUZZLE = {
   sniper: [0.078, 0.87],
   launcher: [0.115, 0.62],
   minigun: [0.045, 0.87],
+  flamer: [0.075, 0.83],
   grenade: [0, 0],
   molotov: [0, 0],
   bat: [0, 0.7],
@@ -909,6 +955,7 @@ function WPN_fire() {
   WPN.kick = 1;
   const mz = WPN_muzzle(WPN_m);
   if (d.launcher) return WPN_launch(d, mz);
+  if (d.flamer) return FLM_shoot(mz);
   // where the shot goes: the camera's aim, or the target's chest. The spread opens up when moving, firing
   // from the hip and over a long burst
   const moving = Math.hypot(PL.vx, PL.vz) > 1;
@@ -2885,6 +2932,105 @@ function WPN_reach(arm, T, pole, wgt) {
   arm.elbow.rotation.y *= 1 - wgt;
   arm.elbow.rotation.z *= 1 - wgt;
 }
+// the flamethrower: each 'shot' (16 a second) throws a little more burning fuel down the aim. Anyone in the stream
+// catches fire (and runs), a car in it takes damage until it goes up, and where it comes down the ground burns
+const FLM = { fireT: 0, crimeT: 0, pilotT: 0 };
+const FLM_D = new V3(),
+  FLM_P = new V3();
+function FLM_shoot(mz) {
+  const tg = WPN_valid(WPN.target) ? WPN.target : null;
+  if (tg)
+    FLM_D.set(tg.x, tg.y + 1.0, tg.z)
+      .sub(mz)
+      .normalize();
+  else {
+    // toward the point the camera aims at, ten metres or so past you
+    camera.getWorldDirection(FLM_D);
+    const t =
+      (PL.x - camera.position.x) * FLM_D.x +
+      (PL.y + 1.3 - camera.position.y) * FLM_D.y +
+      (PL.z - camera.position.z) * FLM_D.z +
+      10;
+    FLM_D.multiplyScalar(t).add(camera.position).sub(mz);
+    // (held at the hip it is levelled or lifted, never pointed at the ground at your feet)
+    FLM_D.y = Math.max(FLM_D.y, -0.05 * Math.hypot(FLM_D.x, FLM_D.z));
+    FLM_D.normalize();
+  }
+  // (spread along the metre the stream travels between bursts, so it reads as one rope of fire, not beads)
+  for (let k = 0; k < 4; k++) {
+    const j = (k + Math.random()) * 0.25;
+    emit(
+      'flame',
+      mz.x + FLM_D.x * j,
+      mz.y + FLM_D.y * j,
+      mz.z + FLM_D.z * j,
+      FLM_D.x * 16 + rand(-0.7, 0.7),
+      FLM_D.y * 16 + rand(-0.4, 0.8),
+      FLM_D.z * 16 + rand(-0.7, 0.7),
+    );
+  }
+  sfx('flame');
+  // people in the stream
+  let lit = null;
+  for (const p of PEDS) {
+    if (p.dead || p.burnT > 3) continue;
+    const dx = p.x - mz.x,
+      dy = p.y + 1.0 - mz.y,
+      dz = p.z - mz.z,
+      l = Math.hypot(dx, dy, dz);
+    if (l > 11 || (dx * FLM_D.x + dy * FLM_D.y + dz * FLM_D.z) / l < (l < 2.5 ? 0.8 : 0.975)) continue;
+    if (segBlock(mz.x, mz.y, mz.z, p.x, p.y + 1.0, p.z) < 1) continue;
+    if (!(p.burnT > 0)) {
+      PED_voice(p, 'scream');
+      p.thx = PL.x;
+      p.thz = PL.z;
+      if (p.state !== 'knocked' && !p.soldier) {
+        p.state = 'flee';
+        p.t = 0;
+      }
+    }
+    p.burnT = 4.5;
+    lit = p;
+  }
+  // cars in it, until they go up
+  for (const v of VEHICLES) {
+    if (v.dead || v === PL.veh || v.kind === 'plane') continue;
+    const dx = v.pos.x - mz.x,
+      dy = v.pos.y + 0.8 - mz.y,
+      dz = v.pos.z - mz.z,
+      l = Math.hypot(dx, dy, dz);
+    if (l > 11.5 || (dx * FLM_D.x + dy * FLM_D.y + dz * FLM_D.z) / l < Math.cos(Math.atan2(2.2, l))) continue;
+    v.damage(1.6);
+  }
+  // the ground burns where the stream comes down (not on the water, nor when it goes up into the sky)
+  if ((FLM.fireT -= WPN_DEFS.flamer.rate) <= 0) {
+    FLM.fireT = 0.45;
+    let hit = false;
+    for (let t = 1; t <= 11 && !hit; t += 0.5) {
+      FLM_P.copy(mz).addScaledVector(FLM_D, t);
+      FLM_P.y -= 0.012 * t * t; // (the fuel falls as it goes)
+      if (FLM_P.y <= groundAt(FLM_P.x, FLM_P.z, FLM_P.y + 0.2) + 0.15) hit = true;
+    }
+    const gy = groundAt(FLM_P.x, FLM_P.z, FLM_P.y + 0.5);
+    // (never at your own feet: a pool of it lights no nearer than six metres out)
+    if ((hit || FLM_P.y - gy < 2.5) && !isWater(FLM_P.x, FLM_P.z) && d2(FLM_P.x, FLM_P.z, PL.x, PL.z) > 36)
+      FIRE_at(FLM_P.x, gy, FLM_P.z, rand(5, 7), 4);
+  }
+  if ((FLM.crimeT -= WPN_DEFS.flamer.rate) <= 0) {
+    FLM.crimeT = 2;
+    WPN_alarm(null, mz.x, mz.z);
+    if (lit) WPN_crime(lit.cop ? 3 : 2, lit.cop ? 'Set an officer on fire' : 'Set someone on fire');
+    else WPN_crime(policeNear(mz.x, mz.z, 90) ? 2 : 1, 'Arson');
+  }
+}
+// the pilot light, while it is in your hands
+function FLM_tick(dt) {
+  if (WPN.cur !== 'flamer' || !WPN.mesh || !WPN.mesh.visible || PL.state !== 'foot' || PL.swim) return;
+  if ((FLM.pilotT -= dt) > 0) return;
+  FLM.pilotT = 0.07;
+  const mz = WPN_muzzle(FLM_P);
+  emit('pilot', mz.x, mz.y, mz.z, 0, 0.3, 0);
+}
 // a rotary gun's barrels: spun up while the trigger is held (it fires only at full speed), winding down after.
 // Called with want from the trigger check; WPN_spinTick turns the barrels every frame
 function WPN_spinUp(dt, want) {
@@ -2994,7 +3140,9 @@ function WPN_pose(P) {
   I.pole.set(long ? -1 + 0.4 * (1 - r) : -0.45, -1, -0.35);
   WPN_reach(P.armR, I.G, I.pole, 1);
   if (d.waist)
-    I.L.copy(I.G).addScaledVector(I.D, 0.14).addScaledVector(I.Y, 0.2); // on the carry handle
+    I.L.copy(I.G)
+      .addScaledVector(I.D, d.lh ? d.lh[0] : 0.14)
+      .addScaledVector(I.Y, d.lh ? d.lh[1] : 0.2); // on the carry handle (or the front grip)
   else if (long) I.L.copy(I.G).addScaledVector(I.D, 0.3).addScaledVector(I.Y, 0.015);
   else I.L.copy(I.G).addScaledVector(I.X, 0.04).addScaledVector(I.Y, -0.025).addScaledVector(I.D, -0.015);
   I.pole.set(0.7, -1, long ? 0 : -0.3);
@@ -3072,6 +3220,7 @@ function WPN_crosshair(dt) {
 /* ---- every frame ---- */
 function updateWeapons(dt) {
   WPN_spinTick(dt);
+  FLM_tick(dt);
   WPN_tracers(dt);
   WPN_crosshair(dt);
   NADE_update(dt);

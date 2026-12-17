@@ -523,6 +523,11 @@ function sfx(name, dist) {
       tone('sine', 170, 52, 0.22, 0.5 * fall);
       if (!PL.indoor && inCity(PL.x, PL.z)) burst('bandpass', 1000, 0.5, 0.16 * fall, t + 0.12, 0, 0.7, 320);
       break;
+    case 'flame':
+      // the roar of burning fuel thrown out under pressure, a crackle through it
+      burst('lowpass', 650, 0.16, 0.3 * fall, 0, 0, 0, 260);
+      if (Math.random() < 0.35) burst('highpass', 2800, 0.03, 0.08 * fall);
+      break;
     case 'mini':
       // one round of a rotary gun's stream: short and hard, so they run together into a tearing roar
       burst('highpass', 2600, 0.035, 0.55 * fall);

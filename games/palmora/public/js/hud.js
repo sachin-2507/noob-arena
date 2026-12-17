@@ -87,6 +87,8 @@ const UI_ICONS = {
     'M1.5 12.5l4.5-1.5h16v1.6H10l-1.2 1.6H6.6l-.5-1.6H4.2l-2.7 1.5zM8 8.3h8v2H8zM9.5 10.3v.7M14.5 10.3v.7M12 8.3V7',
   // a launch tube with its flared back end, the rocket's nose out of the front, the grip under it
   launcher: 'M3 9.5h14v4H3zM17 9.5l4 2-4 2M3 9l-1.5-1v7L3 14M8 13.5l-.8 4h2.3l.8-4',
+  // a flamethrower side on: the barrel and nozzle, the fuel canister under it, the two grips
+  flamer: 'M6 8.5h13v2.2H6zM19 8h3v3.2h-3zM8.5 10.7h8v3.3h-8zM5 9.5h2v6H5zM15 14v3h1.6v-3z',
   // a rotary gun side on: the barrel cluster out front, the receiver, the carry handle on top, the grips behind
   minigun: 'M9 9.5h13v1.2H9zM9 11.6h13v1.2H9zM4 8.5h5v5.5H4zM9 9h1.2v4.5H9zM5 6.5h3.5v2H5zM2.5 10h1.5v5H2.5z',
   flare:

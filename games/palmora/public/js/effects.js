@@ -179,6 +179,21 @@ const FX_KIND = {
     add: 0.7,
     ramp: 1,
   },
+  // a flamethrower's stream: small and fast at the nozzle, billowing out and up as it slows over ten metres or so
+  flame: {
+    c: [1, 0.6, 0.2],
+    s0: 0.3,
+    s1: 2.6,
+    a: 0.95,
+    g: -1.6,
+    drag: 0.6,
+    life: 0.85,
+    cell: 0,
+    add: 0.75,
+    ramp: 1,
+  },
+  // its pilot light, a little blue-and-orange flame flickering at the nozzle
+  pilot: { c: [1, 0.72, 0.4], s0: 0.07, s1: 0.02, a: 0.9, g: -1.2, drag: 2, life: 0.22, cell: 0, add: 0.9 },
   fireball: {
     c: [1, 0.6, 0.2],
     s0: 2.2,

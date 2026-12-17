@@ -3858,7 +3858,9 @@ function shopItems(t, tabKey) {
           ? ''
           : WPN_DEFS[id].thrown
             ? ` · a box of ${WPN_DEFS[id].give}`
-            : ` · comes with ${WPN_DEFS[id].mag * 3} rounds`),
+            : WPN_DEFS[id].flamer
+              ? ' · comes with 3 canisters of fuel'
+              : ` · comes with ${WPN_DEFS[id].mag * 3} rounds`),
     })).concat({
       key: 'armour',
       name: 'Body armour',
@@ -3874,10 +3876,14 @@ function shopItems(t, tabKey) {
       .filter((id) => !WPN_DEFS[id].melee)
       .map((id) => ({
         key: id,
-        name: `${WPN_DEFS[id].ammoName || WPN_DEFS[id].name + ' rounds'} ×${WPN_DEFS[id].box}`,
+        name: WPN_DEFS[id].flamer
+          ? 'Fuel canister'
+          : `${WPN_DEFS[id].ammoName || WPN_DEFS[id].name + ' rounds'} ×${WPN_DEFS[id].box}`,
         price: WPN_DEFS[id].boxPrice,
         ammo: true,
-        sub: `You carry ${WPN_ammo(id)} of ${WPN_DEFS[id].max}`,
+        sub: WPN_DEFS[id].flamer
+          ? `You carry ${(WPN_ammo(id) / WPN_DEFS[id].mag).toFixed(1)} of ${WPN_DEFS[id].max / WPN_DEFS[id].mag} canisters`
+          : `You carry ${WPN_ammo(id)} of ${WPN_DEFS[id].max}`,
       }));
   if (tabKey === 'cars' || tabKey === 'bikes')
     return SHOP_CARS.filter((id) => (VDEFS[id].kind === 'bike') === (tabKey === 'bikes')).map((id) => ({
@@ -4164,12 +4170,18 @@ function buySel() {
             ? `${d.name} bought. It is in your hand when you step outside: FIRE swings it.`
             : d.thrown
               ? `${n} ${d.ammoName.toLowerCase()} bought. Aim to see where one will land, then throw.`
-              : `${d.name} bought, with ${n} rounds. It is in your hand when you step outside.`,
+              : d.flamer
+                ? `${d.name} bought, with 3 canisters of fuel. Stand well back from what you light.`
+                : `${d.name} bought, with ${n} rounds. It is in your hand when you step outside.`,
         3500,
       );
     } else {
       WPN_addAmmo(id, d.box);
-      toast(`+${d.box} ${d.thrown ? d.ammoName.toLowerCase() : 'rounds'} (${WPN_ammo(id)} carried).`);
+      toast(
+        d.flamer
+          ? `+1 canister of fuel (${(WPN_ammo(id) / d.mag).toFixed(1)} carried).`
+          : `+${d.box} ${d.thrown ? d.ammoName.toLowerCase() : 'rounds'} (${WPN_ammo(id)} carried).`,
+      );
     }
     sfx('cash');
     PLC_say('guns', 'buy');

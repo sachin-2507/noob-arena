@@ -312,6 +312,16 @@ function BCH_clear(x0, z0, x1, z1) {
   }
   for (const c of colsNear(x0, z0, x1, z1))
     if (c.x0 < x1 && c.x1 > x0 && c.z0 < z1 && c.z1 > z0) return false;
+  // nor on the volleyball court and its run-off
+  const v = VB_court();
+  if (
+    v &&
+    x0 < v.x + VB_HW + 2.5 &&
+    x1 > v.x - VB_HW - 2.5 &&
+    z0 < v.z + VB_HL + 2.5 &&
+    z1 > v.z - VB_HL - 2.5
+  )
+    return false;
   return true;
 }
 function BCH_build() {
@@ -550,6 +560,7 @@ function BCH_update(dt) {
   if (STATE !== 'play') return;
   BCH.clock = (BCH.clock || 0) + dt;
   if (BCH.built) BCH_seaTick();
+  VB_update(dt);
   if ((BCH.t -= dt) > 0) return;
   BCH.t = 1;
   if (!BCH.built && !LAZY_run(BCH_build)) {
@@ -605,4 +616,494 @@ function BCH_update(dt) {
 function BCH_set(m, a, i, hex) {
   BCH_C.setHex(hex);
   m.geometry.attributes[a].setXYZ(i, BCH_C.r, BCH_C.g, BCH_C.b);
+}
+
+/* ---------------- beach volleyball ----------------
+   A court on the sand by the promenade, as on any city beach: 16 m by 8 m laid along the shore and edged with 5 cm
+   blue tape (beach courts have no centre line). The net is 8.5 m long and 1 m deep, 10 cm square mesh with blue
+   bands top and bottom, its top 2.43 m up on a cable between two padded poles that guy ropes hold to stakes in the
+   sand, and red-and-white antennae stand up from it over the sidelines. By day in fair weather two pairs play: a
+   jump serve from behind the end line, the dig off the forearms, a set high over the head, a jump and an attack
+   over the net. A rally runs a few exchanges until one goes down in the sand; the pair that won the point
+   celebrates and serves the next. Step onto the court and they stop and wait for you to get off it. Medium and
+   High (Low keeps its draws): the court is two draws, the ball one, and the players four people */
+const VB = { built: false, c: undefined, P: [], ball: null, on: false, st: null, nsrv: [0, 0] };
+const VB_HL = 8, // half the length (along z)
+  VB_HW = 4, // half the width (along x)
+  VB_NETY = 2.43,
+  VB_G = 9.8,
+  VB_BR = 0.105; // the ball: 66 cm round
+// the clear patch of sand nearest the middle of the beach: the court and 3 m of run-off round it, 4.5 m clear of
+// every umbrella's loungers and towels, of palms, the lifeguard towers and anything solid, on dry sand. Worked out
+// from the beach as built, so it is the same place every time
+function VB_court() {
+  if (VB.c !== undefined) return VB.c;
+  const bx0 = CITY.x1 + 6,
+    bx1 = LAND.x1,
+    U = BEACH.umbrellas || [],
+    hx = VB_HW + 3,
+    hz = VB_HL + 3;
+  const ok = (cx, cz) => {
+    for (const u of U) {
+      if (Math.abs(u.z - cz) > hz + 6) continue;
+      const dx = Math.max(0, Math.abs(u.x - cx) - hx),
+        dz = Math.max(0, Math.abs(u.z - cz) - hz);
+      if (dx * dx + dz * dz < 4.5 * 4.5) return false;
+    }
+    for (const p of PALMS) if (Math.abs(p.x - cx) < hx + 2 && Math.abs(p.z - cz) < hz + 2) return false;
+    for (const tz of [-560, -140, 300])
+      if (Math.abs(bx0 + 52 - cx) < hx + 6 && Math.abs(tz - cz) < hz + 6) return false;
+    if (colsNear(cx - hx, cz - hz, cx + hx, cz + hz).length) return false;
+    return groundAt(cx + hx, cz) >= 0 && groundAt(cx - hx, cz) >= 0;
+  };
+  VB.c = null;
+  for (let r = 0; r < 700 && !VB.c; r++)
+    for (const dz of r ? [r, -r] : [0])
+      for (let dx = 0; dx <= 20 && !VB.c; dx++)
+        for (const sx of dx ? [1, -1] : [1]) {
+          const cx = bx0 + 70 + sx * dx,
+            cz = -15 + dz;
+          if (cx - hx < bx0 + 16 || cx + hx > bx1 - 8 || !ok(cx, cz)) continue;
+          VB.c = { x: cx, z: cz, y: groundAt(cx, cz) };
+          break;
+        }
+  return VB.c;
+}
+function VB_build() {
+  VB.built = true;
+  const c = VB_court();
+  if (!c) return;
+  const B = VH_geo(),
+    y = c.y,
+    TAPE = 0x1f63c6;
+  for (const s of [-1, 1]) {
+    VH_box(B, TAPE, 0.05, 0.012, VB_HL * 2 + 0.05, c.x + s * VB_HW, y + 0.006, c.z);
+    VH_box(B, TAPE, VB_HW * 2 + 0.05, 0.012, 0.05, c.x, y + 0.006, c.z + s * VB_HL);
+  }
+  // the poles, 0.75 m out from the sidelines, padded to head height, each held by two guy ropes to stakes
+  for (const s of [-1, 1]) {
+    const px = c.x + s * (VB_HW + 0.75);
+    addCol({ cx: px, cz: c.z, r: 0.14, y1: y + 2.75, noCam: true });
+    VH_cyl(B, 0xc9ced3, 0.045, 0.045, 2.7, px, y + 1.35, c.z, 0, 0, 0, 10);
+    VH_cyl(B, 0x1f3a8a, 0.11, 0.11, 1.9, px, y + 0.95, c.z, 0, 0, 0, 12);
+    VH_cyl(B, 0x8d9297, 0.055, 0.055, 0.05, px, y + 2.72, c.z, 0, 0, 0, 10);
+    for (const sz of [-1, 1]) {
+      const kx = px + s * 1.6,
+        kz = c.z + sz * 1.2;
+      VH_tube(B, 0xe9e4d6, 0.008, [px, y + 2.55, c.z], [kx, y + 0.06, kz]);
+      VH_cyl(B, 0x6b4a2b, 0.022, 0.022, 0.25, kx, y + 0.07, kz, 0, 0, 0, 6);
+    }
+  }
+  // the cables along the top and bottom of the net, pole to pole
+  for (const [yy, r] of [
+    [VB_NETY - 0.03, 0.006],
+    [VB_NETY - 0.98, 0.005],
+  ])
+    VH_tube(B, 0x2b2d31, r, [c.x - VB_HW - 0.75, y + yy, c.z], [c.x + VB_HW + 0.75, y + yy, c.z]);
+  // the antennae over the sidelines: 1.8 m rods in 10 cm bands of red and white, 0.8 m of them above the net
+  for (const s of [-1, 1])
+    for (let k = 0; k < 18; k++)
+      VH_cyl(
+        B,
+        k % 2 ? 0xffffff : 0xd8262a,
+        0.005,
+        0.005,
+        0.1,
+        c.x + s * VB_HW,
+        y + VB_NETY - 0.95 + k * 0.1,
+        c.z + 0.012,
+        0,
+        0,
+        0,
+        5,
+      );
+  const m = new THREE.Mesh(
+    VH_build(B),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 }),
+  );
+  m.castShadow = m.receiveShadow = Q().shadows;
+  WORLD.add(m);
+  // the net: its mesh is in the texture (8.5 m by 1 m: 120 pixels a metre across, 128 down)
+  const tex = canvasTex(1024, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(24,24,26,1)';
+    g.lineWidth = 2;
+    for (let x = 0; x <= w; x += w / 85) {
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x, h);
+      g.stroke();
+    }
+    for (let yy = 0; yy <= h; yy += h / 10) {
+      g.beginPath();
+      g.moveTo(0, yy);
+      g.lineTo(w, yy);
+      g.stroke();
+    }
+    g.fillStyle = '#1f3a8a';
+    g.fillRect(0, 0, w, 9);
+    g.fillRect(0, h - 7, w, 7);
+    g.fillRect(0, 0, 4, h);
+    g.fillRect(w - 4, 0, 4, h);
+  });
+  const net = new THREE.Mesh(
+    new THREE.PlaneGeometry(8.5, 1.0),
+    new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 }),
+  );
+  net.position.set(c.x, y + VB_NETY - 0.5, c.z);
+  WORLD.add(net);
+  // you can duck under a net, not walk through it
+  addCol({
+    x0: c.x - 4.25,
+    x1: c.x + 4.25,
+    z0: c.z - 0.04,
+    z1: c.z + 0.04,
+    y0: y + 1.43,
+    y1: y + 2.45,
+    noCam: true,
+  });
+  // the ball: its eighteen panels in six groups of three, here by which face of a cube a point is nearest
+  const bg = new THREE.SphereGeometry(VB_BR, 18, 12),
+    pa = bg.attributes.position,
+    col = [],
+    cc = new THREE.Color();
+  for (let i = 0; i < pa.count; i++) {
+    const ax = Math.abs(pa.getX(i)),
+      ay = Math.abs(pa.getY(i)),
+      az = Math.abs(pa.getZ(i));
+    cc.setHex(ax >= ay && ax >= az ? 0xf6c917 : ay >= az ? 0x1f5fbf : 0xf4f4f0);
+    col.push(cc.r, cc.g, cc.b);
+  }
+  bg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const ball = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }));
+  ball.castShadow = Q().shadows;
+  ball.visible = false;
+  scene.add(ball);
+  VB.ball = {
+    m: ball,
+    p: new THREE.Vector3(),
+    v: new THREE.Vector3(),
+    T: 0,
+    next: null,
+    kind: '',
+    fly: false,
+  };
+  // the players: a pair of men in red and a pair of women in teal, barefoot, in swim shorts and tanks
+  for (let k = 0; k < 4; k++) {
+    const team = k < 2 ? 0 : 1,
+      fem = team === 1,
+      L = defaultLook(fem),
+      r = (q) => W_hash(c.x * 0.31 + k * 7.7, q * 3.1);
+    L.skin = Math.floor(r(1) * SKINS.length);
+    L.hair = fem ? (r(2) < 0.6 ? 'long' : 'curly') : ['buzz', 'short', 'curly'][Math.floor(r(2) * 3)];
+    L.hairCol = Math.floor(r(3) * 3);
+    L.top = 'tank';
+    L.topCol = team ? 0x1a9e95 : 0xd62f3f;
+    L.bottom = fem ? 'shorts' : 'swim';
+    L.botCol = fem ? 0x1d1f22 : 0x1f2a44;
+    L.shoes = 'bare';
+    L.hat = !fem && r(4) < 0.5 ? 'cap' : 'none';
+    L.hatCol = 0xf2f0ea;
+    L.glasses = r(5) < 0.5 ? 'aviator' : 'none';
+    const P = makePerson(L);
+    P.root.visible = false;
+    scene.add(P.root);
+    VB.P.push({ P, team, k, x: c.x, z: c.z, tx: c.x, tz: c.z, h: 0, act: '', at: 0, cheer: 0, jump: 0 });
+  }
+}
+function VB_side(pl) {
+  return pl.team ? 1 : -1; // which half: team 0 on the -z side of the net
+}
+function VB_show(on) {
+  VB.on = on;
+  for (const pl of VB.P) pl.P.root.visible = on;
+  if (VB.ball) VB.ball.m.visible = on;
+  if (on) VB_reset(0, true);
+}
+// everyone to their places, and the serving pair's next server behind the end line with the ball
+function VB_reset(team, snap) {
+  const c = VB.c;
+  for (const pl of VB.P) {
+    const s = VB_side(pl),
+      left = pl.k % 2 === 0;
+    pl.tx = c.x + (left ? -2 : 2);
+    pl.tz = c.z + s * 4.5;
+    pl.act = '';
+    pl.at = 0;
+    if (snap) {
+      pl.x = pl.tx;
+      pl.z = pl.tz;
+      pl.h = s < 0 ? 0 : Math.PI;
+    }
+  }
+  const srv = VB.P.filter((q) => q.team === team)[VB.nsrv[team]];
+  VB.nsrv[team] = 1 - VB.nsrv[team];
+  const s = VB_side(srv);
+  srv.tx = c.x + rand(-2.5, 2.5);
+  srv.tz = c.z + s * (VB_HL + 1.3);
+  if (snap) {
+    srv.x = srv.tx;
+    srv.z = srv.tz;
+  }
+  VB.st = { phase: 'hold', t: rand(1.6, 2.6), team, srv, exch: 0 };
+  VB.ball.fly = false;
+}
+// send the ball from where it is to (tx, ty, tz), arriving in T seconds
+function VB_aim(tx, ty, tz, T) {
+  const b = VB.ball;
+  b.v.set((tx - b.p.x) / T, (ty - b.p.y + 0.5 * VB_G * T * T) / T, (tz - b.p.z) / T);
+  b.T = T;
+  b.fly = true;
+}
+// the least time from T up that takes it over the net with 25 cm to spare
+function VB_overT(tx, ty, tz, T) {
+  const b = VB.ball,
+    c = VB.c;
+  for (let k = 0; k < 40; k++, T += 0.05) {
+    const f = (c.z - b.p.z) / (tz - b.p.z);
+    if (!(f > 0 && f < 1)) return T;
+    const t = f * T,
+      vy = (ty - b.p.y + 0.5 * VB_G * T * T) / T;
+    if (b.p.y + vy * t - 0.5 * VB_G * t * t > c.y + VB_NETY + 0.25) return T;
+  }
+  return T;
+}
+// who plays it next, where they will be, and how (they stand a little behind the ball, facing the net)
+function VB_give(pl, kind, tx, ty, tz, T) {
+  const b = VB.ball,
+    s = VB_side(pl);
+  b.next = pl;
+  b.kind = kind;
+  pl.act = kind;
+  pl.at = T;
+  pl.tx = tx;
+  pl.tz = tz + s * (kind === 'bump' ? 0.4 : kind === 'set' ? 0.12 : 0.2);
+}
+function VB_inX(x) {
+  return clamp(x, VB.c.x - VB_HW + 0.6, VB.c.x + VB_HW - 0.6);
+}
+function VB_contact(pl, kind, me) {
+  const c = VB.c,
+    y = c.y,
+    b = VB.ball,
+    s = VB_side(pl),
+    mate = VB.P.find((q) => q.team === pl.team && q !== pl),
+    them = VB.P.filter((q) => q.team !== pl.team);
+  sfx('vball', Math.hypot(me.x - b.p.x, me.z - b.p.z));
+  if (kind === 'serve' || kind === 'spike') {
+    // over the net: dug by one of the other pair, or, now and then and more often as a rally goes on, a kill
+    VB.st.exch++;
+    if (kind === 'spike' && Math.random() < 0.2 + 0.08 * VB.st.exch) {
+      let tx = 0,
+        tz = 0;
+      for (let k = 0; k < 12; k++) {
+        tx = VB_inX(c.x + rand(-VB_HW, VB_HW));
+        tz = c.z - s * rand(2.5, VB_HL - 0.6);
+        if (them.every((q) => Math.hypot(q.x - tx, q.z - tz) > 2.6)) break;
+      }
+      VB_aim(tx, y + VB_BR, tz, VB_overT(tx, y + VB_BR, tz, 0.6));
+      b.next = null;
+      for (const q of them) {
+        // a dive after it, too late
+        const d = Math.hypot(tx - q.x, tz - q.z);
+        if (d < 4.5) {
+          q.tx = q.x + ((tx - q.x) / d) * Math.min(d, 1.6);
+          q.tz = q.z + ((tz - q.z) / d) * Math.min(d, 1.6);
+        }
+      }
+    } else {
+      const d = pick(them),
+        tx = VB_inX(d.x + rand(-1.6, 1.6)),
+        tz = c.z - s * rand(3.4, VB_HL - 0.8),
+        ty = y + 0.84;
+      VB_give(d, 'bump', tx, ty, tz, 0);
+      VB_aim(tx, ty, tz, VB_overT(tx, ty, tz, kind === 'serve' ? 1.45 : 0.8));
+      d.at = b.T;
+    }
+  } else if (kind === 'bump') {
+    // up to the partner at the net for the set, while the one who dug it backs off to run in for the attack
+    const tx = VB_inX(c.x + rand(-1.4, 1.4)),
+      tz = c.z + s * 1.5,
+      ty = y + 1.84,
+      T = rand(1.35, 1.6);
+    VB_give(mate, 'set', tx, ty, tz, T);
+    VB_aim(tx, ty, tz, T);
+    pl.act = '';
+    pl.tx = VB_inX(c.x + rand(-2.6, 2.6));
+    pl.tz = c.z + s * 4.2;
+  } else if (kind === 'set') {
+    // high, to where the hitter will jump, 2 m off the net; the setter drops back to cover
+    const tx = VB_inX(c.x + rand(-2.4, 2.4)),
+      tz = c.z + s * 2.0,
+      ty = y + 2.58,
+      T = rand(1.25, 1.45);
+    VB_give(mate, 'spike', tx, ty, tz, T);
+    VB_aim(tx, ty, tz, T);
+    pl.act = '';
+    pl.tx = c.x + (pl.x > c.x ? 2.2 : -2.2);
+    pl.tz = c.z + s * 5;
+  }
+}
+// a pose over the walk or stand: w from 0 to 1. Rotations about x: arms negative forward and up (-2.9 overhead),
+// thighs negative forward, knees positive bent; z on an arm, positive out to its own side
+const VB_POSE = {
+  ready: { a: [-0.5, 0.2, -1.2], l: [-0.45, 0.75], dy: -0.07 },
+  bump: { a: [-0.95, -0.3, -0.05], l: [-0.8, 1.15], dy: -0.17 },
+  set: { a: [-2.7, 0.35, -1.45], l: [-0.25, 0.4], dy: -0.03 },
+  spike: { a: [-2.95, 0.15, -0.25], o: [-2.2, 0.25, -0.5], l: [-0.35, 0.8], dy: 0 },
+  serve: { a: [-2.9, 0.12, -0.35], o: [-2.5, 0.25, -0.3], l: [-0.2, 0.5], dy: 0 },
+};
+function VB_pose(P, q, w, swing) {
+  if (w <= 0.001) return;
+  const L = (o, x, z) => {
+    o.rotation.x += (x - o.rotation.x) * w;
+    if (z !== undefined) o.rotation.z += (z - o.rotation.z) * w;
+  };
+  // the hitting arm is the right; the other (left) arm leads up, or matches it
+  const o = q.o || q.a;
+  L(P.armR.g, q.a[0] + swing, -q.a[1]);
+  L(P.armR.elbow, q.a[2]);
+  L(P.armL.g, o[0], o[1]);
+  L(P.armL.elbow, o[2]);
+  for (const g of [P.legL, P.legR]) {
+    L(g.g, q.l[0]);
+    L(g.knee, q.l[1]);
+  }
+  P.body.position.y += (q.dy - P.body.position.y) * w;
+}
+const VB_V = new THREE.Vector3();
+function VB_update(dt) {
+  if (!Q().env) {
+    if (VB.on) VB_show(false);
+    return;
+  }
+  const c = VB.c === undefined ? VB_court() : VB.c;
+  if (!c) return;
+  const me = playerXYZ(),
+    d = Math.hypot(me.x - c.x, me.z - c.z);
+  if (d > (Q().aa ? 150 : 95)) {
+    if (VB.on) VB_show(false);
+    return;
+  }
+  if (!VB.built && !LAZY_run(VB_build)) return;
+  const play = S.time > 8.5 && S.time < 18.5 && WEATHER.rain < 0.15 && !PL.indoor;
+  if (play !== VB.on) VB_show(play);
+  if (!play) return;
+  // past 45 m they drop their outlines, eyes and shadows, as the townspeople do
+  for (const pl of VB.P) setPersonOutline(pl.P, d < 45);
+  VB_tick(dt, me);
+}
+function VB_tick(dt, me) {
+  const c = VB.c,
+    y = c.y,
+    st = VB.st,
+    b = VB.ball;
+  // someone walks onto the court: they stop and wait for them to get off it
+  const onCourt =
+    PL.state === 'foot' && Math.abs(me.x - c.x) < VB_HW + 0.8 && Math.abs(me.z - c.z) < VB_HL + 0.8;
+  if (onCourt && st.phase !== 'wait') {
+    st.phase = 'wait';
+    b.fly = false;
+    for (const pl of VB.P) {
+      pl.act = '';
+      pl.tx = pl.x;
+      pl.tz = pl.z;
+    }
+  } else if (!onCourt && st.phase === 'wait') VB_reset(st.team);
+  if (st.phase === 'hold' && (st.t -= dt) <= 0) {
+    // the toss, for a jump serve
+    st.phase = 'play';
+    b.p.set(st.srv.x, y + 1.3, st.srv.z - VB_side(st.srv) * 0.35);
+    const T = 0.95;
+    VB_give(st.srv, 'serve', st.srv.x, y + 2.36, st.srv.z - VB_side(st.srv) * 0.3, T);
+    st.srv.tx = st.srv.x;
+    st.srv.tz = st.srv.z - VB_side(st.srv) * 0.28; // a step in under the toss
+    VB_aim(b.p.x, y + 2.36, b.p.z - VB_side(st.srv) * 0.05, T);
+  }
+  if (b.fly) {
+    // exact under gravity, and the last step cut short at the moment of contact, so it meets the hand where it
+    // was aimed whatever the frame rate
+    const h = Math.min(dt, b.T);
+    b.p.addScaledVector(b.v, h);
+    b.p.y -= 0.5 * VB_G * h * h;
+    b.v.y -= VB_G * h;
+    b.m.rotation.x += dt * 9;
+    b.m.rotation.z += dt * 4;
+    if ((b.T -= h) <= 1e-6) {
+      if (b.next) {
+        const pl = b.next;
+        b.next = null;
+        VB_contact(pl, b.kind, me);
+      } else if (st.phase === 'play') {
+        // down in the sand: the point to the pair on the other side of the net
+        st.phase = 'dead';
+        st.t = 2.4;
+        const lost = b.p.z < c.z ? 0 : 1;
+        st.team = 1 - lost;
+        for (const pl of VB.P) if (pl.team === st.team) pl.cheer = 1.6;
+        FX_spawn(FX_KIND.dust, b.p.x, y + 0.05, b.p.z, 0, 0.5, 0).s = 0.35;
+        sfx('thud', Math.hypot(me.x - b.p.x, me.z - b.p.z) * 2);
+        b.v.set(b.v.x * 0.2, 1.1, b.v.z * 0.2);
+        b.T = 1e9;
+      }
+    }
+    if (st.phase === 'dead' && b.p.y < y + VB_BR) {
+      b.p.y = y + VB_BR;
+      b.v.y = Math.abs(b.v.y) * 0.3;
+      b.v.x *= 0.7;
+      b.v.z *= 0.7;
+      if (b.v.y < 0.2) b.fly = false;
+    }
+  }
+  if (st.phase === 'dead' && (st.t -= dt) <= 0) VB_reset(st.team);
+  if (st.phase === 'hold' || st.phase === 'wait') {
+    const sv = st.srv;
+    b.p.set(sv.x + Math.sin(sv.h) * 0.3, y + 1.0, sv.z + Math.cos(sv.h) * 0.3);
+  }
+  b.m.position.copy(b.p);
+  for (const pl of VB.P) VB_move(pl, dt, me);
+}
+function VB_move(pl, dt, me) {
+  const c = VB.c,
+    b = VB.ball,
+    P = pl.P,
+    s = VB_side(pl),
+    dx = pl.tx - pl.x,
+    dz = pl.tz - pl.z,
+    dd = Math.hypot(dx, dz);
+  let spd = 0;
+  if (dd > 0.04) {
+    // in time for the ball when it is theirs to play, at a jog otherwise
+    spd = clamp(pl.act && pl.at > 0 ? dd / Math.max(0.15, pl.at - 0.12) : 2.6, 0.8, 6.5);
+    const step = Math.min(dd, spd * dt);
+    pl.x += (dx / dd) * step;
+    pl.z += (dz / dd) * step;
+  }
+  if (pl.act) pl.at -= dt;
+  if (pl.cheer > 0) pl.cheer -= dt;
+  // facing the net, or the way they are going on a longer run
+  const want = dd > 1.4 && spd > 1.5 ? Math.atan2(dx, dz) : s < 0 ? 0 : Math.PI;
+  pl.h += wrapA(want - pl.h) * Math.min(1, dt * 8);
+  // the jump: for an attack or a jump serve, its top at the moment of contact
+  const J = pl.act === 'spike' ? 0.62 : pl.act === 'serve' ? 0.38 : 0;
+  pl.jump =
+    J && pl.at < 0.42 && pl.at > -0.42 ? J * 4 * ((0.42 - pl.at) / 0.84) * (1 - (0.42 - pl.at) / 0.84) : 0;
+  P.root.position.set(pl.x, c.y + pl.jump, pl.z);
+  P.root.rotation.y = pl.h;
+  animPerson(P, dt, pl.cheer > 0 ? 'cheer' : spd > 3.2 ? 'run' : spd > 0.3 ? 'walk' : 'idle', spd);
+  if (pl.cheer > 0) return;
+  // the stroke: into the pose over the last third of a second, out of it over the next half second
+  if (pl.act) {
+    const q = VB_POSE[pl.act],
+      w = pl.at > 0 ? clamp(1 - (pl.at - 0.05) / 0.35, 0, 1) : clamp(1 + pl.at / 0.45, 0, 1);
+    const swing =
+      pl.act === 'spike' || pl.act === 'serve' ? (pl.at > 0 ? 0 : clamp(-pl.at * 5, 0, 1) * 1.3) : 0;
+    VB_pose(P, q, Math.max(w, pl.at > 0 ? 0.35 : 0), swing);
+    if (pl.at < -0.45) pl.act = '';
+  } else if (VB.st.phase === 'play' && spd < 1.2) VB_pose(P, VB_POSE.ready, 0.8, 0);
+  // eyes on the ball
+  const a = wrapA(Math.atan2(b.p.x - pl.x, b.p.z - pl.z) - pl.h),
+    up = Math.atan2(b.p.y - (c.y + pl.jump + 1.55), Math.hypot(b.p.x - pl.x, b.p.z - pl.z) + 0.01);
+  P.head.rotation.y = clamp(a, -1.1, 1.1);
+  P.head.rotation.x = -clamp(up, -0.5, 0.9);
 }

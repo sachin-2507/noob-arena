@@ -1217,6 +1217,10 @@ function setLook(P, L) {
       add(sh, CAPG(D.shinR + 0.02, 0.12), SHOE, TM(0, fy + 0.11, 0));
       add(sh, SPH(1), SHOE, TM(0, fy - 0.035, 0.03, 0, 0, 0, [0.055, 0.045, 0.108]));
       add(sh, SPH(1), 0x3a2a20, TM(0, fy - 0.07, 0.03, 0, 0, 0, [0.06, 0.02, 0.116]));
+    } else if (L.shoes === 'bare') {
+      // bare feet (on the sand): the foot, and its toes a shade rounder at the front
+      add(sh, SPH(1), SKIN, TM(0, fy - 0.045, 0.035, 0, 0, 0, [0.042, 0.03, 0.1]));
+      add(sh, SPH(1), SKIN, TM(0, fy - 0.058, 0.095, 0, 0, 0, [0.04, 0.02, 0.035]), false);
     } else if (L.shoes === 'loafers') {
       add(sh, SPH(1), SHOE, TM(0, fy - 0.04, 0.03, 0, 0, 0, [0.048, 0.036, 0.108]));
       add(sh, SPH(1), 0x2a1d17, TM(0, fy - 0.068, 0.03, 0, 0, 0, [0.052, 0.012, 0.112]));

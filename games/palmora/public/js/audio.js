@@ -588,6 +588,11 @@ function sfx(name, dist) {
       burst('lowpass', 260, 0.22, 0.55 * fall);
       tone('sine', 110, 45, 0.22, 0.35 * fall);
       break;
+    case 'vball':
+      // a volleyball off forearms or a palm: a short hollow slap
+      burst('bandpass', 1100, 0.07, 0.5 * fall);
+      tone('sine', 240, 150, 0.08, 0.22 * fall);
+      break;
     case 'crash':
       // body thump, bent metal ringing and a little glass
       burst('lowpass', 800, 0.45, 0.6 * fall, 0, 0, 0, 200);

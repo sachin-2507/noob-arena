@@ -10,12 +10,20 @@ function removeMarker(b) {
   b.marker = null;
 }
 /** A slam warning ring on the floor: its shapes and materials are its own. */
+// the boss's missile targets: one ring and one disc shape and one fill material for all of them (each salvo
+// built and threw away six shapes and twelve materials); each ring keeps its own material, as it blinks on its
+// own beat
+const TARGET_RING = new THREE.RingGeometry(2.2, 2.6, 32).rotateX(-Math.PI / 2),
+  TARGET_DISC = new THREE.CircleGeometry(2.6, 32).rotateX(-Math.PI / 2),
+  TARGET_FILL_M = new THREE.MeshBasicMaterial({
+    color: '#ff3a3a',
+    transparent: true,
+    opacity: 0.18,
+    depthWrite: false,
+  });
 function freeTarget(q) {
   scene.remove(q.m, q.fill);
-  for (const o of [q.m, q.fill]) {
-    o.geometry.dispose();
-    o.material.dispose();
-  }
+  q.m.material.dispose();
 }
 function spawnBot(type) {
   const t = BOTS[type],
@@ -644,7 +652,7 @@ function updateBoss(dt) {
             clamp(P.pos.z + Math.sin(a) * rr, -ARENA + 2, ARENA - 2),
           );
           const m = new THREE.Mesh(
-            new THREE.RingGeometry(2.2, 2.6, 32).rotateX(-Math.PI / 2),
+            TARGET_RING,
             new THREE.MeshBasicMaterial({
               color: '#ff3a3a',
               transparent: true,
@@ -652,15 +660,7 @@ function updateBoss(dt) {
               depthWrite: false,
             }),
           );
-          const fill = new THREE.Mesh(
-            new THREE.CircleGeometry(2.6, 32).rotateX(-Math.PI / 2),
-            new THREE.MeshBasicMaterial({
-              color: '#ff3a3a',
-              transparent: true,
-              opacity: 0.18,
-              depthWrite: false,
-            }),
-          );
+          const fill = new THREE.Mesh(TARGET_DISC, TARGET_FILL_M);
           m.position.set(p.x, 0.07, p.z);
           fill.position.set(p.x, 0.06, p.z);
           fill.scale.setScalar(0.01);

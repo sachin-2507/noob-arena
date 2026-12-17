@@ -1241,6 +1241,47 @@ TX.manhole = canvasTex(64, 64, (g, w) => {
     g.stroke();
   }
 });
+/* tactile warning paving (0.4 m square): a weathered safety-yellow tile of truncated domes */
+TX.tactile = canvasTex(128, 128, (g, w) => {
+  g.fillStyle = '#c4951f';
+  g.fillRect(0, 0, w, w);
+  noise(g, w, w, 700, 0.12);
+  noise(g, w, w, 300, 0.1, true);
+  // 7 x 7 domes: 57 mm apart, 34 mm across at the foot, the same yellow as the tile with the light on one
+  // shoulder and a soft shadow off the other (no rings: a real one is a smooth bump)
+  const s = w / 7;
+  for (let i = 0; i < 7; i++)
+    for (let j = 0; j < 7; j++) {
+      const x = (i + 0.5) * s,
+        y = (j + 0.5) * s;
+      let gr = g.createRadialGradient(x + 1.4, y + 1.4, 2, x + 1.4, y + 1.4, 7.5);
+      gr.addColorStop(0, 'rgba(80,52,0,0.32)');
+      gr.addColorStop(1, 'rgba(80,52,0,0)');
+      g.fillStyle = gr;
+      g.fillRect(x - 9, y - 9, 18, 18);
+      gr = g.createRadialGradient(x - 1.6, y - 1.6, 0.5, x, y, 5.5);
+      gr.addColorStop(0, '#f0c95a');
+      gr.addColorStop(0.45, '#deae36');
+      gr.addColorStop(1, '#c4951f');
+      g.fillStyle = gr;
+      g.beginPath();
+      g.arc(x, y, 5.5, 0, Math.PI * 2);
+      g.fill();
+    }
+  // tyre and shoe grime worn into it (drawn wrapped, so the tile stays seamless)
+  for (let k = 0; k < 5; k++) {
+    const x = Math.random() * w,
+      y = Math.random() * w;
+    for (const ox of [-w, 0, w])
+      for (const oy of [-w, 0, w]) {
+        const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, 30);
+        gr.addColorStop(0, 'rgba(40,32,20,0.16)');
+        gr.addColorStop(1, 'rgba(40,32,20,0)');
+        g.fillStyle = gr;
+        g.fillRect(x + ox - 30, y + oy - 30, 60, 60);
+      }
+  }
+});
 TX.foam = canvasTex(128, 64, (g, w, h) => {
   // shoreline foam: bright at the water edge, broken towards the sea
   const gr = g.createLinearGradient(0, 0, 0, h);

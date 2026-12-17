@@ -1460,7 +1460,17 @@ function buildGroundAndRoads() {
         oz + uz * dir * 4.2 + pz * 6.8 * sl,
         0.45,
         W,
-      );
+      ); // where the crossing meets each kerb, a yellow pad of truncated domes on the pavement, as at real
+      // crossings, kept clear of the corner's signal post and of trees and street furniture
+      for (const sd of [-1, 1]) {
+        const s = sd * (HW + 0.6),
+          cx = ox + ux * dir * 2.05 + px * s,
+          cz = oz + uz * dir * 2.05 + pz * s,
+          zn = zone(Math.floor((cx - RX[0]) / SPC), Math.floor((cz - RZ[0]) / SPC));
+        if (!zn || MERGED[zn]) continue;
+        W_TACTILE.push({ x: cx, z: cz, h: Math.atan2(-uz, ux) });
+        for (const t of [1.6, 2.5]) W_occAdd(ox + ux * dir * t + px * s, oz + uz * dir * t + pz * s, 0.7);
+      }
     }
   };
   for (let i = 0; i < NX - 1; i++)
@@ -3159,7 +3169,8 @@ function finishBuckets() {
 }
 
 /* ---------------- streetscape, greenery and shore details ---------------- */
-const W_MANHOLES = [];
+const W_MANHOLES = [],
+  W_TACTILE = [];
 const W_CURBC = col3(0xc4c0b8),
   W_DRAIN = col3(0x26282a),
   W_GRATE = col3(0x3b3833);
@@ -3729,6 +3740,32 @@ function W_details() {
     (m) => at(m.x, 0.014, m.z, wr(0, 6)),
     false,
   );
+
+  // ---- tactile paving at the crossings: 0.6 m deep, domes on a 57 mm grid (on Low, plain yellow painted
+  // into the markings mesh, so no extra draws) ----
+  const tacG = new THREE.PlaneGeometry(1.8, 0.6).rotateX(-Math.PI / 2);
+  if (SET.quality === 'low')
+    inst(
+      tacG,
+      'marks',
+      W_TACTILE,
+      (t) => at(t.x, CURB + 0.002, t.z, t.h),
+      false,
+      col3(0xdcb848).convertSRGBToLinear(),
+    );
+  else {
+    const uv = tacG.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * 4.5, uv.getY(k) * 1.5);
+    const tacM = new THREE.MeshStandardMaterial({
+      map: TX.tactile,
+      roughness: 0.72,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+    });
+    if (SET.quality === 'high') ((tacM.bumpMap = TX.tactile), (tacM.bumpScale = 0.5));
+    inst(tacG, tacM, W_TACTILE, (t) => at(t.x, CURB + 0.004, t.z, t.h), false);
+  }
 
   // ---- runway edge lights (they glow with the street lamps at night) ----
   inst(

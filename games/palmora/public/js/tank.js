@@ -1487,6 +1487,7 @@ function JET_weapons(v, dt) {
       if (Math.random() < 0.5) emit('smoke', H.x, H.y + 0.3, H.z, 0, 1, 0, 1);
       if (H.kind === 'ped') WPN_alarm(H.obj, H.x, H.z);
       else if (Math.random() < 0.25) WPN_alarm(null, H.x, H.z);
+      AA_blast(H.x, H.y, H.z, 0.5, false, 6);
     }
     WPN_tracer(
       TANK_V,

@@ -511,6 +511,17 @@ function sfx(name, dist) {
       burst('lowpass', 500, 0.2, 0.6 * fall, 0, 0, 0, 120);
       tone('sawtooth', 95, 80, 0.15, 0.09 * fall);
       break;
+    case 'aagun':
+      // an anti-aircraft gun: a deep, hard double thump
+      burst('lowpass', 700, 0.22, 0.75 * fall, 0, 0, 0, 90);
+      burst('highpass', 1600, 0.05, 0.45 * fall);
+      tone('sine', 95, 40, 0.25, 0.4 * fall);
+      break;
+    case 'flak':
+      // a shell bursting in the air: a dull, flat crack
+      burst('bandpass', 600, 0.35, 0.6 * fall, 0, 0, 0.8, 120);
+      tone('sine', 70, 30, 0.3, 0.25 * fall);
+      break;
     case 'jetpass':
       // a fighter going by close: a rushing roar rising and falling away, the turbine's whine in it
       burst('lowpass', 900, 2.4, 0.75 * fall, 0, 0, 0, 160);

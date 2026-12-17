@@ -9,7 +9,15 @@
    Going in without leave is a crime (four stars at once), and the soldiers on guard shoot */
 
 const FORT_G = new THREE.Group(); // its moving parts: the boom, the flag and the radar
+// the anti-aircraft pits: x, z and the bearing of the way in (towards the base)
+const AA_SITES = [
+  [-775, -817, Math.PI / 2],
+  [-565, -992, 0],
+];
 scene.add(FORT_G);
+// the anti-aircraft guns stand apart: they show out to their reach, the rest of the base's moving parts closer in
+const AA_G = new THREE.Group();
+scene.add(AA_G);
 const FT = {
   fz: FORT.z1 - 2, // the south fence, along the old shore
   X0: FORT.x0 + 4,
@@ -834,6 +842,23 @@ function buildFort() {
   bags(gx + 8, fz - 6, 2.2, Math.PI * 0.6, Math.PI * 1.9, 6);
   bags(FT.hangar.x0 + 3, FT.hangar.z1 + 5, 1.8, 0, Math.PI * 1.2, 6);
   bags(FT.hangar.x1 - 3, FT.hangar.z1 + 5, 1.8, -Math.PI * 0.2, Math.PI, 6);
+  /* ---- the anti-aircraft guns: two sandbagged pits, on the west lawn and the north shore. The ring of bags is
+     chest high with a gap for the way in; the gun stands in the middle on a cross of outriggers, its feet on
+     jacks, round a pedestal (the turret and the guns are moving parts: AA_make) ---- */
+  for (const [x, z, a] of AA_SITES) {
+    bags(x, z, 5.2, a + 0.45, a + Math.PI * 2 - 0.45, 7);
+    for (let k = 0; k < 4; k++) {
+      const r = Math.PI / 4 + (k * Math.PI) / 2,
+        s = Math.sin(r),
+        c = Math.cos(r);
+      bake(BOX, 'trim', x + s * 1.7, 0.26, z + c * 1.7, r, 0.3, 0.24, 3.0, col3(0x5a6043));
+      bake(BOX, 'trim', x + s * 3.15, 0.07, z + c * 3.15, r, 0.62, 0.14, 0.62, col3(0x3b3e33));
+      bar(x + s * 3.15, 0.1, z + c * 3.15, x + s * 3.15, 0.42, z + c * 3.15, 0.07, col3(0x8b8f93));
+    }
+    bake(new THREE.CylinderGeometry(0.78, 0.95, 0.9, 12), 'trim', x, 0.45, z, 0, 1, 1, 1, col3(0x4f5539));
+    addCol({ cx: x, cz: z, r: 2.3, y1: 3.3 });
+    AA_make(x, z);
+  }
   BAG.dispose();
   CYL6.dispose(); // (BOX stays: the boom's stripes are made of it)
 }
@@ -1149,6 +1174,9 @@ function FORT_update(dt) {
     dz = Math.max(0, Math.abs(me.z - cz) - (FORT.z1 - FORT.z0) / 2),
     dBase = Math.hypot(dx, dz);
   FORT_G.visible = !PL.indoor && dBase < 420;
+  // (the guns out to where they reach, so you see what is shooting at you)
+  // (on Low no further than the rest of the base: past that they are a few pixels, not worth their draws)
+  AA_G.visible = !PL.indoor && dBase < (SET.quality === 'low' ? 420 : AA_R + 60);
   // in without leave: four stars at once, and the soldiers open fire
   const inside = FORT_inside(me.x, me.z, me.y) && PL.state !== 'dead' && !PL.indoor,
     wasIn = FT.wasIn;
@@ -1169,6 +1197,8 @@ function FORT_update(dt) {
     FT.warnT = FT.t + 45;
     toast('Fort Palmora: restricted area. Keep out', 3200);
   }
+  if (dBase < AA_R + 200) AA_update(dt, me);
+  AA_shells(dt);
   // shots fired near a soldier
   if (FT.alert <= 0 && WPN.sinceShot < 0.2 && dBase < 60)
     for (const p of FT.soldiers)
@@ -1377,5 +1407,217 @@ function ARMY_squads(me) {
       if (i >= 0) removePed(i);
       else p.gone = true;
     }
+  }
+}
+
+/* ---------------- the anti-aircraft guns ----------------
+   A towed twin 35 mm anti-aircraft gun, as armies the world over field them (after the real type's proportions,
+   not any one model): a squat turret on its pedestal with the fire-control box at the back, the two guns
+   outside its cheeks on a common cradle, long barrels with muzzle brakes, ammunition feeds on top. With the base
+   on alert or four stars on you, and you flying within its reach, it swings round, leads you and fires bursts
+   that burst in black puffs round you: the nearer one bursts, the harder it hits. A rocket, a tank shell, a
+   grenade or the jet's cannon wrecks one (a five-star crime); it is put back some minutes later */
+const AA = { list: [], sh: [] },
+  AA_V = new V3(),
+  AA_P = new V3(),
+  AA_R = 750; // its reach, m
+function AA_make(x, z) {
+  const OL = 0x5d6345,
+    OD = 0x4a4f37,
+    GM = 0x2e3033,
+    BL = 0x1d1e20,
+    H = Math.PI / 2;
+  const yaw = new THREE.Group();
+  yaw.position.set(x, 0.9, z);
+  const T = VH_geo();
+  // the turret: its body, the sloping front, the cheeks that carry the guns' trunnions, the fire-control box
+  // and its little search radar behind, the two gunners' seats and sights
+  VH_box(T, OL, 1.9, 1.05, 2.5, 0, 0.55, -0.2);
+  VH_box(T, OL, 1.9, 0.5, 0.85, 0, 0.95, 0.9, -0.55);
+  for (const sx of [-1, 1]) VH_box(T, OD, 0.22, 1.25, 1.3, sx * 1.04, 1.1, 0.25);
+  VH_box(T, OD, 0.7, 0.85, 0.8, 0, 1.45, -1.05);
+  VH_cyl(T, GM, 0.05, 0.05, 0.4, 0, 2.05, -1.05, 0, 0, 0, 6);
+  VH_box(T, GM, 0.75, 0.42, 0.05, 0, 2.3, -1.05, -0.3);
+  for (const sx of [-1, 1]) {
+    VH_box(T, BL, 0.42, 0.12, 0.45, sx * 0.55, 1.12, -1.35);
+    VH_box(T, BL, 0.42, 0.5, 0.08, sx * 0.55, 1.4, -1.58);
+    VH_box(T, GM, 0.16, 0.22, 0.3, sx * 0.55, 1.58, -0.95);
+  }
+  const tm = VH_mesh(yaw, VH_build(T), VH_MAT.trim, true);
+  const pitch = new THREE.Group();
+  pitch.position.set(0, 1.45, 0.3);
+  yaw.add(pitch);
+  const B = VH_geo();
+  for (const sx of [-1, 1]) {
+    VH_box(B, OL, 0.42, 0.52, 1.9, sx * 1.36, 0, -0.1);
+    VH_box(B, OD, 0.3, 0.5, 0.62, sx * 1.36, 0.47, -0.35);
+    VH_cyl(B, OD, 0.11, 0.11, 0.65, sx * 1.36, 0.05, 1.1, H, 0, 0, 10);
+    VH_cyl(B, GM, 0.072, 0.072, 3.2, sx * 1.36, 0.05, 2.65, H, 0, 0, 10);
+    VH_cyl(B, GM, 0.12, 0.12, 0.38, sx * 1.36, 0.05, 4.25, H, 0, 0, 10);
+  }
+  VH_cyl(B, GM, 0.09, 0.09, 2.6, 0, 0, 0, 0, 0, H, 8);
+  const bm = VH_mesh(pitch, VH_build(B), VH_MAT.trim, true);
+  AA_G.add(yaw);
+  AA.list.push({
+    x,
+    z,
+    y: 2.35, // the guns' height
+    yaw,
+    pitch,
+    meshes: [tm, bm],
+    ya: W_hash(x, z) * 6.28,
+    pa: 0.35,
+    hp: 100,
+    dead: false,
+    reT: 0,
+    fireT: 1,
+    burst: 0,
+    rnd: 0,
+    trk: 0,
+    side: 1,
+    smk: 0,
+  });
+}
+// blast damage (a rocket's, a shell's, a grenade's; dmg for a cannon shell's small burst)
+function AA_blast(x, y, z, R, ai, dmg) {
+  if (ai) return; // the army's own fire leaves its guns alone
+  for (const g of AA.list) {
+    if (g.dead) continue;
+    const d = Math.hypot(g.x - x, g.y - 0.8 - y, g.z - z),
+      reach = R + 2.6;
+    if (d > reach) continue;
+    g.hp -= dmg !== undefined ? dmg : 40 + 140 * (1 - d / reach);
+    if (g.hp <= 0) {
+      g.dead = true;
+      g.reT = 240;
+      for (const m of g.meshes) m.material = VMAT.wreck;
+      g.pitch.rotation.x = 0.2; // the barrels sag
+      explode(g.x, 1.6, g.z, 1);
+      WPN_crime(5, 'Destroyed an anti-aircraft gun');
+    }
+  }
+}
+function AA_update(dt, me) {
+  const v = PL.veh,
+    tgt =
+      v &&
+      !v.dead &&
+      (v.kind === 'plane' || v.kind === 'heli') &&
+      !v.ground &&
+      (FT.alert > 0 || WANTED.level >= 4) &&
+      STATE === 'play'
+        ? v
+        : null;
+  for (const g of AA.list) {
+    if (g.dead) {
+      // smoking; put back when you are well away
+      if ((g.smk -= dt) <= 0) {
+        g.smk = 0.25;
+        emit('black', g.x, 2.4, g.z, 0, 1.6, 0, 1);
+      }
+      if ((g.reT -= dt) <= 0 && d2(g.x, g.z, me.x, me.z) > 300 * 300) {
+        g.dead = false;
+        g.hp = 100;
+        for (const m of g.meshes) m.material = VH_MAT.trim;
+      }
+      continue;
+    }
+    let wy = g.ya + dt * 0.18,
+      wp = 0.35 + Math.sin(FT.t * 0.4 + g.x) * 0.15,
+      dist = 1e9,
+      aimOk = false;
+    if (tgt) {
+      dist = Math.hypot(tgt.pos.x - g.x, tgt.pos.y + 1.5 - g.y, tgt.pos.z - g.z);
+      if (dist < AA_R && tgt.pos.y + 1.5 - g.y > 12) {
+        g.trk += dt; // how long it has been on you: its crew range in, and the bursts close up
+        // lead: its shells take a while to get up there (a bit under 1 km a second)
+        const t = dist / 950;
+        AA_P.set(
+          tgt.pos.x + tgt.vel.x * t,
+          tgt.pos.y + 1.5 + (tgt.vel.y || tgt.vy || 0) * t,
+          tgt.pos.z + tgt.vel.z * t,
+        );
+        const hx = AA_P.x - g.x,
+          hz = AA_P.z - g.z;
+        wy = Math.atan2(hx, hz);
+        wp = Math.atan2(AA_P.y - g.y, Math.hypot(hx, hz));
+        aimOk =
+          Math.abs(wrapA(wy - g.ya)) < 0.07 &&
+          Math.abs(wp - g.pa) < 0.07 &&
+          segBlock(g.x, 3.6, g.z, tgt.pos.x, tgt.pos.y + 1.5, tgt.pos.z) >= 1; // (checked from over its own pit)
+      }
+    }
+    // the turret traverses and the guns elevate at a gun's pace, no faster
+    g.ya += clamp(wrapA(wy - g.ya), -1.3 * dt, 1.3 * dt);
+    g.pa += clamp(wp - g.pa, -0.9 * dt, 0.9 * dt);
+    g.pa = clamp(g.pa, -0.05, 1.45);
+    if (!aimOk && (!tgt || dist >= AA_R)) g.trk = Math.max(0, g.trk - dt * 2);
+    g.yaw.rotation.y = g.ya;
+    g.pitch.rotation.x = -g.pa;
+    g.fireT -= dt;
+    if (aimOk && g.burst <= 0 && g.fireT <= 0) {
+      g.burst = 8;
+      g.rnd = 0;
+    }
+    if (g.burst > 0 && tgt) {
+      g.rnd -= dt;
+      while (g.rnd <= 0 && g.burst > 0) {
+        g.rnd += 0.11;
+        g.burst--;
+        AA_shoot(g, tgt, dist);
+      }
+      if (g.burst <= 0) g.fireT = rand(0.9, 1.8);
+    } else if (!tgt) g.burst = 0;
+  }
+}
+// one round: the flash at the muzzle, the tracer up, and the shell bursting somewhere round its aim point
+function AA_shoot(g, tgt, dist) {
+  g.side = -g.side;
+  g.pitch.updateWorldMatrix(true, false);
+  AA_V.set(g.side * 1.36, 0.05, 4.45).applyMatrix4(g.pitch.matrixWorld);
+  FX_spawn(FX_KIND.mflash, AA_V.x, AA_V.y, AA_V.z, 0, 0, 0).s = 2.4;
+  const miss = rand(1.5, 4 + dist * 0.026) * (1 + 2.2 * Math.max(0, 1 - g.trk / 7)),
+    a = Math.random() * 6.283,
+    c = rand(-1, 1),
+    s = Math.sqrt(1 - c * c);
+  TANK_V2.set(AA_P.x + Math.cos(a) * s * miss, AA_P.y + c * miss, AA_P.z + Math.sin(a) * s * miss);
+  WPN_tracer(AA_V, TANK_V2);
+  // the shell is time-fused: it bursts where it was sent when its flight time is up, and whatever is near then
+  // is hit (so the guns' lead is what counts, and a hard turn makes them miss)
+  let o = null;
+  for (const q of AA.sh) if (q.t <= 0) o = q;
+  if (!o) AA.sh.push((o = { p: new V3(), t: 0 }));
+  o.p.copy(TANK_V2);
+  o.t = dist / 950;
+  if (!AA.told) {
+    AA.told = true;
+    toast(
+      'Anti-aircraft fire from the base! Turn, climb or dive to throw off their aim, or get out of reach',
+      4200,
+    );
+  }
+  const cam = camera.position;
+  sfx('aagun', Math.hypot(g.x - cam.x, g.z - cam.z) * 0.3);
+}
+function AA_shells(dt) {
+  const v = PL.veh;
+  for (const o of AA.sh) {
+    if (o.t <= 0 || (o.t -= dt) > 0) continue;
+    const P = o.p;
+    FX_spawn(FX_KIND.flash, P.x, P.y, P.z, 0, 0, 0).s = 1.5;
+    for (let i = MOBILE ? 2 : 3; i-- > 0;)
+      FX_spawn(
+        FX_KIND.flak,
+        P.x + rand(-1, 1),
+        P.y + rand(-1, 1),
+        P.z + rand(-1, 1),
+        rand(-2, 2),
+        rand(-1, 2),
+        rand(-2, 2),
+      );
+    const dd = v ? Math.hypot(P.x - v.pos.x, P.y - v.pos.y - 1.5, P.z - v.pos.z) : 1e9;
+    if (dd < 10 && !v.dead && !v.ground) v.damage((10 - dd) * 0.42);
+    if (dd < 25) CAM.shake = Math.min(1, CAM.shake + (25 - dd) / 50); // a near one rocks you
+    sfx('flak', Math.min(dd, Math.hypot(P.x - camera.position.x, P.z - camera.position.z)) * 2.5);
   }
 }

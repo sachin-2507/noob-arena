@@ -1122,6 +1122,7 @@ function NADE_boom(g) {
 // ai: set off by the army or the police, not you: no crime of yours
 function NADE_blast(x, y, z, R, k, why, ai) {
   explode(x, y, z, k);
+  AA_blast(x, y, z, R, ai);
   let killed = 0,
     cop = false,
     hurtSome = false;

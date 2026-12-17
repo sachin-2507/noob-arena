@@ -151,6 +151,8 @@ let fxHead = 0,
 const FX_KIND = {
   smoke: { c: [0.62, 0.62, 0.62], s0: 0.8, s1: 4.2, a: 0.34, g: -1.0, drag: 1.2, life: 2.6, cell: 0, lit: 1 },
   black: { c: [0.09, 0.085, 0.08], s0: 1.2, s1: 6.5, a: 0.6, g: -2.2, drag: 0.8, life: 3.4, cell: 0, lit: 1 },
+  // an anti-aircraft shell's burst: a ball of sooty smoke that hangs where it burst and spreads slowly
+  flak: { c: [0.15, 0.14, 0.135], s0: 3.2, s1: 9, a: 0.72, g: -0.15, drag: 2.2, life: 4.2, cell: 0, lit: 1 },
   dust: { c: [0.78, 0.7, 0.57], s0: 0.6, s1: 3.2, a: 0.3, g: -0.2, drag: 2.2, life: 1.6, cell: 0, lit: 1 },
   tire: { c: [0.9, 0.9, 0.92], s0: 0.7, s1: 3.8, a: 0.36, g: -0.4, drag: 2.2, life: 1.9, cell: 0, lit: 1 },
   spray: { c: [0.92, 0.96, 1], s0: 0.3, s1: 0.85, a: 0.8, g: 9.8, drag: 0.6, life: 0.95, cell: 2, lit: 1 },

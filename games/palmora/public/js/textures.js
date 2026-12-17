@@ -1390,7 +1390,39 @@ const W_SIGN_NAMES = [
   ['HARBOR DELI', '#e76f51', '#ffffff'],
   ['TOY CHEST', '#ffbe0b', '#3a0ca3'],
 ];
-const W_SIGN_TEX = canvasTex(1024, 512, (g) => {
+/* street names, original to Palmora, laid out like a real grid city's: avenues run north-south (west to east,
+   Palm Ave through downtown) and numbered streets east-west (north to south) */
+const W_AVENUES = [
+  'Seagrape Ave',
+  'Banyan Ave',
+  'Cypress Ave',
+  'Mango Ave',
+  'Hibiscus Ave',
+  'Pelican Ave',
+  'Coral Ave',
+  'Sunset Ave',
+  'Palm Ave',
+  'Citrus Ave',
+  'Lagoon Ave',
+  'Marlin Ave',
+  'Dolphin Ave',
+  'Harbor Ave',
+  'Bayview Ave',
+  'Seafront Dr',
+];
+const W_STREETS = Array.from({ length: 17 }, (_, k) => {
+  const n = k + 1,
+    t = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
+  return n + t + ' St';
+});
+// the atlas cell of street name k (avenues first, then streets): 256 x 48 in the sign atlas's lower half
+const W_streetUV = (k) => {
+  const x = (k % 4) * 256,
+    y = 512 + Math.floor(k / 4) * 48;
+  return [(x + 2) / 1024, 1 - (y + 46) / 1024, (x + 254) / 1024, 1 - (y + 2) / 1024];
+};
+const W_SIGN_BACK_UV = [0.1, 1 - 1010 / 1024, 0.9, 1 - 970 / 1024]; // plain aluminium, for the signs' backs
+const W_SIGN_TEX = canvasTex(1024, 1024, (g) => {
   W_SIGN_NAMES.forEach((s, i) => {
     const x = (i % 2) * 512,
       y = Math.floor(i / 2) * 64;
@@ -1406,6 +1438,23 @@ const W_SIGN_TEX = canvasTex(1024, 512, (g) => {
     g.textBaseline = 'middle';
     g.fillText(s[0], x + 256, y + 33, 470);
   });
+  // street name signs as hung on signal mast arms: white mixed-case letters and a white border on green
+  W_AVENUES.concat(W_STREETS).forEach((name, k) => {
+    const x = (k % 4) * 256,
+      y = 512 + Math.floor(k / 4) * 48;
+    g.fillStyle = '#0b6b3d';
+    g.fillRect(x, y, 256, 48);
+    g.strokeStyle = '#f4f6f2';
+    g.lineWidth = 2.5;
+    g.strokeRect(x + 5, y + 5, 246, 38);
+    g.fillStyle = '#f4f6f2';
+    g.font = '700 29px "Arial Narrow", "Roboto Condensed", system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(name, x + 128, y + 25.5, 226);
+  });
+  g.fillStyle = '#8f979c';
+  g.fillRect(0, 960, 1024, 64);
 });
 W_SIGN_TEX.wrapS = W_SIGN_TEX.wrapT = THREE.ClampToEdgeWrapping;
 W_SIGN_TEX.generateMipmaps = true;

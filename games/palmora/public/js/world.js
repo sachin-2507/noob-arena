@@ -839,16 +839,16 @@ function W_storefront(x0, z0, x1, z1, g0, sides, noBoards) {
         // a lettered board on the fascia
         const i = Math.floor(wrng() * W_SIGN_NAMES.length),
           cu = (i % 2) * 0.5,
-          rv = 1 - Math.floor(i / 2) / 8,
+          rv = 1 - Math.floor(i / 2) / 16, // the shop names fill the atlas's top half, 64 px a row
           sw = 5.6;
         sg.face(
           P(uc - sw / 2, g0 + 3.5, 0.07),
           [dx * sw, 0, dz * sw],
           [0, 0.7, 0],
           cu + 0.004,
-          rv - 0.123,
+          rv - 0.0615,
           cu + 0.496,
-          rv - 0.002,
+          rv - 0.001,
           WHITE,
         );
       }
@@ -2945,6 +2945,14 @@ function buildProps() {
         pedFaces.setMatrixAt(TL.pedList.length, m4);
         TL.pedList.push({ node: n, ns: side ? !ns : ns });
       }
+      // the street name sign hung on the arm, facing the same traffic: it names the street they cross
+      W_streetSign(
+        x,
+        z,
+        fx,
+        fz,
+        ns ? W_AVENUES.length + Math.round((n.z - RZ[0]) / SPC) : Math.round((n.x - RX[0]) / SPC),
+      );
       tlBulbAt(l, 'g');
       l.s = ''; // so the first update colours every bulb
       addCol({ cx: x, cz: z, r: 0.15, y1: 6.8, noTop: true, noCam: true });
@@ -3199,6 +3207,10 @@ function updateTrafficLights(t) {
 
 function finishBuckets() {
   for (const [k, gb] of BUCKETS) {
+    if (!gb.v) {
+      BUCKETS.delete(k); // asked for but never drawn into (a storefront with no board, say): no empty mesh
+      continue;
+    }
     const name = k.split('|')[0];
     const m = new THREE.Mesh(gb.geometry(), matByName(name));
     BUCKETS.delete(k); // its build buffers can go now, not after the last bucket
@@ -3480,6 +3492,41 @@ function W_houseFront(x0, z0, x1, z1, top, rh, front, roofCol) {
   }
 }
 const wpickH = (a, h) => a[Math.floor(h * a.length) % a.length];
+/* a street name sign on a signal's mast arm (2.3 x 0.45 m, as real overhead ones), its top against the arm 6.3 m
+   out from the post at (x, z), facing (fx, fz). Baked into the shop-sign mesh, so it lights up at night like
+   the internally lit signs many cities hang there; on Low only where that mesh is already being drawn */
+function W_streetSign(x, z, fx, fz, k) {
+  const key = 'shopsign|' + Math.floor((x + 1000) / CHUNK) + ',' + Math.floor((z + 1000) / CHUNK);
+  if (SET.quality === 'low' && !BUCKETS.has(key)) return;
+  const g = gbAt('shopsign', x, z),
+    ax = fz,
+    az = -fx, // along the arm
+    cx = x + ax * 6.3,
+    cz = z + az * 6.3,
+    y0 = CURB + 6.04,
+    f = W_streetUV(k),
+    b = W_SIGN_BACK_UV;
+  g.face(
+    [cx - ax * 1.15 + fx * 0.012, y0, cz - az * 1.15 + fz * 0.012],
+    [ax * 2.3, 0, az * 2.3],
+    [0, 0.45, 0],
+    f[0],
+    f[1],
+    f[2],
+    f[3],
+    WHITE,
+  );
+  g.face(
+    [cx + ax * 1.15 - fx * 0.012, y0, cz + az * 1.15 - fz * 0.012],
+    [-ax * 2.3, 0, -az * 2.3],
+    [0, 0.45, 0],
+    b[0],
+    b[1],
+    b[2],
+    b[3],
+    WHITE,
+  );
+}
 function W_curbTop(x0, z0, x1, z1, skip) {
   // skip: sides that continue into the same merged zone (park, airport) get no kerb
   skip = skip || {};

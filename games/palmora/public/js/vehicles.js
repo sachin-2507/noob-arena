@@ -1077,6 +1077,38 @@ function VH_rearScreen(g, P, L, W, H, belt, bev) {
   else g.addGroup(n0, added, 1);
   return { pivot: at(0, vb + 0.04), up: [0, dv / len, du / len], n: [0, ny, nz], tilt: Math.atan2(ny, -nz) };
 }
+// a car's trim with its four wheels merged in at rest, where they hang (buildCar): what a far car draws instead of
+// five meshes. One per model, kept with its geometry
+function VH_trimWheels(G, W, L, r) {
+  if (G.trimW) return G.trimW;
+  const wg = VH_wheelGeo(r, 0.24),
+    at = [
+      [1, 1],
+      [-1, 1],
+      [1, -1],
+      [-1, -1],
+    ].map(([sx, sz]) => [sx * (W / 2 - 0.15), r, sz * L * 0.32]),
+    out = new THREE.BufferGeometry();
+  for (const name of Object.keys(G.trim.attributes)) {
+    const a = G.trim.attributes[name].array,
+      w = wg.attributes[name].array,
+      arr = new Float32Array(a.length + w.length * 4);
+    arr.set(a, 0);
+    at.forEach((o, k) => {
+      const base = a.length + k * w.length;
+      arr.set(w, base);
+      if (name === 'position')
+        for (let i = base; i < base + w.length; i += 3) {
+          arr[i] += o[0];
+          arr[i + 1] += o[1];
+          arr[i + 2] += o[2];
+        }
+    });
+    out.setAttribute(name, new THREE.BufferAttribute(arr, G.trim.attributes[name].itemSize));
+  }
+  out.computeBoundingSphere();
+  return (G.trimW = out);
+}
 /* ---- the traffic driver: one merged mesh sat in the driver's seat ----
    Seated proportions of a real adult: shoulders about 0.5 m above the seat, the top of the head
    about 0.85 m, the back against the seat leaning back with it; the arms bend at the elbow and the
@@ -1489,7 +1521,7 @@ function buildCar(v) {
   v.bodyMesh = VH_mesh(v.vis, G.body, [paint, VH_MAT.cabin], true);
   v.bodyGeo = G.body;
   v.glassMesh = VH_mesh(v.vis, G.glass, [VH_MAT.side, VH_MAT.shield]);
-  VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
+  v.trimMesh = VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
   if (G.decal) VH_mesh(v.vis, G.decal, VH_MAT.decal);
   VH_lampSet(
     v,
@@ -1535,6 +1567,7 @@ function buildCar(v) {
     v.wheels.push(wh);
     if (sz > 0) v.steerPivots.push(piv);
   }
+  v.trimGeo = [G.trim, VH_trimWheels(G, W, L, r)]; // near, far (see VH_lod)
   v.seat = { x: G.seat.x, y: G.seat.y, z: G.seat.z }; // keeps the driver's head under the roof
   v.radius = W / 2 + 0.05;
   v.half = L / 2 - W / 2;
@@ -3297,29 +3330,35 @@ function VH_sweep(fx, fz) {
     v.remove();
   }
 }
-// real shadows only from vehicles near the focus: further out a car is a few texels of the shadow map and keeps
-// its contact shadow, while drawing it into the map cost three draws a car or more (the shadow pass was a third
-// of all draws downtown, most of it parked and passing cars). On within 65 m, off past 75 m so it never flickers
-function VH_shadowLOD(fx, fz) {
+/* near and far vehicles. Real shadows only near the focus: further out a car is a few texels of the shadow map
+   and keeps its contact shadow, while drawing it into the map cost three draws a car or more (the shadow pass was
+   a third of all draws downtown, most of it parked and passing cars). Far cars also draw their wheels merged into
+   the trim, at rest (VH_trimWheels): spin and steer don't show at that range, and it saves four draws a car.
+   Near within 65 m, far past 75 m, so it never flickers */
+function VH_lod(fx, fz) {
   for (const v of VEHICLES) {
     if (!v.casters) {
       v.casters = [];
       v.root.traverse((o) => {
         if (o.isMesh && o.castShadow) v.casters.push(o);
       });
-      v.shadowOn = true;
+      v.lodNear = true;
     }
     const d = d2(v.pos.x, v.pos.z, fx, fz),
-      on = d < (v.shadowOn ? 75 * 75 : 65 * 65);
-    if (on === v.shadowOn) continue;
-    v.shadowOn = on;
+      on = d < (v.lodNear ? 75 * 75 : 65 * 65);
+    if (on === v.lodNear) continue;
+    v.lodNear = on;
     for (const m of v.casters) m.castShadow = on;
+    if (v.trimMesh) {
+      v.trimMesh.geometry = on ? v.trimGeo[0] : v.trimGeo[1];
+      v.wg.visible = on;
+    }
   }
 }
 function updateParked(fx, fz) {
   VH_frame();
   VH_sweep(fx, fz);
-  VH_shadowLOD(fx, fz);
+  VH_lod(fx, fz);
   for (let k = 0; k < PARKED.length; k++) {
     const s = PARKED[k];
     const near = d2(s.x, s.z, fx, fz) < 170 * 170;

@@ -911,55 +911,182 @@ export function buildWorld(scene, course, quality = 1) {
     arch.traverse((m) => m.isMesh && (m.castShadow = true));
     scene.add(arch);
 
-    // grandstand on the outside of the home straight
+    /* The grandstand as real racecourse stands are built (it was six pale blocks under a floating roof, with
+       pill-shaped people standing on the steps): concrete terraces closed by end walls that step up with
+       them and a back wall, a front parapet with a steel rail, rows of tip-up seats, and a roof cantilevered
+       on tapered steel beams from columns behind the stand, its front edge higher so the back rows see out.
+       The crowd sits in the seats: shirt and sleeves, trousers and shoes, a head with hair. The stand is one
+       mesh a material (it was twelve); the seats and the crowd are culled with the stand as a whole */
     const stand = new THREE.Group();
     const side = 1; // the outside of the loop is on the riders' left here
     const iS = c.index(-12);
     stand.position.set(c.px[iS] + c.nx[iS] * 36 * side, 0, c.pz[iS] + c.nz[iS] * 36 * side);
     stand.position.y = c.ground(stand.position.x, stand.position.z) - 0.3;
     stand.rotation.y = c.yawAt[iS] + Math.PI / 2;
-    const concrete = keep(new THREE.MeshStandardMaterial({ color: 0xd9d2c3, roughness: 0.9 }));
-    const roofM = keep(new THREE.MeshStandardMaterial({ color: 0x1f5d8a, roughness: 0.6 }));
-    const Wd = 46;
-    for (let k = 0; k < 6; k++) {
-      const step = new THREE.Mesh(keep(new THREE.BoxGeometry(Wd, 0.9 + k * 0.9, 1.6)), concrete);
-      step.position.set(0, (0.9 + k * 0.9) / 2, k * 1.6);
-      stand.add(step);
+    const Wd = 46,
+      ROWS = 6,
+      RD = 1.6, // a row's depth
+      rowY = (k) => 0.9 + k * 0.9, // its tread
+      BACK = ROWS * RD - RD / 2, // the back of the top row
+      FRONT = -RD / 2, // the front of the bottom one
+      R_Z0 = FRONT - 0.8, // the roof's front and back edges, and the height of its underside there
+      R_Z1 = BACK + 0.9,
+      R_F = 10.1,
+      R_B = 9.3,
+      roofY = (z) => R_F + ((z - R_Z0) / (R_Z1 - R_Z0)) * (R_B - R_F);
+    const B = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    const conc = [],
+      steel = [],
+      roof = [];
+    for (let k = 0; k < ROWS; k++) {
+      conc.push(B(Wd, rowY(k), RD, 0, rowY(k) / 2, k * RD));
+      for (const sx of [-1, 1])
+        conc.push(B(0.4, rowY(k) + 1, RD, sx * (Wd / 2 + 0.2), (rowY(k) + 1) / 2, k * RD));
     }
-    const roof = new THREE.Mesh(keep(new THREE.BoxGeometry(Wd + 2, 0.3, 11)), roofM);
-    roof.position.set(0, 9.6, 4.2);
-    roof.rotation.x = -0.08;
-    stand.add(roof);
-    for (const x of [-Wd / 2, -Wd / 4, 0, Wd / 4, Wd / 2]) {
-      const col = new THREE.Mesh(keep(new THREE.BoxGeometry(0.4, 9.6, 0.4)), concrete);
-      col.position.set(x, 4.8, 8.8);
-      stand.add(col);
+    conc.push(
+      B(Wd + 0.8, R_B, 0.4, 0, R_B / 2, BACK + 0.2), // the back wall, up to the roof
+      B(Wd + 0.8, 1.15, 0.3, 0, 1.15 / 2, FRONT - 0.15), // the front parapet
+    );
+    // the rail along the parapet
+    steel.push(B(Wd + 0.6, 0.06, 0.06, 0, 1.7, FRONT - 0.15));
+    for (let k = 0; k <= 20; k++)
+      steel.push(B(0.05, 0.55, 0.05, -Wd / 2 + (k * Wd) / 20, 1.43, FRONT - 0.15));
+    // the columns and the tapered beams they cantilever the roof on
+    const beam = new THREE.Shape();
+    beam.moveTo(R_Z1, R_B - 1.3);
+    beam.lineTo(R_Z1, R_B);
+    beam.lineTo(R_Z0 + 0.2, roofY(R_Z0 + 0.2));
+    beam.lineTo(R_Z0 + 0.2, roofY(R_Z0 + 0.2) - 0.25);
+    const beamG = new THREE.ExtrudeGeometry(beam, { depth: 0.22, bevelEnabled: false }).rotateY(-Math.PI / 2);
+    for (const x of [-Wd / 2, -Wd / 4, 0, Wd / 4, Wd / 2])
+      steel.push(B(0.4, R_B, 0.4, x, R_B / 2, R_Z1 - 0.2), beamG.clone().translate(x + 0.11, 0, 0));
+    const rl = Math.hypot(R_Z1 - R_Z0, R_F - R_B);
+    roof.push(
+      new THREE.BoxGeometry(Wd + 2, 0.22, rl)
+        .rotateX(Math.atan2(R_F - R_B, R_Z1 - R_Z0))
+        .translate(0, (R_F + R_B) / 2 + 0.11, (R_Z0 + R_Z1) / 2),
+      B(Wd + 2, 0.6, 0.12, 0, R_F - 0.05, R_Z0), // the fascia along its front
+    );
+    // dark on purpose: this sun is hot, and the old pale concrete blew out to white
+    for (const [list, mat] of [
+      [conc, new THREE.MeshStandardMaterial({ color: 0x86817a, roughness: 0.9 })],
+      [steel, new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.45, metalness: 0.6 })],
+      [roof, new THREE.MeshStandardMaterial({ color: 0x1d4a6e, roughness: 0.6 })],
+    ]) {
+      const m = new THREE.Mesh(keep(mergeSimple(list)), keep(mat));
+      m.castShadow = m.receiveShadow = true;
+      stand.add(m);
     }
-    stand.traverse((m) => m.isMesh && ((m.castShadow = true), (m.receiveShadow = true)));
     scene.add(stand);
-    // the crowd
-    const people = [];
+
+    // a seat on every place of every row, and the crowd in most of them. Shapes face +z: turned by the
+    // stand's yaw + PI that is towards the track. A person's origin is the top of the seat, under the hips
+    const seats = [],
+      people = [];
     stand.updateMatrixWorld(true);
     const pv = V();
-    for (let k = 0; k < 6; k++)
+    for (let k = 0; k < ROWS; k++)
       for (let x = -Wd / 2 + 0.6; x < Wd / 2 - 0.4; x += 0.75) {
-        if (rand() < 0.18) continue;
-        pv.set(x + (rand() - 0.5) * 0.2, 0.9 + k * 0.9 + 0.35, k * 1.6 + 0.2);
+        pv.set(x, rowY(k), k * RD + 0.25);
         stand.localToWorld(pv);
-        people.push({ x: pv.x, y: pv.y, z: pv.z, ry: stand.rotation.y + Math.PI, s: 0.9 + rand() * 0.2 });
+        const ry = stand.rotation.y + Math.PI;
+        seats.push({ x: pv.x, y: pv.y, z: pv.z, ry });
+        // (the same draws from rand as ever, so the scenery after the stand is placed as it was)
+        if (rand() < 0.18) continue;
+        pv.set(x + (rand() - 0.5) * 0.04, rowY(k) + 0.45, k * RD + 0.27);
+        stand.localToWorld(pv);
+        people.push({ x: pv.x, y: pv.y, z: pv.z, ry, s: 0.95 + rand() * 0.1 });
       }
-    const shirt = [0xd9534f, 0x337ab7, 0xf0ad4e, 0x5cb85c, 0xffffff, 0x8e44ad, 0x222222, 0xe67e22, 0x1abc9c];
-    const pg = new THREE.CapsuleGeometry(0.2, 0.35, 2, 5);
-    const crowd = instanced(pg, keep(new THREE.MeshLambertMaterial()), people, false, (t, k) =>
-      tmp.setHex(shirt[k % shirt.length]),
-    );
-    const heads = instanced(
-      new THREE.SphereGeometry(0.14, 6, 4),
-      keep(new THREE.MeshLambertMaterial()),
-      people.map((p) => ({ ...p, y: p.y + 0.45 })),
+    const paint = (g, v) => {
+      g.setAttribute(
+        'color',
+        new THREE.Float32BufferAttribute(new Array(g.attributes.position.count * 3).fill(v), 3),
+      );
+      return g;
+    };
+    // a round limb from a to b, r0 thick at a and r1 at b (low quality: fewer sides all round)
+    const lq = hi ? 0 : 1;
+    const limb = (a, b, r0, r1, seg = 5 - lq) => {
+      const d = V().subVectors(b, a),
+        len = d.length();
+      return new THREE.CylinderGeometry(r1, r0, len, seg)
+        .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()))
+        .translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+    };
+    const seatG = mergeSimple([
+      B(0.46, 0.05, 0.4, 0, 0.42, 0), // the pan
+      B(0.46, 0.42, 0.05, 0, 0.66, -0.2).rotateX(-0.12), // the back, leaning back
+      B(0.08, 0.4, 0.08, 0, 0.2, -0.05), // its pedestal
+    ]);
+    const torso = [
+      new THREE.CylinderGeometry(0.19, 0.15, 0.5, 6 - lq)
+        .scale(1, 1, 0.62)
+        .translate(0, 0.25, 0)
+        .rotateX(-0.08)
+        .translate(0, 0.02, -0.06),
+    ];
+    const legs = [];
+    for (const sx of [-1, 1]) {
+      const sh = V(sx * 0.19, 0.47, -0.08),
+        el = V(sx * 0.22, 0.2, -0.02),
+        wr = V(sx * 0.13, 0.14, 0.25);
+      torso.push(limb(sh, el, 0.055, 0.047, 4 - lq), limb(el, wr, 0.047, 0.038, 4 - lq));
+      const hip = V(sx * 0.1, 0.08, -0.02),
+        kn = V(sx * 0.11, 0.1, 0.42),
+        an = V(sx * 0.11, -0.38, 0.47);
+      legs.push(
+        paint(limb(hip, kn, 0.078, 0.065), 1),
+        paint(limb(kn, an, 0.062, 0.048), 1),
+        paint(B(0.1, 0.08, 0.25, sx * 0.11, -0.41, 0.53), 0.22), // the shoe
+      );
+    }
+    const headG = mergeSimple([
+      paint(new THREE.SphereGeometry(0.11, 7 - lq, 5 - lq).scale(1, 1.12, 1.02).translate(0, 0.71, -0.07), 1),
+      paint(new THREE.CylinderGeometry(0.045, 0.05, 0.12, 5, 1, true).translate(0, 0.58, -0.08), 1), // neck
+      // hair: a cap over the crown and down the back of the head
+      paint(
+        new THREE.SphereGeometry(0.118, 7 - lq, 2, 0, Math.PI * 2, 0, 1.25)
+          .rotateX(-0.35)
+          .scale(1, 1.12, 1.02)
+          .translate(0, 0.72, -0.085),
+        0.22,
+      ),
+      // hands resting at the ends of the sleeves (skin, so they go with the head)
+      ...[-1, 1].map((sx) =>
+        paint(
+          new THREE.SphereGeometry(0.042, 4, 3).scale(0.85, 0.7, 1.25).translate(sx * 0.125, 0.13, 0.29),
+          1,
+        ),
+      ),
+    ]);
+    const shirt = [0xc9423e, 0x2f6aa6, 0xdf9f3e, 0x4f9e52, 0xe8e6e0, 0x7d3f9e, 0x26282c, 0xd5742a, 0x1f9d8a];
+    const trousers = [0x2b3a55, 0x1c1d20, 0x7d705a, 0x4a4d52, 0x3a4c6c];
+    const skin = [0xe2b08a, 0xc68b62, 0x8d5a3b, 0xf0c9a5];
+    const vc = () => keep(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const seatM = instanced(
+      seatG,
+      keep(new THREE.MeshStandardMaterial({ color: 0x1f5a3a, roughness: 0.55 })),
+      seats,
       false,
-      (t, k) => tmp.setHex([0xe2b08a, 0xc68b62, 0x8d5a3b, 0xf0c9a5][k % 4]),
     );
+    const crowd = instanced(
+      mergeSimple(torso),
+      keep(new THREE.MeshLambertMaterial()),
+      people,
+      false,
+      (t, k) => tmp.setHex(shirt[k % shirt.length]),
+    );
+    const legsM = instanced(mergeSimple(legs), vc(), people, false, (t, k) =>
+      tmp.setHex(trousers[(k * 7 + (k >> 2)) % trousers.length]),
+    );
+    const heads = instanced(headG, vc(), people, false, (t, k) => tmp.setHex(skin[(k * 3 + (k >> 1)) % 4]));
+    // InstancedMesh in r149 is never frustum-culled (it was drawn when the stand was behind the camera):
+    // cull all four with one sphere round the stand, in world space as their matrices are identity
+    const centre = stand.localToWorld(V(0, 4, 4));
+    for (const m of [seatM, crowd, legsM, heads]) {
+      m.frustumCulled = true;
+      m.geometry.boundingSphere = new THREE.Sphere(centre.clone(), Wd / 2 + 8);
+    }
     crowd.userData.people = people;
     heads.userData.people = people;
     stand.userData = { crowd, heads, people };
@@ -1277,15 +1404,17 @@ export function buildWorld(scene, course, quality = 1) {
 /* A small square hay bale, as real ones are (it was a box): slightly pillowed, the sides bulging where the
    baler packed them, edges rounded off, the surface rough with loose straw, and the two baling twines that
    run lengthwise round it (vertex colour: one material, still one mesh). 1.2 x 0.45 x 0.6 m. */
-// Merge geometries (position, normal, uv) into one non-indexed geometry.
+// Merge geometries (position, normal, uv, and colour if all have it) into one non-indexed geometry.
 function mergeSimple(list) {
   const flat = list.map((g) => (g.index ? g.toNonIndexed() : g));
   const out = new THREE.BufferGeometry();
-  for (const [name, size] of [
+  const names = [
     ['position', 3],
     ['normal', 3],
     ['uv', 2],
-  ]) {
+  ];
+  if (flat.every((g) => g.attributes.color)) names.push(['color', 3]); // vertex colours, when every part has them
+  for (const [name, size] of names) {
     const arr = new Float32Array(flat.reduce((n, g) => n + g.attributes.position.count, 0) * size);
     let o = 0;
     for (const g of flat) {

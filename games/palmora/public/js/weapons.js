@@ -2133,7 +2133,7 @@ function COP_update(dt) {
   const lethal = COP_lethal();
   // guns go away when they are not needed (or the officer is down)
   for (const p of PEDS)
-    if (p.gun) p.gun.visible = lethal && (p.state === 'chase' || p.state === 'block') && !p.dead;
+    if (p.gun && !p.gang) p.gun.visible = lethal && (p.state === 'chase' || p.state === 'block') && !p.dead;
   if (WANTED.level >= 3 && STATE === 'play' && !PL.indoor && (PL.state === 'foot' || PL.veh)) {
     const me = playerXYZ();
     for (const c of WANTED.cops) {
@@ -2751,6 +2751,7 @@ function updateWeapons(dt) {
   COP_update(dt);
   VEST_update();
   FORT_update(dt);
+  GANG_update(dt);
   TANK_update(dt);
   PICK_update(dt);
   WPN_scopeTick();
@@ -2892,7 +2893,7 @@ function updateWeapons(dt) {
 const PICK = { list: null };
 const PICK_RING = new THREE.RingGeometry(0.36, 0.66, 28).rotateX(-Math.PI / 2);
 const PICK_GLOW = {};
-const PICK_COL = { gun: 0xff9a2e, health: 0x3fe07a, armour: 0x4aa8ff };
+const PICK_COL = { gun: 0xff9a2e, health: 0x3fe07a, armour: 0x4aa8ff, cash: 0x7be36a };
 function PICK_glow(c) {
   return (
     PICK_GLOW[c] ||
@@ -2923,6 +2924,24 @@ function PICK_kit() {
   B(0.16, 0.03, 0.04, 0, 0.175, 0, 0x55585c);
   for (const sx of [-1, 1]) B(0.03, 0.05, 0.02, sx * 0.1, 0.16, 0, 0x55585c);
   return (PICK_KIT = mergeParts(parts, true));
+}
+// a roll of notes: green bills folded over, a rubber band round the middle
+let PICK_CASH = null;
+function PICK_cash() {
+  if (PICK_CASH) return PICK_CASH;
+  const parts = [],
+    M = (w, h, d, x, y, z, ry) =>
+      new THREE.Matrix4().compose(
+        new V3(x, y, z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry || 0, 0)),
+        new V3(w, h, d),
+      ),
+    B = (w, h, d, x, y, z, c, ry) => parts.push({ g: WPN_BOX, m: M(w, h, d, x, y, z, ry), c: col3(c) });
+  B(0.16, 0.05, 0.07, 0, 0, 0, 0x6f9a62);
+  B(0.156, 0.012, 0.066, 0.004, 0.03, 0.003, 0x88b47a, 0.06);
+  B(0.15, 0.012, 0.064, -0.004, 0.042, -0.002, 0x7fa972, -0.05);
+  B(0.02, 0.058, 0.074, 0, 0.004, 0, 0xc2573c);
+  return (PICK_CASH = mergeParts(parts, true));
 }
 function PICK_init() {
   const L = [];
@@ -2968,6 +2987,9 @@ function PICK_build(k) {
   } else if (k.kind === 'health') {
     mesh = new THREE.Mesh(PICK_kit(), PICK_KIT_MAT);
     mesh.scale.setScalar(1.35);
+  } else if (k.kind === 'cash') {
+    mesh = new THREE.Mesh(PICK_cash(), PICK_KIT_MAT);
+    mesh.scale.setScalar(1.6);
   } else {
     mesh = new THREE.Mesh(VEST_geo('m', 0x3d4a5c), VEST.mat);
     mesh.scale.setScalar(0.9);
@@ -2987,6 +3009,12 @@ function PICK_drop(k) {
 }
 // walked over: what it gives, or why it is left where it is
 function PICK_take(k) {
+  if (k.kind === 'cash') {
+    earn(k.n, 'Picked up cash');
+    toast(`Picked up ${money(k.n)}`, 1800);
+    sfx('cash');
+    return true;
+  }
   if (k.kind === 'health') {
     if (S.health >= 100) return false;
     S.health = Math.min(100, S.health + k.n);
@@ -3018,7 +3046,7 @@ function PICK_drops(dt) {
   if ((PICK.scanT = (PICK.scanT || 0) - dt) > 0) return;
   PICK.scanT = 0.25;
   for (const p of PEDS) {
-    if (!p.dead || p.dropped || !(p.cop || p.soldier)) continue;
+    if (!p.dead || p.dropped || !(p.cop || p.soldier || p.gang)) continue;
     // once the body has come to rest (a blast throws it)
     p.dropT = (p.dropT || 0) + 0.25;
     if (p.dropT < 1.2) continue;
@@ -3026,6 +3054,25 @@ function PICK_drops(dt) {
     if (p.gone || p.indoor) continue;
     const temp = PICK.list.filter((k) => k.temp);
     if (temp.length >= 6) temp[0].life = 0;
+    if (p.gang) {
+      // a roll of notes out of the pocket; the pistol only now and then
+      const a = Math.random() * 6.283,
+        c = {
+          kind: 'cash',
+          n: randi(3, 12) * 5,
+          x: p.x + Math.cos(a) * 0.6,
+          z: p.z + Math.sin(a) * 0.6,
+          y: 0,
+          mesh: null,
+          ring: null,
+          away: 0,
+          temp: true,
+          life: PICK_DROP_LIFE,
+        };
+      c.y = groundAt(c.x, c.z, (p.y || 0) + 1);
+      PICK.list.push(c);
+      if (Math.random() > 0.35) continue;
+    }
     const a = Math.random() * 6.283,
       k = {
         kind: 'gun',

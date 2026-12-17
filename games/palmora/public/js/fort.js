@@ -1621,3 +1621,304 @@ function AA_shells(dt) {
     sfx('flak', Math.min(dd, Math.hypot(P.x - camera.position.x, P.z - camera.position.z)) * 2.5);
   }
 }
+
+/* ---------------- the Dock Vipers: Portside's street crew. Threes and fours of them hang about on corners of the
+   warehouse blocks, in teal and black: hoodies, tees, caps and beanies. Stand about among them and they tell you to
+   move on; stay, point a gun at one, shoot near them or hurt one, and the whole corner pulls pistols and comes for
+   you, and the next corner along joins in. They give it up once you are out of sight and well away. The ones you
+   put down drop their cash, now and then their pistol; a corner fills up again after you have been gone a while.
+   They are not the police: no stars for them, but the police still come for a shooting they hear about ---------------- */
+const GANG = { spots: null, list: [], box: null, sayT: 0, spawnT: 0 };
+const GANG_TEAL = [0x1a9e95, 0x14857e, 0x23b3a8, 0x0f6e69];
+const GANG_SAY = {
+  warn: [
+    'Wrong street, friend. Keep walking.',
+    'You lost? This is Viper ground.',
+    'Nothing to see here. Move.',
+  ],
+  mad: ['You picked the wrong corner!', 'Vipers! Light him up!', 'Big mistake, man. Big mistake.'],
+};
+function GANG_spots() {
+  const S = [];
+  for (const b of PED_BLOCKS) {
+    if (zone(b.i, b.j) !== 'industrial' || W_hash(b.i * 1.3, b.j * 2.3) > 0.62) continue;
+    // a corner of the block's pavement, a few steps in from the crossing
+    const k = Math.floor(W_hash(b.i * 3.1, b.j * 1.7) * 4),
+      sx = k === 1 || k === 2 ? -1 : 1,
+      sz = k >= 2 ? -1 : 1,
+      x = (k === 1 || k === 2 ? b.x1 : b.x0) + sx * 4.5,
+      z = (k >= 2 ? b.z1 : b.z0) + sz * 0.6;
+    S.push({
+      x,
+      z,
+      n: W_hash(b.j * 0.7, b.i * 1.9) < 0.5 ? 3 : 4,
+      members: [],
+      hostile: 0,
+      warn: 0,
+      said: false,
+    });
+  }
+  let x0 = 1e9,
+    x1 = -1e9,
+    z0 = 1e9,
+    z1 = -1e9;
+  for (const s of S) {
+    x0 = Math.min(x0, s.x);
+    x1 = Math.max(x1, s.x);
+    z0 = Math.min(z0, s.z);
+    z1 = Math.max(z1, s.z);
+  }
+  GANG.box = { x0: x0 - 280, x1: x1 + 280, z0: z0 - 280, z1: z1 + 280 };
+  return S;
+}
+function GANG_look(seed) {
+  const fem = W_hash(seed, 2.1) < 0.2,
+    L = defaultLook(fem),
+    r = (k) => W_hash(seed * 1.7 + k, k * 3.3),
+    teal = GANG_TEAL[Math.floor(r(1) * GANG_TEAL.length)];
+  L.skin = Math.floor(r(2) * SKINS.length);
+  L.hair = fem ? (r(3) < 0.5 ? 'long' : 'curly') : ['buzz', 'short', 'tight', 'spiky'][Math.floor(r(3) * 4)];
+  L.hairCol = Math.floor(r(4) * 3);
+  L.beard = !fem && r(5) < 0.35 ? 'stubble' : 'none';
+  L.top = ['hoodie', 'hoodie', 'tee', 'tank', 'jacket'][Math.floor(r(6) * 5)];
+  L.topCol = r(7) < 0.65 ? teal : 0x1d1f22;
+  L.bottom = 'jeans';
+  L.botCol = r(8) < 0.5 ? 0x1d1f22 : 0x2c3e5c;
+  L.shoes = 'sneakers';
+  L.shoeCol = r(9) < 0.6 ? 0xffffff : 0x1d1f22;
+  // the colours on the head when the shirt is black
+  L.hat = L.topCol === teal ? (r(10) < 0.5 ? 'cap' : 'none') : r(10) < 0.6 ? 'cap' : 'beanie';
+  L.hatCol = L.topCol === teal ? 0x1d1f22 : teal;
+  L.glasses = r(11) < 0.3 ? 'shades' : 'none';
+  L.jewel = r(12) < 0.45 ? 'chain' : 'none';
+  return L;
+}
+function GANG_spawn(s, k) {
+  const a = (k / s.n) * 6.283 + W_hash(s.x, s.z) * 6,
+    rr = 1.05 + W_hash(k, s.x) * 0.35,
+    x = s.x + Math.cos(a) * rr,
+    z = s.z + Math.sin(a) * rr;
+  const P = makePerson(GANG_look(s.x * 0.13 + s.z * 0.07 + k * 5.1));
+  P.root.position.set(x, 0, z);
+  PED_GROUP.add(P.root);
+  const pb = nearestPedBlock(x, z);
+  const p = {
+    P,
+    x,
+    z,
+    y: groundAt(x, z),
+    vy: 0,
+    b: pb,
+    corners: TR_cornersOf(pb),
+    ci: 0,
+    h: Math.atan2(s.x - x, s.z - z),
+    spd: rand(4.6, 5.3),
+    state: 'gang',
+    t: 0,
+    idleT: 99,
+    vx: 0,
+    vz: 0,
+    hp: 100,
+    gang: true,
+    spot: s,
+    hx: x,
+    hz: z,
+    seed: k * 2.3 + s.x * 0.01,
+    act: null,
+    actT: rand(1, 6),
+    // a squad spreads out round you instead of filing in one behind another
+    fx: Math.cos(a) * 3,
+    fz: Math.sin(a) * 3,
+  };
+  PEDS.push(p);
+  GANG.list.push(p);
+  s.members.push(p);
+}
+// someone on the corner speaks (once in a while)
+function GANG_say(s, kind) {
+  if (GANG.sayT > 0) return;
+  GANG.sayT = 6;
+  subtitle('Dock Viper', pick(GANG_SAY[kind]), 2.6);
+}
+// the corner turns on you, and the next corner along hears it
+function GANG_rile(s) {
+  if (!s.hostile) {
+    GANG.sayT = 0; // (over a warning still up)
+    GANG_say(s, 'mad');
+  }
+  s.hostile = 30;
+  for (const q of GANG.spots)
+    if (q !== s && !q.hostile && q.members.length && Math.hypot(q.x - s.x, q.z - s.z) < 120) q.hostile = 30;
+}
+// a gun pointed at one of them
+const GANG_D = new V3();
+function GANG_aimedAt(s) {
+  if (!WPN.cur || WPN_DEFS[WPN.cur].melee || WPN.raise < 0.6 || PL.state !== 'foot') return false;
+  camera.getWorldDirection(GANG_D);
+  const c = camera.position;
+  for (const p of s.members) {
+    if (p.dead) continue;
+    const dx = p.x - c.x,
+      dy = p.y + 1.2 - c.y,
+      dz = p.z - c.z,
+      l = Math.hypot(dx, dy, dz);
+    if (l < 35 && (dx * GANG_D.x + dy * GANG_D.y + dz * GANG_D.z) / l > 0.985) return true;
+  }
+  return false;
+}
+// what one of them does this frame (from updatePeds)
+const GANG_O = { tx: undefined, tz: undefined, spd: 0, mode: 'idle', faceH: null, pose: null };
+function GANG_think(p, dt) {
+  const o = GANG_O,
+    s = p.spot,
+    me = playerXYZ(),
+    pd = Math.hypot(me.x - p.x, me.z - p.z);
+  o.tx = o.tz = undefined;
+  o.spd = 0;
+  o.mode = 'idle';
+  o.faceH = null;
+  o.pose = null;
+  // what sends a passer-by running (a shot, a punch, being knocked down) sets them off instead
+  if (p.state !== 'gang') {
+    if (p.state === 'flee' || p.state === 'fight') GANG_rile(s);
+    p.state = 'gang';
+  }
+  if (p.hp < 100 && !p.hit) {
+    p.hit = true;
+    GANG_rile(s);
+  }
+  if (s.hostile > 0 && STATE === 'play' && !PL.indoor && PL.state !== 'dead') {
+    COP_gun(p, true);
+    if ((p.losT = (p.losT || 0) - dt) <= 0) {
+      p.losT = rand(0.25, 0.4);
+      p.los = pd < 75 && segBlock(p.x, p.y + 1.45, p.z, me.x, me.y + (PL.veh ? 0.9 : 1.2), me.z) >= 1;
+    }
+    const home = Math.hypot(p.x - s.x, p.z - s.z);
+    if (p.los) {
+      p.lkx = me.x;
+      p.lkz = me.z;
+      o.faceH = Math.atan2(me.x - p.x, me.z - p.z);
+      if (pd > 18 && home < 90) {
+        o.tx = me.x + p.fx;
+        o.tz = me.z + p.fz;
+        o.spd = 3.6;
+        o.mode = 'run';
+      } else {
+        o.pose = 'aimgun';
+        p.aimP = clamp(Math.atan2(me.y + 1.1 - (p.y + 1.4), pd), -0.6, 0.6);
+        GANG_fire(p, pd, me, dt);
+      }
+    } else if (p.lkx !== undefined && home < 90 && d2(p.x, p.z, p.lkx + p.fx, p.lkz + p.fz) > 3 * 3) {
+      o.tx = p.lkx + p.fx;
+      o.tz = p.lkz + p.fz;
+      o.spd = p.spd;
+      o.mode = 'run';
+    } else o.faceH = Math.atan2(me.x - p.x, me.z - p.z);
+    return o;
+  }
+  COP_gun(p, false);
+  p.lkx = undefined;
+  p.fireT = undefined;
+  // back to the corner at a stroll
+  if (d2(p.x, p.z, p.hx, p.hz) > 0.5 * 0.5) {
+    o.tx = p.hx;
+    o.tz = p.hz;
+    o.spd = 1.3;
+    o.mode = 'walk';
+    return o;
+  }
+  // hanging about: facing in, talking, on the phone now and then; watching you when you come near
+  if (s.warn > 0 && pd < 16) o.faceH = Math.atan2(me.x - p.x, me.z - p.z);
+  else {
+    o.faceH = Math.atan2(s.x - p.x, s.z - p.z);
+    if ((p.actT -= dt) <= 0) {
+      p.actT = rand(4, 11);
+      p.act = W_hash(p.seed, p.t) < 0.2 ? 'phone' : W_hash(p.t, p.seed) < 0.75 ? 'chat' : null;
+    }
+    o.pose = p.act;
+  }
+  return o;
+}
+// quicker on the trigger than an officer and wilder with it
+function GANG_fire(p, pd, me, dt) {
+  if (p.fireT === undefined) p.fireT = rand(0.5, 1.2); // a moment to draw and point it
+  p.fireT -= dt;
+  if (p.fireT > 0 || !p.gun || Math.abs(wrapA(Math.atan2(me.x - p.x, me.z - p.z) - p.h)) > 0.35) return;
+  p.fireT = rand(0.6, 1.4);
+  p.gun.updateWorldMatrix(true, false);
+  COP_v.set(0, 0.084, 0.16).applyMatrix4(p.gun.matrixWorld);
+  COP_shoot(COP_v.x, COP_v.y, COP_v.z, COP_chance(pd, 0.2), 6, 'Shot by the Dock Vipers');
+  WPN_alarm(null, p.x, p.z, true);
+}
+function GANG_remove(p) {
+  const i = PEDS.indexOf(p);
+  if (i >= 0) removePed(i);
+  p.gone = true;
+}
+function GANG_update(dt) {
+  if (STATE !== 'play') return;
+  if (!GANG.spots) GANG.spots = GANG_spots();
+  GANG.sayT -= dt;
+  for (let i = GANG.list.length - 1; i >= 0; i--) {
+    const p = GANG.list[i];
+    if (!p.gone) continue;
+    GANG.list.splice(i, 1);
+    const m = p.spot.members;
+    if (m.includes(p)) m.splice(m.indexOf(p), 1);
+  }
+  const me = playerXYZ(),
+    B = GANG.box;
+  if (!GANG.list.length && !(me.x > B.x0 && me.x < B.x1 && me.z > B.z0 && me.z < B.z1)) return;
+  let spawned = false;
+  for (const s of GANG.spots) {
+    const d = Math.hypot(me.x - s.x, me.z - s.z);
+    if (s.hostile > 0) {
+      // at it while any of them can see you, or you are close; out of sight and away they let it go
+      const seen = s.members.some((p) => !p.dead && p.los);
+      if (PL.state === 'dead' || PL.indoor) s.hostile = 0;
+      else if (seen && d < 110) s.hostile = Math.max(s.hostile, 10);
+      else s.hostile -= dt;
+      if (s.hostile <= 0) {
+        s.hostile = 0;
+        s.warn = 0;
+        s.said = false;
+      }
+    } else if (s.members.length) {
+      // shots fired near them, a gun on one of them, or standing about among them
+      if (WPN.sinceShot < 0.2 && d < 45 && PL.state === 'foot') GANG_rile(s);
+      else if (d < 32 && GANG_aimedAt(s)) GANG_rile(s);
+      else if (PL.state === 'foot' && !PL.indoor && d < 6.5) {
+        s.warn += dt;
+        if (s.warn > 0.8 && !s.said) {
+          s.said = true;
+          GANG.sayT = 0;
+          GANG_say(s, 'warn');
+        }
+        if (s.warn > 9) GANG_rile(s);
+      } else {
+        s.warn = Math.max(0, s.warn - dt * 0.5);
+        if (!s.warn) s.said = false;
+      }
+    }
+    // the corner clears once you are far off and it has calmed down; it fills while you are on your way (never
+    // in plain view close by; the fallen stay down until you have been away)
+    if (d > 230 && !s.hostile) {
+      for (const p of s.members) GANG_remove(p);
+      s.members.length = 0;
+      s.filled = false;
+    } else if (
+      !s.filled &&
+      !spawned &&
+      d < 170 &&
+      !s.hostile &&
+      GANG.list.length < Math.round(Q().peds * 0.6) && // (as many as half the street's crowd again, at most)
+      (GANG.spawnT -= dt) <= 0
+    ) {
+      if (d < 70 && TR_inView(s.x, s.z, 0.3)) continue;
+      GANG.spawnT = 0.08;
+      GANG_spawn(s, s.members.length);
+      spawned = true;
+      if (s.members.length >= s.n) s.filled = true;
+    }
+  }
+}

@@ -2661,7 +2661,10 @@ function updatePeds(dt, fx, fz, threats) {
     const dd = d2(p.x, p.z, fx, fz);
     // keep the crowd around you: people far behind you quietly go home
     const gone =
-      dd > 140 * 140 && !p.cop && (dd > 230 * 230 || ((i + pedPhase) % 8 === 0 && !TR_inView(p.x, p.z, 0.2)));
+      dd > 140 * 140 &&
+      !p.cop &&
+      !p.gang && // (a street crew comes and goes with its corner: fort.js GANG_update)
+      (dd > 230 * 230 || ((i + pedPhase) % 8 === 0 && !TR_inView(p.x, p.z, 0.2)));
     if (gone || dd > 400 * 400) {
       removePed(i);
       continue;
@@ -2760,6 +2763,15 @@ function updatePeds(dt, fx, fz, threats) {
         spd = o.spd;
         mode = o.mode;
         faceH = o.faceH;
+      } else if (p.gang) {
+        // one of the Dock Vipers: hanging about on their corner, or after you (fort.js)
+        const o = GANG_think(p, dt);
+        tx = o.tx;
+        tz = o.tz;
+        spd = o.spd;
+        mode = o.mode;
+        faceH = o.faceH;
+        pose = o.pose;
       } else if (st === 'fight') {
         // squared up to you after you hit them: in close with their guard up, throwing punches when in reach.
         // They give it up when you pull a gun, get in a car, get away, or after a while

@@ -1790,30 +1790,101 @@ function buildBeachAndMarina() {
   const um = new THREE.Mesh(ug.geometry(), WMAT.trim);
   um.castShadow = true;
   WORLD.add(um);
-  // lifeguard towers
-  for (const z of [-560, -140, 300]) {
-    const g = new THREE.Group();
-    const leg = new THREE.BoxGeometry(0.2, 3, 0.2);
-    for (const [a, b] of [
-      [-1, -1],
-      [1, -1],
-      [-1, 1],
-      [1, 1],
-    ]) {
-      const m = new THREE.Mesh(leg, mat(0xffffff));
-      m.position.set(a, 1.5, b);
-      g.add(m);
-    }
-    const hut = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2, 2.6), mat(0xff6b6b));
-    hut.position.y = 4;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.2, 1, 4), mat(0x2ec4b6));
-    roof.position.y = 5.5;
-    roof.rotation.y = Math.PI / 4;
-    g.add(hut, roof);
-    g.position.set(bx0 + 52, 0, z);
-    g.traverse((o) => (o.castShadow = true));
-    WORLD.add(g);
-    addCol({ x0: bx0 + 50.5, x1: bx0 + 53.5, z0: z - 1.5, z1: z + 1.5, y1: 5 });
+  // lifeguard towers, after the real ones on Miami Beach (it was a box on four sticks under a cone): a pastel
+  // hut with dark window bands on white stilts, a wooden deck facing the sea with railings that wraps one
+  // side, a ramp up from the sand, a white hip roof with an overhang and the red-over-yellow lifeguard flag.
+  // All three towers are one mesh. The sea is +x
+  {
+    const lg = new GB(),
+      white = col3(0xf4f4f0),
+      wood = col3(0xcdb48a),
+      glass = col3(0x1d3440),
+      flagR = col3(0xd8342c),
+      flagY = col3(0xffd23f);
+    // a triangle wound so it faces away from centre c
+    const triOut = (a, b, d, c, col) => {
+      const n = [
+        (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]),
+        (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]),
+        (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]),
+      ];
+      const o = [a[0] - c[0], a[1] - c[1], a[2] - c[2]];
+      if (n[0] * o[0] + n[1] * o[1] + n[2] * o[2] < 0) lg.tri(a, d, b, [0, 0, 1, 0, 1, 1], col);
+      else lg.tri(a, b, d, [0, 0, 1, 0, 1, 1], col);
+    };
+    const hutCols = [0xff8fab, 0x5ec8e5, 0xffd166];
+    [-560, -140, 300].forEach((cz, ti) => {
+      const cx = bx0 + 52,
+        hc = col3(hutCols[ti]);
+      // stilts and their braces
+      for (const a of [-1, 1])
+        for (const b of [-1, 1])
+          lg.box(
+            cx + a * 1.1 - 0.11,
+            0,
+            cz + b * 1.1 - 0.11,
+            cx + a * 1.1 + 0.11,
+            2.6,
+            cz + b * 1.1 + 0.11,
+            white,
+            2,
+            2,
+          );
+      for (const b of [-1, 1])
+        lg.box(cx - 1.1, 1.0, cz + b * 1.1 - 0.05, cx + 1.1, 1.1, cz + b * 1.1 + 0.05, white, 2, 2);
+      // the deck: in front of the hut and along its -z side
+      lg.box(cx - 1.45, 2.6, cz - 2.4, cx + 2.4, 2.8, cz + 1.5, wood, 2, 2, { bottom: true });
+      // the hut and its window bands (front, both sides)
+      lg.box(cx - 1.3, 2.8, cz - 1.25, cx + 1.0, 4.9, cz + 1.25, hc, 2, 2);
+      lg.face([cx + 1.01, 3.6, cz + 1.0], [0, 0, -2.0], [0, 0.9, 0], 0, 0, 1, 1, glass);
+      lg.face([cx - 1.1, 3.6, cz + 1.26], [1.9, 0, 0], [0, 0.9, 0], 0, 0, 1, 1, glass);
+      lg.face([cx + 0.8, 3.6, cz - 1.26], [-1.9, 0, 0], [0, 0.9, 0], 0, 0, 1, 1, glass);
+      lg.box(cx + 1.0, 3.5, cz - 1.1, cx + 1.08, 3.56, cz + 1.1, white, 2, 2); // sill
+      // roof: an overhanging eave and a low hip on it
+      lg.box(cx - 1.6, 4.9, cz - 1.6, cx + 1.4, 5.04, cz + 1.6, white, 2, 2, { bottom: true });
+      const apex = [cx - 0.1, 5.75, cz],
+        rc = [cx - 0.1, 5.0, cz],
+        q = [
+          [cx - 1.6, 5.04, cz - 1.6],
+          [cx + 1.4, 5.04, cz - 1.6],
+          [cx + 1.4, 5.04, cz + 1.6],
+          [cx - 1.6, 5.04, cz + 1.6],
+        ];
+      for (let k = 0; k < 4; k++) triOut(q[k], q[(k + 1) % 4], apex, rc, white);
+      // railings: along the sea edge and the outer edge of the side walk
+      lg.box(cx + 2.33, 3.55, cz - 2.4, cx + 2.4, 3.63, cz + 1.5, white, 2, 2);
+      lg.box(cx - 1.45, 3.55, cz - 2.4, cx + 2.4, 3.63, cz - 2.33, white, 2, 2);
+      for (let z = cz - 2.4; z <= cz + 1.5; z += 0.78)
+        lg.box(cx + 2.33, 2.8, z, cx + 2.4, 3.55, z + 0.07, white, 2, 2);
+      for (let x = cx - 1.45; x <= cx + 2.4; x += 0.77)
+        lg.box(x, 2.8, cz - 2.4, x + 0.07, 3.55, cz - 2.33, white, 2, 2);
+      // the ramp up from the sand to the side walk, on two posts
+      lg.face([cx - 7, 0.02, cz - 1.45], [5.55, 2.78, 0], [0, 0, -0.9], 0, 0, 1, 1, wood);
+      lg.face([cx - 7, 0.0, cz - 2.35], [5.55, 2.78, 0], [0, 0, 0.9], 0, 0, 1, 1, wood); // its underside
+      for (const t of [0.35, 0.7]) {
+        const x = cx - 7 + 5.55 * t;
+        lg.box(x - 0.07, 0, cz - 1.98, x + 0.07, 2.78 * t, cz - 1.84, white, 2, 2);
+      }
+      // the flag on a pole from the roof's peak: red over yellow, drawn both ways
+      lg.box(apex[0] - 0.04, 5.6, cz - 0.04, apex[0] + 0.04, 7.2, cz + 0.04, white, 2, 2);
+      for (const [o, U] of [
+        [
+          [apex[0], 6.7, cz + 0.04],
+          [0, 0, 0.9],
+        ],
+        [
+          [apex[0], 6.7, cz + 0.94],
+          [0, 0, -0.9],
+        ],
+      ]) {
+        lg.face(o, U, [0, 0.25, 0], 0, 0, 1, 1, flagY);
+        lg.face([o[0], 6.95, o[2]], U, [0, 0.25, 0], 0, 0, 1, 1, flagR);
+      }
+      addCol({ x0: cx - 1.5, x1: cx + 1.5, z0: cz - 1.5, z1: cz + 1.5, y1: 5 });
+    });
+    const lm = new THREE.Mesh(lg.geometry(), WMAT.trim);
+    lm.castShadow = lm.receiveShadow = true;
+    WORLD.add(lm);
   }
   // marina: a boardwalk on the water with finger piers
   const top = 0.45,

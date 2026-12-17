@@ -2721,6 +2721,15 @@ function buildProps() {
     new THREE.BoxGeometry(0.45, 1.3, 0.35).translate(TL_HX, TL_HY, 0),
     new THREE.BoxGeometry(0.8, 1.62, 0.025).translate(TL_HX, TL_HY, -0.19),
   ];
+  // two pedestrian signal heads on the post, as at real crossings: one facing back across each crosswalk that
+  // starts at this corner, so the people waiting on the far kerb see it (by symmetry that is always local +x
+  // and +z). A housing and a visor each; the lit face is TL.ped
+  headParts.push(
+    new THREE.BoxGeometry(0.24, 0.44, 0.44).translate(0.25, TL_PH, 0),
+    new THREE.PlaneGeometry(0.2, 0.46).rotateX(Math.PI / 2).translate(0.47, TL_PH + 0.22, 0), // the visor, seen from below
+    new THREE.BoxGeometry(0.44, 0.44, 0.24).translate(0, TL_PH, 0.25),
+    new THREE.PlaneGeometry(0.46, 0.2).rotateX(Math.PI / 2).translate(0, TL_PH + 0.22, 0.47),
+  );
   for (const ly of Object.values(TL_LENS)) {
     headParts.push(new THREE.CircleGeometry(0.14, 8).translate(TL_HX, TL_HY + ly, 0.178)); // the dark, unlit lens
     headParts.push(
@@ -2736,6 +2745,26 @@ function buildProps() {
     LIGHTS_TL.length * 4,
   );
   TL.bulbs = bulbs;
+  // the lit pedestrian faces: one quad per head, its cell of TX.pedsig (hand, walking figure, dark) picked per
+  // instance by aSym, so all two thousand of them are one draw call
+  const pedG = new THREE.PlaneGeometry(0.36, 0.36);
+  const pedSym = new THREE.InstancedBufferAttribute(new Float32Array(LIGHTS_TL.length * 8), 1);
+  pedSym.setUsage(THREE.DynamicDrawUsage);
+  pedG.setAttribute('aSym', pedSym);
+  const pedMat = new THREE.MeshBasicMaterial({ map: TX.pedsig });
+  pedMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aSym;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n  vUv.x = (vUv.x + aSym) * 0.25;');
+  };
+  const pedFaces = new THREE.InstancedMesh(pedG, pedMat, LIGHTS_TL.length * 8);
+  pedFaces.frustumCulled = false;
+  TL.ped = pedFaces;
+  TL.pedSym = pedSym;
+  TL.pedList = [];
+  const qX = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), Math.PI / 2),
+    pq = new THREE.Quaternion(),
+    off = new V3();
   let k = 0;
   TL.list = [];
   for (const n of LIGHTS_TL) {
@@ -2767,6 +2796,16 @@ function buildProps() {
         s: '',
       };
       TL.list.push(l);
+      // its two pedestrian faces: the +x one serves the crosswalk over the road of this post's own axis
+      for (const side of [0, 1]) {
+        off.set(side ? 0 : 0.374, TL_PH, side ? 0.374 : 0).applyQuaternion(q);
+        ps.set(x + off.x, CURB + off.y, z + off.z);
+        pq.copy(q);
+        if (!side) pq.multiply(qX);
+        m4.compose(ps, pq, sc);
+        pedFaces.setMatrixAt(TL.pedList.length, m4);
+        TL.pedList.push({ node: n, ns: side ? !ns : ns });
+      }
       tlBulbAt(l, 'g');
       l.s = ''; // so the first update colours every bulb
       addCol({ cx: x, cz: z, r: 0.15, y1: 6.8, noTop: true, noCam: true });
@@ -2777,6 +2816,8 @@ function buildProps() {
   bulbs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   W_split(tlPole, 600); // by area, so posts out of view are skipped (the bulbs keep one mesh: lights index into it)
   WORLD.add(bulbs);
+  pedFaces.count = TL.pedList.length;
+  WORLD.add(pedFaces);
   // shop signs and billboards
   const sg = new THREE.PlaneGeometry(1, 1);
   let ad = 0;
@@ -2938,7 +2979,8 @@ function W_cullFar() {
 }
 // the signal head on its mast arm: over the middle of the two lanes it serves, its middle lens 5.75 m up
 const TL_HX = HW + 0.8 + 3.5,
-  TL_HY = 5.75;
+  TL_HY = 5.75,
+  TL_PH = 2.9; // the pedestrian heads' middle, up the post
 const TL_Y = { r: 0.4, y: 0, g: -0.4 },
   TL_M4 = new THREE.Matrix4(),
   TL_P = new V3(),
@@ -2953,6 +2995,21 @@ function tlBulbAt(l, s) {
 function updateTrafficLights(t) {
   W_cullFar();
   if (!TL.bulbs) return;
+  // the walking figure while the road it crosses has red for 7 s more or longer (the walkers will not set off
+  // with less), then the hand flashes until the traffic moves, and holds steady while it does
+  const sym = TL.pedSym.array,
+    flash = Math.floor(t * 2) % 2;
+  let ch = false;
+  for (let i = 0; i < TL.pedList.length; i++) {
+    const h = TL.pedList[i],
+      v =
+        lightState(h.node, h.ns, t) !== 'r' ? 0 : lightState(h.node, h.ns, t + 7) === 'r' ? 1 : flash ? 0 : 2;
+    if (sym[i] !== v) {
+      sym[i] = v;
+      ch = true;
+    }
+  }
+  if (ch) TL.pedSym.needsUpdate = true;
   const c = W_TLC;
   let moved = false;
   for (const l of TL.list) {

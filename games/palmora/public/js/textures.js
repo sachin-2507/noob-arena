@@ -593,6 +593,81 @@ TX.ramp = canvasTex(256, 256, (g, w) => {
     );
   }
 });
+// the pedestrian signal's faces, as the LED matrix of a real one shows them: the raised orange hand, the white
+// walking figure, and the dark lens with both patterns faint in it. One 64 px cell each (the 4th is spare); the
+// shapes are drawn as a mask, then sampled on a grid of round LEDs with a little glow
+TX.pedsig = canvasTex(256, 64, (g) => {
+  const mk = (draw) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const m = c.getContext('2d');
+    m.fillStyle = m.strokeStyle = '#fff';
+    m.lineCap = m.lineJoin = 'round';
+    draw(m);
+    return m.getImageData(0, 0, 64, 64).data;
+  };
+  const rr = (m, x, y, w, h, r) => {
+    m.beginPath();
+    m.roundRect ? m.roundRect(x, y, w, h, r) : m.rect(x, y, w, h);
+    m.fill();
+  };
+  const hand = mk((m) => {
+    rr(m, 17, 27, 27, 25, 7); // the palm
+    [
+      [17.5, 12],
+      [24.2, 8],
+      [30.9, 9],
+      [37.6, 13],
+    ].forEach(([x, y]) => rr(m, x, y, 5.6, 30 - y, 2.8));
+    m.lineWidth = 6;
+    m.beginPath();
+    m.moveTo(42, 42);
+    m.lineTo(51, 28);
+    m.stroke();
+  });
+  const walker = mk((m) => {
+    m.beginPath();
+    m.arc(35, 11, 5, 0, Math.PI * 2);
+    m.fill();
+    m.lineWidth = 6;
+    const seg = (...pts) => {
+      m.beginPath();
+      m.moveTo(pts[0], pts[1]);
+      for (let i = 2; i < pts.length; i += 2) m.lineTo(pts[i], pts[i + 1]);
+      m.stroke();
+    };
+    seg(33, 19, 29, 36); // the body
+    seg(29, 36, 37, 45, 40, 56); // the leading leg
+    seg(29, 36, 23, 46, 14, 53); // the trailing leg
+    m.lineWidth = 4.5;
+    seg(32, 22, 39, 29, 44, 35);
+    seg(32, 22, 25, 29, 20, 36);
+  });
+  g.fillStyle = '#0b0b0c';
+  g.fillRect(0, 0, 256, 64);
+  const led = (cx, mask, lit, dimOther, glow) => {
+    g.save();
+    if (glow) {
+      g.shadowColor = lit;
+      g.shadowBlur = 3;
+    }
+    for (let y = 2; y < 63; y += 2.7)
+      for (let x = 2; x < 63; x += 2.7) {
+        const i = (Math.floor(y) * 64 + Math.floor(x)) * 4;
+        const on = mask && mask[i + 3] > 120,
+          faint = dimOther && dimOther[i + 3] > 120;
+        g.fillStyle = on ? lit : faint ? '#2a2724' : '#151515';
+        g.beginPath();
+        g.arc(cx + x, y, on ? 1.05 : 0.9, 0, Math.PI * 2);
+        g.fill();
+      }
+    g.restore();
+  };
+  led(0, hand, '#ff8f1f', null, true);
+  led(64, walker, '#eef5ff', null, true);
+  led(128, null, '', hand, false);
+  led(128, walker, '#2a2724', null, false);
+});
 TX.runway = canvasTex(64, 512, (g, w, h) => {
   g.fillStyle = '#34373a';
   g.fillRect(0, 0, w, h);

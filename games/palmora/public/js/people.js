@@ -1737,8 +1737,10 @@ function TR_crossSafe(p, now) {
   if (!c.road) return true;
   const n = c.node;
   if (n && n.nb.length >= 3) {
-    const need = (c.len / Math.max(1.3, p.spd * 1.15)) * 0.8;
-    if (lightState(n, c.ns, now) !== 'r' || lightState(n, c.ns, now + need) !== 'r') return false;
+    // set off only on the walking figure (7 s or more of red left, as the signal shows it), never on the flashing hand
+    const need = Math.max(7, (c.len / Math.max(1.3, p.spd * 1.15)) * 0.8);
+    // and a beat after it changes, as people react (the signal head has turned by then: it updates twice a second)
+    if (lightState(n, c.ns, now - 0.6) !== 'r' || lightState(n, c.ns, now + need) !== 'r') return false;
   }
   // nothing bearing down on the crossing, lights or not
   const mx = (c.ax + c.bx) / 2,

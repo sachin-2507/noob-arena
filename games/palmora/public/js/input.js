@@ -258,6 +258,7 @@ function readPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   let p = null;
   for (const g of pads) if (g && g.connected) p = p || g;
+  PAD.s = PAD.hit = null;
   if (!p) return null;
   const dz = (v) => (Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85);
   // the right stick gets a curve: fine aim near the centre, fast turns at the edge
@@ -291,6 +292,9 @@ function readPad() {
     11: 'back',
   };
   for (const i in map) if (s.b[i] > 0.5 && !(PAD.prev[i] > 0.5)) IN.pressed[map[i]] = true;
+  // this frame's state and fresh presses, for finding a way through the menus
+  PAD.hit = s.b.map((v, i) => v > 0.5 && !(PAD.prev[i] > 0.5));
+  PAD.s = s;
   PAD.prev = s.b.slice();
   PAD.id = p.id;
   return s;

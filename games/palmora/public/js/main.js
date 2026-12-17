@@ -64,6 +64,8 @@ function showTitle() {
   setTouchMode('none');
   $('btnContinue').hidden = !hasSave();
   $('UI_saveInfo').textContent = UI_saveSummary();
+  $('UI_newAsk').hidden = true;
+  document.querySelector('#title .menu').classList.remove('asking');
   PL.P.root.visible = false;
 }
 // "Day 4 · $12,300" for the Continue button, read without touching the live game
@@ -88,13 +90,32 @@ $('btnContinue').addEventListener('click', () => {
   if (!loadGame()) return toast('Could not read the saved game.');
   startPlay(false);
 });
+// replacing a save is asked on the title card, not with confirm(): in-app browsers can swallow confirm()
+// (it answers no, so New game did nothing), and on phones it throws the game out of full screen
+function UI_askNew(on) {
+  $('UI_newAsk').hidden = !on;
+  document.querySelector('#title .menu').classList.toggle('asking', on);
+  if (on)
+    $('UI_newAskSave').textContent = UI_saveSummary() ? `Your game (${UI_saveSummary()})` : 'Your saved game';
+  (on ? $('UI_newNo') : $('btnNew')).focus({ preventScroll: true });
+}
+function UI_startNew() {
+  S = newSave();
+  openCreator();
+}
 $('btnNew').addEventListener('click', () => {
   if (STATE !== 'title') return;
   initAudio();
-  if (hasSave() && !confirm('Start a new game? Your saved game will be replaced.')) return;
-  S = newSave();
-  openCreator();
+  if (hasSave()) return UI_askNew(true);
+  UI_startNew();
 });
+$('UI_newYes').addEventListener('click', () => {
+  if (STATE !== 'title') return;
+  $('UI_newAsk').hidden = true;
+  document.querySelector('#title .menu').classList.remove('asking');
+  UI_startNew();
+});
+$('UI_newNo').addEventListener('click', () => UI_askNew(false));
 
 /* ---------------- character creator ---------------- */
 const CR = { look: null };
@@ -303,6 +324,7 @@ function respawn() {
 /* ---------------- keys for the menus ---------------- */
 function onKeyUI(e) {
   if (STATE === 'title' && PHONE.open && e.code === 'Escape') return closePhone();
+  if (STATE === 'title' && !$('UI_newAsk').hidden && e.code === 'Escape') return UI_askNew(false);
   if (STATE !== 'play') return;
   // the same key press must not reopen what it just closed
   const done = () => {
@@ -316,6 +338,157 @@ function onKeyUI(e) {
   }
   if ((e.code === 'KeyM' || e.code === 'Tab') && BM.open) return (closeMap(), done());
 }
+/* ---------------- a controller in the menus ----------------
+   The title, the new-game question, the character creator, the phone and the shops were mouse, touch and
+   keyboard only: a controller could open the phone but pick nothing in it. Now the D-pad or the left stick
+   moves to the nearest button in that direction (held, it repeats), A presses it, B goes back, and left /
+   right move a slider or a list. */
+const UI_NAV = { dir: '', t: 0, root: null, last: {} };
+function UI_navRoot() {
+  if (SHOP.open) return $('shop');
+  if (PHONE.open) return $('phone');
+  if (STATE === 'title') return $('title');
+  if (STATE === 'create') return $('creator');
+  return null;
+}
+function UI_navBack() {
+  if (SHOP.open) return closeShop(false);
+  if (PHONE.open) return closePhone();
+  if (STATE === 'title' && !$('UI_newAsk').hidden) return UI_askNew(false);
+  if (STATE === 'create') $('crBack').click();
+}
+function UI_navFocus(el) {
+  document.body.classList.add('UI_pad');
+  for (const o of document.querySelectorAll('.UI_padOn')) o.classList.remove('UI_padOn');
+  el.classList.add('UI_padOn');
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const root = UI_navRoot();
+  if (root) UI_NAV.last[root.id] = UI_navKey(el); // to come back to after a menu opened from here closes
+}
+// the list a control scrolls in (the creator's options, a long phone app), or the menu itself
+function UI_navScroller(el, root) {
+  for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight + 1) return p;
+  }
+  return root;
+}
+// a way to find a control again after its menu is redrawn (picking a colour redraws the creator)
+function UI_navKey(el) {
+  if (el.id) return '#' + CSS.escape(el.id);
+  const d = Object.entries(el.dataset)
+    .map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}="${CSS.escape(v)}"]`)
+    .join('');
+  return d ? el.tagName.toLowerCase() + d : null;
+}
+function UI_navMove(root, dx, dy) {
+  const all = [...root.querySelectorAll('button, a[href], input, select')].filter(
+    (el) => !el.disabled && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden',
+  );
+  if (!all.length) return;
+  const cur = document.activeElement;
+  // where a controller starts: the title's main button, else the first control that is not a close or back
+  // button (the creator's first option, the phone's first app)
+  if (!all.includes(cur))
+    return UI_navFocus(
+      (root.id === 'title' && all.find((el) => el.classList.contains('big'))) ||
+        all.find((el) => !/close|back/i.test(el.id)) ||
+        all[0],
+    );
+  // a slider or a list takes left / right for itself
+  if (dx && cur.type === 'range') {
+    const st = +cur.step || 1;
+    cur.value = Math.min(+cur.max, Math.max(+cur.min, +cur.value + dx * st));
+    cur.dispatchEvent(new Event('input', { bubbles: true }));
+    return cur.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  if (dx && cur.tagName === 'SELECT') {
+    cur.selectedIndex = Math.min(cur.options.length - 1, Math.max(0, cur.selectedIndex + dx));
+    return cur.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  const a = cur.getBoundingClientRect(),
+    ax = a.left + a.width / 2,
+    ay = a.top + a.height / 2;
+  // first within the list it scrolls in (options scrolled out of sight are still that way), then out of it to
+  // what is in sight: so Down runs through the creator's options before reaching its buttons, never back and forth
+  const home = UI_navScroller(cur, root);
+  const inSight = (el) => {
+    const s = UI_navScroller(el, root);
+    if (s === root) return true;
+    const r = el.getBoundingClientRect(),
+      v = s.getBoundingClientRect();
+    return r.bottom > v.top && r.top < v.bottom;
+  };
+  const pick = (list) => {
+    let best = null,
+      bs = Infinity;
+    for (const el of list) {
+      if (el === cur) continue;
+      const r = el.getBoundingClientRect(),
+        cx = r.left + r.width / 2,
+        cy = r.top + r.height / 2;
+      const along = dx ? (cx - ax) * dx : (cy - ay) * dy,
+        across = dx ? Math.abs(cy - ay) : Math.abs(cx - ax);
+      if (along <= 4) continue; // not that way
+      const sc = along + across * 2.5;
+      if (sc < bs) {
+        bs = sc;
+        best = el;
+      }
+    }
+    return best;
+  };
+  const best =
+    pick(all.filter((el) => UI_navScroller(el, root) === home)) ||
+    pick(all.filter((el) => UI_navScroller(el, root) !== home && inSight(el)));
+  if (best) UI_navFocus(best);
+}
+function UI_padNav(dt) {
+  const root = UI_navRoot(),
+    p = PAD.s;
+  if (!root || !p || !PAD.hit) return (UI_NAV.dir = '');
+  const hit = PAD.hit;
+  if (hit[0]) {
+    const cur = document.activeElement;
+    if (cur && root.contains(cur) && cur !== document.body && cur.matches('button, a[href], input, select')) {
+      const key = UI_navKey(cur);
+      document.body.classList.add('UI_pad');
+      cur.click();
+      // redrawn by the click: stay on the same control in the new menu
+      const again = !cur.isConnected && key && UI_navRoot()?.querySelector(key);
+      if (again) UI_navFocus(again);
+    } else UI_navMove(root, 0, 1);
+  } else if (hit[1]) UI_navBack();
+  // the D-pad, or the stick pushed well over: one step, then repeats while held
+  const dir =
+    p.b[12] > 0.5 || p.ly < -0.6
+      ? 'u'
+      : p.b[13] > 0.5 || p.ly > 0.6
+        ? 'd'
+        : p.b[14] > 0.5 || p.lx < -0.6
+          ? 'l'
+          : p.b[15] > 0.5 || p.lx > 0.6
+            ? 'r'
+            : '';
+  if (dir !== UI_NAV.dir) UI_NAV.t = 0;
+  UI_NAV.dir = dir;
+  if (dir && (UI_NAV.t -= dt) <= 0) {
+    UI_NAV.t = UI_NAV.t === 0 ? 0.38 : 0.12;
+    UI_navMove(root, dir === 'l' ? -1 : dir === 'r' ? 1 : 0, dir === 'u' ? -1 : dir === 'd' ? 1 : 0);
+  }
+  // a menu opened from here closed (B, or its own button): back to the control that opened it
+  const now = UI_navRoot();
+  if (now && now !== UI_NAV.root && UI_NAV.root && !now.contains(document.activeElement)) {
+    const k = UI_NAV.last[now.id],
+      el = k && now.querySelector(k);
+    if (el && el.getClientRects().length) UI_navFocus(el);
+  }
+  UI_NAV.root = now;
+  // what the menu used is not also a horn, a camera change or a radio station in the game behind it
+  for (const k of ['jump', 'horn', 'act', 'cam', 'radio']) IN.pressed[k] = false;
+}
+addEventListener('pointermove', () => document.body.classList.remove('UI_pad'), { passive: true });
 $('tPhone').addEventListener('click', () => STATE === 'play' && !SHOP.open && openPhone());
 $('tMap').addEventListener('click', () => STATE === 'play' && !SHOP.open && openMap());
 $('phoneClose').addEventListener('click', closePhone);
@@ -329,6 +502,7 @@ function frame(now) {
   const rdt = Math.min(0.05, rawMs / 1000);
   last = now;
   pollInput(rdt);
+  UI_padNav(rdt);
   if (STATE === 'play' && !SHOP.open && !PHONE.open && !BM.open) autoQualityTick(rawMs);
   if (STATE === 'play' || STATE === 'dead') playTick(rdt);
   else menuTick(rdt);

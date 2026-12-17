@@ -1064,6 +1064,7 @@ function renderPhone() {
       <tr><td>Camera views / radio</td><td>C / R</td><td>D-pad down / up</td></tr>
       <tr><td>Look behind</td><td>Hold B</td><td></td></tr>
       <tr><td>Map / phone</td><td>M / P or Esc</td><td>Back / Start</td></tr>
+      <tr><td>Menus</td><td>Mouse, Tab, Enter, Esc</td><td>D-pad or stick, A picks, B back</td></tr>
       <tr><td>Plane</td><td colspan="2">W/S pitch, A/D roll, Q/E rudder, Shift throttle up, Z throttle down</td></tr>
       <tr><td>Helicopter</td><td colspan="2">W/S forward/back, A/D turn, Shift or Space up, Z down</td></tr>
       <tr><td>Parachute</td><td colspan="2">Jump out high up, then press F or Space</td></tr>

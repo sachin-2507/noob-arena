@@ -286,6 +286,25 @@ button:focus-visible {
 .menu .ghost {
   align-self: flex-start;
 }
+/* "Start a new game?" asked on the card itself: the menu's other buttons step aside while it is up */
+.menu.asking > :not(.ask) {
+  display: none !important;
+}
+.ask p {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.ask .menuRow {
+  align-items: center;
+}
+/* a controller moving through a menu: show where it is, as the keyboard's focus ring does (a class, not
+   :focus, so it shows even while the window itself is not focused) */
+body.UI_pad .UI_padOn {
+  outline: 3px solid var(--teal) !important;
+  outline-offset: 3px;
+}
 /* settings and the way back to the Noob Arena lobby, side by side */
 .menuRow {
   display: flex;

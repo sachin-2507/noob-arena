@@ -99,6 +99,15 @@
             <span>Continue</span><small id="UI_saveInfo"></small>
           </button>
           <button id="btnNew" class="big alt"><span>New game</span></button>
+          <div id="UI_newAsk" class="ask" role="alertdialog" aria-labelledby="UI_newAskT" hidden>
+            <p id="UI_newAskT">
+              Start a new game? <b id="UI_newAskSave">Your saved game</b> will be replaced.
+            </p>
+            <div class="menuRow">
+              <button id="UI_newYes" class="big alt"><span>Start new</span></button>
+              <button id="UI_newNo" class="ghost"><span>Keep my game</span></button>
+            </div>
+          </div>
           <div class="menuRow">
             <button id="UI_btnSettings" class="ghost" data-ic="sliders"><span>Settings</span></button>
             <a id="lobbyLink" class="ghost" data-ic="back" href="https://lobby.noob-arena.workers.dev/"

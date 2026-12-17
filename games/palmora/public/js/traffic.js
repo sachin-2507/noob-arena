@@ -1317,9 +1317,105 @@ function ALARM_update(dt, t) {
     }
   }
 }
+/* ---- witnesses: a crime the police did not see (a beating, a car broken into or smashed up) can still be
+   reported. Someone nearby who saw it takes out their phone and calls it in, a phone over their head while they
+   do: about six seconds. Knock them down, or get well away, and it comes to nothing; otherwise a star ---- */
+const WIT = { p: null, t: 0, why: '', told: false, spr: null };
+function WIT_report(x, z, why, victim) {
+  if (WANTED.level > 0 || WIT.p || (typeof missionNoCops === 'function' && missionNoCops())) return;
+  let best = null,
+    bd = 32 * 32;
+  for (const q of PEDS) {
+    if (q === victim || q.cop || q.soldier || q.dead || q.gone) continue;
+    if (q.state === 'knocked' || q.state === 'getup' || q.state === 'fight') continue;
+    const d = d2(q.x, q.z, x, z);
+    if (d > bd || d < 9) continue;
+    if (segBlock(q.x, (q.y || 0) + 1.6, q.z, x, PL.y + 1.2, z) < 1) continue;
+    best = q;
+    bd = d;
+  }
+  if (!best) return;
+  WIT.p = best;
+  WIT.t = rand(5.5, 7);
+  WIT.why = why;
+  best.state = 'call';
+  best.t = 0;
+  best.thx = PL.x;
+  best.thz = PL.z;
+  if (!WIT.told) {
+    WIT.told = true;
+    toast('Someone saw that and is calling the police. Stop them, or get away from here.', 4500);
+  }
+}
+function WIT_sprite() {
+  if (WIT.spr) return WIT.spr;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#d8342c';
+  g.beginPath();
+  g.arc(32, 32, 30, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#fff';
+  g.lineWidth = 3;
+  g.stroke();
+  // a phone handset, earpiece up-right and mouthpiece down-left
+  g.fillStyle = '#fff';
+  g.translate(10, 10);
+  g.scale(1.85, 1.85);
+  g.fill(
+    new Path2D(
+      'M20 15.4c-1.2 0-2.4-.2-3.5-.6-.4-.1-.7 0-1 .2l-1.6 2c-2.8-1.4-5.5-3.9-6.9-6.8l2-1.7c.3-.3.4-.7.2-1-.4-1.1-.6-2.3-.6-3.5 0-.5-.4-1-1-1H4.2C3.6 3 3 3.2 3 4c0 9.3 7.7 17 17 17 .7 0 1-.6 1-1.2v-3.4c0-.5-.4-1-1-1z',
+    ),
+  );
+  const tex = new THREE.CanvasTexture(c);
+  tex.encoding = THREE.sRGBEncoding;
+  WIT.spr = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: tex,
+      depthTest: false,
+      transparent: true,
+      toneMapped: false,
+      fog: false,
+    }),
+  );
+  WIT.spr.scale.setScalar(0.7);
+  WIT.spr.renderOrder = 6;
+  scene.add(WIT.spr);
+  return WIT.spr;
+}
+function WIT_update(dt, t) {
+  const p = WIT.p;
+  if (!p) {
+    if (WIT.spr) WIT.spr.visible = false;
+    return;
+  }
+  if (
+    !PEDS.includes(p) ||
+    p.dead ||
+    p.state !== 'call' ||
+    WANTED.level > 0 ||
+    d2(p.x, p.z, PL.x, PL.z) > 90 * 90
+  ) {
+    if (p.state === 'call') p.state = 'flee';
+    if (p.state === 'knocked' || p.dead) toast('The witness never got through.', 2200);
+    WIT.p = null;
+    return;
+  }
+  const s = WIT_sprite();
+  s.visible = true;
+  s.position.set(p.x, (p.y || 0) + 2.25 + Math.sin(t * 5) * 0.05, p.z);
+  if ((WIT.t -= dt) <= 0) {
+    p.state = 'flee';
+    p.t = 0;
+    WIT.p = null;
+    addWanted(1, WIT.why + ' (a witness called it in)');
+  }
+}
 function updateTraffic(dt, t, fx, fz, P) {
   TR_frameT = t;
   ALARM_update(dt, t);
+  WIT_update(dt, t);
   camera.getWorldDirection(TR_CAMF);
   // people on or at the edge of the road, for drivers to look out for
   TR_ROADPEDS.length = 0;

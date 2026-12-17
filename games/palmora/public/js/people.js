@@ -2713,6 +2713,17 @@ function updatePeds(dt, fx, fz, threats) {
           }
           if (p.punchT > 0.34) p.punchT = -1;
         }
+      } else if (st === 'call') {
+        // a witness on the phone to the police (traffic.js): stood watching you, backing off if you come near
+        const pd = Math.hypot(fx - p.x, fz - p.z);
+        pose = 'phone';
+        faceH = Math.atan2(fx - p.x, fz - p.z);
+        if (pd < 7) {
+          tx = p.x - (fx - p.x);
+          tz = p.z - (fz - p.z);
+          spd = 1.3;
+          mode = 'walk';
+        }
       } else if (p.cop && st === 'block') {
         // at a roadblock (traffic.js): at the post behind the cars, facing the way you will come; firing when
         // you are in reach, and on foot and close they come for you

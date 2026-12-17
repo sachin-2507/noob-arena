@@ -1585,6 +1585,7 @@ function MEL_strike(K) {
   if (p.cop) WPN_crime(p.dead ? 4 : 2, p.dead ? 'Killed an officer' : 'Assaulted an officer');
   else if (p.dead) WPN_crime(3, 'Beat someone to death');
   else if (policeNear(p.x, p.z, 60)) WPN_crime(1, 'Assault');
+  else WIT_report(p.x, p.z, 'Assault', p);
 }
 // the bat (or a fist) against a car: a dent and sparks off the panel (a fist only thumps it); its alarm may go
 function MEL_car(K) {
@@ -1621,6 +1622,7 @@ function MEL_car(K) {
     } else sfx('thud', 1);
     CAR_alarm(v);
     if (K.bat && policeNear(v.pos.x, v.pos.z, 50)) WPN_crime(1, 'Vandalism');
+    else if (K.bat && Math.random() < 0.5) WIT_report(hx, hz, 'Vandalism');
     return;
   }
 }

@@ -348,6 +348,7 @@ function enterVehicle(v) {
   } else if (!v.owned && !v.mission && v.parked && !v.unlocked) {
     v.unlocked = true;
     if (policeNear(PL.x, PL.z, 60)) addWanted(1, 'Car theft');
+    else if (Math.random() < 0.5) WIT_report(PL.x, PL.z, 'Car theft');
     // breaking in can set its alarm off (it goes on a while as you drive away)
     if (Math.random() < 0.45) PLR_breakIn = v;
   }

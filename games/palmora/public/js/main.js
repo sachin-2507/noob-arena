@@ -444,10 +444,7 @@ function playTick(rdt) {
       tlTick = 0.5;
       updateTrafficLights(T);
     }
-    if (BEACH.wheel) {
-      BEACH.wheel.wheel.rotation.x += dt * 0.06;
-      for (const c of BEACH.wheel.cabins) c.rotation.x = -BEACH.wheel.wheel.rotation.x;
-    }
+    if (BEACH.wheel) BEACH.wheel.spin(dt);
     // autosave every minute when it is safe
     autoSave -= rdt;
     if (autoSave <= 0 && STATE === 'play' && !MS.cur && !WANTED.level) {

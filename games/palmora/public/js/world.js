@@ -2027,46 +2027,169 @@ function buildBeachAndMarina() {
   addCol({ cx: LAND.x1 - 20, cz: LAND.z1 - 20, r: 3.4, y1: 30 });
 }
 const BEACH = {};
+/* An observation wheel as they stand on real piers (it was two plain rings, sixteen box spokes and sixteen box
+   cabins on four sticks): a trussed double rim (outer and inner rings with a zig-zag lattice between them)
+   tied by a cross-bar at every gondola, spokes from a hub on its axle out to both inner rings, tapered A-frame
+   legs on both sides with a tie between each pair, and a boarding deck under the lowest gondola. The gondolas
+   are octagonal cabins (a coloured shell, a band of dark glass between white mullions, a roof) hanging level
+   from their bars and swaying a little. The steel is two merged meshes, the gondolas three instanced ones
+   (it was ~38 meshes) */
 function ferrisWheel(x, y, z) {
   const g = new THREE.Group(),
-    R = 26;
-  const wheel = new THREE.Group();
-  const rimM = mat(0xffffff, { metalness: 0.4, roughness: 0.4 });
-  for (const off of [-1.2, 1.2]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(R, 0.35, 6, 64), rimM);
-    ring.position.x = off;
-    ring.rotation.y = Math.PI / 2;
-    wheel.add(ring);
-  }
-  const cabins = [];
-  const cc = [0xff5a5f, 0xffd23f, 0x2ec4b6, 0x3a86ff, 0xff9f1c, 0x9b5de5];
-  for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * Math.PI * 2;
-    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.2, R, 0.2), rimM);
-    sp.position.set(0, (Math.cos(a) * R) / 2, (Math.sin(a) * R) / 2);
-    sp.rotation.x = a;
-    wheel.add(sp);
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), mat(cc[k % cc.length]));
-    cab.position.set(0, Math.cos(a) * R - 1.2, Math.sin(a) * R);
-    wheel.add(cab);
-    cabins.push(cab);
-  }
-  wheel.position.y = R + 5;
-  const legM = mat(0xdddddd);
-  for (const s of [-1, 1])
-    for (const t of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.6, R + 7, 0.6), legM);
-      leg.position.set(s * 3, (R + 5) / 2, t * 9);
-      leg.rotation.x = -t * 0.33;
-      g.add(leg);
+    R = 26,
+    HUB = R + 3.2, // the lowest gondola just clears the boarding deck
+    N = 16,
+    RX = 1.5; // the two rims' x: wide enough apart that the gondolas pass between them at the sides
+  const up = new THREE.Vector3(0, 1, 0),
+    tq = new THREE.Quaternion(),
+    tv = new THREE.Vector3();
+  // a round bar from a to b
+  const rod = (a, b, r, seg = 5) => {
+    tv.subVectors(b, a);
+    const len = tv.length();
+    const geo = new THREE.CylinderGeometry(r, r, len, seg, 1, true);
+    tq.setFromUnitVectors(up, tv.normalize());
+    return geo.applyQuaternion(tq).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+  };
+  const at = (xx, r, a) => new THREE.Vector3(xx, Math.cos(a) * r, Math.sin(a) * r);
+  const RI = R - 3.2; // the inner ring
+  const steel = [];
+  for (const rx of [-RX, RX]) {
+    for (const [rr, tube] of [
+      [R, 0.32],
+      [RI, 0.22],
+    ]) {
+      const ring = new THREE.TorusGeometry(rr, tube, 6, 72);
+      ring.rotateY(Math.PI / 2).translate(rx, 0, 0);
+      steel.push(ring);
     }
+    // the lattice: zig-zag struts between the outer and the inner ring
+    for (let k = 0; k < N * 2; k++) {
+      const a0 = (k / (N * 2)) * Math.PI * 2,
+        a1 = ((k + 1) / (N * 2)) * Math.PI * 2;
+      steel.push(
+        rod(at(rx, R, a0), at(rx, RI, (a0 + a1) / 2), 0.1, 4),
+        rod(at(rx, RI, (a0 + a1) / 2), at(rx, R, a1), 0.1, 4),
+      );
+    }
+    // spokes from the hub's end out to the inner ring
+    for (let k = 0; k < N; k++) {
+      const a = (k / N) * Math.PI * 2 + Math.PI / N;
+      steel.push(rod(new THREE.Vector3(Math.sign(rx) * 2.2, 0, 0), at(rx, RI, a), 0.1, 4));
+    }
+  }
+  // the gondolas' bars across between the rims, and a tie across at each spoke
+  for (let k = 0; k < N; k++) {
+    const a = (k / N) * Math.PI * 2;
+    steel.push(rod(at(-RX - 0.2, R, a), at(RX + 0.2, R, a), 0.12, 6));
+    steel.push(rod(at(-RX, RI, a + Math.PI / N), at(RX, RI, a + Math.PI / N), 0.08, 4));
+  }
+  // the hub on its axle
+  steel.push(new THREE.CylinderGeometry(1.4, 1.4, 4.4, 16).rotateZ(Math.PI / 2));
+  for (const sx of [-1, 1])
+    steel.push(new THREE.CylinderGeometry(1.9, 1.9, 0.3, 16).rotateZ(Math.PI / 2).translate(sx * 2.2, 0, 0));
+  steel.push(new THREE.CylinderGeometry(0.45, 0.45, 8.4, 10).rotateZ(Math.PI / 2));
+  const rimM = mat(0xf4f4f0, { metalness: 0.4, roughness: 0.4 });
+  const wheel = new THREE.Mesh(mergeGeos(steel), rimM);
+  wheel.position.y = HUB;
+  // the A-frames: on each side two tapered legs from the ground up to the axle, and a tie between them
+  const legs = [];
+  const LX = 4.0,
+    LZ = 12;
+  for (const sx of [-1, 1]) {
+    const top = new THREE.Vector3(sx * LX, HUB, 0);
+    for (const sz of [-1, 1]) {
+      const foot = new THREE.Vector3(sx * (LX + 1.2), 0, sz * LZ);
+      tv.subVectors(top, foot);
+      const len = tv.length();
+      const leg = new THREE.CylinderGeometry(0.42, 0.75, len, 10);
+      tq.setFromUnitVectors(up, tv.normalize());
+      legs.push(
+        leg.applyQuaternion(tq).translate((top.x + foot.x) / 2, (top.y + foot.y) / 2, (top.z + foot.z) / 2),
+      );
+      legs.push(new THREE.BoxGeometry(2.2, 0.6, 2.2).translate(foot.x, 0.3, foot.z)); // its footing
+    }
+    const ty = HUB * 0.42,
+      f = 1 - ty / HUB;
+    legs.push(
+      rod(
+        new THREE.Vector3(sx * (LX + 1.2 * f), ty, -LZ * f),
+        new THREE.Vector3(sx * (LX + 1.2 * f), ty, LZ * f),
+        0.25,
+        8,
+      ),
+    );
+    legs.push(new THREE.CylinderGeometry(1.1, 1.1, 1.2, 12).rotateZ(Math.PI / 2).translate(sx * LX, HUB, 0)); // bearing
+  }
+  // the boarding deck under the lowest gondola, railed along its sides (its ends are open: the gondolas
+  // swing through there)
+  legs.push(new THREE.BoxGeometry(5.5, 0.5, 6).translate(0, 0.25, 0));
+  for (const sx of [-1, 1]) {
+    legs.push(new THREE.BoxGeometry(0.08, 0.08, 6).translate(sx * 2.7, 1.5, 0));
+    for (const pz of [-2.95, 0, 2.95])
+      legs.push(new THREE.BoxGeometry(0.08, 1.0, 0.08).translate(sx * 2.7, 1.0, pz));
+  }
+  g.add(new THREE.Mesh(mergeGeos(legs), mat(0xdedcd6, { metalness: 0.3, roughness: 0.5 })));
+  // a gondola, its bar (the pivot) at the origin
+  const oct = (rt, rb, h, yy, open) =>
+    new THREE.CylinderGeometry(rt, rb, h, 8, 1, open).rotateY(Math.PI / 8).translate(0, yy, 0);
+  const shell = mergeGeos([
+    new THREE.CylinderGeometry(0.2, 1.05, 0.4, 8).rotateY(Math.PI / 8).translate(0, -0.62, 0), // roof
+    oct(1.05, 1.05, 0.12, -0.86), // eaves
+    oct(1.0, 0.86, 0.75, -2.1), // the lower body
+  ]);
+  const frame = [];
+  for (const sx of [-1, 1])
+    frame.push(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 5).translate(sx * 0.55, -0.25, 0)); // hangers
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+    frame.push(
+      new THREE.BoxGeometry(0.07, 0.86, 0.07)
+        .rotateY(-a)
+        .translate(Math.sin(a) * 1.0, -1.32, Math.cos(a) * 1.0),
+    );
+  }
+  frame.push(oct(1.02, 1.02, 0.06, -1.74)); // the sill
+  const glass = oct(0.99, 0.99, 0.8, -1.32, true);
+  const cc = [0xff5a5f, 0xffd23f, 0x2ec4b6, 0x3a86ff, 0xff9f1c, 0x9b5de5];
+  const gondolas = [
+    new THREE.InstancedMesh(shell, mat(0xffffff, { roughness: 0.45 }), N),
+    new THREE.InstancedMesh(mergeGeos(frame), mat(0xf4f4f0, { roughness: 0.4 }), N),
+    new THREE.InstancedMesh(
+      glass,
+      mat(0x1a2734, { metalness: 0.6, roughness: 0.12, side: THREE.DoubleSide }),
+      N,
+    ),
+  ];
+  const tc = new THREE.Color();
+  for (let k = 0; k < N; k++) gondolas[0].setColorAt(k, tc.setHex(cc[k % cc.length]));
+  for (const m of gondolas) {
+    m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, HUB, 0), R + 3);
+    g.add(m);
+  }
+  const dummy = new THREE.Object3D();
+  let time = 0;
+  // turn the wheel; every gondola stays level under its bar and swings a little
+  const spin = (dt) => {
+    time += dt;
+    wheel.rotation.x += dt * 0.06;
+    const rot = wheel.rotation.x;
+    for (let k = 0; k < N; k++) {
+      const a = (k / N) * Math.PI * 2 + rot;
+      dummy.position.set(0, HUB + Math.cos(a) * R, Math.sin(a) * R);
+      dummy.rotation.set(Math.sin(time * 0.7 + k * 1.3) * 0.035, 0, 0);
+      dummy.updateMatrix();
+      for (const m of gondolas) m.setMatrixAt(k, dummy.matrix);
+    }
+    for (const m of gondolas) m.instanceMatrix.needsUpdate = true;
+  };
+  spin(0);
   g.add(wheel);
   g.position.set(x, y, z);
-  g.rotation.y = 0;
   g.traverse((o) => (o.castShadow = true));
   WORLD.add(g);
-  addCol({ x0: x - 4, x1: x + 4, z0: z - 12, z1: z + 12, y0: y - 1, y1: y + R * 2 + 6, noTop: true });
-  return { wheel, cabins, R };
+  addCol({ x0: x - 5.5, x1: x + 5.5, z0: z - 13, z1: z + 13, y0: y - 1, y1: y + R * 2 + 6, noTop: true });
+  return { wheel, R, spin };
 }
 
 /* ---------------- props: palms, trees, lamps, traffic lights, signs ---------------- */

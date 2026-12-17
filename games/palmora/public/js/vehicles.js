@@ -223,6 +223,21 @@ const VDEFS = {
     stall: 26,
   },
   dragonfly: { name: 'Dragonfly', kind: 'heli', price: 160000, len: 9, wid: 2.2, hgt: 3, top: 50 },
+  // the marine unit: comes out after you when you run by sea; a touch slower than the Wave Runner flat out
+  patrolboat: {
+    name: 'Police Boat',
+    kind: 'boat',
+    body: 'speed',
+    police: true,
+    len: 8,
+    wid: 2.7,
+    hgt: 2.6,
+    accel: 8.5,
+    top: 35,
+    grip: 1.8,
+    steer: 0.85,
+    color: 0x1d2f6f,
+  },
 };
 const SHOP_CARS = [
   'breeze',
@@ -1588,10 +1603,12 @@ function buildBoat(v) {
     }
     VH_box(B, 0xe9e0cc, W * 0.82, 0.3, 0.75, 0, top + 0.28, -L * 0.34);
     VH_box(B, 0xe9e0cc, W * 0.82, 0.5, 0.14, 0, top + 0.5, -L * 0.42, -0.12, 0, 0);
-    // outboard engine on the transom
-    VH_box(B, 0x1d1f22, 0.5, 0.7, 0.5, 0, top + 0.2, -L / 2 - 0.25);
-    VH_box(B, 0x2a2c30, 0.14, 1.0, 0.18, 0, top - 0.45, -L / 2 - 0.32);
-    VH_box(B, 0x2a2c30, 0.4, 0.03, 0.3, 0, top - 0.75, -L / 2 - 0.32);
+    // outboard engine on the transom (a pair on the police boat)
+    for (const ox of d.police ? [-0.48, 0.48] : [0]) {
+      VH_box(B, 0x1d1f22, 0.5, 0.7, 0.5, ox, top + 0.2, -L / 2 - 0.25);
+      VH_box(B, 0x2a2c30, 0.14, 1.0, 0.18, ox, top - 0.45, -L / 2 - 0.32);
+      VH_box(B, 0x2a2c30, 0.4, 0.03, 0.3, ox, top - 0.75, -L / 2 - 0.32);
+    }
     // navigation lights: red to port (left, +x), green to starboard
     VH_box(B, 0xff2020, 0.06, 0.06, 0.1, W * 0.44, top + 0.18, L * 0.3);
     VH_box(B, 0x20ff60, 0.06, 0.06, 0.1, -W * 0.44, top + 0.18, L * 0.3);
@@ -1601,6 +1618,7 @@ function buildBoat(v) {
     VH_box(ws, 0xffffff, W * 0.82, 0.42, 0.03, 0, top + 0.86, L * 0.15, -0.55, 0, 0);
     VH_mesh(v.vis, VH_build(ws), VH_MAT.side);
     v.seat = { x: 0.45, y: hullH - 0.25, z: -L * 0.05 };
+    if (d.police) VH_policeBoat(v, B, L, W, top, hullH);
   }
   VH_mesh(v.vis, VH_build(B), VH_MAT.trim, true);
   if (PB.pos.length) VH_mesh(v.vis, VH_build(PB), paint, true);
@@ -1610,6 +1628,62 @@ function buildBoat(v) {
   }
   v.radius = W / 2;
   v.half = L / 2 - W / 2;
+}
+
+/* the police boat, after the marine patrol boats of US harbour units: a white hull with a navy sheer band and
+   POLICE in big letters down each side, a T-top over the helm (a hard roof on four steel posts) carrying the
+   red and blue light bar, a radar dome and a whip aerial, and rails all round the deck */
+function VH_policeBoat(v, B, L, W, top, hullH) {
+  const STEEL = 0xc9ced4,
+    z0 = -L * 0.16,
+    z1 = L * 0.17,
+    xp = 0.88,
+    yR = top + 2.05;
+  for (const x of [-xp, xp])
+    for (const z of [z0, z1]) VH_tube(B, STEEL, 0.035, [x, top + 0.12, z], [x, yR - 0.04, z]);
+  // braces between the posts, at hand height
+  for (const x of [-xp, xp]) VH_tube(B, STEEL, 0.025, [x, top + 1.05, z0], [x, top + 1.05, z1]);
+  VH_box(B, 0xf1f3f5, xp * 2 + 0.5, 0.09, z1 - z0 + 0.7, 0, yR, (z0 + z1) / 2);
+  VH_box(B, 0x1d2f6f, xp * 2 + 0.52, 0.05, z1 - z0 + 0.72, 0, yR - 0.06, (z0 + z1) / 2);
+  // the radar dome and a whip aerial at the back of the roof
+  VH_cyl(B, 0xf1f3f5, 0.26, 0.26, 0.16, 0, yR + 0.14, z0 + 0.05, 0, 0, 0, 12);
+  VH_cyl(B, 0xe2e5e8, 0.26, 0.2, 0.05, 0, yR + 0.24, z0 + 0.05, 0, 0, 0, 12);
+  VH_tube(B, 0x1d1f22, 0.012, [-0.62, yR + 0.04, z0 + 0.1], [-0.7, yR + 1.5, z0 + 0.02]);
+  // the light bar's base; the lit halves are parts of their own that flash with the siren
+  VH_box(B, 0x1d1f22, 1.3, 0.06, 0.28, 0, yR + 0.08, z1 - 0.1);
+  v.lightbar = [
+    part(v.vis, BOX, VMAT.red, 0.33, yR + 0.16, z1 - 0.1, 0.6, 0.12, 0.26),
+    part(v.vis, BOX, VMAT.blue, -0.33, yR + 0.16, z1 - 0.1, 0.6, 0.12, 0.26),
+  ];
+  // rails along the sides aft of the bow rails, on stanchions
+  for (const sx of [-1, 1]) {
+    const x = sx * W * 0.44;
+    VH_tube(B, 0xd7dbe0, 0.022, [x, top + 0.5, L * 0.14], [x, top + 0.5, -L * 0.44]);
+    for (const z of [-L * 0.44, -L * 0.2, L * 0.02])
+      VH_tube(B, 0xd7dbe0, 0.018, [x, top + 0.12, z], [x, top + 0.5, z]);
+  }
+  /* POLICE down each side on the white topsides just under the band (which sits 0.52-0.72 up, the hull being
+     dropped 0.2 into the water); the side flares out there, so the lettering leans out with it */
+  const DC = VH_geo(),
+    yd = hullH * 0.41,
+    xd = W / 2 + 0.07;
+  for (const sx of [-1, 1])
+    VH_box(
+      DC,
+      0xffffff,
+      0.004,
+      0.26,
+      2.3,
+      sx * xd,
+      yd,
+      -L * 0.14,
+      0,
+      0,
+      -sx * 0.54,
+      VH_UV.police,
+      sx > 0 ? 0 : 1,
+    );
+  VH_mesh(v.vis, VH_build(DC), VH_MAT.decal);
 }
 
 /* ---- the plane: high-wing single prop with moving control surfaces ---- */
@@ -1971,11 +2045,11 @@ class Vehicle {
 /* ---- riders, lights and dents ---- */
 // traffic on open bikes gets a real rider; car drivers are a simple stand-in behind tinted glass
 function VH_rider(v) {
-  const want = v.kind === 'bike' && v.driver === 'ai' && !v.dead && VEHICLES.includes(v);
+  const want = v.driver === 'ai' && !v.dead && VEHICLES.includes(v);
   if (want && !v.rider && typeof makePerson === 'function') {
     const P = makePerson(v.driverLook || randomLook());
     P.root.position.set(v.seat.x, v.seat.y, v.seat.z);
-    for (let k = 0; k < 4; k++) animPerson(P, 0.5, 'ride', 0);
+    for (let k = 0; k < 4; k++) animPerson(P, 0.5, v.kind === 'bike' ? 'ride' : 'drive', 0);
     v.vis.add(P.root);
     v.rider = P;
   } else if (!want && v.rider) VH_dropRider(v);
@@ -2171,7 +2245,7 @@ function VH_frame() {
     if (v.ghost) v.ghost.visible = v.driver === 'ai' && !v.dead;
     if (v.navGlow) v.navGlow.visible = night > 0.25 && !v.dead;
     if (v.strobe) v.strobe.visible = blink && !v.dead && (!!v.driver || !v.ground);
-    if (v.kind === 'bike') VH_rider(v);
+    if (v.kind === 'bike' || (v.kind === 'boat' && v.def.police)) VH_rider(v);
     if (v.ownGeo && v.health >= 100) VH_undent(v);
   }
   VH_wakeUpdate(dt);
@@ -2929,7 +3003,11 @@ function blowUp(v) {
   if (typeof onExplosion === 'function') onExplosion(v);
   for (const o of VEHICLES) if (o !== v && !o.dead && o.pos.distanceTo(v.pos) < 8) o.damage(60);
 }
-/* vehicles push each other apart */
+/* vehicles push each other apart. Each is a row of circles down its length: front and back, and one amidships
+   when those two are spread far apart (the van, the Hauler, the cruiser, boats); with only two, a bike could pass
+   through the middle of a van, and a speedboat clean through the police boat */
+const VH_C2 = [1, -1],
+  VH_C3 = [1, 0, -1];
 function vehicleContacts() {
   const n = VEHICLES.length;
   for (let i = 0; i < n; i++) {
@@ -2940,8 +3018,8 @@ function vehicleContacts() {
       const dx = b.pos.x - a.pos.x,
         dz = b.pos.z - a.pos.z;
       if (dx * dx + dz * dz > 100 || Math.abs(a.pos.y - b.pos.y) > 2.5) continue;
-      for (let sa = 1; sa >= -1; sa -= 2)
-        for (let sb = 1; sb >= -1; sb -= 2) {
+      for (const sa of a.half > a.radius * 1.45 ? VH_C3 : VH_C2)
+        for (const sb of b.half > b.radius * 1.45 ? VH_C3 : VH_C2) {
           const ax = a.pos.x + Math.sin(a.h) * a.half * sa,
             az = a.pos.z + Math.cos(a.h) * a.half * sa;
           const bx = b.pos.x + Math.sin(b.h) * b.half * sb,
@@ -2963,6 +3041,8 @@ function vehicleContacts() {
           b.pos.x += nx * pen * wb;
           b.pos.z += nz * pen * wb;
           const rv = (b.vel.x - a.vel.x) * nx + (b.vel.z - a.vel.z) * nz;
+          // who drove into whom: a's speed towards b against b's towards a, before the knock changes them
+          const ram = a.vel.x * nx + a.vel.z * nz + (b.vel.x * nx + b.vel.z * nz);
           if (rv < 0) {
             const jimp = -rv * 1.2;
             a.vel.x -= nx * jimp * wa;
@@ -2984,7 +3064,7 @@ function vehicleContacts() {
               emit('spark', cx, Math.max(a.pos.y, b.pos.y) + 0.6, cz, 0, 2.5, 0, Math.min(16, -rv));
               VH_hitDent(a, pax, paz, -nx, -nz, -rv);
               VH_hitDent(b, pbx, pbz, nx, nz, -rv);
-              if (typeof onVehicleHit === 'function') onVehicleHit(a, b, -rv);
+              if (typeof onVehicleHit === 'function') onVehicleHit(a, b, -rv, ram);
             }
           }
         }

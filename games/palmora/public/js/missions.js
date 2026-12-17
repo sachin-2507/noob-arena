@@ -1188,6 +1188,21 @@ const MISSIONS = [
       MS_put('dee', s, PLACE.garage.door.x, PLACE.garage.door.z + 6);
     },
     fail: (D) => (!D.inBoat && MS_lost(D.veh, 'The getaway car')) || MS_lost(D.boat, 'The speedboat'),
+    // the crew have something to say when the marine unit turns up, and when you shake it off
+    during(dt, D) {
+      if (!D.inBoat) return;
+      const chased = WANTED.boats.some((b) => b.ai.chase);
+      // while the marine unit is on you, that is the job: lead it to the island and it arrests you at the dock
+      const st = MS.cur.steps[MS.i];
+      if (st && st.text) MS_obj(chased && PL.veh === D.boat ? 'Lose the police boat!' : st.text);
+      if (chased && !D.boatSeen) {
+        D.boatSeen = true;
+        say('Dee', 'Police boat! So they DO float. Lose them before we reach the island.', 4);
+      } else if (D.boatSeen && !chased && !D.boatLost && WANTED.level < 2) {
+        D.boatLost = true;
+        say('Rico', 'Ha! Lost them. Told you, cops and water do not mix.', 3.5);
+      }
+    },
     steps: [
       talk([
         ['Rico', 'This is it, cousin. The big one. Palmora Savings is moving a vault full of gold tonight.'],
@@ -1274,6 +1289,7 @@ const MISSIONS = [
       },
       goTo('Escape to the island', () => PLACE.villa.dock[0], 16, { veh: 'boat' }),
       {
+        // ashore the boats give up (they cannot follow you inland) and the stars fade out of sight of the coast
         text: 'Lie low on the island until the heat is gone',
         start(D) {
           const sx = ISLAND.x - ISLAND.r + 5;

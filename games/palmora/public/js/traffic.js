@@ -695,7 +695,7 @@ function TR_oncoming(v, range) {
 }
 
 /* ---------------- wanted level and police ---------------- */
-const WANTED = { level: 0, lose: 0, seen: 0, cops: [], busting: 0, officers: [] };
+const WANTED = { level: 0, lose: 0, seen: 0, cops: [], busting: 0, officers: [], boats: [] };
 function TR_witness() {
   // the crime gives away where you are
   if (typeof playerXYZ !== 'function') return;
@@ -768,6 +768,109 @@ function spawnCop(px, pz) {
   v.ai.role = WANTED.cops.length % 3;
   v.driverLook = TR_copLook();
   WANTED.cops.push(v);
+}
+/* the marine unit: police cars stop at the shore, so when you run by sea with two or more stars a police boat
+   (two at four or more) puts out after you, from out of sight where it can. It steers for where you are going,
+   bears away from the shore ahead of it, eases off alongside you, and if you stop next to it you are busted.
+   Once you are ashore or the heat is off it heads back out to sea and is gone when well away */
+function TR_seaCops(dt, P) {
+  WANTED.boats = WANTED.boats.filter((b) => VEHICLES.includes(b) && !b.dead);
+  const want = P.inBoat && WANTED.level >= 2 ? (WANTED.level >= 4 ? 2 : 1) : 0;
+  if (WANTED.boats.length < want && Math.random() < dt * 0.6) TR_spawnSeaCop(P);
+  for (const b of WANTED.boats.slice()) {
+    const A = b.ai,
+      C = b.ctl,
+      d = Math.hypot(P.x - b.pos.x, P.z - b.pos.z);
+    A.chase = want > 0 && WANTED.boats.indexOf(b) < want;
+    if (!A.chase && (d > 260 || (d > 120 && !TR_inView(b.pos.x, b.pos.z, 0.2)))) {
+      b.remove();
+      continue;
+    }
+    let tx, tz;
+    if (A.chase) {
+      // lead you by a second or so
+      const lead = clamp(d / 30, 0, 1.6);
+      tx = P.x + (P.vx || 0) * lead;
+      tz = P.z + (P.vz || 0) * lead;
+    } else {
+      // off home: straight away from you
+      tx = b.pos.x + (b.pos.x - P.x);
+      tz = b.pos.z + (b.pos.z - P.z);
+    }
+    let want_h = Math.atan2(tx - b.pos.x, tz - b.pos.z);
+    // keep off the shore and the piers: feel along the course (to the target, if that is nearer) and bear away
+    // towards open water; out of a marina slip that means first out of its mouth, then round
+    const look = Math.min(d + 4, 14 + Math.max(0, b.spd) * 0.9);
+    let found = TR_seaClear(b.pos.x, b.pos.z, want_h, look);
+    if (!found)
+      for (const da of [0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.5, -2.5, 3, -3])
+        if (TR_seaClear(b.pos.x, b.pos.z, want_h + da, look)) {
+          want_h += da;
+          found = true;
+          break;
+        }
+    let diff = want_h - b.h;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    // up against something (or boxed in): back off, swinging the bow the other way
+    A.slow = b.spd < 2 && C.thr > 0.5 ? (A.slow || 0) + dt : 0;
+    if ((A.slow > 1.2 || !found) && !(A.back > 0)) ((A.back = 1.4), (A.slow = 0));
+    if (A.back > 0) {
+      A.back -= dt;
+      C.thr = 0;
+      C.brk = 1;
+      C.steer = -clamp(diff * 2.2, -1, 1);
+      continue;
+    }
+    C.steer = clamp(diff * 2.2, -1, 1);
+    /* flat out to close, then slow in time to come up about 8 m off you and keep your pace: a boat carries its
+       way a long time with the throttle shut, so it brakes (astern) for the speed it can still stop from */
+    const vWant = A.chase ? Math.sqrt(2 * 5.5 * Math.max(0, d - 8)) + Math.max(0, P.speed) : b.def.top;
+    if (b.spd > vWant + 1.5) {
+      C.thr = 0;
+      C.brk = clamp((b.spd - vWant) / 5, 0.3, 1);
+    } else {
+      C.brk = 0;
+      C.thr = b.spd < vWant - 1 ? 1 - Math.min(0.5, Math.abs(diff) * 0.3) : vWant > 2 ? 0.3 : 0;
+    }
+    // hopelessly stuck (beached): given up on where nobody sees it, to come round again
+    A.stuck = b.speed < 1 ? (A.stuck || 0) + dt : 0;
+    if (A.stuck > 10 && !TR_inView(b.pos.x, b.pos.z, 0.2)) b.remove();
+  }
+}
+// is the water clear for a boat from (x, z) heading h for L metres: down the middle and either side of the hull
+function TR_seaClear(x, z, h, L) {
+  const s = Math.sin(h),
+    c = Math.cos(h);
+  for (let t = 2.5; t <= L; t += 2.5) {
+    const px = x + s * t,
+      pz = z + c * t;
+    if (!isWater(px, pz) || !isWater(px + c * 1.6, pz - s * 1.6) || !isWater(px - c * 1.6, pz + s * 1.6))
+      return false;
+  }
+  return true;
+}
+// open water out of sight, a couple of hundred metres from you, with room all round it (never in a marina slip)
+function TR_spawnSeaCop(P) {
+  for (let k = 0; k < 30; k++) {
+    const a = Math.random() * Math.PI * 2,
+      r = 150 + Math.random() * 90;
+    const x = P.x + Math.sin(a) * r,
+      z = P.z + Math.cos(a) * r;
+    let open = isWater(x, z);
+    for (let j = 0; j < 12 && open; j++) open = TR_seaClear(x, z, (j * Math.PI) / 6, 24);
+    if (!open) continue;
+    if (k < 20 && TR_inView(x, z, 0.1)) continue;
+    const v = new Vehicle('patrolboat', x, z, Math.atan2(P.x - x, P.z - z), {});
+    v.driver = 'ai';
+    v.ai = { mode: 'sea', chase: true, slow: 0 };
+    v.siren = true;
+    v.noBoard = true;
+    v.driverLook = TR_copLook();
+    WANTED.boats.push(v);
+    return v;
+  }
+  return null;
 }
 function TR_copLook() {
   return Object.assign(randomLook(), {
@@ -1067,6 +1170,7 @@ function driveCop(v, dt, t, P) {
 }
 function updatePolice(dt, t, P) {
   // P: {x,z,vx,vz,onFoot,inBoat,speed}
+  TR_seaCops(dt, P);
   if (WANTED.level <= 0) {
     for (let i = WANTED.officers.length - 1; i >= 0; i--) {
       const o = WANTED.officers[i];
@@ -1106,6 +1210,12 @@ function updatePolice(dt, t, P) {
       if (d < 45 && segBlock(o.x, o.y + 1.6, o.z, P.x, (P.y || 0) + 1.5, P.z) >= 1) seen = true;
     }
     if (P.inBoat || P.inAir) seen = seen && nearest < 40;
+    // the marine unit keeps you in sight across open water
+    for (const b of WANTED.boats) {
+      if (seen || !b.ai.chase) continue;
+      const d = Math.hypot(b.pos.x - P.x, b.pos.z - P.z);
+      if (d < 110 && segBlock(b.pos.x, b.pos.y + 2, b.pos.z, P.x, (P.y || 0) + 1.5, P.z) >= 1) seen = true;
+    }
     WANTED.seen = seen;
   }
   if (WANTED.graceT > 0) {
@@ -1131,8 +1241,11 @@ function updatePolice(dt, t, P) {
   } else WANTED.lose = Math.max(0, WANTED.lose - dt * 2);
   // getting busted: stopped next to a cruiser, or caught by an officer on foot
   let busting = false;
-  if (!P.onFoot && P.speed < 1.5)
+  if (!P.onFoot && P.speed < 1.5) {
     for (const c of WANTED.cops) if (Math.hypot(c.pos.x - P.x, c.pos.z - P.z) < 7.5) busting = true;
+    for (const b of WANTED.boats)
+      if (b.ai.chase && Math.hypot(b.pos.x - P.x, b.pos.z - P.z) < 9) busting = true;
+  }
   for (const o of WANTED.officers) {
     if (o.state !== 'chase') continue;
     const d = Math.hypot(o.x - P.x, o.z - P.z);
@@ -1156,7 +1269,7 @@ function updateTraffic(dt, t, fx, fz, P) {
   if (civ < Q().traffic * (0.4 + 0.6 * TR_timeFactor()) && Math.random() < 0.25) spawnTrafficCar(fx, fz);
   for (let i = VEHICLES.length - 1; i >= 0; i--) {
     const v = VEHICLES[i];
-    if (!v.ai || v.driver !== 'ai' || v.ai.mode === 'race') {
+    if (!v.ai || v.driver !== 'ai' || v.ai.mode === 'race' || v.ai.mode === 'sea') {
       if (v.trSig) TR_showSig(v, 0, t);
       continue;
     }

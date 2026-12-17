@@ -203,7 +203,7 @@ function nearestVehicle(r) {
   let best = null,
     bd = r * r;
   for (const v of VEHICLES) {
-    if (v.dead || v === PL.veh) continue;
+    if (v.dead || v === PL.veh || v.noBoard) continue;
     const reach = Math.max(r, (v.def.len || 3) / 2 + 1.6);
     const d = d2(v.pos.x, v.pos.z, PL.x, PL.z);
     if (d < reach * reach && Math.abs(v.pos.y - PL.y) < 3 && d < bd * 4) {
@@ -435,13 +435,21 @@ function onCrash(v, imp) {
   else if (imp > 22) hurt((imp - 22) * 1.5, 'Crash');
   if (imp > 8 && typeof crashCost === 'function') crashCost(v, imp);
 }
-function onVehicleHit(a, b, rv) {
+function onVehicleHit(a, b, rv, ram) {
   const mine = a === PL.veh ? a : b === PL.veh ? b : null;
   if (!mine) return;
   const other = mine === a ? b : a;
   sfx('crash');
   CAM.shake = Math.min(1, CAM.shake + rv / 30);
-  if (other.def.police && rv > 5) addWanted(1, 'Hit a police car');
+  // a crime only when you did the ramming (ram > 0: a drove into b); a cruiser or police boat that runs into
+  // you while it chases you is not on you
+  const iRammed = ram === undefined || (mine === a ? ram >= 0 : ram <= 0);
+  // one knock is one offence: the bounce and scrape after it (a second contact or two) do not count again
+  const now = performance.now();
+  if (other.def.police && rv > 5 && iRammed && !(now - (other.copHitAt || -1e9) < 1500)) {
+    other.copHitAt = now;
+    addWanted(1, other.kind === 'boat' ? 'Rammed a police boat' : 'Hit a police car');
+  }
   if (mine.kind === 'bike' && rv > 10) exitVehicle(true);
 }
 function onPedHit(v, p, sp) {

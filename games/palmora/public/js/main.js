@@ -733,16 +733,17 @@ function UI_audioState(dt, q, paused) {
   A.indoor = !!PL.indoor;
   A.paused = !!paused || STATE === 'dead';
   A.inAir = !!(v && (v.kind === 'plane' || v.kind === 'heli') && !v.ground);
-  // nearest police car with its doppler
+  // nearest police car (or boat) with its doppler
   let sd = 999,
     cop = null;
-  for (const c of WANTED.cops) {
-    const d = Math.hypot(c.pos.x - q.x, c.pos.z - q.z);
-    if (d < sd) {
-      sd = d;
-      cop = c;
+  for (const L of [WANTED.cops, WANTED.boats])
+    for (const c of L) {
+      const d = Math.hypot(c.pos.x - q.x, c.pos.z - q.z);
+      if (d < sd) {
+        sd = d;
+        cop = c;
+      }
     }
-  }
   A.sirenDist = sd;
   A.sirenVr = cop ? UI_closing(cop.pos, cop.vel, q.x, q.z, lvx, lvz) : 0;
   // nearest moving car that is not yours

@@ -1575,14 +1575,16 @@ function buildCar(v) {
 }
 
 /* ---- motorbikes ---- */
-function buildBike(v) {
+// a bike's parts depend only on its model (and a delivery box), so they are built once per model and shared
+// like a car's; each bike built its own, and they were never freed when it left (eight geometries a bike)
+function VH_bikeGeo(v) {
+  const key = 'bike:' + v.id + (v.pizza ? ':pizza' : '');
+  if (GEO_CACHE[key]) return GEO_CACHE[key];
   const d = v.def,
     L = d.len,
     r = d.wr,
     sc = d.body === 'scooter',
     sp = d.body === 'sport';
-  const paint = new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.28, metalness: 0.45 });
-  v.paint = paint;
   const zf = L * 0.36,
     PB = VH_geo(),
     B = VH_geo(),
@@ -1658,27 +1660,12 @@ function buildBike(v) {
   VH_box(FB, CHROME, sc ? 0.62 : sp ? 0.58 : 0.86, 0.035, 0.035, 0, hb - r, -rake - 0.05);
   for (const sx of [-1, 1])
     VH_box(FB, 0x111111, 0.1, 0.045, 0.045, sx * (sc ? 0.3 : sp ? 0.28 : 0.42), hb - r, -rake - 0.05);
-  const fork = VH_build(FB);
-  for (const sz of [1, -1]) {
-    const piv = new THREE.Group();
-    piv.position.set(0, r, sz * zf);
-    v.vis.add(piv);
-    const wh = VH_mesh(piv, VH_wheelGeo(r, 0.13, !sc && !sp), VH_MAT.trim, true);
-    v.wheels.push(wh);
-    if (sz > 0) {
-      v.steerPivots.push(piv);
-      VH_mesh(piv, fork, VH_MAT.trim, true);
-    }
-  }
-  VH_mesh(v.vis, VH_build(PB), paint, true);
-  VH_mesh(v.vis, VH_build(B), VH_MAT.trim, true);
   // side stand on the +x side, which a parked bike leans toward (roll -0.14): its foot meets the ground at
   // that lean; shown only while the bike stands parked (updateVehicle)
   const SB = VH_geo(),
     sy = sc ? 0.26 : 0.34;
   VH_tube(SB, 0x2a2c30, 0.022, [0.12, sy, -0.02], [0.3, 0.03, -0.2]);
   VH_box(SB, 0x2a2c30, 0.07, 0.02, 0.1, 0.3, 0.02, -0.2);
-  v.stand = VH_mesh(v.vis, VH_build(SB), VH_MAT.trim, true);
   const HB = VH_geo(),
     TB = VH_geo(),
     GF = VH_geo(),
@@ -1690,12 +1677,50 @@ function buildBike(v) {
   VH_quad(GF, 1, 0.5, 0.4, 0, hy, hz + 0.05, 'f');
   VH_quad(GF, 0.2, 2.6, 9, 0, 0.06, hz + 5, 'u');
   VH_quad(GR, 1, 0.45, 0.35, 0, ty, tz - 0.03, 'b');
+  return (GEO_CACHE[key] = {
+    zf,
+    fork: VH_build(FB),
+    paint: VH_build(PB),
+    trim: VH_build(B),
+    stand: VH_build(SB),
+    head: VH_build(HB),
+    tail: VH_build(TB),
+    glowF: VH_build(GF),
+    glowR: VH_build(GR),
+  });
+}
+
+function buildBike(v) {
+  const d = v.def,
+    L = d.len,
+    r = d.wr,
+    sc = d.body === 'scooter',
+    sp = d.body === 'sport';
+  const paint = new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.28, metalness: 0.45 });
+  v.paint = paint;
+  const G = VH_bikeGeo(v);
+  // front end turns with the bars: forks, mudguard, headlamp, handlebars
+  for (const sz of [1, -1]) {
+    const piv = new THREE.Group();
+    piv.position.set(0, r, sz * G.zf);
+    v.vis.add(piv);
+    const wh = VH_mesh(piv, VH_wheelGeo(r, 0.13, !sc && !sp), VH_MAT.trim, true);
+    v.wheels.push(wh);
+    if (sz > 0) {
+      v.steerPivots.push(piv);
+      VH_mesh(piv, G.fork, VH_MAT.trim, true);
+    }
+  }
+  VH_mesh(v.vis, G.paint, paint, true);
+  VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
+  // side stand, shown only while the bike stands parked (updateVehicle)
+  v.stand = VH_mesh(v.vis, G.stand, VH_MAT.trim, true);
   VH_lampSet(
     v,
-    VH_mesh(v.vis, VH_build(HB), VH_MAT.headOff),
-    VH_mesh(v.vis, VH_build(TB), VH_MAT.tailOff),
-    VH_mesh(v.vis, VH_build(GF), VH_MAT.glowF),
-    VH_mesh(v.vis, VH_build(GR), VH_MAT.glowR),
+    VH_mesh(v.vis, G.head, VH_MAT.headOff),
+    VH_mesh(v.vis, G.tail, VH_MAT.tailOff),
+    VH_mesh(v.vis, G.glowF, VH_MAT.glowF),
+    VH_mesh(v.vis, G.glowR, VH_MAT.glowR),
   );
   v.seat = { x: 0, y: 0.35, z: -0.2 };
   v.radius = 0.45;

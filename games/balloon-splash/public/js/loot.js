@@ -1,14 +1,23 @@
 /* Loot crates, items, pickups and supply drops. */
 
 /* ================= loot ================= */
-const crateTex = canvasTex(128, 128, (c) => {
-  c.fillStyle = '#1a78c2';
+// the left half is a side of the crate (the blue shell and the white drop: its yellow border is now the 3D rails);
+// the right half holds flat swatches the case's hardware samples: yellow plastic, bare metal and the dark
+// rubber of the lid seal. Darker than they look: under this sun a true yellow and blue came out cream and sky
+const crateTex = canvasTex(256, 128, (c) => {
+  c.fillStyle = '#d99a00';
+  c.fillRect(128, 0, 64, 128);
+  c.fillStyle = '#7d858e';
+  c.fillRect(192, 0, 64, 64);
+  c.fillStyle = '#12191f';
+  c.fillRect(192, 64, 64, 64);
+  c.fillStyle = '#0f5a99';
   c.fillRect(0, 0, 128, 128);
-  c.fillStyle = '#ffd23f';
-  c.fillRect(0, 0, 128, 14);
-  c.fillRect(0, 114, 128, 14);
-  c.fillRect(0, 0, 14, 128);
-  c.fillRect(114, 0, 14, 128);
+  // a little moulded texture on the shell
+  for (let i = 0; i < 300; i++) {
+    c.fillStyle = `rgba(0,20,50,${Math.random() * 0.12})`;
+    c.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+  }
   c.fillStyle = '#ffffff';
   c.beginPath();
   c.moveTo(64, 32);
@@ -16,17 +25,20 @@ const crateTex = canvasTex(128, 128, (c) => {
   c.arc(64, 80, 24, 0, Math.PI);
   c.bezierCurveTo(40, 72, 42, 62, 64, 32);
   c.fill();
-  c.fillStyle = '#1a78c2';
+  c.fillStyle = '#0f5a99';
   c.beginPath();
   c.arc(56, 82, 6, 0, 7);
   c.fill();
 });
+// a faint glow in the crate's own colours, so it stands out in shade (a flat blue glow turned the yellow
+// bumpers beige)
 const crateMat = new THREE.MeshStandardMaterial({
   map: crateTex,
   roughness: 0.5,
   metalness: 0.1,
-  emissive: 0x0a2a44,
-  emissiveIntensity: 0.4,
+  emissive: 0xffffff,
+  emissiveMap: crateTex,
+  emissiveIntensity: 0.18,
 });
 const dropTex = canvasTex(128, 128, (c) => {
   c.fillStyle = '#e8a10c';
@@ -46,9 +58,52 @@ const dropMat = new THREE.MeshStandardMaterial({
   emissiveIntensity: 0.5,
 });
 const crateGeo = new THREE.BoxGeometry(1.1, 1.1, 1.1);
+/* A loot crate built like a real rugged equipment case (it was a plain painted box): the blue shell, a yellow
+   bumper moulded over every corner and a rail along every edge between them, the lid's dark rubber seal
+   running round it, two metal latches on the front and the back, and a carry handle on each end. One shape
+   and one material (the hardware picks its colour from swatches beside the side's picture), so still one draw
+   call a crate. */
+const lootCaseGeo = (() => {
+  const B = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const swatch = (g, u, v) => {
+    const uv = g.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, u, v);
+    return g;
+  };
+  const shell = B(1, 1, 1, 0, 0, 0);
+  const uv = shell.attributes.uv;
+  for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) * 0.5);
+  const yellow = [],
+    metal = [],
+    dark = [];
+  const e = 0.47;
+  for (const x of [-e, e])
+    for (const y of [-e, e])
+      for (const z of [-e, e]) {
+        yellow.push(B(0.24, 0.24, 0.24, x, y, z)); // corner bumpers
+      }
+  for (const u of [-0.48, 0.48])
+    for (const v of [-0.48, 0.48]) {
+      yellow.push(B(0.72, 0.09, 0.09, 0, u, v), B(0.09, 0.72, 0.09, u, 0, v), B(0.09, 0.09, 0.72, u, v, 0));
+    }
+  dark.push(B(1.012, 0.03, 1.012, 0, 0.28, 0)); // the lid's seal
+  for (const z of [-0.505, 0.505])
+    for (const x of [-0.24, 0.24])
+      metal.push(B(0.13, 0.17, 0.035, x, 0.24, z), B(0.09, 0.05, 0.05, x, 0.33, z));
+  for (const x of [-0.53, 0.53]) {
+    metal.push(B(0.05, 0.05, 0.42, x + Math.sign(x) * 0.03, 0.12, 0));
+    for (const z of [-0.19, 0.19]) metal.push(B(0.07, 0.06, 0.06, x, 0.12, z));
+  }
+  return mergeFlat([
+    shell,
+    ...yellow.map((g) => swatch(g, 0.75, 0.5)),
+    ...metal.map((g) => swatch(g, 0.875, 0.75)),
+    ...dark.map((g) => swatch(g, 0.875, 0.25)),
+  ]).scale(0.94, 0.94, 0.94); // the bumpers' outer faces on the 1.1 m collider
+})();
 function makeCrate(p) {
   const y = p.y;
-  const m = new THREE.Mesh(crateGeo, crateMat);
+  const m = new THREE.Mesh(lootCaseGeo, crateMat);
   m.position.set(p.x, y + 0.55, p.z);
   m.castShadow = m.receiveShadow = true;
   scene.add(m);

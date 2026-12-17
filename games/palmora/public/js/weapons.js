@@ -131,6 +131,31 @@ const WPN_DEFS = {
     snd: 'rocket',
     long: true,
   },
+  // a six-barrel rotary gun, carried at the hip on its carry handle and rear grips, the belt fed from a box at the
+  // side: the barrels have to spin up before it fires (WPN.spin), and keep turning a moment after
+  minigun: {
+    name: 'Minigun',
+    ammoName: 'Minigun belts',
+    blurb: '7.62 mm · six rotating barrels · spins up, then 2,000 rounds a minute',
+    price: 38000,
+    mag: 200,
+    dmg: 24,
+    rate: 0.03,
+    auto: true,
+    spread: 0.024,
+    bloom: 0.0008,
+    range: 150,
+    reload: 4.2,
+    box: 200,
+    boxPrice: 420,
+    max: 1200,
+    kick: 0.0035,
+    vdmg: 11,
+    snd: 'mini',
+    long: true,
+    spin: true,
+    waist: true,
+  },
   grenade: {
     name: 'Grenades',
     ammoName: 'Grenades',
@@ -425,6 +450,44 @@ function WPN_model(id) {
     for (const z of [-0.01, 0.13]) B(0.044, 0.036, 0.02, 0, 0.112, z, black);
     // the bipod's legs folded up under the fore-end
     for (const sx of [-1, 1]) B(0.012, 0.012, 0.2, sx * 0.014, 0.012, 0.36, black);
+  } else if (id === 'minigun') {
+    // the rear spade grips are where the right hand closes (the origin); the receiver ahead of them, the barrels
+    // turning about an axis 4 cm up: their cluster goes in a mesh of its own (userData.spin) so it can turn
+    const dark = 0x2b2d30,
+      black = 0x17181a,
+      steel = 0x3a3d41,
+      olive = 0x4a5232,
+      AY = 0.045;
+    B(0.11, 0.12, 0.2, 0, AY, 0.13, dark); // the receiver
+    B(0.112, 0.02, 0.2, 0, AY + 0.065, 0.13, black); // its top cover
+    C(0.064, 0.064, 0.13, 0.075, AY - 0.02, 0.12, steel); // the drive motor down the right side
+    C(0.05, 0.05, 0.02, 0.075, AY - 0.02, 0.195, black);
+    for (const sx of [-1, 1]) {
+      B(0.024, 0.13, 0.03, sx * 0.05, -0.02, -0.005, black, 0.12); // the two rear grips
+      B(0.014, 0.014, 0.05, sx * 0.05, AY + 0.03, 0.02, dark); // their mounts
+    }
+    B(0.012, 0.016, 0.012, 0.05, 0.035, 0.015, 0xb22222); // the firing button on the right grip
+    // the carry handle across the top, for the left hand
+    B(0.02, 0.07, 0.02, 0, AY + 0.11, 0.08, black);
+    B(0.02, 0.07, 0.02, 0, AY + 0.11, 0.2, black);
+    C(0.026, 0.026, 0.14, 0, AY + 0.15, 0.14, black);
+    // the ammunition box hung on the left, and the belt chute curving up into the receiver
+    B(0.1, 0.14, 0.17, -0.12, -0.06, 0.12, olive);
+    B(0.104, 0.02, 0.174, -0.12, 0.005, 0.12, 0x3a4027);
+    for (let k = 0; k < 4; k++)
+      B(0.03, 0.03, 0.05, -0.085 + k * 0.012, 0.02 + k * 0.012, 0.13, 0x2a2d22, -0.3 + k * 0.2);
+    const k0 = parts.length;
+    // the rotor at the front of the receiver, the six barrels round it and the clamps that hold them together
+    C(0.1, 0.1, 0.1, 0, 0, 0.28, dark);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      C(0.022, 0.022, 0.54, Math.cos(a) * 0.033, Math.sin(a) * 0.033, 0.58, steel);
+    }
+    C(0.1, 0.1, 0.022, 0, 0, 0.5, black);
+    C(0.096, 0.096, 0.03, 0, 0, 0.84, black);
+    C(0.03, 0.03, 0.55, 0, 0, 0.58, black); // the spindle down the middle
+    W_spin = parts.splice(k0);
+    W_spinY = AY;
   } else if (id === 'rifle') {
     const black = 0x202124,
       grey = 0x2a2c2f,
@@ -449,8 +512,18 @@ function WPN_model(id) {
   const m = new THREE.Mesh(mergeParts(parts, true), WPN_MAT);
   m.castShadow = true;
   m.userData.muzzle = new V3(0, ...WPN_MUZZLE[id]);
+  if (W_spin) {
+    const b = new THREE.Mesh(mergeParts(W_spin, true), WPN_MAT);
+    b.position.y = W_spinY;
+    b.castShadow = true;
+    m.add(b);
+    m.userData.spin = b;
+    W_spin = null;
+  }
   return m;
 }
+let W_spin = null,
+  W_spinY = 0;
 const WPN_MUZZLE = {
   pistol: [0.084, 0.15],
   smg: [0.066, 0.31],
@@ -458,6 +531,7 @@ const WPN_MUZZLE = {
   rifle: [0.078, 0.74],
   sniper: [0.078, 0.87],
   launcher: [0.115, 0.62],
+  minigun: [0.045, 0.87],
   grenade: [0, 0],
   molotov: [0, 0],
   bat: [0, 0.7],
@@ -469,6 +543,7 @@ function WPN_hold(id) {
   if (WPN.mesh) {
     WPN.mesh.parent && WPN.mesh.parent.remove(WPN.mesh);
     WPN.mesh.geometry.dispose();
+    if (WPN.mesh.userData.spin) WPN.mesh.userData.spin.geometry.dispose(); // (a rotary gun's barrels)
   }
   WPN.mesh = id ? WPN_model(id) : null;
   WPN.meshId = id;
@@ -2810,6 +2885,29 @@ function WPN_reach(arm, T, pole, wgt) {
   arm.elbow.rotation.y *= 1 - wgt;
   arm.elbow.rotation.z *= 1 - wgt;
 }
+// a rotary gun's barrels: spun up while the trigger is held (it fires only at full speed), winding down after.
+// Called with want from the trigger check; WPN_spinTick turns the barrels every frame
+function WPN_spinUp(dt, want) {
+  const d = WPN.cur && WPN_DEFS[WPN.cur];
+  if (!d || !d.spin) return true;
+  WPN.spinWant = want;
+  return WPN.spin >= 1;
+}
+function WPN_spinTick(dt) {
+  const d = WPN.cur && WPN_DEFS[WPN.cur];
+  if (!d || !d.spin) {
+    WPN.spin = 0;
+    WPN.spinWant = false;
+    return;
+  }
+  const was = WPN.spin || 0;
+  WPN.spin = clamp(was + (WPN.spinWant ? dt / 0.55 : -dt / 1.6), 0, 1);
+  if (WPN.spinWant && was === 0) sfx('spinup');
+  else if (!WPN.spinWant && was >= 1) sfx('spindown');
+  WPN.spinWant = false;
+  const b = WPN.mesh && WPN.mesh.userData.spin;
+  if (b) b.rotation.z -= WPN.spin * 52 * dt; // 500 turns a minute at full speed: a barrel at each of six shots
+}
 function WPN_pose(P) {
   if (!WPN.cur) return MEL_pose(P);
   const m = WPN.mesh;
@@ -2862,7 +2960,12 @@ function WPN_pose(P) {
     return;
   }
   // lowered and raised: where the grip is and which way the barrel points
-  if (long) {
+  if (d.waist) {
+    // a heavy gun at the hip, slung across the body: the barrels follow the aim from down by the waist
+    I.Dl.set(0.15, -0.45, 0.88).normalize();
+    I.Gl.set(sx + 0.16, sy - 0.48, 0.18);
+    I.G.set(sx + 0.15, sy - 0.4, 0.2);
+  } else if (long) {
     I.Dl.set(0.3, -0.72, 0.62).normalize();
     I.Gl.set(sx + 0.1, sy - 0.24, 0.16).addScaledVector(I.Dl, 0.33);
     I.G.set(sx + 0.07, sy + 0.05, 0.04).addScaledVector(I.D, 0.33); // the butt in the shoulder pocket
@@ -2890,7 +2993,9 @@ function WPN_pose(P) {
   // the right hand on the grip; the left on the handguard (a long gun) or cupping the right (a pistol, raised)
   I.pole.set(long ? -1 + 0.4 * (1 - r) : -0.45, -1, -0.35);
   WPN_reach(P.armR, I.G, I.pole, 1);
-  if (long) I.L.copy(I.G).addScaledVector(I.D, 0.3).addScaledVector(I.Y, 0.015);
+  if (d.waist)
+    I.L.copy(I.G).addScaledVector(I.D, 0.14).addScaledVector(I.Y, 0.2); // on the carry handle
+  else if (long) I.L.copy(I.G).addScaledVector(I.D, 0.3).addScaledVector(I.Y, 0.015);
   else I.L.copy(I.G).addScaledVector(I.X, 0.04).addScaledVector(I.Y, -0.025).addScaledVector(I.D, -0.015);
   I.pole.set(0.7, -1, long ? 0 : -0.3);
   WPN_reach(P.armL, I.L, I.pole, long ? 1 : r);
@@ -2966,6 +3071,7 @@ function WPN_crosshair(dt) {
 
 /* ---- every frame ---- */
 function updateWeapons(dt) {
+  WPN_spinTick(dt);
   WPN_tracers(dt);
   WPN_crosshair(dt);
   NADE_update(dt);
@@ -3062,6 +3168,8 @@ function updateWeapons(dt) {
     const t = WPN.target;
     if (t) CAM.yaw += wrapA(Math.atan2(t.x - PL.x, t.z - PL.z) - CAM.yaw) * Math.min(1, dt * 4);
   } else WPN.target = null;
+  // (a rotary gun turns its barrels while the trigger is held, between shots too, and fires once at speed)
+  const spun = WPN_spinUp(dt, fire && WPN.raise > 0.45 && !(WPN.reloadT > 0));
   if (WPN.reloadT > 0) {
     WPN.reloadT -= dt;
     if (WPN.reloadT <= 0) {
@@ -3069,7 +3177,7 @@ function updateWeapons(dt) {
       WPN.mag[id] = Math.min(WPN_DEFS[id].mag, WPN_ammo(id));
       WPN_hud(true);
     }
-  } else if (fire && WPN.cool <= 0 && WPN.raise > 0.45) {
+  } else if (fire && WPN.cool <= 0 && WPN.raise > 0.45 && spun) {
     // semi-automatic: one shot per pull with the mouse; held, a thumb or trigger fires at the gun's rate
     WPN_fire();
     if (WPN.trig && IN.mode === 'kb' && !WPN_DEFS[WPN.cur].auto)

@@ -523,6 +523,35 @@ function sfx(name, dist) {
       tone('sine', 170, 52, 0.22, 0.5 * fall);
       if (!PL.indoor && inCity(PL.x, PL.z)) burst('bandpass', 1000, 0.5, 0.16 * fall, t + 0.12, 0, 0.7, 320);
       break;
+    case 'mini':
+      // one round of a rotary gun's stream: short and hard, so they run together into a tearing roar
+      burst('highpass', 2600, 0.035, 0.55 * fall);
+      burst('lowpass', 900, 0.09, 0.5 * fall, 0, 0, 0, 160);
+      break;
+    case 'spinup':
+    case 'spindown': {
+      // the electric motor winding the barrels up to speed (or down from it): a whine sliding up or down
+      const up = name === 'spinup',
+        o = AC.createOscillator(),
+        g = AC.createGain(),
+        f0 = up ? 90 : 420,
+        f1 = up ? 420 : 70,
+        len = up ? 0.55 : 1.5;
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f1, t + len);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.06 * fall, t + 0.06);
+      g.gain.setValueAtTime(0.06 * fall, t + len * 0.7);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      const lp = AC.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1400;
+      o.connect(lp).connect(g).connect(UI_BUS.sfx);
+      o.start(t);
+      o.stop(t + len + 0.05);
+      break;
+    }
     case 'sniper':
       // a full-power rifle round: a hard crack, a heavy boom rolling away; then the bolt worked, up, back, forward
       burst('highpass', 2600, 0.06, 1.0 * fall);

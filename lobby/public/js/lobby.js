@@ -163,14 +163,21 @@ let cur = Math.max(
   GAMES.findIndex((g) => g.id === store.get('lobby-sel', '')),
 );
 const thumb = (img) => img.replace('/img/', '/img/t/');
-const card = (i, eager) => {
+// "Played 2 h ago", kept fresh by the clock's tick
+const agoTag = (t, tag) => `<${tag} class="ago" data-t="${t}">Played ${esc(ago(t))}</${tag}>`;
+const card = (i, eager, recent) => {
   const g = GAMES[i];
+  // Continue playing says when each was last played (the game's own category row has genre and players)
+  const sub =
+    recent && last[g.id]
+      ? agoTag(last[g.id], 'small')
+      : `<small>${esc([g.genre, players(g)].filter(Boolean).join(' · '))}</small>`;
   // the list's small cards use the 480×270 copy in img/t/ (a quarter of the pixels to download and decode,
   // still sharp at card size on a 3× phone screen); the big art for the picked game keeps the full picture
-  return `<button class="gc" type="button" data-i="${i}"><span class="im"><img src="${esc(thumb(g.img))}" alt="" loading="${eager ? 'eager' : 'lazy'}" width="480" height="270"></span><span class="tx"><b>${esc(g.name)}</b><small>${esc([g.genre, players(g)].filter(Boolean).join(' · '))}</small></span>${isNew(g) ? '<span class="nw">NEW</span>' : ''}</button>`;
+  return `<button class="gc" type="button" data-i="${i}"><span class="im"><img src="${esc(thumb(g.img))}" alt="" loading="${eager ? 'eager' : 'lazy'}" width="480" height="270"></span><span class="tx"><b>${esc(g.name)}</b>${sub}</span>${isNew(g) ? '<span class="nw">NEW</span>' : ''}</button>`;
 };
 const group = (c, name, ids, eager) =>
-  `<div class="grp" data-c="${c}"><h3>${esc(name)}<small><span class="vh">, </span>${ids.length}<span class="vh"> ${ids.length === 1 ? 'game' : 'games'}</span></small></h3><div class="lane">${ids.map((i, k) => card(i, eager && k < 3)).join('')}</div></div>`;
+  `<div class="grp" data-c="${c}"><h3>${esc(name)}<small><span class="vh">, </span>${ids.length}<span class="vh"> ${ids.length === 1 ? 'game' : 'games'}</span></small></h3><div class="lane">${ids.map((i, k) => card(i, eager && k < 3, c === 'recent')).join('')}</div></div>`;
 function renderList() {
   const recent = GAMES.map((g, i) => i)
     .filter((i) => last[GAMES[i].id])
@@ -295,7 +302,7 @@ function select(i, { focus = false, smooth = true, card: tapped = null } = {}) {
   const kick = [];
   if (isNew(g)) kick.push('<span class="new">NEW</span>');
   if (g.genre) kick.push(`<span>${esc(g.genre)}</span>`);
-  if (last[g.id]) kick.push(`<span>Played ${esc(ago(last[g.id]))}</span>`);
+  if (last[g.id]) kick.push(agoTag(last[g.id], 'span'));
   const rec = record(g.id);
   if (rec) kick.push(`<span class="rec">${esc(rec)}</span>`);
   const meta = [];
@@ -329,11 +336,8 @@ $('share').innerHTML = `${SHARE}Invite`;
 if (back >= 0) cur = back;
 renderList();
 // back from a game through the back/forward cache: refresh "Played … ago", Continue playing and NEW badges
-addEventListener('pageshow', (e) => {
-  if (!e.persisted) return;
-  last = loadLast();
-  renderList();
-});
+// (and the clock: its timer was frozen while the page was away, so it showed the time the game was opened)
+addEventListener('pageshow', (e) => e.persisted && refresh(true));
 
 $('list').addEventListener('click', (e) => {
   const c = e.target.closest('.gc[data-i]');
@@ -467,11 +471,25 @@ addEventListener('scroll', onScroll, { passive: true });
 onScroll();
 
 /* ---- clock and connection ---- */
+let clockT = 0;
 function tick() {
+  clearTimeout(clockT);
   $('clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
+  // every "Played … ago" ages with the clock (the picked game's said "just now" for as long as the lobby was open)
+  for (const a of document.querySelectorAll('.ago')) a.textContent = `Played ${ago(+a.dataset.t)}`;
+  clockT = setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
+}
+/** Bring the lobby up to date after time away: the clock (timers are slowed or frozen meanwhile), and
+    Continue playing / "Played … ago" when a game was opened from another lobby tab, or always if forced. */
+function refresh(force = false) {
+  const was = JSON.stringify(last);
+  last = loadLast();
+  if (force || JSON.stringify(last) !== was) renderList();
+  tick();
 }
 tick();
+addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refresh());
+addEventListener('storage', (e) => e.key === 'lobby-last' && refresh());
 /* ---- visitors: each visit counts once (not again when you come back from a game);
    unique visitors: each device counts once, ever (a random id kept on the device) ---- */
 (function visitors() {

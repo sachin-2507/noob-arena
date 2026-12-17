@@ -53,6 +53,8 @@ const UI_ICONS = {
     'M12 2.5c.9 0 1.4.9 1.4 2v5l7.6 4.3V16l-7.6-2.3V19l2.2 1.7v1.5L12 21.3l-3.6.9v-1.5l2.2-1.7v-5.3L3 16v-2.2l7.6-4.3v-5c0-1.1.5-2 1.4-2z',
   spray: 'M8 9.5h8V21H8zM9.5 9.5V6.5h5v3M11 6.5V3.5h2M17.5 3.5h.01M20 5.5h.01M20 2.5h.01',
   hospital: 'M9 3.5h6v5.5h5.5v6H15v5.5H9V15H3.5V9H9z',
+  // a flame
+  fire: 'M12 2.5c.7 3.2-2.4 4.8-3.8 7.6-1.5 3-.6 6.6 2.2 8.3-.5-1.7.2-3.3 1.4-4.3.2 1.8 1.1 3 2.4 3.6 1.2-1.3 1.4-3.1.9-4.8 2.4 1.7 3.1 4.4 2 7 2.8-1.6 4.1-4.8 3.3-7.9-1.2-4.6-5.6-6.4-8.4-9.5z',
   police:
     'M12 2.5l8 3v6c0 5-3.5 8.8-8 10.5-4.5-1.7-8-5.5-8-10.5v-6zM12 8l1.2 2.5 2.8.3-2 1.9.5 2.8-2.5-1.4-2.5 1.4.5-2.8-2-1.9 2.8-.3z',
   bank: 'M3 9.5l9-6 9 6M5.5 10v8M10 10v8M14 10v8M18.5 10v8M3 21h18',
@@ -103,6 +105,7 @@ const UI_BLIP_COL = {
   planes: '#5a6cff',
   spray: '#e0b020',
   hospital: '#ff4b4b',
+  fire: '#d9361e',
   police: '#2c4fc9',
   home: '#26b47a',
   bank: '#d9a31a',
@@ -129,6 +132,7 @@ const UI_BLIP_NAME = {
   planes: 'Aircraft',
   spray: 'Respray',
   hospital: 'Hospital',
+  fire: 'Fire station',
   police: 'Police',
   bank: 'Bank',
   ramp: 'Stunt jumps',

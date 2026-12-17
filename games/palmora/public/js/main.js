@@ -654,6 +654,7 @@ function playTick(rdt) {
     updateMission(dt, T);
     updateTaxi(dt, T);
     updatePara(dt, T);
+    updateFDJ(dt, T);
     updateShells(dt, T);
     updateFX(dt);
     updatePAPI();
@@ -793,6 +794,7 @@ function UI_audioState(dt, q, paused) {
     AMB.v && AMB.ph === 'go' ? AMB.v : null,
     FTK.v && FTK.ph === 'go' ? FTK.v : null,
     PARA.on ? PARA.car : null,
+    FDJ.on ? FDJ.car : null,
   ]) {
     const d = c ? Math.hypot(c.pos.x - q.x, c.pos.z - q.z) : 1e9;
     if (d < sd) {

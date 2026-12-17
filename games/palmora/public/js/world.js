@@ -591,6 +591,8 @@ const PLACES = [
   { id: 'villa', type: 'home', name: 'Ocean Villa', i: 0, j: 0, price: 250000, special: 'island' },
   { id: 'boats', type: 'boats', name: 'Marina Boat Sales', i: 0, j: 0, special: 'marina' },
   { id: 'planes', type: 'planes', name: 'Skylark Aviation', i: 0, j: 0, special: 'airport' },
+  // on the back street behind Police HQ, built with it (W_fireStation)
+  { id: 'fire', type: 'fire', name: 'Fire Station 1', i: 5, j: 8, special: 'firehouse' },
 ];
 const PLACE = {};
 for (const p of PLACES) PLACE[p.id] = p;
@@ -1422,6 +1424,123 @@ function W_containers(cx, cz, st, cc, base, alongZ) {
 function randiW(a, b) {
   return Math.floor(wr(a, b + 1));
 }
+/* Fire Station 1, on the back street behind Police HQ (in the police block's empty back strip, so the city round
+   it is unchanged). A two-storey brick firehouse on the classic American plan: three tall apparatus bays between
+   brick piers on stone plinths under a limestone header with the station's name, the officers' wing with its
+   door and windows to one side, a row of windows above, a stone string course and coping, and the hose-drying
+   tower at the end. Two bays stand open with an engine in each, nose to the street; the third's sectional door
+   is down. A concrete apron runs out to the pavement. x1, z1: the block's inner east and south edges */
+function W_fireStation(x1, z1) {
+  const G = CURB,
+    E = x1 - 8,
+    F = z1 - 5,
+    B = F - 13.5,
+    W0 = E - 25,
+    HB = 5.6, // the bays' storey
+    UP = 3.7, // the storey above
+    OPEN = 4.3; // the bay doors' height
+  const brick = col3(0x9a4936),
+    brick2 = col3(0x8c4232),
+    stone = col3(0xe6dece),
+    dark = col3(0x33363b),
+    glass = col3(0x26313a),
+    hall = col3(0xcfd3d6),
+    door = col3(0xf2f2ee),
+    tr = gbAt('trim', E, F),
+    ap = gbAt('drive', E, F);
+  // the storey above: brick with its windows (the city's brick facade), the flat roof
+  gbAt('brick', E, F).box(W0, G + HB, B, E, G + HB + UP, F, WHITE, 12, 10.5, {
+    topGB: gbAt('roof', E, F),
+    topCol: W_roofCol(W0, B),
+  });
+  addCol({ x0: W0, x1: E, z0: B, z1: F, y0: G + HB, y1: G + HB + UP });
+  // coping round the parapet, and the string course between the storeys
+  for (const [a0, b0, a1, b1] of [
+    [W0 - 0.1, B - 0.1, E + 0.1, B + 0.25],
+    [W0 - 0.1, F - 0.25, E + 0.1, F + 0.1],
+    [W0 - 0.1, B, W0 + 0.25, F],
+    [E - 0.25, B, E + 0.1, F],
+  ])
+    tr.box(a0, G + HB + UP, b0, a1, G + HB + UP + 0.55, b1, stone);
+  tr.box(W0 - 0.06, G + HB - 0.05, F - 0.3, E + 0.06, G + HB + 0.22, F + 0.1, stone, 4, 4, { bottom: true });
+  // the officers' wing: brick, a panelled door in a stone surround, two windows with stone sills
+  const wx = W0 + 7;
+  tr.box(W0, G, B, wx, G + HB, F, brick);
+  addCol({ x0: W0, x1: wx, z0: B, z1: F, y1: G + HB });
+  tr.box(W0 + 0.9, G, F, W0 + 2.5, G + 2.75, F + 0.08, stone);
+  tr.box(W0 + 1.1, G, F + 0.08, W0 + 2.3, G + 2.5, F + 0.1, col3(0x7a1a1e));
+  tr.box(W0 + 1.25, G + 1.5, F + 0.1, W0 + 2.15, G + 2.3, F + 0.11, glass);
+  for (const x of [W0 + 3.4, W0 + 5.3]) {
+    tr.box(x, G + 1.1, F, x + 1.3, G + 3.4, F + 0.03, glass);
+    tr.box(x - 0.12, G + 0.98, F, x + 1.42, G + 1.1, F + 0.14, stone);
+    tr.box(x - 0.12, G + 3.4, F, x + 1.42, G + 3.6, F + 0.06, stone);
+  }
+  // the apparatus floor: a hall behind the bay openings
+  tr.box(wx, G, B, E, G + HB, B + 0.4, hall);
+  tr.box(E - 0.4, G, B, E, G + HB, F - 0.6, brick);
+  tr.box(wx, G + HB - 0.3, B, E, G + HB, F - 0.6, col3(0x9ea3a8), 4, 4, { bottom: true, top: false });
+  ap.face(
+    [wx, G + 0.012, F - 0.6],
+    [E - wx, 0, 0],
+    [0, 0, B - F + 0.6],
+    wx / 8,
+    -F / 8,
+    E / 8,
+    -B / 8,
+    WHITE,
+  );
+  addCol({ x0: wx, x1: E, z0: B, z1: B + 0.4, y1: G + HB });
+  addCol({ x0: E - 0.4, x1: E, z0: B, z1: F, y1: G + HB });
+  // the front: four brick piers on stone plinths, the limestone header over the openings
+  const piers = [wx, wx + 5.6, wx + 11.2, wx + 16.8],
+    pw = 1.2;
+  for (const [k, x] of piers.entries()) {
+    const xa = k === 3 ? E - pw : x;
+    tr.box(xa, G, F - 0.6, xa + pw, G + OPEN, F + 0.12, k % 2 ? brick2 : brick);
+    tr.box(xa - 0.06, G, F - 0.66, xa + pw + 0.06, G + 0.55, F + 0.18, stone);
+    tr.box(xa - 0.06, G + OPEN - 0.3, F - 0.66, xa + pw + 0.06, G + OPEN, F + 0.18, stone);
+    addCol({ x0: xa, x1: xa + pw, z0: F - 0.6, z1: F + 0.12, y1: G + HB });
+  }
+  tr.box(wx, G + OPEN, F - 0.6, E, G + HB - 0.05, F + 0.06, stone);
+  // the bays: an engine in each of the two open ones (rolled-up doors in their boxes overhead), the third shut
+  const bays = [wx + pw, wx + pw + 5.6, wx + pw + 11.2],
+    bw = 4.4;
+  for (const [k, x] of bays.entries()) {
+    if (k < 2) {
+      tr.box(x, G + OPEN - 0.3, F - 1.0, x + bw, G + OPEN, F - 0.6, dark);
+      PARKED.push({ x: x + bw / 2, z: F - 4.7, h: 0, kind: 'car', model: 'firetruck' });
+      continue;
+    }
+    tr.box(x, G, F - 0.66, x + bw, G + OPEN, F - 0.6, door);
+    for (let r = 1; r < 6; r++)
+      tr.box(x, G + r * 0.72, F - 0.6, x + bw, G + r * 0.72 + 0.035, F - 0.59, dark);
+    for (let c = 0; c < 4; c++)
+      tr.box(x + 0.2 + c * 1.02, G + 2.95, F - 0.6, x + 1.04 + c * 1.02, G + 3.45, F - 0.585, glass);
+    addCol({ x0: x, x1: x + bw, z0: F - 0.66, z1: F - 0.6, y1: G + OPEN });
+  }
+  // the apron, out to the pavement
+  ap.face([wx, G + 0.012, z1], [E - wx, 0, 0], [0, 0, F - z1], wx / 8, -z1 / 8, E / 8, -F / 8, WHITE);
+  SIGNS.push({
+    x: wx + 9,
+    y: G + OPEN + 0.62,
+    z: F + 0.1,
+    w: 4.6,
+    text: 'FIRE STATION 1',
+    type: 'fire',
+    rot: 0,
+  });
+  // the hose tower, tall and narrow at the west end, with slit windows and a stone cap
+  const tx0 = W0 - 4.6,
+    TH = G + 15.5;
+  tr.box(tx0, G, B, W0, TH, B + 4.6, brick);
+  tr.box(tx0 - 0.12, TH, B - 0.12, W0 + 0.12, TH + 0.5, B + 4.72, stone);
+  for (const y of [G + 3.2, G + 7.2, G + 11.2])
+    tr.box(tx0 + 1.95, y, B + 4.6, tx0 + 2.65, y + 2.2, B + 4.63, glass);
+  addCol({ x0: tx0, x1: W0, z0: B, z1: B + 4.6, y1: TH + 0.5 });
+  PLACE.fire.door = { x: wx + 9, z: F + 2 };
+  W_APRON = { x0: wx - 0.6, x1: E + 0.6, z0: F, z1: z1 + 6 };
+  PLACE.fire.road = { x: wx + 9, z: z1 + 6 };
+}
 function wholeBlock(p, x0, z0, x1, z1, r) {
   const cx = (x0 + x1) / 2;
   p.door = { x: cx, z: r.z0 + 2 };
@@ -1446,6 +1565,7 @@ function wholeBlock(p, x0, z0, x1, z1, r) {
     building(x0 + 4, z0 + 10, x1 - 4, z1 - 20, 16, 'brick', 0xd9dde2, { store: false });
     SIGNS.push({ x: cx, y: CURB + 12.5, z: z0 + 9.94, w: 22, text: 'POLICE', type: p.type, rot: Math.PI });
     p.door = { x: cx, z: z0 + 7.5 };
+    W_fireStation(x1, z1);
   } else if (p.type === 'bank') {
     tower(x0 + 6, z0 + 10, x1 - 6, z1 - 6, 120, 'glass', 0xf2e6d8, true);
     SIGNS.push({
@@ -1877,7 +1997,10 @@ function W_inRampLane(x, z) {
   }
   return false;
 }
-const W_keepClear = (x, z) => W_inApproach(x, z) || W_inRampLane(x, z) || FORT_clear(x, z);
+// the fire station's apron and the pavement before it, kept clear for the engines to pull out (set by W_fireStation)
+let W_APRON = null;
+const W_inApron = (x, z) => !!W_APRON && x > W_APRON.x0 && x < W_APRON.x1 && z > W_APRON.z0 && z < W_APRON.z1;
+const W_keepClear = (x, z) => W_inApproach(x, z) || W_inRampLane(x, z) || FORT_clear(x, z) || W_inApron(x, z);
 
 function buildPark() {
   const x0 = RX[7] + HW,
@@ -3040,6 +3163,7 @@ function buildProps() {
     boats: ['#0c8599', '#fff'],
     rico: ['#222', '#ffd23f'],
     fort: ['#2f3a23', '#efe4c4'],
+    fire: ['#9b1219', '#f4d27a'],
   };
   for (const s of SIGNS) {
     if (s.billboard) {
@@ -4228,8 +4352,9 @@ function W_details() {
         const r = wrng();
         const kind = r < 0.22 ? 'bench' : r < 0.42 ? 'bin' : r < 0.58 && z === 'downtown' ? 'planter' : null;
         if (!kind || !W_occFree(x, y, kind === 'planter' ? 1.6 : 1.3)) continue;
-        W_FURN[kind].push({ x, z: y, h });
         W_occAdd(x, y, kind === 'planter' ? 1 : 0.8);
+        if (W_inApron(x, y)) continue;
+        W_FURN[kind].push({ x, z: y, h });
         addCol({ cx: x, cz: y, r: kind === 'bin' ? 0.3 : 0.45, y1: CURB + 0.9, noCam: true, lamp: true });
       }
     }

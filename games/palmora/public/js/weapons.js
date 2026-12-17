@@ -1348,7 +1348,11 @@ function FIRE_start(g) {
 function FIRE_at(x, y, z, life, vdmg) {
   // the oldest goes if there are already four
   let f = FIRES.find((q) => q.t >= q.life + 20);
-  if (!f && FIRES.length >= 4) f = FIRES.reduce((a, b) => (a.t > b.t ? a : b));
+  // (never a fire call's, kept burning until it is put out)
+  if (!f && FIRES.length >= 4) {
+    const pool = FIRES.filter((q) => !q.keep);
+    f = (pool.length ? pool : FIRES).reduce((a, b) => (a.t > b.t ? a : b));
+  }
   if (!f) {
     const m = new THREE.Mesh(FIRE_SCORCH_GEO, FIRE_SCORCH_MAT.clone());
     m.renderOrder = 1;
@@ -1356,7 +1360,20 @@ function FIRE_at(x, y, z, life, vdmg) {
     f = { m };
     FIRES.push(f);
   }
-  Object.assign(f, { x, y, z, t: 0, life, vdmg, hurtT: 0, sndT: 0, r: 0, ftNo: false });
+  Object.assign(f, {
+    x,
+    y,
+    z,
+    t: 0,
+    life,
+    vdmg,
+    hurtT: 0,
+    sndT: 0,
+    r: 0,
+    ftNo: false,
+    keep: false,
+    fuel0: 0,
+  });
   f.m.position.set(x, y + 0.03, z);
   f.m.scale.setScalar(0.01);
   f.m.material.opacity = 0.9;
@@ -1374,6 +1391,8 @@ function FIRE_update(dt) {
   for (const f of FIRES) {
     if (!f.m.visible) continue;
     f.t += dt;
+    // a fire call's burns on undiminished until water brings it down
+    if (f.keep && f.t < f.life) f.life += dt;
     const live = f.t < f.life;
     // the pool spreads out in the first second; the scorch stays twenty seconds after, then fades
     f.r = FIRE_R * Math.min(1, 0.45 + f.t * 0.9) * (live ? 1 : 0);
@@ -1385,7 +1404,7 @@ function FIRE_update(dt) {
       continue;
     }
     // flames over the pool (fewer as it dies down)
-    const fade = Math.min(1, (f.life - f.t) / 2.5),
+    const fade = Math.min(1, (f.life - f.t) / (f.keep ? f.fuel0 * 0.7 : 2.5)),
       n = Math.random() < (MOBILE ? 0.7 : 1) * fade ? (MOBILE ? 2 : 3) : 0;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283,

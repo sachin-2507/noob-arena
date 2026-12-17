@@ -3738,10 +3738,11 @@ function VH_puff(v, n) {
     n,
   );
 }
-function blowUp(v) {
+// quiet: a car already burnt out where it stands (a fire call's), with no blast round it
+function blowUp(v, quiet) {
   v.dead = true;
   v.health = 0;
-  explode(v.pos.x, v.pos.y, v.pos.z);
+  if (!quiet) explode(v.pos.x, v.pos.y, v.pos.z);
   VH_dropRider(v);
   if (v.lamps) {
     v.lamps.glowF.visible = v.lamps.glowR.visible = false;
@@ -3759,9 +3760,11 @@ function blowUp(v) {
     v.wg.traverse((m) => {
       if (m.isMesh) m.material = VMAT.wreck;
     });
-  if (v.kind !== 'plane' && v.kind !== 'heli') v.vy = 6;
-  if (typeof onExplosion === 'function') onExplosion(v);
-  for (const o of VEHICLES) if (o !== v && !o.dead && o.pos.distanceTo(v.pos) < 8) o.damage(60);
+  if (!quiet) {
+    if (v.kind !== 'plane' && v.kind !== 'heli') v.vy = 6;
+    if (typeof onExplosion === 'function') onExplosion(v);
+    for (const o of VEHICLES) if (o !== v && !o.dead && o.pos.distanceTo(v.pos) < 8) o.damage(60);
+  }
   // its fuel burns on under the wreck a good while, until it burns out or the fire brigade puts it out (not on
   // the water, nor from aircraft come down in pieces)
   if (
@@ -3770,8 +3773,9 @@ function blowUp(v) {
     !isWater(v.pos.x, v.pos.z)
   ) {
     const g = groundAt(v.pos.x, v.pos.z, v.pos.y + 0.5);
-    if (Math.abs(v.pos.y - g) < 3) FIRE_at(v.pos.x, g, v.pos.z, rand(45, 65), 0);
+    if (Math.abs(v.pos.y - g) < 3) return FIRE_at(v.pos.x, g, v.pos.z, rand(45, 65), 0);
   }
+  return null;
 }
 /* vehicles push each other apart. Each is a row of circles down its length: front and back, and one amidships
    when those two are spread far apart (the van, the Hauler, the cruiser, boats); with only two, a bike could pass
@@ -3883,7 +3887,15 @@ function VH_sweep(fx, fz) {
   const inMission = typeof MS !== 'undefined' && MS.cur ? Object.values(MS.D) : null;
   for (let i = VEHICLES.length - 1; i >= 0; i--) {
     const v = VEHICLES[i];
-    if (v.driver || v.owned || v.mission || v.parked || v === PL.veh || (PL.enter && PL.enter.v === v))
+    if (
+      v.driver ||
+      v.owned ||
+      v.mission ||
+      v.fdj ||
+      v.parked ||
+      v === PL.veh ||
+      (PL.enter && PL.enter.v === v)
+    )
       continue;
     if (inMission && inMission.includes(v)) continue;
     const far = d2(v.pos.x, v.pos.z, fx, fz),

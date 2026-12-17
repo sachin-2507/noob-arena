@@ -1875,6 +1875,9 @@ function missionActions(list, dt, t) {
   // paramedic job
   if (PL.veh && PL.veh.def.medic && !PL.veh.dead)
     list.push({ label: PARA.on ? 'Stop paramedic job' : 'Start paramedic job', run: togglePara, pri: 4 });
+  // firefighter job
+  if (PL.veh && PL.veh.def.fireTruck && !PL.veh.dead)
+    list.push({ label: FDJ.on ? 'Stop firefighter job' : 'Start firefighter job', run: toggleFDJ, pri: 4 });
 }
 
 /* ---------------- taxi job ---------------- */
@@ -2248,6 +2251,156 @@ function updatePara(dt, t) {
       sfx('door');
       newPatient();
     }
+  }
+}
+
+/* ---------------- firefighter job ----------------
+   In a fire engine: calls to car fires round the city. Get there under lights and siren and put every fire out
+   with the deck gun before the clock runs down. The calls grow as the shift goes on (the car, then the bins and
+   the verge it has set alight round it). Paid by the call, more for the bigger ones, plus a bonus for time left */
+const FDJ = {
+  on: false,
+  car: null,
+  fires: [],
+  wreck: null,
+  mark: null,
+  tl: 0,
+  count: 0,
+  at: null,
+  dist: 0,
+  n: 0,
+};
+function toggleFDJ() {
+  if (FDJ.on) return stopFDJ(`Firefighter shift ended · ${FDJ.count} fires out.`);
+  FDJ.on = true;
+  FDJ.count = 0;
+  FDJ.car = PL.veh;
+  PL.veh.siren = true;
+  newFireCall();
+  if (FDJ.on)
+    toast('Firefighter shift started. A car is on fire: get there and put it out with the water cannon.');
+}
+// the call's fires and wreck go back to the world's usual ways
+function FDJ_release() {
+  for (const f of FDJ.fires) f.keep = false;
+  FDJ.fires.length = 0;
+  if (FDJ.wreck) FDJ.wreck.fdj = false;
+  FDJ.wreck = null;
+}
+function stopFDJ(msg) {
+  FDJ.on = false;
+  if (FDJ.mark) MS_dispose(FDJ.mark);
+  FDJ.mark = null;
+  // what is still alight burns itself out
+  for (const f of FDJ.fires) if (f.t < f.life) f.life = Math.min(f.life, f.t + 30);
+  FDJ_release();
+  if (FDJ.car) FDJ.car.siren = false;
+  FDJ.car = null;
+  if (!MS.cur) {
+    WAYPOINT = null;
+    MS_obj('');
+  }
+  MS_timer(null);
+  if (msg) toast(msg, 3500);
+}
+// where the call is: the kerb lane of a street 160 to 480 m away, on dry land
+function FDJ_spot(v) {
+  for (let k = 0; k < 80; k++) {
+    const A = NODES[randi(0, NODES.length - 1)];
+    if (!A || !A.nb.length) continue;
+    const Bn = NODES[pick(A.nb)],
+      t = rand(0.3, 0.7),
+      dx = Bn.x - A.x,
+      dz = Bn.z - A.z,
+      l = Math.hypot(dx, dz) || 1,
+      sd = Math.random() < 0.5 ? 1 : -1;
+    const x = A.x + dx * t - (dz / l) * LANES[1] * sd,
+      z = A.z + dz * t + (dx / l) * LANES[1] * sd;
+    if (isWater(x, z) || !onRoad(x, z)) continue;
+    const d = Math.hypot(x - v.pos.x, z - v.pos.z);
+    if (d < 160 || d > 480) continue;
+    return { x, z, h: Math.atan2(dx, dz) + (sd < 0 ? Math.PI : 0), d };
+  }
+  return null;
+}
+function newFireCall() {
+  const v = PL.veh,
+    s = FDJ_spot(v);
+  if (!s) return stopFDJ('No calls on the radio. Shift over.');
+  FDJ_release();
+  FDJ.n = Math.min(4, 1 + Math.floor(FDJ.count / 2));
+  // the car: burnt out where it stopped, and still well alight
+  const w = new Vehicle(
+    pick(['breeze', 'coaster', 'venturo', 'stallion', 'van', 'cruiser']),
+    s.x,
+    s.z,
+    s.h + rand(-0.25, 0.25),
+    {},
+  );
+  w.fdj = true;
+  FDJ.wreck = w;
+  const y = groundAt(s.x, s.z);
+  const add = (f, fuel) => {
+    f.keep = true;
+    f.ftNo = true;
+    f.fuel0 = fuel;
+    f.life = f.t + fuel;
+    FDJ.fires.push(f);
+  };
+  add(blowUp(w, true) || FIRE_at(s.x, y, s.z, 30, 0), 30);
+  // and what it has set alight round it
+  for (let k = 1; k < FDJ.n; k++) {
+    const a = s.h + k * 2.4 + rand(-0.4, 0.4),
+      r = rand(2.6, 4.4),
+      x = s.x + Math.sin(a) * r,
+      z = s.z + Math.cos(a) * r;
+    add(FIRE_at(x, groundAt(x, z), z, 16, 0), 16);
+  }
+  FDJ.at = s;
+  FDJ.dist = s.d;
+  FDJ.tl = 25 + s.d / 11 + FDJ.n * 6;
+  FDJ.objKey = null;
+  if (FDJ.mark) MS_dispose(FDJ.mark);
+  FDJ.mark = makeMarker(0xff6a1a, 3, 2);
+  FDJ.mark.position.set(s.x, y, s.z);
+  WAYPOINT = { x: s.x, z: s.z };
+}
+function updateFDJ(dt, t) {
+  if (!FDJ.on) return;
+  const v = PL.veh;
+  if (!v || v !== FDJ.car || v.dead) return stopFDJ(`Firefighter shift ended · ${FDJ.count} fires out.`);
+  v.siren = true;
+  let left = 0;
+  for (const f of FDJ.fires) if (f.t < f.life) left++;
+  if (!left) {
+    const pay = Math.round(60 + FDJ.dist * 0.08 + FDJ.n * 35 + FDJ.count * 10),
+      tip = Math.round(Math.max(0, FDJ.tl) * 1.5);
+    earn(pay + tip, 'Firefighter');
+    sfx('cash');
+    FDJ.count++;
+    S.stats.jobs++;
+    toast(`Fire out! ${money(pay)}${tip ? ' + ' + money(tip) + ' for speed' : ''} · ${FDJ.count} put out`);
+    return newFireCall();
+  }
+  FDJ.tl -= dt;
+  MS_timer(Math.max(0, FDJ.tl));
+  if (FDJ.tl <= 0) return stopFDJ(`The fire got away. Shift over · ${FDJ.count} put out.`);
+  // close in, the marker gives way to the fires themselves
+  const near = d2(v.pos.x, v.pos.z, FDJ.at.x, FDJ.at.z) < 50 * 50;
+  if (FDJ.mark) {
+    FDJ.mark.visible = !near;
+    if (!near) animMarker(FDJ.mark, t);
+  }
+  const key = near ? left : 0;
+  if (key !== FDJ.objKey) {
+    FDJ.objKey = key;
+    MS_obj(
+      near
+        ? `Firefighter: put out the fire${left > 1 ? 's · ' + left + ' left' : ''} with the water cannon`
+        : FDJ.n > 1
+          ? 'Firefighter: a car fire is spreading. Get there!'
+          : 'Firefighter: a car is on fire. Get there!',
+    );
   }
 }
 

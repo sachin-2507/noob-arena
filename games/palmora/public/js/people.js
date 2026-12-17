@@ -198,6 +198,57 @@ const CONE = () => geo('cone', () => new THREE.ConeGeometry(1, 1, 12).translate(
 const CYL = () => geo('cyl', () => new THREE.CylinderGeometry(1, 1, 1, 20));
 const TOR = (r, t, arc) =>
   geo(`tor${r},${t},${arc}`, () => new THREE.TorusGeometry(r, t, 4, r < 0.05 ? 14 : 24, arc || Math.PI * 2));
+/* A real ear (they were small blobs sunk in the skull, 4 mm proud of it): the auricle's outline, wide at the
+   top and narrowing to the lobe, a thin plate with a rounded rim (the helix); it leans back and stands out from
+   the head at the back as real ears do, with the shaded bowl (concha) inside it. Built in the ear's own frame
+   (u back, v up, w out from the head) and put on side s; the right ear is the left one mirrored, which turns
+   its triangles inside out, so their order is flipped back. */
+const EARG = (s, part) =>
+  geo(`ear${s}${part}`, () => {
+    let g;
+    if (part === 'shell') {
+      const sh = new THREE.Shape();
+      sh.moveTo(0.004, 0.026);
+      sh.quadraticCurveTo(0.008, 0.037, 0.022, 0.036); // over the top
+      sh.quadraticCurveTo(0.037, 0.03, 0.034, 0.006); // down the back
+      sh.quadraticCurveTo(0.031, -0.016, 0.02, -0.026);
+      sh.quadraticCurveTo(0.015, -0.037, 0.007, -0.032); // round the lobe
+      sh.quadraticCurveTo(0.0, -0.027, 0.002, -0.016);
+      sh.lineTo(0.004, 0.026); // up the front, where it joins the head
+      g = new THREE.ExtrudeGeometry(sh, {
+        depth: 0.004,
+        bevelEnabled: true,
+        bevelThickness: 0.003,
+        bevelSize: 0.0025,
+        bevelSegments: 1,
+        curveSegments: 3,
+      });
+    } else
+      g = new THREE.CircleGeometry(1, 10)
+        .scale(0.009, 0.013, 1)
+        .translate(0.014, -0.003, 0.0075)
+        .toNonIndexed();
+    g.deleteAttribute('uv');
+    g.applyMatrix4(
+      new THREE.Matrix4()
+        .makeTranslation(s * 0.108, -0.026, -0.012) // from the eyes' level down to the nose's, below the sideburns
+        .multiply(new THREE.Matrix4().makeBasis(new V3(0, 0, -1), new V3(0, 1, 0), new V3(s, 0, 0)))
+        .multiply(new THREE.Matrix4().makeRotationY(-0.6)) // stands out at the back
+        .multiply(new THREE.Matrix4().makeRotationZ(-0.25)), // leans back
+    );
+    if (s < 0)
+      for (const a of Object.values(g.attributes)) {
+        const n = a.itemSize,
+          arr = a.array;
+        for (let t = 0; t < arr.length; t += 3 * n)
+          for (let k = 0; k < n; k++) {
+            const tmp = arr[t + n + k];
+            arr[t + n + k] = arr[t + 2 * n + k];
+            arr[t + 2 * n + k] = tmp;
+          }
+      }
+    return g;
+  });
 const DOME = (k) =>
   geo('dome' + k, () => new THREE.SphereGeometry(1, 28, 12, 0, Math.PI * 2, 0, Math.PI * k));
 const prof = (pts) => (y) => {
@@ -834,7 +885,11 @@ function setLook(P, L) {
         .multiply(TM(0, 0, 0, 0, 0, 0, [0.02, 0.009, 0.003])),
       false,
     );
-    add('head', SPH(1), SKIN, TM(s * 0.112, -0.02, -0.012, 0, s * 0.35, 0, [0.014, 0.026, 0.012]));
+    // the ears, unless long hair or a bob covers them
+    if (L.hair !== 'long' && L.hair !== 'bob') {
+      add('head', EARG(s, 'shell'), SKIN, TM());
+      add('head', EARG(s, 'bowl'), shadeHex(SKIN, 0.74), TM(), false);
+    }
   }
   add(
     'head',

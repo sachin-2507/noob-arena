@@ -293,6 +293,8 @@ const talk = (lines, cast) => ({
     D.lt += dt;
     const need = Math.max(2.6, lines[D.li][1].length * 0.058);
     const skip = D.lt > 0.6 && (IN.pressed.act || IN.pressed.skip || IN.pressed.jump);
+    // the press that skips a line is used up: the one ending the talk entered Beach Burger in the same frame
+    if (skip) IN.pressed.act = IN.pressed.skip = IN.pressed.jump = false;
     if (D.lt > need || skip) {
       D.li++;
       D.lt = 0;
@@ -306,6 +308,12 @@ const talk = (lines, cast) => ({
   },
   talk: true,
 });
+/** Someone is talking to you (a mission's dialogue): the key that skips a line must not also do whatever is
+    nearby. Pressing E to hear Rico out walked you into Beach Burger next to him mid-sentence. */
+function MS_talking() {
+  const st = MS.cur && MS.cur.steps && MS.cur.steps[MS.i];
+  return !!(st && st.talk);
+}
 // keeps you with the mission vehicle: while you are out of it the objective and marker point back to it
 function MS_guard(D, key, text) {
   const v = D[key];

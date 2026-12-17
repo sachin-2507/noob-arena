@@ -656,15 +656,21 @@ function playTick(rdt) {
       );
     }
     const vis = acts.filter((a) => !a.hidden).sort((a, b) => b.pri - a.pri);
-    const best = vis[0] || null;
+    // nothing to do while someone is talking to you: E skips their lines (the actions are still gathered,
+    // as gathering them also runs the room you are in)
+    const best = MS_talking() ? null : vis[0] || null;
     setPrompt(best);
     if (best && IN.pressed.act && best.key !== 'enter') best.run();
   } else setPrompt(null);
   // camera
   if (SHOP.open && SHOP.camera) {
-    const c = SHOP.camera;
-    camera.position.set(c.x, c.y, c.z);
-    camera.lookAt(c.lx, c.ly, c.lz);
+    // glide to a new framing (body to face for hats and glasses, a new car on the turntable); cut on opening
+    const c = SHOP.camera,
+      a = SHOP.camAt || (SHOP.camAt = { ...c }),
+      k = 1 - Math.exp(-rdt * 6);
+    for (const n of ['x', 'y', 'z', 'lx', 'ly', 'lz']) a[n] += (c[n] - a[n]) * k;
+    camera.position.set(a.x, a.y, a.z);
+    camera.lookAt(a.lx, a.ly, a.lz);
     if (SHOP.spin) SHOP.spin.rotation.y += rdt * 0.5;
   } else if (STATE === 'play' || STATE === 'dead') updateCamera(rdt);
   const q = playerXYZ();

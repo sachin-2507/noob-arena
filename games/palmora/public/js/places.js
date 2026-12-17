@@ -3484,6 +3484,7 @@ function openShop(p) {
     }
   } else if (R) PL.P.root.visible = false; // counters and showrooms: see past yourself
   SHOP.camera = PLC_shopCam();
+  SHOP.camAt = null; // cut to it on opening, glide after
   renderShop();
 }
 function closeShop(bought) {
@@ -3496,7 +3497,7 @@ function closeShop(bought) {
   PL.P.root.visible = true;
   SHOP.spin = null;
   SHOP.open = false;
-  SHOP.camera = null;
+  SHOP.camera = SHOP.camAt = null;
   $('shop').hidden = true;
   blockInput(false);
 }
@@ -3568,6 +3569,13 @@ function renderShop() {
   const p = SHOP.p,
     tabs = tabsFor(p.type);
   const tabKey = tabs[SHOP.tab][0];
+  // trying on hats or glasses, the camera comes in on the face as a shop mirror would (SHOP.head was never set,
+  // so it stayed on the whole body and a pair of glasses was a few pixels)
+  const head = tabKey === 'hat' || tabKey === 'glasses';
+  if (head !== SHOP.head) {
+    SHOP.head = head;
+    if (SHOP.camera) SHOP.camera = PLC_shopCam() || SHOP.camera; // main.js glides the camera there
+  }
   const items = shopItems(p.type, tabKey);
   const L = S.look;
   let h = `<div class="shopHead"><h2>${esc(p.name)}</h2><span class="cash">${money(S.money)}</span></div>`;

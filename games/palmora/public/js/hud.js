@@ -31,6 +31,7 @@ const UI_ICONS = {
   play: 'M7.5 4.5l12 7.5-12 7.5z',
   exit: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9.5',
   pin: 'M12 21.5s-7-6.3-7-11.5a7 7 0 0 1 14 0c0 5.2-7 11.5-7 11.5zM14.5 10a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0',
+  ramp: 'M2.5 19.5h9L2.5 13.5zM12.5 12.5c1.6-4.3 5.2-5.6 9-3.6M19 7.4l2.5 1.5-1.4 2.6', // a ramp and the arc off it
   run: 'M14.5 4.5a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0M10 21l2.5-5.5L10 12l1.5-4 4 3 3 .5M7.5 11l2.5-3.5M12.5 15.5l3.5 1.5 1 4',
   jump: 'M12 20V7M6.5 12.5L12 7l5.5 5.5M5 3.5h14',
   door: 'M5 21V4a1 1 0 0 1 1-1h9v18M3 21h18M12 12h.01M15 5.5l4 1.5v14',
@@ -75,6 +76,7 @@ const UI_BLIP_COL = {
   home: '#26b47a',
   bank: '#d9a31a',
   rico: '#f2c230',
+  ramp: '#ff6a3d',
 };
 const UI_BLIP_NAME = {
   home: 'Homes',
@@ -92,6 +94,7 @@ const UI_BLIP_NAME = {
   hospital: 'Hospital',
   police: 'Police',
   bank: 'Bank',
+  ramp: 'Stunt jumps',
 };
 function UI_icon(name, cls) {
   const d = UI_ICONS[name];
@@ -339,6 +342,14 @@ function drawMinimap(dt) {
   for (const p of PLACES)
     if (p.door && UI_BLIP_COL[p.type])
       blip(p.door.x, p.door.z, (x, y) => g.drawImage(UI_blipSprite(p.type, bp), x - bp / 2, y - bp / 2));
+  // stunt jumps you have still to do (a done one drops off the minimap; the big map keeps it, faded)
+  for (let k = 0; k < RAMPS.length; k++)
+    if (!S.jumps.includes(k)) {
+      const r = RAMPS[k];
+      blip(r.x + (r.dx * r.len) / 2, r.z + (r.dz * r.len) / 2, (x, y) =>
+        g.drawImage(UI_blipSprite('ramp', bp), x - bp / 2, y - bp / 2),
+      );
+    }
   for (const gm of giverMarks)
     blip(
       gm.p.x,
@@ -457,6 +468,7 @@ function closeMap() {
 function UI_renderLegend() {
   const types = [];
   for (const p of PLACES) if (p.door && UI_BLIP_COL[p.type] && !types.includes(p.type)) types.push(p.type);
+  if (RAMPS.length) types.push('ramp');
   $('UI_legend').innerHTML = types
     .map(
       (t) =>
@@ -469,6 +481,7 @@ $('UI_legend').addEventListener('click', (e) => {
   const b = e.target.closest('[data-lg]');
   if (!b) return;
   const q = me();
+  if (b.dataset.lg === 'ramp') return UI_routeJump(q);
   let best = null,
     bd = Infinity;
   for (const p of PLACES)
@@ -489,6 +502,33 @@ $('UI_legend').addEventListener('click', (e) => {
   drawBigMap();
   toast('Route set to ' + best.name + '.');
 });
+// the jumps chip: a route to the start of the run-up of the nearest jump not yet done, so you arrive lined up
+function UI_routeJump(q) {
+  const left = RAMPS.map((r, k) => k).filter((k) => !S.jumps.includes(k));
+  const pool = left.length ? left : RAMPS.map((r, k) => k);
+  let best = -1,
+    bd = Infinity;
+  for (const k of pool) {
+    const r = RAMPS[k],
+      d = d2(r.x, r.z, q.x, q.z);
+    if (d < bd) ((bd = d), (best = k));
+  }
+  if (best < 0) return;
+  const r = RAMPS[best],
+    run = 45;
+  WAYPOINT = { x: r.x - r.dx * run, z: r.z - r.dz * run };
+  gpsT = 0;
+  gpsPath = roadPath(q.x, q.z, WAYPOINT.x, WAYPOINT.z);
+  BM.cx = r.x;
+  BM.cz = r.z;
+  BM.zoom = Math.max(BM.zoom, 1.6);
+  drawBigMap();
+  toast(
+    left.length
+      ? `Route set to a stunt jump (${S.jumps.length}/${RAMPS.length} done). Line up and hit the ramp fast!`
+      : `Every stunt jump is done! Route set to the nearest one.`,
+  );
+}
 function drawBigMap() {
   const c = $('bmc'),
     dpr = Math.min(2, devicePixelRatio || 1);
@@ -527,6 +567,23 @@ function drawBigMap() {
         g.fillText(p.name, x, y + bp / 2 + 2 * dpr);
       }
     }
+  for (let k = 0; k < RAMPS.length; k++) {
+    const r = RAMPS[k],
+      done = S.jumps.includes(k),
+      [x, y] = P(r.x + (r.dx * r.len) / 2, r.z + (r.dz * r.len) / 2);
+    if (x < -bp || y < -bp || x > W + bp || y > H + bp) continue;
+    g.globalAlpha = done ? 0.45 : 1;
+    g.drawImage(UI_blipSprite('ramp', bp), x - bp / 2, y - bp / 2);
+    g.globalAlpha = 1;
+    if (names) {
+      const t = done ? 'Stunt jump · done' : 'Stunt jump';
+      g.lineWidth = 3 * dpr;
+      g.strokeStyle = 'rgba(0,0,0,0.65)';
+      g.strokeText(t, x, y + bp / 2 + 2 * dpr);
+      g.fillStyle = '#fff';
+      g.fillText(t, x, y + bp / 2 + 2 * dpr);
+    }
+  }
   for (const gm of giverMarks)
     dot(g, ...P(gm.p.x, gm.p.z), 9 * dpr, gm.story ? '#ffd23f' : '#37b6ff', gm.story ? '★' : '!');
   for (const o of VEHICLES) if (o.owned) dot(g, ...P(o.pos.x, o.pos.z), 5 * dpr, '#4be08a');

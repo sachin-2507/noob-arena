@@ -2222,6 +2222,36 @@ function buildBeachAndMarina() {
   for (let z = mz0 + 20; z < mz1 - 10; z += 40) addPier(mx0 + 6, z, mx0 + 60, z + 3);
   const pz = -220;
   addPier(LAND.x1 - 4, pz - 10, LAND.x1 + 120, pz + 10);
+  // the villa's jetty: the island's boat was delivered to a spot 15 m off the beach with nothing there, so you
+  // swam out to it and back. A timber jetty like a real one, its deck on round piles that stand up past the
+  // deck as mooring posts, with cleats where the boat lies along it (on the driver's side, at the dock spot)
+  {
+    const jx0 = ISLAND.x - ISLAND.r - 23,
+      jx1 = ISLAND.x - ISLAND.r + 6,
+      jz0 = ISLAND.z + 2,
+      jz1 = jz0 + 3,
+      pr = 0.18,
+      pt = top + 0.45;
+    PIERS.push({ x0: jx0, z0: jz0, x1: jx1, z1: jz1, top });
+    addCol({ x0: jx0, x1: jx1, z0: jz0, z1: jz1, y0: -5, y1: top, noCam: true });
+    mg.box(jx0, top - 0.3, jz0, jx1, top, jz1, W, 3, 3);
+    for (let x = jx0 + 0.2; x < jx1 - 6; x += 3.2)
+      for (const z of [jz0 + pr, jz1 - pr]) {
+        // an eight-sided pile, the grain running down it, and its sawn top
+        for (let i = 0; i < 8; i++) {
+          const a0 = (i / 8) * Math.PI * 2,
+            a1 = ((i + 1) / 8) * Math.PI * 2;
+          const p0 = [x + Math.sin(a0) * pr, pt, z + Math.cos(a0) * pr],
+            p1 = [x + Math.sin(a1) * pr, pt, z + Math.cos(a1) * pr];
+          mg.face(p0, [0, -3.3, 0], [p1[0] - p0[0], 0, p1[2] - p0[2]], 0, i / 32, 1.1, (i + 1) / 32, W);
+          mg.tri([x, pt, z], p0, p1, [0.5, 0.5, 0.5, 0.56, 0.56, 0.56], W);
+        }
+      }
+    for (const x of [ISLAND.x - ISLAND.r - 17, ISLAND.x - ISLAND.r - 11]) {
+      mg.box(x - 0.2, top, jz0 + 0.25, x + 0.2, top + 0.06, jz0 + 0.4, W, 1, 1); // a cleat: its base and horn
+      mg.box(x - 0.06, top + 0.06, jz0 + 0.29, x + 0.06, top + 0.14, jz0 + 0.36, W, 1, 1);
+    }
+  }
   const pm = new THREE.Mesh(mg.geometry(), WMAT.wood);
   pm.receiveShadow = pm.castShadow = true;
   WORLD.add(pm);

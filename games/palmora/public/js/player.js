@@ -399,6 +399,30 @@ function exitVehicle(eject) {
     x = v.pos.x - side.x;
     z = v.pos.z - side.z;
   }
+  // off a boat, step onto whatever is dry within reach: the pier or jetty it lies along on either side, or the
+  // beach off the bow. Only into the water when there is nothing there (it always used the driver's side, so a
+  // boat moored with the jetty on the other side, or nosed up to the sand, left you swimming)
+  if (v.kind === 'boat' && isWater(x, z)) {
+    const fx = Math.sin(v.h),
+      fz = Math.cos(v.h),
+      lx = Math.cos(v.h),
+      lz = -Math.sin(v.h),
+      hw = v.def.wid / 2;
+    const tries = [];
+    for (const d of [hw + 0.7, hw + 1.5, hw + 2.6])
+      for (const sd of [1, -1]) for (const a of [0, 0.4, -0.4]) tries.push([a * v.half, sd * d]);
+    for (const a of [v.half + 1, v.half + 2.2, -v.half - 1.2]) tries.push([a, 0]);
+    for (const [a, d] of tries) {
+      const tx = v.pos.x + fx * a + lx * d,
+        tz = v.pos.z + fz * a + lz * d;
+      if (isWater(tx, tz)) continue;
+      const q = { x: tx, z: tz };
+      if (collideCircle(q, 0.35, groundAt(tx, tz) + 0.05, 1.8)) continue;
+      x = tx;
+      z = tz;
+      break;
+    }
+  }
   const airborne = (v.kind === 'plane' || v.kind === 'heli') && !v.ground;
   PL.veh = null;
   PL.state = 'foot';

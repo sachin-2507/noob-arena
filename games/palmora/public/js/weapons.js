@@ -1380,7 +1380,8 @@ function COP_fight(p, pd, dt) {
 function COP_update(dt) {
   const lethal = COP_lethal();
   // guns go away when they are not needed (or the officer is down)
-  for (const p of PEDS) if (p.gun) p.gun.visible = lethal && p.state === 'chase' && !p.dead;
+  for (const p of PEDS)
+    if (p.gun) p.gun.visible = lethal && (p.state === 'chase' || p.state === 'block') && !p.dead;
   if (WANTED.level >= 3 && STATE === 'play' && !PL.indoor && (PL.state === 'foot' || PL.veh)) {
     const me = playerXYZ();
     for (const c of WANTED.cops) {

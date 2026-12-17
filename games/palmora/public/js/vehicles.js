@@ -2764,6 +2764,18 @@ function updateCar(v, dt) {
   const live = !v.dead && !drowned;
   let ay = 0;
   v.steer += (C.steer - v.steer) * Math.min(1, dt * 7);
+  // burst tyres (a spike strip, traffic.js): the car drags, wanders and grips less
+  const fl = v.flats || 0;
+  if (fl && v.ground) {
+    v.flT = (v.flT || 0) + dt;
+    // (an offset the wheel is pulled towards, eased in like the steering itself, so it shakes but averages out)
+    v.steer +=
+      Math.sin(v.flT * 9.3) *
+      0.05 *
+      fl *
+      Math.min(1, Math.hypot(v.vel.x, v.vel.z) / 15) *
+      Math.min(1, dt * 7);
+  }
   v.spin = false;
   v.skidding = false;
   if (v.ground && !drowned) {
@@ -2773,7 +2785,7 @@ function updateCar(v, dt) {
     if (live && C.thr > 0) {
       // power fades towards top speed, with a short dip while the gearbox changes up
       const shifting = typeof UI_ENG !== 'undefined' && UI_ENG.v === v && UI_ENG.shiftT > 0.05;
-      drive += d.accel * C.thr * (1 - clamp(vF / d.top, 0, 1) ** 2) * (shifting ? 0.45 : 1);
+      drive += d.accel * C.thr * (1 - clamp(vF / d.top, 0, 1) ** 2) * (shifting ? 0.45 : 1) * (1 - 0.13 * fl);
       if (!bike && d.accel >= 12 && C.thr > 0.8 && vF < 6 && vF > -1) v.spin = true;
     }
     if (live && C.brk > 0) {
@@ -2783,6 +2795,7 @@ function updateCar(v, dt) {
     if (C.thr <= 0 && C.brk <= 0) resist += d.tank ? 5 : 1.6;
     if (C.hb > 0) resist += bike ? 9 : 6.5;
     resist += 0.0006 * vF * vF;
+    if (fl) resist += fl * (0.8 + 0.0035 * vF * vF); // rims and flapping rubber
     const vF0 = vF;
     vF = Math.sign(vF) * Math.max(0, Math.abs(vF) - resist * dt) + drive * dt;
     if (d.tank) {
@@ -2795,7 +2808,7 @@ function updateCar(v, dt) {
       ay = -vF * v.yawR;
     } else if (bike) {
       // bikes follow the front wheel
-      const grip = d.grip * (C.hb > 0 ? 0.3 : 1) * (1 - wet * 0.25);
+      const grip = d.grip * (C.hb > 0 ? 0.3 : 1) * (1 - wet * 0.25) * (1 - 0.15 * fl);
       vR *= Math.exp(-grip * dt);
       const sa = (v.steer * d.steer) / (1 + spd / 30);
       v.yawR = (vF * Math.tan(sa)) / (d.len * 0.62);
@@ -2807,7 +2820,7 @@ function updateCar(v, dt) {
       // throttle in a slide unload the rear (drifts), at walking pace it simply follows the wheels.
       const T = VH_TUNE,
         a = d.len * 0.32,
-        gF = d.grip * T.grip * (1 - wet * 0.3);
+        gF = d.grip * T.grip * (1 - wet * 0.3) * (1 - 0.12 * fl);
       const wt = clamp(-v.axS * T.wt, -T.wtMax, T.wtMax);
       let w = v.yawR;
       let del = (v.steer * d.steer) / (1 + spd / T.steerDiv);
@@ -2862,6 +2875,22 @@ function updateCar(v, dt) {
         v.lastSkid[3] = rz;
       } else v.lastSkid = [lx, lz, rx, rz];
     } else v.lastSkid = null;
+    // a bare rim on the road at speed throws sparks
+    if (fl && spd > 6 && Math.random() < dt * 7 * fl) {
+      let k = -1;
+      for (let i = 0; i < v.flat.length; i++) if (v.flat[i] && (k < 0 || Math.random() < 0.5)) k = i;
+      const pv = v.wheels[k].parent.position;
+      emit(
+        'spark',
+        v.pos.x + pv.x * ch + pv.z * sh,
+        v.pos.y + 0.06,
+        v.pos.z - pv.x * sh + pv.z * ch,
+        -v.vel.x * 0.25 + rand(-1.5, 1.5),
+        rand(1, 3),
+        -v.vel.z * 0.25 + rand(-1.5, 1.5),
+        1,
+      );
+    }
     // off-road dust
     if (spd > 8 && !onRoad(v.pos.x, v.pos.z) && Math.random() < 0.3) {
       const gx = v.pos.x - sh * d.len * 0.5,

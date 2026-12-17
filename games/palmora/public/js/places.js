@@ -3967,8 +3967,9 @@ function buySel() {
     spend(total);
     const v = PL.veh;
     v.health = 100;
-    // put out a fire and knock the dents back out too
+    // put out a fire and knock the dents back out too (and new tyres)
     v.burn = 0;
+    VH_fixTyres(v);
     if (typeof VH_undent === 'function' && v.ownGeo) VH_undent(v);
     v.color = v.paint.color.getHex();
     const g = S.garage.find((x) => x.uid === v.garageUid);

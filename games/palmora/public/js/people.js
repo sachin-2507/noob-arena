@@ -2671,6 +2671,24 @@ function updatePeds(dt, fx, fz, threats) {
         spd = o.spd;
         mode = o.mode;
         faceH = o.faceH;
+      } else if (p.cop && st === 'block') {
+        // at a roadblock (traffic.js): at the post behind the cars, facing the way you will come; firing when
+        // you are in reach, and on foot and close they come for you
+        const pd = Math.hypot(fx - p.x, fz - p.z);
+        if (!(typeof WANTED !== 'undefined' && WANTED.level > 0)) p.state = 'return';
+        else if (plFoot && pd < 24) p.state = 'chase';
+        else if (typeof COP_fight === 'function' && COP_fight(p, pd, dt)) {
+          faceH = Math.atan2(fx - p.x, fz - p.z);
+          pose = 'aimgun';
+        } else {
+          const dp = d2(p.x, p.z, p.px, p.pz);
+          if (dp > 0.36) {
+            tx = p.px;
+            tz = p.pz;
+            spd = dp > 9 ? 3.8 : 1.4;
+            mode = spd > 3 ? 'run' : 'walk';
+          } else faceH = pd < 140 ? Math.atan2(fx - p.x, fz - p.z) : p.bh;
+        }
       } else if (p.cop && (st === 'chase' || st === 'return')) {
         const car = p.car;
         const wanted = typeof WANTED !== 'undefined' && WANTED.level > 0;

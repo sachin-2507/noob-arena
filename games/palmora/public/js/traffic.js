@@ -1186,6 +1186,7 @@ function TR_crewOut(v) {
 function updatePolice(dt, t, P) {
   // P: {x,z,vx,vz,onFoot,inBoat,speed}
   TR_seaCops(dt, P);
+  RB_update(dt, P);
   if (WANTED.level <= 0) {
     for (let i = WANTED.officers.length - 1; i >= 0; i--) {
       const o = WANTED.officers[i];
@@ -1334,4 +1335,222 @@ function updateTraffic(dt, t, fx, fz, P) {
       driveAI(v, dt, t);
     }
   }
+}
+
+/* ---- roadblocks: at three stars and up, while you are driving, the police block the road ahead of you: two
+   cruisers parked across it nose to nose with their lights going, four armed officers behind them, and a spike
+   strip (a folding stinger, as police forces use) laid across the gap between them. Through the gap you run over
+   the spikes and the tyres go one by one; ram a cruiser and you knock it aside at the cost of the crash. Their
+   own cars know where it is. Gone once you are well clear of it ---- */
+const RB = { on: null, cool: 12, told: 0 },
+  RB_STRIP_L = 6.4;
+function RB_stripGeo() {
+  if (GEO_CACHE.rbStrip) return GEO_CACHE.rbStrip;
+  // a lattice of black links folding out across the road, two rows of steel spikes along it, an orange end
+  // cap and a grey cord at each end
+  const B = VH_geo(),
+    L = RB_STRIP_L,
+    n = 28,
+    step = L / n;
+  for (let i = 0; i < n; i++) {
+    const z = -L / 2 + step * (i + 0.5);
+    for (const s of [-1, 1]) VH_box(B, 0x1b1c1e, 0.03, 0.035, step * 1.25, s * 0.09, 0.03, z, 0, s * 0.5, 0);
+    VH_box(B, 0x2a2b2d, 0.36, 0.02, 0.025, 0, 0.012, z - step / 2);
+    for (const x of [-0.12, 0.12])
+      VH_cyl(
+        B,
+        0xb9bcc0,
+        0.004,
+        0.016,
+        0.075,
+        x,
+        0.075,
+        z + (x > 0 ? step * 0.25 : -step * 0.25),
+        0,
+        0,
+        0,
+        4,
+      );
+  }
+  for (const s of [-1, 1]) VH_box(B, 0xe8742a, 0.38, 0.06, 0.12, 0, 0.03, s * (L / 2 + 0.06));
+  return (GEO_CACHE.rbStrip = VH_build(B));
+}
+function RB_officer(x, z, h, car) {
+  const P2 = makePerson(TR_copLook());
+  const y = groundAt(x, z);
+  P2.root.position.set(x, y, z);
+  PED_GROUP.add(P2.root);
+  const pb = nearestPedBlock(x, z);
+  const ped = {
+    P: P2,
+    x,
+    z,
+    y,
+    vy: 0,
+    b: pb,
+    corners: TR_cornersOf(pb),
+    ci: 0,
+    h,
+    spd: rand(5.2, 5.9),
+    state: 'block',
+    t: 0,
+    idleT: 99,
+    vx: 0,
+    vz: 0,
+    hp: 100,
+    cop: true,
+    car,
+    px: x,
+    pz: z,
+    bh: h,
+  };
+  PEDS.push(ped);
+  return ped;
+}
+// a spot on the road you are on, about D ahead, clear of junctions and with road all the way across
+function RB_spot(P, D) {
+  const alongX = Math.abs(P.vx) > Math.abs(P.vz),
+    sg = Math.sign(alongX ? P.vx : P.vz) || 1;
+  let cx, cz;
+  if (alongX) {
+    const j = roadJ(P.z);
+    if (Math.abs(P.z - RZ[j]) > HW) return null;
+    cx = P.x + sg * D;
+    cz = RZ[j];
+    if (Math.abs(cx - RX[roadI(cx)]) < HW + 9) return null;
+  } else {
+    const i = roadI(P.x);
+    if (Math.abs(P.x - RX[i]) > HW) return null;
+    cx = RX[i];
+    cz = P.z + sg * D;
+    if (Math.abs(cz - RZ[roadJ(cz)]) < HW + 9) return null;
+  }
+  // d: the way you are going; n: across the road
+  const dx = alongX ? sg : 0,
+    dz = alongX ? 0 : sg,
+    nx = dz,
+    nz = -dx;
+  for (const k of [-HW + 1, 0, HW - 1])
+    for (const a of [-10, 0, 10]) if (!onRoad(cx + nx * k + dx * a, cz + nz * k + dz * a)) return null;
+  // nothing big parked there already
+  for (const v of VEHICLES) if (d2(v.pos.x, v.pos.z, cx, cz) < 14 * 14) return null;
+  return { x: cx, z: cz, dx, dz, nx, nz };
+}
+function RB_make(S) {
+  const cars = [],
+    cops = [];
+  for (const s of [-1, 1]) {
+    // across the road, nose in towards the middle, angled a little to face you
+    const fx = -S.nx * s * Math.cos(0.35) - S.dx * Math.sin(0.35),
+      fz = -S.nz * s * Math.cos(0.35) - S.dz * Math.sin(0.35);
+    const x = S.x + S.nx * s * 4.2,
+      z = S.z + S.nz * s * 4.2;
+    const v = new Vehicle('patrol', x, z, Math.atan2(fx, fz), { parked: true });
+    v.siren = true;
+    v.rb = true;
+    v.vel.set(0, 0, 0);
+    cars.push(v);
+    // two officers behind it, guns towards you
+    for (const k of [-1.1, 1.3])
+      cops.push(RB_officer(x + S.dx * 3 + S.nx * k, z + S.dz * 3 + S.nz * k, Math.atan2(-S.dx, -S.dz), v));
+  }
+  const m = new THREE.Mesh(RB_stripGeo(), VH_MAT.trim);
+  const sx = S.x - S.dx * 9,
+    sz = S.z - S.dz * 9;
+  m.position.set(sx, groundAt(sx, sz) + 0.01, sz);
+  m.rotation.y = Math.atan2(S.nx, S.nz);
+  m.receiveShadow = true;
+  scene.add(m);
+  RB.on = { ...S, cars, cops, m, sx, sz, t: 0 };
+}
+function RB_clear() {
+  const R = RB.on;
+  if (!R) return;
+  for (const v of R.cars) if (v !== PL.veh && VEHICLES.includes(v)) v.remove();
+  for (const p of R.cops) {
+    const i = PEDS.indexOf(p);
+    if (i >= 0) removePed(i);
+  }
+  scene.remove(R.m);
+  RB.on = null;
+  RB.cool = rand(25, 45);
+}
+const RB_W = new V3();
+function RB_update(dt, P) {
+  const R = RB.on;
+  if (!R) {
+    if ((RB.cool -= dt) > 0 || WANTED.level < 3 || P.onFoot || P.inBoat || P.inAir) return;
+    if (!PL.veh || (PL.veh.kind !== 'car' && PL.veh.kind !== 'bike') || P.speed < 9) return;
+    RB.cool = 2; // (a few tries a second at most)
+    for (const D of [190, 160, 220, 140]) {
+      const S = RB_spot(P, D);
+      if (!S) continue;
+      RB_make(S);
+      if (RB.told < 2) {
+        RB.told++;
+        toast(
+          RB.told === 1
+            ? 'Police roadblock ahead! Ram a cruiser aside or find another way: the spike strip in the gap shreds tyres'
+            : 'Roadblock ahead!',
+          3600,
+        );
+      }
+      return;
+    }
+    return;
+  }
+  R.t += dt;
+  const dme = Math.hypot(P.x - R.x, P.z - R.z);
+  if ((dme > 300 && !TR_inView(R.x, R.z, 0.3)) || dme > 450 || (WANTED.level === 0 && dme > 140)) {
+    RB_clear();
+    return;
+  }
+  // the spikes: any wheel that rolls over the strip bursts (police cars steer round it)
+  const ax = Math.sin(R.m.rotation.y),
+    az = Math.cos(R.m.rotation.y);
+  for (const v of VEHICLES) {
+    if ((v.kind !== 'car' && v.kind !== 'bike') || v.dead || !v.ground || v.siren || !v.wheels) continue;
+    if (d2(v.pos.x, v.pos.z, R.sx, R.sz) > 12 * 12 || Math.hypot(v.vel.x, v.vel.z) < 1.5) continue;
+    const sh = Math.sin(v.h),
+      ch = Math.cos(v.h);
+    v.flat = v.flat || [];
+    for (let k = 0; k < v.wheels.length; k++) {
+      if (v.flat[k]) continue;
+      const pv = v.wheels[k].parent.position,
+        wx = v.pos.x + pv.x * ch + pv.z * sh - R.sx,
+        wz = v.pos.z - pv.x * sh + pv.z * ch - R.sz;
+      if (Math.abs(wx * ax + wz * az) > RB_STRIP_L / 2 || Math.abs(-wx * az + wz * ax) > 0.3) continue;
+      VH_burst(v, k);
+    }
+  }
+}
+// a tyre bursts: a bang, bits of rubber, and the wheel sits down on its rim
+function VH_burst(v, k) {
+  v.flat = v.flat || [];
+  if (v.flat[k]) return;
+  v.flat[k] = true;
+  v.flats = (v.flats || 0) + 1;
+  const piv = v.wheels[k].parent;
+  piv.position.y -= v.def.wr * 0.24;
+  const sh = Math.sin(v.h),
+    ch = Math.cos(v.h),
+    x = v.pos.x + piv.position.x * ch + piv.position.z * sh,
+    z = v.pos.z - piv.position.x * sh + piv.position.z * ch;
+  for (let i = 0; i < 5; i++) emit('chunk', x, v.pos.y + 0.3, z, rand(-3, 3), rand(1, 4), rand(-3, 3), 1);
+  emit('dust', x, v.pos.y + 0.2, z, 0, 0.6, 0, 2);
+  sfx('tyrepop', Math.hypot(x - camera.position.x, z - camera.position.z) * 0.4);
+  if (v === PL.veh && !RB.flatTold) {
+    RB.flatTold = true;
+    toast(
+      'Tyres shredded! The car will drag and wander: get a new one, or have it fixed at a repair shop',
+      4200,
+    );
+  }
+}
+// a repair shop puts new tyres on
+function VH_fixTyres(v) {
+  if (!v.flats) return;
+  for (let k = 0; k < v.wheels.length; k++) if (v.flat[k]) v.wheels[k].parent.position.y += v.def.wr * 0.24;
+  v.flat = [];
+  v.flats = 0;
 }

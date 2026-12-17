@@ -155,6 +155,8 @@ const FX_KIND = {
   tire: { c: [0.9, 0.9, 0.92], s0: 0.7, s1: 3.8, a: 0.36, g: -0.4, drag: 2.2, life: 1.9, cell: 0, lit: 1 },
   spray: { c: [0.92, 0.96, 1], s0: 0.3, s1: 0.85, a: 0.8, g: 9.8, drag: 0.6, life: 0.95, cell: 2, lit: 1 },
   mist: { c: [0.93, 0.96, 1], s0: 0.8, s1: 3.4, a: 0.3, g: -0.1, drag: 2.5, life: 1.3, cell: 0, lit: 1 },
+  // the fine spray a tyre throws up off a wet road: grey-white, low, gone in under a second
+  wet: { c: [0.8, 0.83, 0.86], s0: 0.45, s1: 2.3, a: 0.26, g: -0.15, drag: 3, life: 0.85, cell: 0, lit: 1 },
   fire: {
     c: [1, 0.55, 0.15],
     s0: 1.3,

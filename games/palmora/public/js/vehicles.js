@@ -2482,11 +2482,13 @@ function VH_wakeUpdate(dt) {
 }
 
 /* once a frame: lamps for night and braking, stand-in drivers, riders, repairs, wakes */
-let VH_last = 0;
+let VH_last = 0,
+  VH_wetBudget = 0; // tyre spray puffs left this frame, for all cars together: the particles are shared
 function VH_frame() {
   const now = performance.now(),
     dt = VH_last ? Math.min(0.05, (now - VH_last) / 1000) : 0.016;
   VH_last = now;
+  VH_wetBudget = 3;
   const night = typeof NIGHTF === 'number' ? NIGHTF : 0;
   const dark = night > 0.3 || WEATHER.wet > 0.6;
   const blink = now % 1300 < 90;
@@ -2732,6 +2734,17 @@ function updateCar(v, dt) {
       const gx = v.pos.x - sh * d.len * 0.5,
         gz = v.pos.z - ch * d.len * 0.5;
       if (zoneAt(gx, gz) !== 'downtown') emit('dust', gx, v.pos.y + 0.3, gz, 0, 0.5, 0, 1);
+    }
+    // a wet road: at speed the rear tyres trail a misty plume of spray (only where you can see it)
+    if (WEATHER.wet > 0.45 && spd > 6 && Math.random() < Math.min(1, (spd - 6) / 14) * WEATHER.wet) {
+      const sx = Math.random() < 0.5 ? -1 : 1,
+        hw = d.wid * 0.42,
+        bx = v.pos.x - sh * d.len * 0.36 + ch * hw * sx,
+        bz = v.pos.z - ch * d.len * 0.36 - sh * hw * sx;
+      if (VH_wetBudget > 0 && d2(bx, bz, camera.position.x, camera.position.z) < 60 * 60 && onRoad(bx, bz)) {
+        VH_wetBudget--;
+        emit('wet', bx, v.pos.y + 0.25, bz, v.vel.x * 0.35, 0.3, v.vel.z * 0.35, 1);
+      }
     }
   } else if (drowned) {
     vF *= Math.exp(-3 * dt);

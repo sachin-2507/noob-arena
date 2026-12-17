@@ -1330,7 +1330,9 @@ function savePos() {
     return { x: PL.indoor.place.door.x, z: PL.indoor.place.door.z, h: PL.indoor.place.face || 0 };
   const q = PL.veh ? PL.veh.pos : PL;
   if (PL.veh && (PL.veh.kind === 'boat' || PL.veh.kind === 'plane' || PL.veh.kind === 'heli')) return null;
-  return { x: q.x, z: q.z, h: PL.veh ? PL.veh.h : PL.h };
+  // the height too: saved standing on a roof (or a pier, a stoop), you come back on it, not in the street
+  // inside the building's walls
+  return { x: q.x, y: Math.round(q.y * 100) / 100, z: q.z, h: PL.veh ? PL.veh.h : PL.h };
 }
 // a soft click for every menu button (the shop plays its own sounds)
 document.addEventListener('click', (e) => {

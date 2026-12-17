@@ -255,7 +255,8 @@ function startPlay(fresh) {
     z: home.door.z + Math.cos(home.face || 0) * 2,
     h: home.face || 0,
   };
-  placePlayer(sp.x, sp.z, sp.h || 0);
+  // back on whatever you stood on (a roof, a pier): the ground under you counting the tops you were level with
+  placePlayer(sp.x, sp.z, sp.h || 0, sp.y !== undefined ? groundAt(sp.x, sp.z, sp.y + 0.3) : undefined);
   CAM.yaw = sp.h || 0;
   if (S.health <= 0) S.health = 100;
   WEATHER.next = 4;

@@ -156,7 +156,7 @@ function cleanSave(d) {
   f.day = Math.floor(num(d.day, 1, 1e6, 1));
   const p = d.pos;
   if (isObj(p) && [p.x, p.z].every((v) => typeof v === 'number' && isFinite(v) && Math.abs(v) < 5000))
-    f.pos = { x: p.x, z: p.z, h: num(p.h, -1e3, 1e3, 0) };
+    f.pos = { x: p.x, y: num(p.y, -20, 1500, undefined), z: p.z, h: num(p.h, -1e3, 1e3, 0) };
   f.health = d.health > 0 ? num(d.health, 1, 100, 100) : 100; // saved while down: wake up healthy
   if (isObj(d.look)) {
     const L = defaultLook(d.look.body === 'f');

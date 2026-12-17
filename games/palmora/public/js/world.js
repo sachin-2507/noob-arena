@@ -916,6 +916,49 @@ function W_balconies(x0, z0, x1, z1, fb, top, k0, sides, railCol) {
       }
   });
 }
+/* a rooftop condenser as real ones are: a pale lid over darker finned coil sides, and on top the round black
+   fan grille with its hub (two fans side by side on a long unit). The coil band is left off on Low */
+const W_FAN_N = 8;
+function W_condenser(rg, tg, ax, az, w, d, top, hh) {
+  const y = top + hh,
+    lid = col3(0xc6c9cb),
+    side = col3(0xaeb2b5),
+    coil = col3(0x7d8286),
+    grille = col3(0x1e2124),
+    hub = col3(0x6a6f74);
+  rg.box(ax, top, az, ax + w, y, az + d, side, 2, 2, { top: false });
+  rg.face([ax, y, az + d], [w, 0, 0], [0, 0, -d], 0, 0, w / 2, d / 2, lid);
+  if (SET.quality !== 'low') {
+    const e = 0.012,
+      y0 = top + 0.12,
+      ch = (hh - 0.12) * 0.72;
+    tg.face([ax, y0, az + d + e], [w, 0, 0], [0, ch, 0], 0, 0, 1, 1, coil);
+    tg.face([ax + w, y0, az - e], [-w, 0, 0], [0, ch, 0], 0, 0, 1, 1, coil);
+    tg.face([ax + w + e, y0, az + d], [0, 0, -d], [0, ch, 0], 0, 0, 1, 1, coil);
+    tg.face([ax - e, y0, az], [0, 0, d], [0, ch, 0], 0, 0, 1, 1, coil);
+  }
+  const two = w > d * 1.5,
+    r = Math.min(two ? w / 2 : w, d) * 0.36,
+    uv = [0, 0, 1, 0, 0, 1];
+  for (const fx of two ? [ax + w * 0.27, ax + w * 0.73] : [ax + w / 2]) {
+    const fz = az + d / 2;
+    for (const [rad, c, dy] of [
+      [r, grille, 0.01],
+      [r * 0.26, hub, 0.02],
+    ])
+      for (let k = 0; k < W_FAN_N; k++) {
+        const a0 = (k / W_FAN_N) * Math.PI * 2,
+          a1 = ((k + 1) / W_FAN_N) * Math.PI * 2;
+        tg.tri(
+          [fx, y + dy, fz],
+          [fx + Math.cos(a0) * rad, y + dy, fz - Math.sin(a0) * rad],
+          [fx + Math.cos(a1) * rad, y + dy, fz - Math.sin(a1) * rad],
+          uv,
+          c,
+        );
+      }
+  }
+}
 function W_rooftop(x0, z0, x1, z1, top, h, style, o) {
   const rg = gbAt('roof', x0, z0),
     tg = gbAt('trim', x0, z0),
@@ -938,21 +981,7 @@ function W_rooftop(x0, z0, x1, z1, top, h, style, o) {
       az = wr(z0 + 1.5, z1 - 1.5 - d),
       hh = wr(0.9, 1.5);
     if (!free(ax, az, ax + w, az + d)) continue;
-    rg.box(ax, top, az, ax + w, top + hh, az + d, col3(0xb9bdc0), 2, 2);
-    tg.box(
-      ax + w * 0.2,
-      top + hh,
-      az + d * 0.2,
-      ax + w * 0.8,
-      top + hh + 0.04,
-      az + d * 0.8,
-      col3(0x2a2d30),
-      2,
-      2,
-      {
-        noSides: true,
-      },
-    );
+    W_condenser(rg, tg, ax, az, w, d, top, hh);
   }
   // stair and lift bulkhead
   if (W > 10 && D > 10 && wrng() < 0.7) {

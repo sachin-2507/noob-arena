@@ -2687,8 +2687,30 @@ function updatePlane(v, dt) {
       _q.setFromAxisAngle(_r, -(0.6 - lift) * 0.9 * dt);
       v.q.premultiply(_q);
     }
+    /* trimmed for a flying speed, as a real light plane is: with the stick let go and the power down it lowers
+       its nose to keep its speed and glides, instead of hanging level, slowing into a stall and dropping out of
+       the sky (doing what the instructor asks, 'throttle down', crashed you short of the runway) */
+    const trim = d.stall + 7;
+    if (Math.abs(C.pitch) < 0.1 && v.spd < trim) {
+      // a glide a little steeper the slower it is: about 2 degrees just under the trimmed speed, 7 near a stall
+      const want = -Math.min(0.12, 0.03 + (trim - v.spd) * 0.012);
+      if (_f.y > want) {
+        _q.setFromAxisAngle(_r, -Math.min(0.25, (_f.y - want) * 2) * dt);
+        v.q.premultiply(_q);
+      }
+    }
+    /* near the ground the air under the wing cushions it (ground effect) and you round out: unless you push
+       the nose down, the descent eases off to a gentle touchdown rather than a crash. It only slows the sink,
+       towards about 0.7 m/s at the wheels; it never lifts the nose into a climb that floats you down the runway */
+    const agl = v.pos.y - (isWater(v.pos.x, v.pos.z) ? WATER_Y : groundAt(v.pos.x, v.pos.z, v.pos.y));
+    const near = clamp(1 - agl / 7, 0, 1);
+    const wantVy = -(0.5 + agl * 0.35);
+    if (near > 0 && C.pitch > -0.1 && v.vel.y < wantVy && v.spd > d.stall - 6) {
+      _q.setFromAxisAngle(_r, Math.min(0.6, (wantVy - v.vel.y) * 0.3) * dt);
+      v.q.premultiply(_q);
+    }
     v.q.normalize();
-    v.sinkV = (v.sinkV || 0) + ((1 - lift) * 14 - (v.sinkV || 0)) * Math.min(1, dt * 1.2);
+    v.sinkV = (v.sinkV || 0) + ((1 - lift) * 14 * (1 - near * 0.6) - (v.sinkV || 0)) * Math.min(1, dt * 1.2);
   } else {
     v.sinkV = 0;
     // taxi steering on the ground, rotate (pull up) above take-off speed

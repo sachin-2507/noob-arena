@@ -1592,11 +1592,125 @@ function buildAirport() {
     W_RWYLIGHTS.push({ x, z: RWY.z - RWY.w / 2 - 1 });
     W_RWYLIGHTS.push({ x, z: RWY.z + RWY.w / 2 + 1 });
   }
+  W_papi(RWY);
   AIRPORT.rect = { x0: ax0, x1: ax1, z0: az0, z1: az1 };
   for (let k = 0; k < 14; k++)
     TREES.push({ x: wr(ax0 + 5, ax1 - 5), z: wr(az1 - 18, az1 - 4), s: wr(0.8, 1.4) });
 }
 const AIRPORT = {};
+/* PAPI: the row of four lights beside a real runway's touchdown zone, on the pilot's left, that shows how you
+   are doing on the approach. Each is aimed a little higher than the last and shows white seen from above its
+   angle, red from below: two white and two red is on the glide path (4 degrees, as at a short field with
+   obstacles before it), more white too high, more red too low. One at each end, for landing either way */
+const PAPI_ANG = [4.5, 4.17, 3.83, 3.5].map((a) => (a * Math.PI) / 180);
+function W_papi(RWY) {
+  const units = [],
+    parts = [];
+  const lightG = new THREE.PlaneGeometry(1.6, 1.6);
+  for (const dir of [1, -1]) {
+    const x = (dir > 0 ? RWY.x0 : RWY.x1) + dir * 82,
+      side = -dir; // the pilot's left: -z landing towards +x, +z landing towards -x
+    for (let k = 0; k < 4; k++) {
+      const z = RWY.z + side * (RWY.w / 2 + 6 + k * 6);
+      units.push({ x, z, y: CURB + 0.75, dir, ang: PAPI_ANG[k], w: -1 });
+      // a squat box on two legs, its lenses facing the approach
+      parts.push(
+        new THREE.BoxGeometry(0.75, 0.5, 1.05).translate(x, CURB + 0.72, z),
+        new THREE.CylinderGeometry(0.04, 0.04, 0.5, 4).translate(x, CURB + 0.25, z - 0.35),
+        new THREE.CylinderGeometry(0.04, 0.04, 0.5, 4).translate(x, CURB + 0.25, z + 0.35),
+      );
+      for (const dz of [-0.25, 0.25])
+        parts.push(
+          new THREE.CircleGeometry(0.15, 8)
+            .rotateY(-dir * (Math.PI / 2))
+            .translate(x - dir * 0.38, CURB + 0.75, z + dz),
+        );
+    }
+  }
+  const box = new THREE.Mesh(mergeGeos(parts), mat(0x3a3f45));
+  box.geometry.computeBoundingSphere();
+  WORLD.add(box);
+  // a solid core in the light's colour with a soft rim: it reads as red or white against grass in sunshine,
+  // where an additive glow fades to nothing
+  const tex = canvasTex(64, 64, (g, w, h) => {
+    const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.3, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.5, 'rgba(255,255,255,0.3)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+  });
+  const glow = new THREE.InstancedMesh(
+    lightG,
+    new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      fog: false,
+    }),
+    units.length,
+  );
+  const m4 = new THREE.Matrix4(),
+    q = new THREE.Quaternion();
+  units.forEach((u, k) => {
+    u.q = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), -u.dir * (Math.PI / 2)); // facing the approach
+    u.p = new V3(u.x - u.dir * 0.45, u.y, u.z);
+    u.sc = 0;
+    glow.setColorAt(k, W_PAPI_RED);
+  });
+  // r149 culls an InstancedMesh by its one geometry's sphere: make that cover the runway and both rows
+  lightG.boundingSphere = new THREE.Sphere(
+    new V3((RWY.x0 + RWY.x1) / 2, CURB, RWY.z),
+    (RWY.x1 - RWY.x0) / 2 + 60,
+  );
+  WORLD.add(glow);
+  W_CULL.push(box, glow); // gone past the haze with the runway they stand beside
+  AIRPORT.papi = { units, glow, m4: new THREE.Matrix4(), s: new V3() };
+  updatePAPI(true);
+}
+const W_PAPI_RED = new THREE.Color(1, 0.08, 0.04),
+  W_PAPI_WHITE = new THREE.Color(1, 0.97, 0.88),
+  W_PAPI_C = new THREE.Color();
+/* each frame: the colour each unit shows from where the pilot is (the camera when not flying), and its size: a
+   real one is bright enough to pick out from miles away, so here it never shrinks below a few pixels */
+function updatePAPI(force) {
+  const P = AIRPORT.papi;
+  if (!P) return;
+  const v = PL.veh && PL.veh.kind === 'plane' ? PL.veh.pos : camera.position,
+    c = camera.position;
+  if (!force && d2(c.x, c.z, P.units[0].x, P.units[0].z) > 3000 * 3000) return;
+  let col = false,
+    mov = false;
+  P.units.forEach((u, k) => {
+    const sc = clamp(Math.hypot(c.x - u.x, c.y - u.y, c.z - u.z) / 140, 0.6, 2.4);
+    if (force || Math.abs(sc - u.sc) > 0.03) {
+      u.sc = sc;
+      P.glow.setMatrixAt(k, P.m4.compose(u.p, u.q, P.s.setScalar(sc)));
+      mov = true;
+    }
+    const ahead = (u.x - v.x) * u.dir; // how far out on this end's approach
+    if (ahead <= 1) return;
+    const a = Math.atan2(v.y - u.y, ahead);
+    // a sharp change with a thin pink edge between, as the real lights have
+    const w = clamp((a - u.ang) / 0.0035 + 0.5, 0, 1);
+    if (Math.abs(w - u.w) < 0.02) return;
+    u.w = w;
+    W_PAPI_C.copy(W_PAPI_RED).lerp(W_PAPI_WHITE, w);
+    P.glow.setColorAt(k, W_PAPI_C);
+    col = true;
+  });
+  if (col) P.glow.instanceColor.needsUpdate = true;
+  if (mov) P.glow.instanceMatrix.needsUpdate = true;
+}
+/* the runway's approach from the sea, over the coast and the road before it: kept clear as at a real airport, so
+   no tree, palm or lamp post stands under the glide path for a plane landing (or taking off) to fly into. The
+   world is laid out as before (the same random draws are taken); these are just not put up */
+function W_inApproach(x, z) {
+  const r = AIRPORT.rwy;
+  return !!r && x < r.x0 && x > r.x0 - 170 && Math.abs(z - r.z) < r.w / 2 + 26;
+}
 
 function buildPark() {
   const x0 = RX[7] + HW,
@@ -2262,11 +2376,14 @@ function buildProps() {
     sc = new V3(),
     ps = new V3(),
     e = new THREE.Euler();
-  PALMS.forEach((p, k) => {
+  let np = 0;
+  PALMS.forEach((p) => {
     const gy = groundAt(p.x, p.z);
     e.set(0, wr(0, Math.PI * 2), 0);
     q.setFromEuler(e);
     sc.set(p.s, p.s * wr(0.9, 1.2), p.s);
+    if (W_inApproach(p.x, p.z)) return;
+    const k = np++;
     ps.set(p.x, gy, p.z);
     m4.compose(ps, q, sc);
     trunks.setMatrixAt(k, m4);
@@ -2276,6 +2393,7 @@ function buildProps() {
     fronds.setMatrixAt(k, m4);
     addCol({ cx: p.x, cz: p.z, r: 0.35, y1: gy + 8, noTop: true, noCam: true });
   });
+  trunks.count = fronds.count = np;
   trunks.castShadow = fronds.castShadow = true;
   fronds.customDepthMaterial = new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,
@@ -2345,23 +2463,28 @@ function buildProps() {
       TREES.length,
     );
   const tc = new THREE.Color();
-  TREES.forEach((t, k) => {
+  let nt = 0;
+  TREES.forEach((t) => {
     const gy = groundAt(t.x, t.z);
     e.set(0, wr(0, 6), 0);
     q.setFromEuler(e);
     sc.set(t.s, t.s * wr(0.9, 1.25), t.s);
+    tc.setHSL(wr(0.22, 0.3), wr(0.35, 0.55), wr(0.2, 0.3));
+    if (W_inApproach(t.x, t.z)) return;
+    const k = nt++;
     ps.set(t.x, gy, t.z);
     m4.compose(ps, q, sc);
     ttr.setMatrixAt(k, m4);
     tcan.setMatrixAt(k, m4);
-    tc.setHSL(wr(0.22, 0.3), wr(0.35, 0.55), wr(0.2, 0.3));
     tcan.setColorAt(k, tc);
     addCol({ cx: t.x, cz: t.z, r: 0.3, y1: gy + 3, noTop: true, noCam: true });
   });
+  ttr.count = tcan.count = nt;
   ttr.castShadow = tcan.castShadow = true;
   W_split(ttr);
   W_split(tcan);
-  // street lamps + glow pools for the night
+  // street lamps + glow pools for the night (none on the runway's approach)
+  for (let k = LAMPS.length - 1; k >= 0; k--) if (W_inApproach(LAMPS[k].x, LAMPS[k].z)) LAMPS.splice(k, 1);
   const poleG = mergeGeos([
     new THREE.CylinderGeometry(0.08, 0.12, 7.5, 6).translate(0, 3.75, 0),
     new THREE.BoxGeometry(0.1, 0.1, 2.2).translate(0, 7.4, 1.1),

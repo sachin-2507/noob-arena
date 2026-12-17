@@ -616,6 +616,7 @@ function playTick(rdt) {
     updateTaxi(dt, T);
     updateShells(dt, T);
     updateFX(dt);
+    updatePAPI();
     updateBoom(dt);
     if ((tlTick -= dt) <= 0) {
       tlTick = 0.5;

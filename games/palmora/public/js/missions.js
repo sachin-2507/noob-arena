@@ -1136,8 +1136,8 @@ const MISSIONS = [
           D.showAgain();
           say(
             'Captain Lou',
-            'Nice flying! Line up with the runway, throttle down, and ease her onto the ground.',
-            6,
+            'Nice flying! Now line up with the runway. The four lights beside it show two white and two red when you are on the glide path: more red, you are low. Throttle back and ease her down.',
+            9,
           );
         },
         update(dt, D) {

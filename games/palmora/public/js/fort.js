@@ -1922,3 +1922,209 @@ function GANG_update(dt) {
     }
   }
 }
+
+/* ---- street muggings: now and then, out in the city, someone is held up on the pavement in front of you. A man
+   on foot closes in behind a passer-by and pulls a gun on them (hands up, shaking); after a moment he grabs the
+   wallet and runs, and they scream for help. Run him down: knocked over or worse is no crime while he is on the
+   run, and the wallet drops where he falls (what was in it, and the reward on top). Leave it, and he is gone ---- */
+const MUG = { next: 75, p: null, v: null, ph: '', t: 0, cash: 0, mark: null };
+const MUG_O = { tx: undefined, tz: undefined, spd: 0, mode: 'idle', faceH: null, pose: null };
+// out for a walk or standing about, and none of the city's own (an officer, a soldier, the crew, a medic, a
+// suspect)
+function MUG_civ(q) {
+  return (
+    (q.state === 'walk' || q.state === 'idle') &&
+    !q.cop &&
+    !q.gang &&
+    !q.soldier &&
+    !q.medic &&
+    !q.vig &&
+    !q.mug &&
+    !q.dead &&
+    q.P
+  );
+}
+function MUG_start() {
+  const me = playerXYZ();
+  if (!inCity(me.x, me.z)) return false;
+  // the victim: in front of you, near enough to see it happen
+  let v = null,
+    bd = 1e9;
+  for (const q of PEDS) {
+    if (!MUG_civ(q)) continue;
+    const d = Math.hypot(q.x - me.x, q.z - me.z);
+    if (d < 15 || d > 70 || d > bd || !TR_inView(q.x, q.z, 0.1)) continue;
+    bd = d;
+    v = q;
+  }
+  if (!v) return false;
+  // the mugger: a man already out walking near them (no one appears from nowhere)
+  let m = null;
+  bd = 1e9;
+  for (const q of PEDS) {
+    if (q === v || !MUG_civ(q) || (q.P.look && q.P.look.body === 'f')) continue;
+    const d = Math.hypot(q.x - v.x, q.z - v.z);
+    if (d < 5 || d > 22 || d > bd) continue;
+    bd = d;
+    m = q;
+  }
+  if (!m) return false;
+  MUG.p = m;
+  MUG.v = v;
+  MUG.ph = 'close';
+  MUG.t = 0;
+  m.mug = 'mugger';
+  m.state = 'mug';
+  m.t = 0;
+  return true;
+}
+function MUG_think(p, dt) {
+  const o = MUG_O,
+    v = MUG.v,
+    m = MUG.p;
+  o.tx = o.tz = undefined;
+  o.spd = 0;
+  o.mode = 'idle';
+  o.faceH = null;
+  o.pose = null;
+  if (p.mug === 'victim') {
+    // held up: hands up and shaking, facing the gun
+    if (m) o.faceH = Math.atan2(m.x - p.x, m.z - p.z);
+    o.mode = 'hands';
+  } else if (MUG.ph === 'close' && v) {
+    // up behind them: a jog to close the gap, then a quick walk for the last few steps
+    const far = Math.hypot(v.x - p.x, v.z - p.z) > 6;
+    o.tx = v.x - Math.sin(v.h) * 0.9;
+    o.tz = v.z - Math.cos(v.h) * 0.9;
+    o.spd = far ? 3.6 : 2.4;
+    o.mode = far ? 'run' : 'walk';
+  } else if (MUG.ph === 'hold' && v) {
+    o.faceH = Math.atan2(v.x - p.x, v.z - p.z);
+    o.pose = 'aimgun';
+    p.aimP = -0.15;
+  } else if (MUG.ph === 'run') {
+    o.tx = p.rx;
+    o.tz = p.rz;
+    o.spd = 5.3;
+    o.mode = 'run';
+  }
+  return o;
+}
+function MUG_update(dt) {
+  if (STATE !== 'play') return;
+  const m = MUG.p,
+    v = MUG.v;
+  if (!m) {
+    if ((MUG.next -= dt) > 0) return;
+    MUG.next = 15; // (nobody suitable about: look again shortly)
+    if (PL.indoor || MS.cur || WANTED.level > 0 || (PL.veh && PL.veh.speed > 10)) return;
+    if (MUG_start()) MUG.next = rand(90, 170);
+    return;
+  }
+  MUG.t += dt;
+  const me = playerXYZ(),
+    pd = Math.hypot(m.x - me.x, m.z - me.z),
+    lost = (q) => !PEDS.includes(q) || q.dead || q.state === 'knocked';
+  if (MUG.ph === 'close') {
+    // anything that startles him (a shot, a scuffle) and he thinks better of it
+    if (lost(m) || lost(v) || m.state !== 'mug' || MUG.t > 25 || pd > 120) return MUG_end();
+    if (Math.hypot(m.x - v.x, m.z - v.z) < 1.4) {
+      MUG.ph = 'hold';
+      MUG.t = 0;
+      m.mugRun = true;
+      COP_gun(m, true);
+      v.mug = 'victim';
+      v.state = 'mug';
+      v.t = 0;
+      PED_voice(v, 'gasp');
+    }
+    return;
+  }
+  if (lost(m)) return MUG_down(m);
+  if (MUG.ph === 'hold') {
+    // the wallet handed over (or he is startled into it): off he goes, away from you
+    if (MUG.t > 2.6 || m.state !== 'mug' || lost(v)) {
+      MUG.ph = 'run';
+      MUG.t = 0;
+      const a = Math.atan2(m.x - me.x, m.z - me.z) + rand(-0.6, 0.6);
+      m.rx = m.x + Math.sin(a) * 170;
+      m.rz = m.z + Math.cos(a) * 170;
+      m.state = 'mug';
+      COP_gun(m, false);
+      MUG.cash = randi(8, 30) * 5;
+      if (!lost(v)) {
+        PED_voice(v, 'scream');
+        if (pd < 70)
+          subtitle(
+            'Passer-by',
+            pick(['Help! He took my wallet!', 'Stop him! Thief!', 'Somebody stop him!']),
+            3,
+          );
+        v.mug = null;
+        v.state = 'cower';
+        v.cowerT = 5;
+        v.thx = m.x;
+        v.thz = m.z;
+        v.t = 0;
+      }
+      MUG.mark = makeMarker(0xff2a2a, 0.45, 1.1);
+    }
+    return;
+  }
+  // on the run: back up and running after a stumble or a flinch, gone once well clear of you
+  if (m.state !== 'mug' && m.state !== 'getup') {
+    m.state = 'mug';
+    m.t = 0;
+  }
+  if (pd > 140 || MUG.t > 45) return MUG_end();
+  if (MUG.mark) {
+    MUG.mark.position.set(m.x, (m.y || 0) + 2.2, m.z);
+    animMarker(MUG.mark, T);
+  }
+}
+// he is down: the wallet drops where he fell, with the reward on top of what was in it
+function MUG_down(m) {
+  if (MUG.ph !== 'close') {
+    const n = (MUG.cash || 60) + 100,
+      c = {
+        kind: 'cash',
+        n,
+        x: m.x + 0.6,
+        z: m.z + 0.3,
+        y: 0,
+        mesh: null,
+        ring: null,
+        away: 0,
+        temp: true,
+        life: PICK_DROP_LIFE,
+      };
+    c.y = groundAt(c.x, c.z, (m.y || 0) + 1);
+    PICK.list.push(c);
+    toast('Mugger down. Pick up the wallet.', 2200);
+  }
+  MUG_end();
+}
+function MUG_end() {
+  const m = MUG.p,
+    v = MUG.v;
+  if (m) {
+    m.mug = null;
+    m.mugRun = false;
+    COP_gun(m, false);
+    if (m.state === 'mug') {
+      m.state = 'flee';
+      m.t = 0;
+    }
+  }
+  if (v && v.mug) {
+    v.mug = null;
+    if (v.state === 'mug') {
+      v.state = 'flee';
+      v.t = 0;
+    }
+  }
+  if (MUG.mark) MS_dispose(MUG.mark);
+  MUG.mark = null;
+  MUG.p = MUG.v = null;
+  MUG.ph = '';
+}

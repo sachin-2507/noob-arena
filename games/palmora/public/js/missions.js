@@ -1669,7 +1669,11 @@ function missionNoCops() {
 }
 function startMission(m) {
   if (MS.cur) return;
+  // a mission takes over: any job in progress ends first (they share the objective line, the timer and the GPS)
   if (TAXI.on) stopTaxi();
+  if (PARA.on) stopPara();
+  if (FDJ.on) stopFDJ();
+  if (VIG.on) stopVIG();
   MS.cur = m;
   MS.i = -1;
   MS.D = {};
@@ -2437,9 +2441,10 @@ const VIG_CARS = [
   ['venturo', 'stallion', 'cab'],
   ['stallion', 'vortex', 'razor'],
 ];
-// the suspect (in their car or out of it), whom you may take down without it being a crime
-function VIG_ok(x) {
-  return VIG.on && !!x && (x === VIG.v || x === VIG.p || !!x.vigCar);
+// whom you may take down without it being a crime: the patrol job's suspect (in their car or out of it), and a
+// mugger caught in the act (fort.js MUG)
+function LAW_ok(x) {
+  return !!x && ((VIG.on && (x === VIG.v || x === VIG.p || !!x.vigCar)) || !!x.mugRun);
 }
 function toggleVIG() {
   if (VIG.on) return stopVIG(`Patrol over · ${VIG.count} taken down.`);

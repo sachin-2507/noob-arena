@@ -493,7 +493,7 @@ function onVehicleHit(a, b, rv, ram) {
   if (mine.kind === 'bike' && rv > 10) exitVehicle(true);
 }
 function onPedHit(v, p, sp) {
-  if (v !== PL.veh || VIG_ok(p)) return;
+  if (v !== PL.veh || LAW_ok(p)) return;
   if (p.cop) addWanted(2, 'Hit an officer');
   else if (policeNear(v.pos.x, v.pos.z, 80) || (sp > 10 && Math.random() < 0.35)) addWanted(1, 'Hit and run');
 }
@@ -535,7 +535,7 @@ function onExplosion(v) {
   // (bringing the police helicopter down is its own crime: see COPHELI_update)
   if (
     v.id !== 'policeheli' &&
-    !VIG_ok(v) &&
+    !LAW_ok(v) &&
     (v.driver === 'player' || d2(v.pos.x, v.pos.z, PL.x, PL.z) < 900)
   ) {
     if (policeNear(v.pos.x, v.pos.z, 100)) addWanted(1, 'Explosion');

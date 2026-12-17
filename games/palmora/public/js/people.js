@@ -2668,6 +2668,7 @@ function updatePeds(dt, fx, fz, threats) {
       !p.cop &&
       !p.gang && // (a street crew comes and goes with its corner: fort.js GANG_update)
       !p.vig && // (nor does a suspect on the run: missions.js updateVIG)
+      !p.mug && // (nor a mugger or their victim: fort.js MUG)
       (dd > 230 * 230 || ((i + pedPhase) % 8 === 0 && !TR_inView(p.x, p.z, 0.2)));
     if (gone || dd > 400 * 400) {
       removePed(i);
@@ -2770,6 +2771,15 @@ function updatePeds(dt, fx, fz, threats) {
       } else if (p.gang) {
         // one of the Dock Vipers: hanging about on their corner, or after you (fort.js)
         const o = GANG_think(p, dt);
+        tx = o.tx;
+        tz = o.tz;
+        spd = o.spd;
+        mode = o.mode;
+        faceH = o.faceH;
+        pose = o.pose;
+      } else if (p.mug && st === 'mug') {
+        // a mugging on the pavement: the mugger closing in, the hold-up, the getaway (fort.js)
+        const o = MUG_think(p, dt);
         tx = o.tx;
         tz = o.tz;
         spd = o.spd;

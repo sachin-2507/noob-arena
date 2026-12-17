@@ -917,6 +917,16 @@ function sfx(name, dist) {
       tone('triangle', 1040 * f, 940 * f, 0.4, 0.016 * fall, w + 0.02, UI_BUS.ambLP);
       break;
     }
+    case 'dolphin': {
+      // a bottlenose calling: a whistle sweeping up high and wavering, then a short train of clicks
+      const f0 = rand(5200, 7600),
+        d = rand(0.35, 0.6);
+      tone('sine', f0, f0 * rand(1.4, 1.9), d, 0.02 * fall, t, UI_BUS.ambLP);
+      tone('sine', f0 * 1.9, f0 * 1.5, d * 0.6, 0.008 * fall, t + d * 0.4, UI_BUS.ambLP);
+      for (let i = 0; i < 7; i++)
+        burst('highpass', 3600, 0.006, 0.05 * fall, t + d + 0.15 + i * 0.05, UI_BUS.ambLP);
+      break;
+    }
     case 'rope':
       // someone fast-roping: the hiss of a rope running through gloves, rising as they speed up
       burst('bandpass', 1300, 2.2, 0.06 * fall, t, UI_BUS.ambLP, 1.6, 2400);

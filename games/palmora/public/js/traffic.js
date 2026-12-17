@@ -546,6 +546,8 @@ function driveAI(v, dt, t) {
       }
     }
   }
+  // a suspect on the run goes straight through
+  if (hold && ai.flee) hold = false;
   // an ambulance on a call edges through a red light instead of waiting at it
   if (hold && ai.emerg) {
     hold = false;
@@ -581,7 +583,7 @@ function driveAI(v, dt, t) {
   // sirens behind: slow down and keep to the kerb
   let siren = false;
   for (const c of TR_SIRENS) {
-    if (!c.siren || c === v) continue;
+    if (!c.siren || c === v || ai.flee) continue;
     const dx = c.pos.x - v.pos.x,
       dz = c.pos.z - v.pos.z;
     if (dx * dx + dz * dz < 40 * 40 && dx * Math.sin(v.h) + dz * Math.cos(v.h) < 2) {
@@ -1903,6 +1905,7 @@ function updateTraffic(dt, t, fx, fz, P) {
   if (FTK.v && FTK.ph === 'go') TR_SIRENS.push(FTK.v);
   if (typeof PARA !== 'undefined' && PARA.on && PARA.car) TR_SIRENS.push(PARA.car);
   for (const c of WANTED.cops) TR_SIRENS.push(c);
+  if (typeof VIG !== 'undefined' && VIG.on && VIG.car) TR_SIRENS.push(VIG.car);
   // people on or at the edge of the road, for drivers to look out for
   TR_ROADPEDS.length = 0;
   for (const p of PEDS) if (p.state === 'cross' || onRoad(p.x, p.z)) TR_ROADPEDS.push(p);
@@ -1922,11 +1925,12 @@ function updateTraffic(dt, t, fx, fz, P) {
     const unseen = far > 60 * 60 && !TR_inView(v.pos.x, v.pos.z, 0.2);
     if (
       (ai.mode === 'traffic' &&
+        !v.vig &&
         (far > 320 * 320 || (far > 230 * 230 && !TR_inView(v.pos.x, v.pos.z, 0.2)))) ||
       (ai.mode === 'leave' && far > 200 * 200 && !ai.out) ||
       (v.dead && far > 150 * 150) ||
       (ai.mode === 'chase' && far > 360 * 360 && !ai.out) ||
-      (hopeless && (unseen || far > 160 * 160) && !ai.out)
+      (hopeless && (unseen || far > 160 * 160) && !ai.out && !v.vig)
     ) {
       v.remove();
       continue;

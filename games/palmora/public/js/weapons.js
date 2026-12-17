@@ -1024,7 +1024,7 @@ function WPN_alarm(p, hx, hz, quiet) {
       PED_voice(q, 'scream');
     }
   }
-  if (quiet) return;
+  if (quiet || VIG_ok(p) || (!p && VIG.hot)) return; // (the patrol job's suspect, and the chase's gunfire)
   if (p) WPN_crime(p.cop ? (p.dead ? 4 : 3) : p.dead ? 2 : 1, p.cop ? 'Shot an officer' : 'Shot someone');
   else if (policeNear(PL.x, PL.z, 70)) WPN_crime(1, 'Shots fired');
 }
@@ -1890,6 +1890,7 @@ function MEL_strike(K) {
     q.state = 'flee';
     q.t = 0;
   }
+  if (VIG_ok(p)) return;
   if (p.cop) WPN_crime(p.dead ? 4 : 2, p.dead ? 'Killed an officer' : 'Assaulted an officer');
   else if (p.dead) WPN_crime(3, 'Beat someone to death');
   else if (policeNear(p.x, p.z, 60)) WPN_crime(1, 'Assault');
@@ -1938,6 +1939,7 @@ function MEL_stab(p, dx, dz, l) {
     q.state = 'flee';
     q.t = 0;
   }
+  if (VIG_ok(p)) return;
   if (p.cop) WPN_crime(p.dead ? 4 : 2, p.dead ? 'Killed an officer' : 'Assaulted an officer');
   else if (p.dead && (!quiet || policeNear(p.x, p.z, 40))) WPN_crime(3, 'Stabbed someone to death');
   else if (p.dead) WIT_report(p.x, p.z, 'Murder', p);

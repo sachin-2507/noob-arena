@@ -1878,6 +1878,9 @@ function missionActions(list, dt, t) {
   // firefighter job
   if (PL.veh && PL.veh.def.fireTruck && !PL.veh.dead)
     list.push({ label: FDJ.on ? 'Stop firefighter job' : 'Start firefighter job', run: toggleFDJ, pri: 4 });
+  // police patrol job
+  if ((PL.veh && PL.veh.def.police && PL.veh.kind === 'car' && !PL.veh.dead) || (VIG.on && !PL.veh))
+    list.push({ label: VIG.on ? 'Stop patrol job' : 'Start patrol job', run: toggleVIG, pri: 4 });
 }
 
 /* ---------------- taxi job ---------------- */
@@ -2400,6 +2403,284 @@ function updateFDJ(dt, t) {
         : FDJ.n > 1
           ? 'Firefighter: a car fire is spreading. Get there!'
           : 'Firefighter: a car is on fire. Get there!',
+    );
+  }
+}
+
+/* ---------------- police patrol job ----------------
+   In a police cruiser: dispatch puts out a suspect on the run in a car. Run them down. Wreck the car, or ram
+   it and shoot it up until it gives out and they bail and run, then bring them down on foot (knocked down is
+   an arrest, and pays a bonus). Each one a little harder: faster cars, and from the fourth on they are armed
+   and shoot back. Taking the suspect down is no crime; anything else you do on the way still is. Lose them,
+   or let the clock run out, and the shift is over */
+const VIG = {
+  on: false,
+  car: null, // your cruiser
+  v: null, // the suspect's car, while they are in it
+  p: null, // the suspect, once on foot
+  level: 0,
+  count: 0,
+  tl: 0,
+  mark: null,
+  gpsT: 0,
+  stopT: 0,
+  fireT: 0,
+  hot: false, // the chase is on, close by
+  giving: false, // their car has given out: pulling up to bail
+  waitT: 0, // between calls, when there was nowhere to put the next suspect
+  escR: 160, // how far off a suspect on foot has got away
+  objKey: null,
+};
+// the cars they run in: everyday ones first, then quicker, then the fastest (and a sports bike)
+const VIG_CARS = [
+  ['breeze', 'coaster', 'venturo'],
+  ['venturo', 'stallion', 'cab'],
+  ['stallion', 'vortex', 'razor'],
+];
+// the suspect (in their car or out of it), whom you may take down without it being a crime
+function VIG_ok(x) {
+  return VIG.on && !!x && (x === VIG.v || x === VIG.p || !!x.vigCar);
+}
+function toggleVIG() {
+  if (VIG.on) return stopVIG(`Patrol over · ${VIG.count} taken down.`);
+  VIG.on = true;
+  VIG.count = 0;
+  VIG.level = 0;
+  VIG.car = PL.veh;
+  PL.veh.siren = true;
+  PL.veh.mission = true; // (your cruiser waits for you while you chase on foot)
+  newSuspect();
+  if (VIG.on) toast('Patrol started. Follow the red marker and run the suspect down.', 3200);
+}
+// the suspect goes back to being anyone (still running, if they were)
+function VIG_release() {
+  const v = VIG.v,
+    p = VIG.p;
+  if (v) {
+    v.vig = v.mission = false;
+    if (v.ai) {
+      v.ai.flee = v.ai.emerg = false;
+      v.ai.cruise = rand(10, 14);
+    }
+  }
+  if (p) p.vig = false;
+  VIG.v = VIG.p = null;
+  if (VIG.mark) MS_dispose(VIG.mark);
+  VIG.mark = null;
+}
+function stopVIG(msg) {
+  VIG.on = false;
+  VIG.hot = false;
+  VIG_release();
+  if (VIG.car) VIG.car.siren = VIG.car.mission = false;
+  VIG.car = null;
+  if (!MS.cur) {
+    WAYPOINT = null;
+    MS_obj('');
+  }
+  MS_timer(null);
+  if (msg) toast(msg, 3500);
+}
+function newSuspect() {
+  VIG_release();
+  const L = VIG.level,
+    c = VIG.car.pos;
+  let v = null;
+  for (let k = 0; k < 6 && !v; k++)
+    v = spawnTrafficCar(c.x, c.z, {
+      min: 170,
+      max: 380 + k * 40,
+      id: pick(VIG_CARS[Math.min(2, Math.floor(L / 2))]),
+      anywhere: true,
+    });
+  // nowhere to put them just now: the radio stays quiet a moment, then tries again
+  if (!v) {
+    VIG.waitT = 2;
+    MS_obj('Patrol: waiting for a call…');
+    return;
+  }
+  VIG.waitT = 0;
+  v.vig = v.mission = true;
+  v.ai.flee = false; // (they drive along like anyone until they see you coming)
+  VIG.v = v;
+  VIG.giving = false;
+  VIG.stopT = 0;
+  VIG.fireT = 1;
+  VIG.gpsT = 0;
+  VIG.objKey = null;
+  VIG.tl = 70 + L * 5 + Math.hypot(v.pos.x - c.x, v.pos.z - c.z) / 10;
+  VIG.mark = makeMarker(0xff2a2a, 0.8, 2);
+  sfx('notify');
+  subtitle(
+    'Dispatch',
+    `All units: a suspect in a ${MS_vehName(v)}, on the run. ${L >= 3 ? 'Armed: use caution.' : 'Bring them in.'}`,
+    4,
+  );
+}
+// the car has given out: they get out on the far side from you and run for it
+function VIG_bail(v) {
+  const me = playerXYZ(),
+    rx = Math.cos(v.h),
+    rz = -Math.sin(v.h),
+    sd = (me.x - v.pos.x) * rx + (me.z - v.pos.z) * rz > 0 ? -1 : 1,
+    off = (v.def.wid || 1.9) / 2 + 0.7,
+    x = v.pos.x + rx * off * sd,
+    z = v.pos.z + rz * off * sd,
+    P = makePerson(v.driverLook || randomLook()),
+    y = groundAt(x, z);
+  P.root.position.set(x, y, z);
+  PED_GROUP.add(P.root);
+  const pb = nearestPedBlock(x, z);
+  const p = {
+    P,
+    x,
+    z,
+    y,
+    vy: 0,
+    b: pb,
+    corners: TR_cornersOf(pb),
+    ci: 0,
+    h: v.h,
+    spd: 1.4,
+    state: 'flee',
+    t: 0,
+    idleT: 20,
+    vx: 0,
+    vz: 0,
+    hp: 100,
+    vig: true,
+    thx: me.x,
+    thz: me.z,
+  };
+  TR_pedInit(p);
+  PEDS.push(p);
+  if (VIG.level >= 3) COP_gun(p, true);
+  v.driver = null;
+  v.ctl.thr = 0;
+  v.ctl.brk = 1;
+  v.vig = v.mission = false;
+  v.vigCar = true; // (when it burns out and goes up, that is no crime of yours either)
+  if (v.ai) v.ai.flee = v.ai.emerg = false;
+  VIG.v = null;
+  VIG.p = p;
+  VIG.objKey = null;
+  // they are gone once 160 m clear of you (more if their car gave out further off than that)
+  VIG.escR = Math.max(160, Math.hypot(me.x - x, me.z - z) + 80);
+  subtitle('Dispatch', 'The suspect is out of the car and running!', 2.5);
+}
+// an armed suspect fires back over the shoulder as they run
+function VIG_fire(p, me, dt) {
+  if ((VIG.fireT -= dt) > 0 || !p.gun) return;
+  VIG.fireT = rand(1.1, 1.9);
+  const pd = Math.hypot(me.x - p.x, me.z - p.z);
+  if (pd > 24 || segBlock(p.x, (p.y || 0) + 1.4, p.z, me.x, me.y + 1.2, me.z) < 1) return;
+  p.gun.updateWorldMatrix(true, false);
+  COP_v.set(0, 0.084, 0.16).applyMatrix4(p.gun.matrixWorld);
+  COP_shoot(COP_v.x, COP_v.y, COP_v.z, COP_chance(pd, 0.15), 6, 'Shot by a suspect');
+}
+function updateVIG(dt, t) {
+  if (!VIG.on) return;
+  const c = VIG.car;
+  if (!c || c.dead) return stopVIG(`Your cruiser is wrecked. Patrol over · ${VIG.count} taken down.`);
+  if (PL.veh && PL.veh !== c) return stopVIG('You left your cruiser. Patrol over.');
+  if (PL.indoor) return stopVIG('Patrol over.');
+  if (!VIG.v && !VIG.p) {
+    if ((VIG.waitT -= dt) <= 0) newSuspect();
+    return;
+  }
+  const me = playerXYZ(),
+    v = VIG.v,
+    p = VIG.p;
+  let tx = 0,
+    tz = 0,
+    ty = 0,
+    done = null;
+  if (p) {
+    tx = p.x;
+    tz = p.z;
+    ty = (p.y || 0) + 2;
+    if (p.dead) done = 'dead';
+    else if (p.state === 'knocked') done = 'arrest';
+    else if (!PEDS.includes(p) || d2(p.x, p.z, me.x, me.z) > VIG.escR * VIG.escR)
+      return stopVIG(`The suspect got away. Patrol over · ${VIG.count} taken down.`);
+    else {
+      p.thx = me.x;
+      p.thz = me.z;
+      if (p.state !== 'flee') {
+        p.state = 'flee';
+        p.t = 0;
+      }
+      if (VIG.level >= 3) VIG_fire(p, me, dt);
+    }
+  } else if (v) {
+    tx = v.pos.x;
+    tz = v.pos.z;
+    ty = v.pos.y + (v.def.hgt || 1.5) + 0.8;
+    if (v.dead || !VEHICLES.includes(v)) done = 'dead';
+    else {
+      const dd = d2(v.pos.x, v.pos.z, me.x, me.z);
+      if (dd > 560 * 560) return stopVIG(`The suspect got away. Patrol over · ${VIG.count} taken down.`);
+      // seen you coming: foot down, through the lights
+      if (!v.ai.flee && !VIG.giving && dd < 75 * 75) {
+        v.ai.flee = v.ai.emerg = true;
+        v.ai.cruise = Math.min(30, 19 + VIG.level * 1.8);
+        VIG.objKey = null;
+      }
+      // given out: on fire, two tyres gone, smashed up, or boxed in and stopped with you on them. They pull up,
+      // and once it has stopped they get out and run
+      VIG.stopT = v.speed < 1.5 && dd < 30 * 30 ? VIG.stopT + dt : 0;
+      if (!VIG.giving && (v.burn > 0 || (v.flats || 0) >= 2 || v.health < 35 || VIG.stopT > 2.5)) {
+        VIG.giving = true;
+        v.ai.flee = false;
+        v.ai.cruise = 0;
+      }
+      if (VIG.giving && v.speed < 2) VIG_bail(v);
+    }
+  }
+  if (done) {
+    const alive = done === 'arrest',
+      pay = Math.round(150 + VIG.level * 90 + (alive ? 120 : 0)),
+      tip = Math.round(Math.max(0, VIG.tl) * 1.2);
+    earn(pay + tip, 'Patrol');
+    sfx('cash');
+    S.stats.jobs++;
+    VIG.count++;
+    VIG.level++;
+    bigMessage(
+      alive ? 'SUSPECT ARRESTED' : 'SUSPECT DOWN',
+      `${money(pay)}${tip ? ' + ' + money(tip) + ' for speed' : ''}`,
+      2200,
+    );
+    if (p) {
+      if (alive) p.down = Math.max(p.down || 0, 6); // cuffed on the ground a while
+      p.vig = false;
+      VIG.p = null;
+    }
+    return newSuspect();
+  }
+  VIG.hot = d2(tx, tz, me.x, me.z) < 120 * 120;
+  VIG.tl -= dt;
+  MS_timer(Math.max(0, VIG.tl));
+  if (VIG.tl <= 0) return stopVIG(`The suspect got away. Patrol over · ${VIG.count} taken down.`);
+  // the marker rides over them; the map shows where they were last seen, every couple of seconds
+  if (VIG.mark) {
+    VIG.mark.position.set(tx, ty, tz);
+    animMarker(VIG.mark, t);
+  }
+  if ((VIG.gpsT -= dt) <= 0) {
+    VIG.gpsT = 2;
+    WAYPOINT = { x: tx, z: tz };
+  }
+  const key = p ? 'foot' : v.ai.flee ? 'run' : 'find';
+  if (key !== VIG.objKey) {
+    VIG.objKey = key;
+    const nm = v ? MS_vehName(v) : '';
+    MS_obj(
+      key === 'foot'
+        ? `Patrol: the suspect is on foot${VIG.level >= 3 ? ' and armed' : ''}. Bring them down`
+        : key === 'run'
+          ? `Patrol: the ${nm} is running. Ram it, shoot it up or wreck it`
+          : `Patrol: find the ${nm} (red marker, on your map)`,
     );
   }
 }

@@ -2667,6 +2667,7 @@ function updatePeds(dt, fx, fz, threats) {
       dd > 140 * 140 &&
       !p.cop &&
       !p.gang && // (a street crew comes and goes with its corner: fort.js GANG_update)
+      !p.vig && // (nor does a suspect on the run: missions.js updateVIG)
       (dd > 230 * 230 || ((i + pedPhase) % 8 === 0 && !TR_inView(p.x, p.z, 0.2)));
     if (gone || dd > 400 * 400) {
       removePed(i);

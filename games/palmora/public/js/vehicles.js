@@ -2094,19 +2094,17 @@ function VH_hullGeo(L, W, hullH) {
   band.computeVertexNormals();
   return (GEO_CACHE[key] = { hull, band });
 }
-function buildBoat(v) {
+// a boat's fittings (its hull is cached on its own), built once per model and shared: they were rebuilt, and
+// never freed, on every spawn
+function BOAT_geo(v) {
+  const key = 'boat|' + v.id;
+  if (GEO_CACHE[key]) return GEO_CACHE[key];
   const d = v.def,
     L = d.len,
     W = d.wid,
-    ski = d.body === 'jetski';
-  const paint = new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.3, metalness: 0.2 });
-  v.paint = paint;
-  const hullH = ski ? 0.55 : 0.9;
-  const G = VH_hullGeo(L, W, hullH);
-  const hm = VH_mesh(v.vis, G.hull, VMAT.white, true);
-  hm.position.y = -0.2;
-  const band = VH_mesh(v.vis, G.band, paint, true);
-  band.position.y = -0.2;
+    ski = d.body === 'jetski',
+    hullH = ski ? 0.55 : 0.9,
+    G = { ws: null, decal: null };
   const B = VH_geo(),
     PB = VH_geo(),
     GB = VH_geo();
@@ -2118,7 +2116,6 @@ function buildBoat(v) {
     VH_box(B, 0x1b1b1d, 0.06, 0.4, 0.06, 0, top + 0.4, 0.5, -0.4, 0, 0);
     VH_box(B, 0x2a2c30, 0.72, 0.04, 0.04, 0, top + 0.58, 0.42);
     for (const sx of [-1, 1]) VH_box(B, 0x1b1b1d, 0.15, 0.04, 1.0, sx * 0.38, top + 0.0, -0.4);
-    v.seat = { x: 0, y: hullH - 0.3, z: -0.25 };
   } else {
     VH_box(B, 0xc9c3b6, W * 0.82, 0.03, L * 0.6, 0, top + 0.12, -L * 0.12);
     VH_box(B, 0xf2f2f2, 0.8, 0.62, 0.55, 0.45, top + 0.42, L * 0.1);
@@ -2159,16 +2156,47 @@ function buildBoat(v) {
     VH_quad(GB, { r: 0.05, g: 1, b: 0.25 }, 0.7, 0.7, -W * 0.47, top + 0.18, L * 0.3, 's');
     const ws = VH_geo();
     VH_box(ws, 0xffffff, W * 0.82, 0.42, 0.03, 0, top + 0.86, L * 0.15, -0.55, 0, 0);
-    VH_mesh(v.vis, VH_build(ws), VH_MAT.side);
-    v.seat = { x: 0.45, y: hullH - 0.25, z: -L * 0.05 };
-    if (d.police) VH_policeBoat(v, B, L, W, top, hullH);
+    G.ws = VH_build(ws);
+    if (d.police) G.decal = VH_policeBoat(B, L, W, top, hullH);
   }
-  VH_mesh(v.vis, VH_build(B), VH_MAT.trim, true);
-  if (PB.pos.length) VH_mesh(v.vis, VH_build(PB), paint, true);
-  if (GB.pos.length) {
-    v.navGlow = VH_mesh(v.vis, VH_build(GB), VH_MAT.glowNav);
+  G.trim = VH_build(B);
+  G.paint = PB.pos.length ? VH_build(PB) : null;
+  G.nav = GB.pos.length ? VH_build(GB) : null;
+  return (GEO_CACHE[key] = G);
+}
+function buildBoat(v) {
+  const d = v.def,
+    L = d.len,
+    W = d.wid,
+    ski = d.body === 'jetski';
+  const paint = new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.3, metalness: 0.2 });
+  v.paint = paint;
+  const hullH = ski ? 0.55 : 0.9,
+    top = hullH - 0.1;
+  const H = VH_hullGeo(L, W, hullH);
+  const hm = VH_mesh(v.vis, H.hull, VMAT.white, true);
+  hm.position.y = -0.2;
+  const band = VH_mesh(v.vis, H.band, paint, true);
+  band.position.y = -0.2;
+  const G = BOAT_geo(v);
+  if (G.ws) VH_mesh(v.vis, G.ws, VH_MAT.side);
+  VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
+  if (G.paint) VH_mesh(v.vis, G.paint, paint, true);
+  if (G.nav) {
+    v.navGlow = VH_mesh(v.vis, G.nav, VH_MAT.glowNav);
     v.navGlow.visible = false;
   }
+  if (G.decal) VH_mesh(v.vis, G.decal, VH_MAT.decal);
+  if (d.police) {
+    // the light bar's lit halves, parts of their own that flash with the siren
+    const yR = top + 2.05,
+      z1 = L * 0.17;
+    v.lightbar = [
+      part(v.vis, BOX, VMAT.red, 0.33, yR + 0.16, z1 - 0.1, 0.6, 0.12, 0.26),
+      part(v.vis, BOX, VMAT.blue, -0.33, yR + 0.16, z1 - 0.1, 0.6, 0.12, 0.26),
+    ];
+  }
+  v.seat = ski ? { x: 0, y: hullH - 0.3, z: -0.25 } : { x: 0.45, y: hullH - 0.25, z: -L * 0.05 };
   v.radius = W / 2;
   v.half = L / 2 - W / 2;
 }
@@ -2176,7 +2204,7 @@ function buildBoat(v) {
 /* the police boat, after the marine patrol boats of US harbour units: a white hull with a navy sheer band and
    POLICE in big letters down each side, a T-top over the helm (a hard roof on four steel posts) carrying the
    red and blue light bar, a radar dome and a whip aerial, and rails all round the deck */
-function VH_policeBoat(v, B, L, W, top, hullH) {
+function VH_policeBoat(B, L, W, top, hullH) {
   const STEEL = 0xc9ced4,
     z0 = -L * 0.16,
     z1 = L * 0.17,
@@ -2192,12 +2220,8 @@ function VH_policeBoat(v, B, L, W, top, hullH) {
   VH_cyl(B, 0xf1f3f5, 0.26, 0.26, 0.16, 0, yR + 0.14, z0 + 0.05, 0, 0, 0, 12);
   VH_cyl(B, 0xe2e5e8, 0.26, 0.2, 0.05, 0, yR + 0.24, z0 + 0.05, 0, 0, 0, 12);
   VH_tube(B, 0x1d1f22, 0.012, [-0.62, yR + 0.04, z0 + 0.1], [-0.7, yR + 1.5, z0 + 0.02]);
-  // the light bar's base; the lit halves are parts of their own that flash with the siren
+  // the light bar's base (the lit halves are parts of their own that flash with the siren: see buildBoat)
   VH_box(B, 0x1d1f22, 1.3, 0.06, 0.28, 0, yR + 0.08, z1 - 0.1);
-  v.lightbar = [
-    part(v.vis, BOX, VMAT.red, 0.33, yR + 0.16, z1 - 0.1, 0.6, 0.12, 0.26),
-    part(v.vis, BOX, VMAT.blue, -0.33, yR + 0.16, z1 - 0.1, 0.6, 0.12, 0.26),
-  ];
   // rails along the sides aft of the bow rails, on stanchions
   for (const sx of [-1, 1]) {
     const x = sx * W * 0.44;
@@ -2226,7 +2250,7 @@ function VH_policeBoat(v, B, L, W, top, hullH) {
       VH_UV.police,
       sx > 0 ? 0 : 1,
     );
-  VH_mesh(v.vis, VH_build(DC), VH_MAT.decal);
+  return VH_build(DC);
 }
 
 /* ---- the plane: high-wing single prop with moving control surfaces ---- */
@@ -2270,9 +2294,10 @@ function VH_panel(B, hex, pts, t, y, dih, flip) {
   VH_add(B, g, hex);
   g.dispose();
 }
-function buildPlane(v) {
-  const paint = new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.35, metalness: 0.3 });
-  v.paint = paint;
+// the plane's geometry, built once per model and shared (it was rebuilt, and never freed, on every spawn)
+function PLANE_geo(v) {
+  const key = 'plane|' + v.id;
+  if (GEO_CACHE[key]) return GEO_CACHE[key];
   const WHITE = 0xf4f4f1,
     DARK = 0x2a2c30;
   const A = VH_geo(),
@@ -2344,10 +2369,40 @@ function buildPlane(v) {
   VH_add(PB, fg, 0xffffff);
   fg.dispose();
   VH_tube(A, DARK, 0.05, [0, 1.0, 3.2], [0, 0.35, 3.2]);
-  VH_mesh(v.vis, VH_build(A), VH_MAT.trim, true);
-  VH_mesh(v.vis, VH_build(PB), paint, true);
-  VH_mesh(v.vis, VH_build(GL), VH_MAT.shield);
-  // control surfaces on hinges
+  const G = { trim: VH_build(A), paint: VH_build(PB), glass: VH_build(GL) };
+  // the control surfaces, each on its own hinge
+  const surf = (w, h, dz, hex) => {
+    const b = VH_geo();
+    VH_box(b, hex, w, h, Math.abs(dz) * 2, 0, 0, dz);
+    return VH_build(b);
+  };
+  G.ail = surf(2.6, 0.06, -0.17, WHITE);
+  G.elev = surf(3.4, 0.05, -0.17, WHITE);
+  G.rud = surf(0.09, 1.4, -0.2, 0xffffff);
+  // propeller: blades and spinner, and a blur disc that takes over at speed
+  const pb = VH_geo();
+  for (const s of [-1, 1]) VH_box(pb, 0x1c1d20, 0.14, 1.05, 0.04, 0, s * 0.58, 0, 0, s * 0.35, 0);
+  VH_ell(pb, 0xd8dce0, 0.2, 0.2, 0.32, 0, 0, 0.1);
+  G.prop = VH_build(pb);
+  G.blur = new THREE.CircleGeometry(1.15, 28);
+  // navigation lights and a tail strobe
+  const nb = VH_geo();
+  VH_quad(nb, { r: 1, g: 0.08, b: 0.05 }, 1.3, 1.3, 5.7, 2.2 + 5.7 * 0.04, 1.5, 's');
+  VH_quad(nb, { r: 0.05, g: 1, b: 0.3 }, 1.3, 1.3, -5.7, 2.2 + 5.7 * 0.04, 1.5, 's');
+  G.nav = VH_build(nb);
+  const sb = VH_geo();
+  VH_quad(sb, 1, 1.6, 1.6, 0, 3.45, -4.3, 's');
+  VH_quad(sb, 1, 1.6, 1.6, 0, 3.45, -4.3, 'b');
+  G.strobe = VH_build(sb);
+  return (GEO_CACHE[key] = G);
+}
+function buildPlane(v) {
+  const paint = new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.35, metalness: 0.3 });
+  v.paint = paint;
+  const G = PLANE_geo(v);
+  VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
+  VH_mesh(v.vis, G.paint, paint, true);
+  VH_mesh(v.vis, G.glass, VH_MAT.shield);
   const hinge = (x, y, z, geo, m) => {
     const g = new THREE.Group();
     g.position.set(x, y, z);
@@ -2355,26 +2410,15 @@ function buildPlane(v) {
     VH_mesh(g, geo, m, true);
     return g;
   };
-  const surf = (w, h, dz, hex, sx) => {
-    const b = VH_geo();
-    VH_box(b, hex, w, h, Math.abs(dz) * 2, 0, 0, dz);
-    void sx;
-    return VH_build(b);
-  };
-  v.ail = [hinge(3.5, 2.34, 0.62, surf(2.6, 0.06, -0.17, WHITE), VH_MAT.trim)];
-  v.ail.push(hinge(-3.5, 2.34, 0.62, surf(2.6, 0.06, -0.17, WHITE), VH_MAT.trim));
-  v.elev = hinge(0, 1.75, -4.12, surf(3.4, 0.05, -0.17, WHITE), VH_MAT.trim);
-  v.rud = hinge(0, 2.65, -4.45, surf(0.09, 1.4, -0.2, 0xffffff), paint);
-  // propeller: blades, spinner and a blur disc that takes over at speed
+  v.ail = [hinge(3.5, 2.34, 0.62, G.ail, VH_MAT.trim), hinge(-3.5, 2.34, 0.62, G.ail, VH_MAT.trim)];
+  v.elev = hinge(0, 1.75, -4.12, G.elev, VH_MAT.trim);
+  v.rud = hinge(0, 2.65, -4.45, G.rud, paint);
   v.prop = new THREE.Group();
   v.prop.position.set(0, 1.6, 4.25);
-  const pb = VH_geo();
-  for (const s of [-1, 1]) VH_box(pb, 0x1c1d20, 0.14, 1.05, 0.04, 0, s * 0.58, 0, 0, s * 0.35, 0);
-  VH_ell(pb, 0xd8dce0, 0.2, 0.2, 0.32, 0, 0, 0.1);
-  v.propBlades = VH_mesh(v.prop, VH_build(pb), VH_MAT.trim, true);
+  v.propBlades = VH_mesh(v.prop, G.prop, VH_MAT.trim, true);
   v.vis.add(v.prop);
   v.blur = new THREE.Mesh(
-    new THREE.CircleGeometry(1.15, 28),
+    G.blur,
     new THREE.MeshBasicMaterial({
       color: 0x1a1a1a,
       transparent: true,
@@ -2396,16 +2440,9 @@ function buildPlane(v) {
     VH_mesh(wh, VH_wheelGeo(0.3, 0.16), VH_MAT.trim, true);
     v.wheels.push(wh);
   }
-  // navigation lights and a tail strobe
-  const nb = VH_geo();
-  VH_quad(nb, { r: 1, g: 0.08, b: 0.05 }, 1.3, 1.3, 5.7, 2.2 + 5.7 * 0.04, 1.5, 's');
-  VH_quad(nb, { r: 0.05, g: 1, b: 0.3 }, 1.3, 1.3, -5.7, 2.2 + 5.7 * 0.04, 1.5, 's');
-  v.navGlow = VH_mesh(v.vis, VH_build(nb), VH_MAT.glowNav);
+  v.navGlow = VH_mesh(v.vis, G.nav, VH_MAT.glowNav);
   v.navGlow.visible = false;
-  const sb = VH_geo();
-  VH_quad(sb, 1, 1.6, 1.6, 0, 3.45, -4.3, 's');
-  VH_quad(sb, 1, 1.6, 1.6, 0, 3.45, -4.3, 'b');
-  v.strobe = VH_mesh(v.vis, VH_build(sb), VH_MAT.glowNav);
+  v.strobe = VH_mesh(v.vis, G.strobe, VH_MAT.glowNav);
   v.strobe.visible = false;
   v.seat = { x: 0, y: 1.25, z: 1.3 };
   v.radius = 1.2;
@@ -2716,6 +2753,7 @@ class Vehicle {
     VEH_GROUP.remove(this.root);
     if (this.paint) this.paint.dispose();
     if (this.rotorDisc) this.rotorDisc.material.dispose();
+    if (this.blur) this.blur.material.dispose();
     VH_dropRider(this);
     VH_undent(this);
   }
@@ -4084,6 +4122,10 @@ function updateParked(fx, fz) {
     ...Object.keys(VDEFS)
       .filter((k) => VDEFS[k].kind === 'heli')
       .map((k) => () => HELI_geo({ id: k, def: VDEFS[k] })),
+    // and the boats' fittings and the light plane's
+    ...Object.keys(VDEFS)
+      .filter((k) => VDEFS[k].kind === 'boat' || (VDEFS[k].kind === 'plane' && !VDEFS[k].jet))
+      .map((k) => () => (VDEFS[k].kind === 'boat' ? BOAT_geo : PLANE_geo)({ id: k, def: VDEFS[k] })),
   ];
   let i = 0;
   const step = () => {

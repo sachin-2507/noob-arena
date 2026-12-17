@@ -548,18 +548,16 @@ function facadePair(kind) {
     g.fillStyle = '#000';
     g.fillRect(0, 0, W, H);
     if (kind === 'shop') {
-      // lit display windows and door glass only; frames, fascia and base stay dark
-      for (let k = 0; k < 3; k++) {
-        const x = 10 + k * ((W - 20) / 3),
-          w = (W - 20) / 3 - 4;
-        const gr = g.createLinearGradient(0, 66, 0, H - 34);
-        gr.addColorStop(0, k === 1 ? '#c99a5c' : '#f3d29c');
-        gr.addColorStop(1, k === 1 ? '#6e5130' : '#a8783e');
-        g.fillStyle = gr;
-        if (k === 1) g.fillRect(x + w / 2 - 18, 76, 36, H - 92);
-      }
-      // the display windows glow with the room behind them
-      for (const [room, x, w] of shopRooms) g.drawImage(room, x, 66, w, H - 100);
+      // lit display windows and door glass only; frames, fascia and base stay dark. The windows glow with
+      // the room behind them, the door with a warm gradient
+      const x = 10 + (W - 20) / 3,
+        w = (W - 20) / 3 - 4,
+        gr = g.createLinearGradient(0, 66, 0, H - 34);
+      gr.addColorStop(0, '#c99a5c');
+      gr.addColorStop(1, '#6e5130');
+      g.fillStyle = gr;
+      g.fillRect(x + w / 2 - 18, 76, 36, H - 92);
+      for (const [room, rx, rw] of shopRooms) g.drawImage(room, rx, 66, rw, H - 100);
       return;
     }
     rects.forEach((r, i) => {

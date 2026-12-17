@@ -69,6 +69,7 @@ const UI_ICONS = {
   // a bottle with a rag in its neck, and the flame on it
   molotov:
     'M10 9.5V7h4v2.5l1.5 2.5V20a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-8zM10.5 7V5.5h3V7M12 5.5c-1.4-1-1-2.6 0-3.5.3 1 1.4 1.4 1.4 2.6M9 14h6',
+  bat: 'M3.6 20.4l1.6-1.6M4.2 17.8l2 2M6.6 18.6L17 7a2.4 2.4 0 0 1 3.4 3.4L8.8 20.8z',
   fist: 'M7 12V8a1.5 1.5 0 0 1 3 0v2.5M10 10V7a1.5 1.5 0 0 1 3 0v3.5M13 10.5V8a1.5 1.5 0 0 1 3 0v3M16 11a1.5 1.5 0 0 1 3 0v3a6.5 6.5 0 0 1-6.5 6.5h-1A5.5 5.5 0 0 1 6 15v-2.5a1.5 1.5 0 0 1 3 0',
   target: 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M12 7.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9zM12 11.6v.8',
   // looking through a scope: the round view with its cross

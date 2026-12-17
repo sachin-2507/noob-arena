@@ -515,6 +515,16 @@ function sfx(name, dist) {
       // a fist through the air
       burst('bandpass', 900, 0.12, 0.1, 0, 0, 1.2, 600);
       break;
+    case 'batswing':
+      // a heavier whoosh: the bat cutting the air
+      burst('bandpass', 520, 0.2, 0.16, 0, 0, 1.4, 380);
+      break;
+    case 'bathit':
+      // the wooden thock of the bat landing
+      burst('lowpass', 700, 0.06, 0.55 * fall);
+      tone('triangle', 240, 140, 0.08, 0.32 * fall);
+      tone('sine', 95, 55, 0.12, 0.3 * fall);
+      break;
     case 'punch':
       // a solid, dull smack
       burst('lowpass', 420, 0.07, 0.5 * fall);

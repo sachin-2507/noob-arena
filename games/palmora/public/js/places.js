@@ -3745,9 +3745,11 @@ function shopItems(t, tabKey) {
       gun: true,
       sub:
         WPN_DEFS[id].blurb +
-        (WPN_DEFS[id].thrown
-          ? ` · a box of ${WPN_DEFS[id].give}`
-          : ` · comes with ${WPN_DEFS[id].mag * 3} rounds`),
+        (WPN_DEFS[id].melee
+          ? ''
+          : WPN_DEFS[id].thrown
+            ? ` · a box of ${WPN_DEFS[id].give}`
+            : ` · comes with ${WPN_DEFS[id].mag * 3} rounds`),
     })).concat({
       key: 'armour',
       name: 'Body armour',
@@ -3759,13 +3761,15 @@ function shopItems(t, tabKey) {
           : `Plate carrier · takes most of a bullet or a blast until it is spent${S.armour > 0 ? ` · yours is at ${Math.round(S.armour)}%` : ''}`,
     });
   if (tabKey === 'ammo')
-    return WPN_owned().map((id) => ({
-      key: id,
-      name: `${WPN_DEFS[id].ammoName || WPN_DEFS[id].name + ' rounds'} ×${WPN_DEFS[id].box}`,
-      price: WPN_DEFS[id].boxPrice,
-      ammo: true,
-      sub: `You carry ${WPN_ammo(id)} of ${WPN_DEFS[id].max}`,
-    }));
+    return WPN_owned()
+      .filter((id) => !WPN_DEFS[id].melee)
+      .map((id) => ({
+        key: id,
+        name: `${WPN_DEFS[id].ammoName || WPN_DEFS[id].name + ' rounds'} ×${WPN_DEFS[id].box}`,
+        price: WPN_DEFS[id].boxPrice,
+        ammo: true,
+        sub: `You carry ${WPN_ammo(id)} of ${WPN_DEFS[id].max}`,
+      }));
   if (tabKey === 'cars' || tabKey === 'bikes')
     return SHOP_CARS.filter((id) => (VDEFS[id].kind === 'bike') === (tabKey === 'bikes')).map((id) => ({
       key: id,
@@ -4019,9 +4023,11 @@ function buySel() {
       WPN_give(id, n);
       WPN_select(id, true);
       toast(
-        d.thrown
-          ? `${n} ${d.ammoName.toLowerCase()} bought. Aim to see where one will land, then throw.`
-          : `${d.name} bought, with ${n} rounds. It is in your hand when you step outside.`,
+        d.melee
+          ? `${d.name} bought. It is in your hand when you step outside: FIRE swings it.`
+          : d.thrown
+            ? `${n} ${d.ammoName.toLowerCase()} bought. Aim to see where one will land, then throw.`
+            : `${d.name} bought, with ${n} rounds. It is in your hand when you step outside.`,
         3500,
       );
     } else {

@@ -697,6 +697,7 @@ function WPN_fire() {
   // from the hip and over a long burst
   const moving = Math.hypot(PL.vx, PL.vz) > 1;
   let sp = d.spread * (moving ? 1.8 : 1) * (WPN.raise < 0.8 ? 1.5 : 1) + WPN.bloom;
+  if (PL.veh) sp = sp * 2.2 + Math.min(0.015, PL.veh.speed * 0.0005); // one-handed out of a car window
   if (d.bloom) WPN.bloom = Math.min(d.bloom * 10, WPN.bloom + d.bloom);
   const scoped = WPN_scoped();
   if (d.scope && !scoped) sp = Math.max(sp, d.hip);
@@ -1958,7 +1959,11 @@ function WPN_crosshair(dt) {
   WPN.hitT = Math.max(0, WPN.hitT - dt);
   const t = WPN.target,
     show =
-      WPN.cur && WPN.raise > 0.5 && STATE === 'play' && (!WPN_DEFS[WPN.cur].thrown || (t && WPN_valid(t)));
+      (WPN.cur &&
+        WPN.raise > 0.5 &&
+        STATE === 'play' &&
+        (!WPN_DEFS[WPN.cur].thrown || (t && WPN_valid(t)))) ||
+      (DBY.ok && DBY.raise > 0.6);
   if (!show) {
     if (!el.hidden) el.hidden = true;
     return;
@@ -1998,9 +2003,10 @@ function updateWeapons(dt) {
     CAM.pitch += back;
     WPN.rec -= back;
   }
+  const dby = DBY_update(dt);
   const ready = WPN_ready() && WPN.cur !== null;
-  // the gun shows in your hand on foot, stays out of sight in vehicles, water and shops
-  const show = WPN.cur && PL.state === 'foot' && !PL.indoor && !PL.swim && STATE === 'play';
+  // the gun shows in your hand on foot (or out of the car window), stays out of sight in vehicles, water and shops
+  const show = (WPN.cur && PL.state === 'foot' && !PL.indoor && !PL.swim && STATE === 'play') || dby;
   const m = WPN_hold(WPN.cur);
   // a grenade: out of the hand once thrown, the next one taken from the belt after
   const thrown = !!WPN.cur && !!WPN_DEFS[WPN.cur].thrown;
@@ -2042,7 +2048,7 @@ function updateWeapons(dt) {
   WPN.zoom = damp(WPN.zoom, !ready ? 0 : aim ? 1 : want ? 0.4 : 0, 7, dt);
   if (!ready) {
     WPN.target = null;
-    WPN.reloadT = 0;
+    if (!DBY.ok) WPN.reloadT = 0; // (a drive-by reloads in the car)
     $('touch').classList.toggle('armed', false);
     NADE_arc(false);
     return;
@@ -2342,4 +2348,143 @@ function WPN_scopeTick() {
   document.body.classList.toggle('scoped', on);
   if (WPN.mesh) WPN.mesh.visible = !on;
   if (on) sfx('draw');
+}
+
+/* ---------------- drive-by: a pistol or an SMG out of the car window ----------------
+   At the wheel of a car or on a bike, with a pistol or an SMG (and rounds for it), hold left click (SHOOT on a
+   phone) and you lean out with it: out of the window on the side you are looking, the other hand on the wheel,
+   firing where the crosshair is (on a phone, at whoever is that way). Never straight back over your shoulder,
+   and one-handed from a moving car the shots go wider. The camera holds where you look while the gun is out */
+const DBY = { raise: 0, hold: 0, ok: false, told: false };
+const DBY_GUNS = ['smg', 'pistol'],
+  DBY_P = new V3(),
+  DBY_D = new V3();
+// where the shooter's chest is, in the world
+function DBY_seat(v, out) {
+  v.vis.updateWorldMatrix(true, false);
+  return out.set(v.seat.x, v.seat.y + 0.95, v.seat.z).applyMatrix4(v.vis.matrixWorld);
+}
+// the view is not pointed back past the shoulders
+function DBY_aimOk(v) {
+  camera.getWorldDirection(DBY_D);
+  return Math.abs(wrapA(Math.atan2(DBY_D.x, DBY_D.z) - v.h)) < 2.05;
+}
+// on a phone or a pad: whoever is nearest the middle of the view that way, within reach and in sight
+function DBY_pick(P) {
+  let best = null,
+    bs = 1e9;
+  for (const p of PEDS) {
+    if (p.gone || p.dead || p.state === 'knocked') continue;
+    const dx = p.x - P.x,
+      dz = p.z - P.z,
+      dd = Math.hypot(dx, dz);
+    if (dd < 2 || dd > 40 || Math.abs(p.y - (P.y - 1.4)) > 6) continue;
+    const da = Math.abs(wrapA(Math.atan2(dx, dz) - CAM.yaw));
+    if (da > 0.6) continue;
+    const s = da * 40 + dd + (p.cop && WANTED.level ? -6 : 0);
+    if (s >= bs || segBlock(P.x, P.y, P.z, p.x, p.y + 1.25, p.z) < 1) continue;
+    best = p;
+    bs = s;
+  }
+  return best;
+}
+function DBY_update(dt) {
+  const v = PL.veh;
+  const can =
+    STATE === 'play' &&
+    !!v &&
+    (v.kind === 'car' || v.kind === 'bike') &&
+    !v.def.tank &&
+    !v.dead &&
+    PL.seatT >= 1 &&
+    !PL.indoor;
+  let gun = null;
+  if (can)
+    gun =
+      WPN.cur && DBY_GUNS.includes(WPN.cur) && WPN_ammo(WPN.cur) > 0
+        ? WPN.cur
+        : DBY_GUNS.find((id) => S.guns.includes(id) && WPN_ammo(id) > 0) || null;
+  DBY.ok = !!gun;
+  $('touch').classList.toggle('dbygun', DBY.ok);
+  if (!DBY.ok) {
+    DBY.hold = DBY.raise = 0;
+    return false;
+  }
+  if (!DBY.told && SET.help) {
+    DBY.told = true;
+    toast(
+      MOBILE
+        ? 'Drive-by: hold SHOOT to lean out of the window and fire. Drag to look round.'
+        : 'Drive-by: hold left click to lean out of the window and fire; look round with the mouse.',
+      5000,
+    );
+  }
+  const fire = (WPN.trig || !!touchHeld.dby) && !IN.blocked,
+    aimOk = DBY_aimOk(v);
+  if (fire && WPN.cur !== gun) WPN_select(gun, true);
+  DBY.hold = fire && aimOk ? 1.4 : Math.max(0, DBY.hold - dt * (aimOk ? 1 : 4));
+  DBY.raise = damp(DBY.raise, DBY.hold > 0 ? 1 : 0, DBY.hold > 0 ? 9 : 5, dt);
+  if (WPN.cur !== gun) return DBY.raise > 0.3;
+  const d = WPN_DEFS[gun];
+  if (WPN.reloadT > 0) {
+    WPN.reloadT -= dt;
+    if (WPN.reloadT <= 0) {
+      WPN.mag[gun] = Math.min(d.mag, WPN_ammo(gun));
+      WPN_hud(true);
+    }
+  } else if (fire && aimOk && WPN.cool <= 0 && DBY.raise > 0.75) {
+    // the shot is worked out from where you sit (the rest of the game keeps where you got in)
+    const ox = PL.x,
+      oy = PL.y,
+      oz = PL.z;
+    DBY_seat(v, DBY_P);
+    PL.x = DBY_P.x;
+    PL.y = DBY_P.y - 1.4;
+    PL.z = DBY_P.z;
+    WPN.target = IN.mode !== 'kb' ? DBY_pick(DBY_P) : null;
+    WPN_fire();
+    PL.x = ox;
+    PL.y = oy;
+    PL.z = oz;
+    if (WPN.trig && IN.mode === 'kb' && !d.auto) WPN.cool = Math.max(WPN.cool, d.rate * 1.4);
+  }
+  WPN_hud(false);
+  return DBY.raise > 0.3;
+}
+// the pose (player.js, after the driving one): the gun hand out along the aim, the other left on the wheel
+function DBY_pose(P) {
+  const m = WPN.mesh;
+  if (!m || !DBY.ok || DBY.raise < 0.02 || !DBY_GUNS.includes(WPN.cur)) return;
+  const I = WPN_IK,
+    sp = P.spine,
+    r = DBY.raise;
+  if (m.parent !== sp) sp.add(m);
+  P.root.updateMatrixWorld(true);
+  sp.getWorldQuaternion(I.q2).invert();
+  camera.getWorldDirection(I.D);
+  I.D.applyQuaternion(I.q2);
+  // out of the window on the side it is aimed (+x is the body's left: the right shoulder is on -x)
+  const left = I.D.x > 0.2,
+    arm = left ? P.armL : P.armR,
+    sx = arm.g.position.x,
+    sy = arm.g.position.y;
+  I.Dl.set(0, -0.5, 0.86).normalize();
+  I.Gl.set(sx * 0.8, sy - 0.42, 0.22);
+  I.G.set(sx * 1.1, sy + 0.02, 0.06).addScaledVector(I.D, 0.5);
+  I.D.lerp(I.Dl, 1 - r).normalize();
+  I.G.lerp(I.Gl, 1 - r);
+  const k = WPN.kick;
+  if (k > 0) {
+    I.G.addScaledVector(I.D, -k * 0.05);
+    I.D.y += k * 0.16;
+    I.D.normalize();
+  }
+  I.Z.copy(I.D);
+  I.X.set(0, 1, 0).cross(I.Z).normalize();
+  I.Y.crossVectors(I.Z, I.X);
+  I.m.makeBasis(I.X, I.Y, I.Z);
+  m.quaternion.setFromRotationMatrix(I.m);
+  m.position.copy(I.G);
+  I.pole.set(left ? 0.45 : -0.45, -1, -0.35);
+  WPN_reach(arm, I.G, I.pole, r);
 }

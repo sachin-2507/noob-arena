@@ -1621,6 +1621,14 @@ body.UI_down #prompt {
 #touch:not(.armed) .tb.gun {
   display: none !important;
 }
+/* drive-by: shown at the wheel when you have a pistol or an SMG */
+#touch:not(.dbygun) .tb.dby {
+  display: none !important;
+}
+.tb.dby {
+  border-color: rgba(255, 120, 100, 0.85);
+  background: rgba(110, 22, 12, 0.5);
+}
 /* the sniper's scope: a tap to look through it, another to lower it (phones have no right mouse button) */
 #touch:not(.scopegun) .tb.scope {
   display: none !important;

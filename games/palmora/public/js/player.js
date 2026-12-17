@@ -571,6 +571,7 @@ function driveControls(dt, t) {
     v.kind === 'bike' || (v.kind === 'boat' && v.def.body === 'jetski') ? 'ride' : 'drive',
     0,
   );
+  if (typeof DBY_pose === 'function') DBY_pose(PL.P); // a drive-by: the gun out of the window
   // sliding in from the door: an arc from where we stood into the seat
   if (PL.seatT < 1) {
     PL.seatT = Math.min(1, PL.seatT + dt / 0.38);
@@ -1123,7 +1124,9 @@ function PLR_setNear(n) {
 function updateCamera(dt) {
   const v = PL.veh;
   const dead = STATE === 'dead';
-  const looking = performance.now() - IN.lastLook < 1500;
+  // (the view holds where you look while a drive-by gun is out of the window)
+  const looking =
+    performance.now() - IN.lastLook < 1500 || (v && typeof DBY !== 'undefined' && DBY.ok && DBY.raise > 0.3);
   if (dead) {
     // knocked out: drift up and round slowly
     CAM.yaw += dt * 0.12;

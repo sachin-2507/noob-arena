@@ -490,7 +490,29 @@ function onPedHit(v, p, sp) {
   if (p.cop) addWanted(2, 'Hit an officer');
   else if (policeNear(v.pos.x, v.pos.z, 80) || (sp > 10 && Math.random() < 0.35)) addWanted(1, 'Hit and run');
 }
+/* the jet's ejection seat: the canopy goes and the seat's rocket fires you up and clear of the tail, and the
+   parachute opens by itself a second later. Shot down in the air you live; flown into the ground you do not */
+function PLR_eject(v) {
+  exitVehicle(false);
+  PL.x = v.pos.x;
+  PL.z = v.pos.z;
+  PL.y = v.pos.y + 2.5;
+  PL.vx = v.vel.x * 0.3;
+  PL.vz = v.vel.z * 0.3;
+  PL.vy = 20;
+  PL.fallStart = PL.y;
+  PL.exitT = 1;
+  PL.ejectT = 1.1;
+  sfx('rocket');
+  for (let i = 0; i < 8; i++)
+    emit('smoke', v.pos.x, v.pos.y + 2.2, v.pos.z, rand(-1, 1), rand(1, 5), rand(-1, 1), 1);
+  toast('Ejected! Your parachute opens by itself.', 2600);
+}
 function onExplosion(v) {
+  if (v === PL.veh && v.def.jet && !v.ground && !v.crash) {
+    PLR_eject(v);
+    return;
+  }
   if (v === PL.veh) {
     exitVehicle(true);
     hurt(200, 'Explosion');
@@ -585,6 +607,11 @@ function driveControls(dt, t) {
     R.rotation.y = PLR_seatRot * (1 - k);
   }
   S.stats[v.kind === 'plane' || v.kind === 'heli' ? 'flown' : 'driven'] += v.speed * dt;
+  // the fighter has an ejection seat: out at any height (the seat takes you high enough for the chute)
+  if (IN.pressed.enter && v.def.jet && !v.ground && PL.seatT >= 1) {
+    PLR_eject(v);
+    return;
+  }
   const canExit =
     v.kind === 'plane' || v.kind === 'heli' ? v.ground || v.pos.y - groundAt(v.pos.x, v.pos.z) > 25 : true;
   if (IN.pressed.enter && canExit && PL.seatT >= 1) {
@@ -831,6 +858,15 @@ function footUpdate(dt, t) {
   }
   // free fall and the parachute
   const high = PL.y - g0;
+  // after an ejection the chute opens by itself
+  if (PL.ejectT > 0 && (PL.ejectT -= dt) <= 0 && !PL.ground && !water && !PL.para && high > 3) {
+    PL.para = true;
+    PL.freefall = false;
+    PL.paraT = 0;
+    PL.foldT = 0;
+    canopy.visible = true;
+    sfx('door');
+  }
   if (!PL.ground && !water && !PL.para) {
     if (!PL.freefall && high > 7 && PL.vy < -7) {
       PL.freefall = true;
@@ -1153,7 +1189,9 @@ function updateCamera(dt) {
     if (v) {
       const big =
         v.kind === 'plane'
-          ? 15
+          ? v.def.jet
+            ? 21
+            : 15
           : v.kind === 'heli'
             ? 14
             : v.kind === 'boat'

@@ -637,6 +637,7 @@ function TANK_rocket(P, D, sp0, v, base, lock) {
   s.trail = 0;
   s.v = v;
   s.lock = lock || null; // an aircraft its seeker has locked on to (the launcher's), steered for in flight
+  s.top = s.life = s.turn = 0; // a missile's own speed, flight time and turn rate (the jet's set them)
   s.ai = !!v && v.driver === 'ai'; // the army's: what it blows up is not your crime
   s.p.copy(P);
   s.vel.copy(D).multiplyScalar(sp0);
@@ -652,7 +653,7 @@ function TANK_shells(dt) {
     if (rocket) {
       // the motor burns for a second and a half, pushing it up to speed; a trail of smoke behind
       const sp0 = s.vel.length();
-      if (s.t < 1.5) s.vel.multiplyScalar(Math.min(HELI_RK_TOP, sp0 + 240 * dt) / sp0);
+      if (s.t < 1.5) s.vel.multiplyScalar(Math.min(s.top || HELI_RK_TOP, sp0 + 240 * dt) / sp0);
       s.vel.y -= 1.5 * dt;
       // the seeker: turns it (gently, so a hard-turning helicopter can still slip it) for where the aircraft
       // will be when it gets there
@@ -666,7 +667,7 @@ function TANK_shells(dt) {
         TANK_D.copy(s.vel).divideScalar(sp);
         const ang = TANK_D.angleTo(TANK_V2);
         if (ang > 1e-4) {
-          const k = Math.min(1, (1.1 * dt) / ang);
+          const k = Math.min(1, ((s.turn || 1.1) * dt) / ang);
           s.vel.copy(TANK_D.lerp(TANK_V2, k).normalize().multiplyScalar(sp));
         }
       }
@@ -710,7 +711,7 @@ function TANK_shells(dt) {
         }
       }
     const water = isWater(s.p.x, s.p.z) && s.p.y + TANK_D.y * step < WATER_Y;
-    if (H.kind || water || s.t > (rocket ? 4 : 2.6)) {
+    if (H.kind || water || s.t > (rocket ? s.life || 4 : 2.6)) {
       s.on = false;
       s.m.visible = false;
       if (water && !H.kind) {
@@ -820,12 +821,20 @@ function TANK_hud(v) {
   const el = $('UI_wpn');
   const on = !!v && !v.dead;
   $('touch').classList.toggle('ordnance', on);
+  $('touch').classList.toggle('jet', on && !!v.def.jet);
   if (!el) return;
   if (!on) {
     if (TANK_hudKey) {
       TANK_hudKey = '';
       WPN_hud(true);
+      const box = $('UI_lock');
+      if (box) box.hidden = true;
     }
+    return;
+  }
+  if (v.def.jet) {
+    JET_hud(v);
+    TANK_pipper(v, 1000);
     return;
   }
   const heli = v.kind === 'heli',
@@ -841,11 +850,16 @@ function TANK_hud(v) {
       ? `<span class="nm">Rockets</span><span class="am"><b>${ready ? R.n : left.toFixed(1) + ' s'}</b></span>`
       : `<span class="nm">Main gun</span><span class="am"><b>${ready ? 'READY' : left.toFixed(1) + ' s'}</b></span>`;
   }
+  TANK_pipper(v, 500);
+}
+// the crosshair where the weapon's line meets something (the jet's pipper, the gun's or the rockets' aim point)
+function TANK_pipper(v, range) {
   const xh = $('UI_xh');
   if (!xh) return;
-  if (heli) HELI_aimLine(v, TANK_V, TANK_D);
+  if (v.def.jet) JET_gunLine(v, TANK_V, TANK_D);
+  else if (v.kind === 'heli') HELI_aimLine(v, TANK_V, TANK_D);
   else TANK_muzzle(v, TANK_V, TANK_D);
-  WPN_cast(TANK_V, TANK_D, 0, 500);
+  WPN_cast(TANK_V, TANK_D, 0, range);
   TANK_V.set(WPN_HIT.x, WPN_HIT.y, WPN_HIT.z).project(camera);
   if (TANK_V.z >= 1) {
     xh.hidden = true;
@@ -858,8 +872,12 @@ function TANK_hud(v) {
 function TANK_update(dt) {
   TANK_shells(dt);
   const pv = PL.veh,
-    v = pv && STATE === 'play' && (pv.def.tank || (pv.def.army && pv.kind === 'heli')) ? pv : null;
+    v =
+      pv && STATE === 'play' && (pv.def.tank || pv.def.jet || (pv.def.army && pv.kind === 'heli'))
+        ? pv
+        : null;
   if (v && v.kind === 'heli') HELI_tick(v, dt);
+  else if (v && v.def.jet) JET_weapons(v, dt);
   TANK_hud(v);
 }
 
@@ -1125,4 +1143,394 @@ function buildTruck(v) {
   v.seat = { x: 0.5, y: 1.22, z: 1.0 };
   v.radius = 1.25;
   v.half = 2.25;
+}
+
+/* ---------------- the fighter jet: Fort Palmora's, at the west end of the cross road ----------------
+   A single-engine multi-role fighter after the real type's proportions (not any one aircraft): about 15 m long
+   and 9.5 m across the wingtip missiles, a slim fuselage with a pointed radome, a bubble canopy well forward,
+   round intakes either side of the cockpit, a trapezoid wing swept on its leading edge with strakes running
+   forward to the canopy, all-moving tailplanes, one tall fin, two small ventral fins and a single nozzle (with
+   the afterburner's flame at full power). Two missiles on the wingtip rails, two more under the wings, a fuel
+   tank on the centreline and a tricycle undercarriage. Matte two-tone grey, as air-superiority jets are */
+const JET_Y = 1.85; // the fuselage's axis above the ground, wheels down
+function JET_build() {
+  if (TANK_GEO.jet) return TANK_GEO.jet;
+  const PB = VH_geo(),
+    A = VH_geo(),
+    GL = VH_geo(),
+    H = Math.PI / 2;
+  const LIGHT = 0xffffff, // the paint as it is
+    MID = 0xc9cdd1, // a darker grey on the top panels
+    DARK = 0x9ea4aa, // the radome and anti-glare panel
+    METAL = 0x3a3c40,
+    TYRE = 0x18191b,
+    STRUT = 0xa7abb0,
+    MSL = 0xe9e9e3;
+  // the fuselage, flattened a little top to bottom, and the darker radome over its front
+  const FUS = [
+    [0.5, -6.9],
+    [0.62, -6.4],
+    [0.74, -5.4],
+    [0.8, -3.5],
+    [0.82, -1],
+    [0.8, 1.5],
+    [0.74, 3],
+    [0.64, 4.2],
+    [0.5, 5.2],
+    [0.34, 6.1],
+    [0.18, 6.8],
+    [0.05, 7.3],
+    [0.001, 7.42],
+  ];
+  const fus = VH_lathe(FUS, 1, 18).scale(1, 0.88, 1).translate(0, JET_Y, 0);
+  VH_smooth(fus, 0.8);
+  VH_add(PB, fus, LIGHT);
+  fus.dispose();
+  const rad = VH_lathe(FUS.slice(9), 1.01, 18).scale(1, 0.88, 1).translate(0, JET_Y, 0);
+  VH_add(PB, rad, DARK);
+  rad.dispose();
+  // the spine behind the canopy, with the fairing that runs into it
+  VH_box(PB, MID, 0.56, 0.3, 4.6, 0, JET_Y + 0.68, -1.2);
+  VH_ell(PB, MID, 0.4, 0.34, 1.5, 0, JET_Y + 0.6, 1.35);
+  // the canopy: a bubble well forward, the cockpit tub and the ejection seat's headrest under it
+  const can = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2)
+    .scale(0.5, 0.62, 1.75)
+    .translate(0, JET_Y + 0.5, 3.25);
+  VH_add(GL, can, LIGHT);
+  can.dispose();
+  VH_box(A, 0x1b1c1e, 0.74, 0.2, 2.6, 0, JET_Y + 0.52, 3.2);
+  VH_box(A, 0x2a2b2e, 0.36, 0.5, 0.2, 0, JET_Y + 0.82, 2.35);
+  VH_box(PB, DARK, 0.62, 0.04, 1.1, 0, JET_Y + 0.62, 5.0, -0.18); // the anti-glare panel ahead of it
+  // the intake under the cockpit, a rounded box with its lower lip thrust forward and a dark mouth, standing off
+  // the belly on a splitter plate; it runs back into the fuselage under the wing
+  VH_box(PB, LIGHT, 1.08, 0.6, 4.6, 0, JET_Y - 0.78, 1.15);
+  VH_ell(PB, LIGHT, 0.54, 0.3, 1.2, 0, JET_Y - 0.78, -1.1);
+  VH_box(A, 0x0d0e10, 0.9, 0.44, 0.05, 0, JET_Y - 0.79, 3.47);
+  VH_box(PB, LIGHT, 1.08, 0.07, 0.42, 0, JET_Y - 1.045, 3.62);
+  VH_box(A, 0x2a2b2e, 0.6, 0.06, 2.2, 0, JET_Y - 0.47, 2.2);
+  // the wing (a little anhedral), the strakes forward to the canopy, the tailplanes; low-visibility roundels
+  for (const f of [false, true]) {
+    const sx = f ? -1 : 1;
+    VH_panel(
+      PB,
+      LIGHT,
+      [
+        [0.75, 1.4],
+        [4.75, -1.55],
+        [4.75, -2.55],
+        [0.75, -3.3],
+      ],
+      0.12,
+      JET_Y - 0.12,
+      -0.03,
+      f,
+    );
+    VH_panel(
+      PB,
+      MID,
+      [
+        [0.5, 4.3],
+        [1.05, 1.2],
+        [0.5, 1.2],
+      ],
+      0.07,
+      JET_Y - 0.05,
+      0,
+      f,
+    );
+    VH_panel(
+      PB,
+      LIGHT,
+      [
+        [0.55, -5.0],
+        [3.1, -6.7],
+        [3.1, -7.3],
+        [0.55, -7.15],
+      ],
+      0.08,
+      JET_Y - 0.2,
+      -0.08,
+      f,
+    );
+    VH_cyl(PB, DARK, 0.42, 0.42, 0.012, sx * 3.0, JET_Y - 0.06 - 3 * 0.03, -1.4, 0, 0, 0, 16);
+    // the ventral fins, canted out
+    VH_box(PB, MID, 0.06, 0.62, 1.3, sx * 0.48, JET_Y - 0.78, -5.1, 0, 0, sx * 0.4);
+    // the wingtip rail and its missile; a pylon under the wing and another
+    const tx = sx * 4.86,
+      ty = JET_Y - 0.12 - 4.75 * 0.03;
+    VH_box(A, 0x6b7076, 0.08, 0.1, 2.2, tx - sx * 0.04, ty, -1.75);
+    const msl = (x, y, z) => {
+      VH_cyl(A, MSL, 0.064, 0.064, 2.85, x, y, z, H, 0, 0, 8);
+      VH_cyl(A, 0x5a5f64, 0.004, 0.064, 0.32, x, y, z + 1.58, H, 0, 0, 8);
+      VH_box(A, 0xb9bcbf, 0.32, 0.012, 0.22, x, y, z - 1.25);
+      VH_box(A, 0xb9bcbf, 0.012, 0.32, 0.22, x, y, z - 1.25);
+      VH_box(A, 0xb9bcbf, 0.2, 0.012, 0.14, x, y, z + 0.9);
+      VH_box(A, 0xb9bcbf, 0.012, 0.2, 0.14, x, y, z + 0.9);
+    };
+    msl(tx + sx * 0.06, ty, -1.65);
+    VH_box(A, 0x6b7076, 0.08, 0.26, 1.5, sx * 3.0, JET_Y - 0.36 - 3 * 0.03, -1.4);
+    msl(sx * 3.0, JET_Y - 0.56 - 3 * 0.03, -1.3);
+    // the main gear: leg, drag brace, wheel and door
+    VH_tube(A, STRUT, 0.07, [sx * 0.85, JET_Y - 0.55, -0.9], [sx * 1.3, 0.42, -0.95]);
+    VH_tube(A, STRUT, 0.035, [sx * 0.7, JET_Y - 0.6, -1.7], [sx * 1.22, 0.7, -0.95]);
+    VH_box(PB, MID, 0.04, 0.85, 1.3, sx * 1.05, 0.95, -0.95, 0, 0, sx * 0.25);
+  }
+  // the fin, its dark cap and the rudder line
+  const fin = new THREE.Shape(
+    [
+      [-3.9, 0],
+      [-6.95, 0],
+      [-7.3, 2.75],
+      [-6.45, 2.75],
+    ].map((p) => new THREE.Vector2(p[0], p[1])),
+  );
+  const fg = new THREE.ExtrudeGeometry(fin, { depth: 0.12, bevelEnabled: false });
+  fg.rotateY(-H).translate(0.06, JET_Y + 0.55, 0);
+  fg.computeVertexNormals();
+  VH_add(PB, fg, LIGHT);
+  fg.dispose();
+  VH_box(A, 0x2a2c30, 0.13, 0.2, 0.9, 0, JET_Y + 3.35, -6.95);
+  VH_box(PB, DARK, 0.135, 2.2, 0.03, 0, JET_Y + 1.8, -6.6, -0.12);
+  // the nozzle: its outer petals and the dark inside
+  VH_cyl(A, METAL, 0.56, 0.47, 1.1, 0, JET_Y, -7.35, H, 0, 0, 16);
+  VH_cyl(A, 0x0b0b0c, 0.42, 0.42, 0.06, 0, JET_Y, -7.88, H, 0, 0, 16);
+  // the centreline tank on its pylon; the pitot probe on the nose; the nose gear
+  VH_ell(PB, MID, 0.34, 0.34, 2.2, 0, JET_Y - 1.36, -1.3);
+  VH_box(PB, MID, 0.08, 0.3, 1.2, 0, JET_Y - 1.1, -1.3);
+  VH_tube(A, STRUT, 0.02, [0, JET_Y, 7.38], [0, JET_Y, 8.0]);
+  VH_tube(A, STRUT, 0.06, [0, JET_Y - 0.55, 4.55], [0, 0.32, 4.72]);
+  VH_box(PB, MID, 0.04, 0.5, 0.8, 0.22, 1.1, 4.4);
+  // the wheels (baked: they do not turn with the jet parked, and it rolls fast enough not to show)
+  const wheel = (r, w, x, y, z) => {
+    VH_cyl(A, TYRE, r, r, w, x, y, z, 0, 0, H, 16);
+    VH_cyl(A, 0x8d9196, r * 0.6, r * 0.6, w + 0.02, x, y, z, 0, 0, H, 12);
+  };
+  wheel(0.3, 0.18, 0, 0.3, 4.72);
+  for (const sx of [-1, 1]) wheel(0.42, 0.24, sx * 1.33, 0.42, -0.95);
+  // the afterburner: a pale blue-white core in a long orange flame, only at full power
+  const flame = new THREE.ConeGeometry(0.4, 2.6, 14, 1, true).rotateX(-H).translate(0, 0, -1.3);
+  const core = new THREE.ConeGeometry(0.26, 1.1, 12, 1, true).rotateX(-H).translate(0, 0, -0.55);
+  TANK_GEO.jet = { paint: VH_build(PB), trim: VH_build(A), glass: VH_build(GL), flame, core };
+  return TANK_GEO.jet;
+}
+// the plume a soft orange (blended normally: added on a bright sky it went to a white spike), the core hot
+const JET_FLAME = new THREE.MeshBasicMaterial({
+  color: 0xff8a36,
+  transparent: true,
+  opacity: 0.42,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+});
+const JET_CORE = new THREE.MeshBasicMaterial({
+  color: 0xffd9a0,
+  transparent: true,
+  opacity: 0.75,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+});
+function buildJet(v) {
+  const G = JET_build();
+  const paint = new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.65, metalness: 0.2 });
+  v.paint = paint;
+  VH_mesh(v.vis, G.paint, paint, true);
+  VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
+  VH_mesh(v.vis, G.glass, VH_MAT.shield);
+  v.ab = new THREE.Mesh(G.flame, JET_FLAME);
+  v.ab.add(new THREE.Mesh(G.core, JET_CORE));
+  v.ab.position.set(0, JET_Y, -7.9);
+  v.ab.visible = false;
+  v.vis.add(v.ab);
+  // navigation lights: red on the left (+x) strake, green on the right; a strobe on the fin
+  const nb = VH_geo();
+  VH_quad(nb, { r: 1, g: 0.08, b: 0.05 }, 1.1, 1.1, 1.06, JET_Y - 0.02, 1.4, 's');
+  VH_quad(nb, { r: 0.05, g: 1, b: 0.3 }, 1.1, 1.1, -1.06, JET_Y - 0.02, 1.4, 's');
+  v.navGlow = VH_mesh(v.vis, VH_build(nb), VH_MAT.glowNav);
+  v.navGlow.visible = false;
+  const sb = VH_geo();
+  VH_quad(sb, 1, 1.4, 1.4, 0, JET_Y + 3.5, -7.0, 's');
+  VH_quad(sb, 1, 1.4, 1.4, 0, JET_Y + 3.5, -7.0, 'b');
+  v.strobe = VH_mesh(v.vis, VH_build(sb), VH_MAT.glowNav);
+  v.strobe.visible = false;
+  v.seat = { x: 0, y: JET_Y - 0.15, z: 2.9 };
+  v.radius = 2;
+  v.half = 6;
+  v.gearH = 0;
+}
+// the afterburner lights at full power, flickering and stretching out as the throttle goes to the stop
+function JET_tick(v, dt) {
+  const on = !v.dead && (v.thr || 0) > 0.88;
+  v.ab.visible = on;
+  if (on) {
+    const k = 0.85 + Math.random() * 0.3;
+    v.ab.scale.set(k, k, 0.7 + ((v.thr - 0.88) / 0.12) * 0.5 * k);
+  }
+}
+
+/* ---- the jet's weapons: a rotary cannon in the left wing root, fired along the nose (fly the pipper onto the
+   target), and four missiles off the rails. A missile's seeker hunts an aircraft in a narrow cone ahead: hold it
+   there a moment and it locks (a box round it and a steady tone), and the missile then flies for it. With no
+   lock it flies straight, for a ground target. 400 rounds, re-armed a few seconds after the last; the missiles
+   likewise ---- */
+const JET_GUN = { dmg: 70, vdmg: 24 },
+  JET_RNDS = 400,
+  JET_MSL = 4;
+let JET_hint = false;
+function JET_arm(v) {
+  if (!v.jw)
+    v.jw = {
+      rnd: JET_RNDS,
+      msl: JET_MSL,
+      cool: 0,
+      mcool: 0,
+      gunRe: 0,
+      mslRe: 0,
+      lock: null,
+      seek: null,
+      seekT: 0,
+      snd: 0,
+      beep: 0,
+    };
+  return v.jw;
+}
+// the gun's line: out of the left wing root, boresighted along the nose
+function JET_gunLine(v, P, D) {
+  v.vis.updateWorldMatrix(true, false);
+  TANK_M.copy(v.vis.matrixWorld);
+  P.set(0.9, JET_Y + 0.15, 3.2).applyMatrix4(TANK_M);
+  D.set(0, 0, 1).transformDirection(TANK_M);
+}
+// the seeker: the aircraft nearest the nose within a narrow cone and its range
+function JET_seek(v) {
+  JET_gunLine(v, TANK_V, TANK_D);
+  let best = null,
+    ba = 0.3;
+  for (const o of VEHICLES) {
+    if (o === v || o.dead || o.ground || (o.kind !== 'heli' && o.kind !== 'plane')) continue;
+    TANK_V2.set(o.pos.x, o.pos.y + 1.5, o.pos.z).sub(TANK_V);
+    const dist = TANK_V2.length(),
+      a = TANK_D.angleTo(TANK_V2);
+    if (dist < 1100 && a < ba) ((ba = a), (best = o));
+  }
+  return best;
+}
+function JET_weapons(v, dt) {
+  const W = JET_arm(v);
+  W.cool -= dt;
+  W.mcool -= dt;
+  if (W.gunRe > 0 && (W.gunRe -= dt) <= 0) ((W.rnd = JET_RNDS), sfx('reload'));
+  if (W.mslRe > 0 && (W.mslRe -= dt) <= 0) ((W.msl = JET_MSL), sfx('reload'));
+  if (!JET_hint) {
+    JET_hint = true;
+    toast(
+      MOBILE
+        ? 'Fighter jet: FIRE shoots the cannon, MISSILE launches one. Hold an aircraft ahead to lock on.'
+        : 'Fighter jet: left click shoots the cannon, right click launches a missile. Hold an aircraft ahead to lock on.',
+      6500,
+    );
+  }
+  // the seeker: a moment on the same aircraft to lock; it drops the lock when the target leaves the cone
+  const air = !v.ground && !v.dead;
+  const s = air && W.msl > 0 ? JET_seek(v) : null;
+  if (s !== W.seek) ((W.seek = s), (W.seekT = 0), (W.lock = null));
+  else if (s && !W.lock && (W.seekT += dt) > 0.9) {
+    W.lock = s;
+    sfx('lockon');
+  }
+  if (s && (W.beep -= dt) <= 0) {
+    W.beep = W.lock ? 0.12 : 0.45;
+    sfx('seek');
+  }
+  if (IN.blocked || v.dead) return;
+  const pad = PAD.s && PAD.s.b;
+  const gun = WPN.trig || touchHeld.fire || (pad && pad[2] > 0.5);
+  const msl = WPN.aimHeld || touchHeld.msl || (pad && pad[1] > 0.5);
+  if (gun && W.rnd > 0 && W.cool <= 0) {
+    W.cool = 0.05;
+    W.rnd--;
+    if (W.rnd <= 0) W.gunRe = 6;
+    JET_gunLine(v, TANK_V, TANK_D);
+    TANK_D.x += rand(-0.005, 0.005);
+    TANK_D.y += rand(-0.005, 0.005);
+    TANK_D.z += rand(-0.005, 0.005);
+    TANK_D.normalize();
+    WPN_d.copy(TANK_D);
+    WPN_castSkip = v;
+    const H = WPN_cast(TANK_V, TANK_D, 1, 1000);
+    WPN_castSkip = null;
+    if (H.kind) {
+      WPN_impact(H, JET_GUN);
+      // a 20 mm shell bursts: a flash and a puff where it lands
+      FX_spawn(FX_KIND.mflash, H.x, H.y, H.z, 0, 0, 0).s = 1.6;
+      if (Math.random() < 0.5) emit('smoke', H.x, H.y + 0.3, H.z, 0, 1, 0, 1);
+      if (H.kind === 'ped') WPN_alarm(H.obj, H.x, H.z);
+      else if (Math.random() < 0.25) WPN_alarm(null, H.x, H.z);
+    }
+    WPN_tracer(
+      TANK_V,
+      H.kind
+        ? H
+        : { x: TANK_V.x + TANK_D.x * 1000, y: TANK_V.y + TANK_D.y * 1000, z: TANK_V.z + TANK_D.z * 1000 },
+    );
+    FX_spawn(
+      FX_KIND.mflash,
+      TANK_V.x + TANK_D.x * 0.6,
+      TANK_V.y + TANK_D.y * 0.6,
+      TANK_V.z + TANK_D.z * 0.6,
+      0,
+      0,
+      0,
+    ).s = 1.3;
+    // the gun's tearing buzz: one sound for every few rounds (the rounds come too fast to voice each)
+    if ((W.snd = (W.snd + 1) % 3) === 1) sfx('cannon');
+  }
+  if (msl && W.msl > 0 && W.mcool <= 0) {
+    W.mcool = 0.45;
+    W.msl--;
+    if (W.msl <= 0) W.mslRe = 9;
+    // off the rails in turn: tips first, then the pylons, left and right
+    const k = JET_MSL - 1 - W.msl,
+      sx = k % 2 ? -1 : 1,
+      x = k < 2 ? 4.9 : 3.0;
+    v.vis.updateWorldMatrix(true, false);
+    TANK_M.copy(v.vis.matrixWorld);
+    TANK_V.set(sx * x, JET_Y - (k < 2 ? 0.27 : 0.65), -0.5).applyMatrix4(TANK_M);
+    TANK_D.set(0, 0, 1).transformDirection(TANK_M);
+    const m = TANK_rocket(TANK_V, TANK_D, 40, v, v.vel, W.lock);
+    m.top = 330;
+    m.life = 5;
+    m.turn = 2.4;
+    FX_spawn(FX_KIND.mflash, TANK_V.x, TANK_V.y, TANK_V.z, 0, 0, 0).s = 3;
+    sfx('rocket');
+  }
+}
+// the gun's pipper and the lock box over the HUD
+function JET_hud(v) {
+  const W = JET_arm(v);
+  const el = $('UI_wpn');
+  const key = 'jet' + W.rnd + '|' + W.msl + '|' + (W.gunRe > 0) + (W.mslRe > 0);
+  if (el && key !== TANK_hudKey) {
+    TANK_hudKey = key;
+    el.hidden = false;
+    el.classList.remove('empty');
+    el.innerHTML =
+      `<span class="nm">Cannon</span><span class="am"><b>${W.gunRe > 0 ? 'ARMING' : W.rnd}</b></span>` +
+      `<span class="nm">Missiles</span><span class="am"><b>${W.mslRe > 0 ? 'ARMING' : W.msl}</b></span>`;
+  }
+  let box = $('UI_lock');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'UI_lock';
+    box.innerHTML = '<i></i><span>LOCK</span>';
+    $('hud').appendChild(box);
+  }
+  const T = W.seek;
+  if (T && !T.dead) {
+    TANK_V2.set(T.pos.x, T.pos.y + 1.5, T.pos.z).project(camera);
+    if (TANK_V2.z < 1) {
+      box.hidden = false;
+      box.classList.toggle('on', W.lock === T);
+      box.style.transform = `translate(${((TANK_V2.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px,${((-TANK_V2.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px)`;
+    } else box.hidden = true;
+  } else box.hidden = true;
 }

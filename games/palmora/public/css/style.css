@@ -1637,6 +1637,62 @@ body.UI_down #prompt {
   background: rgba(255, 179, 71, 0.75);
   border-color: rgba(255, 220, 160, 0.9);
 }
+/* the fighter jet: a missile button beside the fire button (the cannon) */
+#touch:not(.jet) .tb.msl {
+  display: none !important;
+}
+.tb.msl {
+  border-color: rgba(255, 140, 110, 0.7);
+  background: rgba(120, 30, 18, 0.5);
+}
+/* the jet's missile seeker: a square round the aircraft it is tracking, which closes in and turns red on lock */
+#UI_lock {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+#UI_lock[hidden] {
+  display: none;
+}
+#UI_lock i {
+  position: absolute;
+  left: -26px;
+  top: -26px;
+  width: 52px;
+  height: 52px;
+  border: 2px solid rgba(255, 236, 150, 0.85);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.7);
+  transition:
+    all 0.25s,
+    border-color 0s;
+}
+#UI_lock span {
+  position: absolute;
+  left: -30px;
+  top: 24px;
+  width: 60px;
+  text-align: center;
+  font:
+    800 11px/1 system-ui,
+    sans-serif;
+  letter-spacing: 0.12em;
+  color: #ff4a3a;
+  text-shadow: 0 0 3px #000;
+  visibility: hidden;
+}
+#UI_lock.on i {
+  left: -18px;
+  top: -18px;
+  width: 36px;
+  height: 36px;
+  border-color: #ff3b2b;
+}
+#UI_lock.on span {
+  visibility: visible;
+}
 /* in the tank (the main gun) and the army helicopter (rockets) the fire button works the vehicle's weapons */
 #touch.ordnance .tb.fire {
   display: flex !important;
@@ -2620,6 +2676,12 @@ body:has(#shop:not([hidden])) #speedo {
     bottom: calc(max(14px, var(--sb)) + clamp(130px, 19vw, 210px) + 30px);
     width: 100px;
     height: 100px;
+  }
+  /* the speedometer sits at the left edge here: the plane's altitude and throttle line hangs off its left side,
+     not its right, or it ran off the screen ('T 150 m') */
+  body:has(#touch:not([hidden])) #speedo small {
+    right: auto;
+    left: 0;
   }
   body:has(#touch:not([hidden])) #speedo b {
     font-size: 26px;

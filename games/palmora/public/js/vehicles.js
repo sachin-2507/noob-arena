@@ -223,6 +223,23 @@ const VDEFS = {
     stall: 26,
   },
   dragonfly: { name: 'Dragonfly', kind: 'heli', price: 160000, len: 9, wid: 2.2, hgt: 3, top: 50 },
+  // the army's fighter at Fort Palmora (tank.js builds it): fast, needs speed to fly and a long way to land
+  armyjet: {
+    name: 'Fighter jet',
+    kind: 'plane',
+    jet: true,
+    army: true,
+    len: 15,
+    wid: 9.8,
+    hgt: 4.9,
+    thrust: 19, // with its lower drag, about 1.9 g off the line at full power and 160 m/s flat out
+    drag: 0.00074,
+    top: 160,
+    stall: 40,
+    pitchK: 1.25,
+    rollK: 1.7,
+    color: 0x7d8ba0, // a blue-grey, as air-superiority greys are (a plain grey went brown in the shade)
+  },
   // the air unit: comes over from three stars (weapons.js flies it)
   policeheli: {
     name: 'Police helicopter',
@@ -2335,6 +2352,7 @@ class Vehicle {
     this.pizza = !!o.pizza; // Tony's scooter carries a delivery box
     if (this.def.tank) buildTank(this);
     else if (this.def.truck) buildTruck(this);
+    else if (this.def.jet) buildJet(this);
     else
       ({ car: buildCar, bike: buildBike, boat: buildBoat, plane: buildPlane, heli: buildHeli })[this.kind](
         this,
@@ -3122,16 +3140,23 @@ function updatePlane(v, dt) {
   _f.set(0, 0, 1).applyQuaternion(v.q);
   _u.set(0, 1, 0).applyQuaternion(v.q);
   _r.set(-1, 0, 0).applyQuaternion(v.q);
-  const drag = 0.0019 * v.spd * v.spd + (v.ground ? 0.4 : 0);
+  const drag = (d.drag || 0.0019) * v.spd * v.spd + (v.ground ? 0.4 : 0);
   v.spd += (d.thrust * v.thr - drag - GRAV * _f.y * 0.85) * dt;
   if (v.ground && v.thr < 0.05) v.spd -= Math.min(v.spd, 6 * dt);
   if (v.ground && C.brk > 0) v.spd -= Math.min(v.spd, 12 * dt);
+  if (v.ground && v.dead) v.spd -= Math.min(v.spd, 30 * dt); // a wreck grinds to a stop
   v.spd = Math.max(0, v.spd);
-  const lift = clamp((v.spd - d.stall + 4) / 10, 0, 1);
+  // a wreck has no lift left: it noses over and falls (one shot down kept gliding on, level, for kilometres)
+  const lift = v.dead ? 0 : clamp((v.spd - d.stall + 4) / 10, 0, 1);
   const eff = clamp(v.spd / (d.stall * 1.1), 0.1, 1);
   if (!v.ground) {
     _q.setFromEuler(
-      _e.set(-C.pitch * 1.1 * eff * dt, -C.yaw * 0.5 * eff * dt, C.roll * 2.0 * eff * dt, 'YXZ'),
+      _e.set(
+        -C.pitch * 1.1 * (d.pitchK || 1) * eff * dt,
+        -C.yaw * 0.5 * eff * dt,
+        C.roll * 2.0 * (d.rollK || 1) * eff * dt,
+        'YXZ',
+      ),
     );
     v.q.multiply(_q);
     // banked turn and a gentle pull back towards level
@@ -3186,15 +3211,27 @@ function updatePlane(v, dt) {
   v.h = Math.atan2(_f.x, _f.z);
   const g = groundAt(v.pos.x, v.pos.z, v.pos.y);
   const water = isWater(v.pos.x, v.pos.z);
-  const gy = water ? WATER_Y : g;
+  // a wreck in the sea settles and goes under (it skated on along the top of the water)
+  if (water && v.dead && v.ground) {
+    v.sinkW = Math.min(5, (v.sinkW || 0) + dt * 0.7);
+    v.spd -= Math.min(v.spd, 25 * dt);
+  }
+  const gy = water ? WATER_Y - (v.sinkW || 0) : g;
   if (v.pos.y <= gy + 0.02) {
     _u.set(0, 1, 0).applyQuaternion(v.q);
     const hard = v.vel.y < -7 || _u.y < 0.8 || _f.y < -0.25 || water;
     if (!v.ground && hard && !v.dead) {
       v.damage(200);
       v.burn = Math.min(v.burn || 0.01, 0.01);
+      v.crash = true; // flown into the ground: no time to eject
     }
     if (!v.ground && !hard && v.spd > 10) emit('tire', v.pos.x, gy + 0.3, v.pos.z, 0, 0.5, 0, 4);
+    // a wreck coming down from the sky goes up again where it hits
+    if (!v.ground && v.dead && !v.wreckDown && v.spd > 15) {
+      v.wreckDown = true;
+      explode(v.pos.x, gy, v.pos.z, 0.8);
+      if (water) emit('spray', v.pos.x, WATER_Y + 0.2, v.pos.z, 0, 7, 0, 24);
+    }
     v.pos.y = gy;
     if (!v.ground) v.h = Math.atan2(_f.x, _f.z);
     v.ground = true;
@@ -3205,7 +3242,7 @@ function updatePlane(v, dt) {
     _p.z = v.pos.z;
     const hit = collideCircle(_p, 4.5, v.pos.y, 2.5);
     if (hit) {
-      if (v.spd > 14 && !v.dead) (v.damage(200), (v.burn = 0.01));
+      if (v.spd > 14 && !v.dead) (v.damage(200), (v.burn = 0.01), (v.crash = true));
       emit('spark', v.pos.x - hit.nx * 4, v.pos.y + 1.5, v.pos.z - hit.nz * 4, hit.nx * 3, 2, hit.nz * 3, 10);
       v.pos.x = _p.x;
       v.pos.z = _p.z;
@@ -3312,6 +3349,7 @@ function updateHeli(v, dt) {
 function updateVehicle(v, dt, t) {
   if (v.kind === 'plane') {
     updatePlane(v, dt);
+    if (v.def.jet) JET_tick(v, dt);
     v.root.position.copy(v.pos);
   } else {
     if (v.kind === 'boat') updateBoat(v, dt, t);
@@ -3343,8 +3381,9 @@ function updateVehicle(v, dt, t) {
       // seconds later it went up with you still inside)
       if (v === PL.veh && !v.burnWarned && v.burn > 1) {
         v.burnWarned = true;
-        const what = v.kind === 'bike' ? 'bike' : v.kind === 'car' ? 'car' : v.def.name;
-        toast(`Your ${what} is on fire! ${MOBILE ? 'Get out now!' : 'Press F to get out!'}`, 3200);
+        const what = v.kind === 'bike' ? 'bike' : v.kind === 'car' ? 'car' : v.def.jet ? 'jet' : v.def.name;
+        const out = v.def.jet && !v.ground ? 'eject' : 'get out';
+        toast(`Your ${what} is on fire! ${MOBILE ? `Tap IN/OUT to ${out}!` : `Press F to ${out}!`}`, 3200);
         sfx('error');
       }
       v.burn -= dt;

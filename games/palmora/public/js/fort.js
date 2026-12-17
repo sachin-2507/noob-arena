@@ -1273,6 +1273,27 @@ function FORT_update(dt) {
       FT.heliT = 0;
     }
   }
+  // the fighter at the west end of the cross road, nose down it (the road and the apron beside it are its runway)
+  const jx = -778,
+    jz = -900;
+  if (FT.jet) {
+    const v = FT.jet;
+    if (!VEHICLES.includes(v) || v.dead) FT.jet = null;
+    else if (v.driver || d2(v.pos.x, v.pos.z, jx, jz) > 15 * 15) {
+      if (v.driver === 'player') WPN_crime(5, 'Stole an army jet');
+      v.parked = false;
+      FT.jet = null;
+      FT.jetT = 300;
+    } else if (d2(jx, jz, me.x, me.z) > 520 * 520) {
+      v.remove();
+      FT.jet = null;
+    }
+  } else if ((FT.jetT = (FT.jetT || 0) - dt) <= 0 && d2(jx, jz, me.x, me.z) < 420 * 420) {
+    if (d2(jx, jz, me.x, me.z) > 80 * 80 || !TR_inView(jx, jz, 0.3)) {
+      FT.jet = new Vehicle('armyjet', jx, jz, Math.PI / 2, { parked: true });
+      FT.jetT = 0;
+    }
+  }
   // the tank in the hangar, nose to the doors; taking it brings everything the city has after you
   const hx = (FT.hangar.x0 + FT.hangar.x1) / 2,
     hz = FT.hangar.z0 + 21;

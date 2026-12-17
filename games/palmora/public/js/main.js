@@ -631,13 +631,13 @@ function playTick(rdt) {
     for (const veh of VEHICLES) {
       if (veh.driver === null && veh.parked && veh.speed < 0.01 && veh.ground && !veh.burn) continue;
       // far-away cars sleep, except race rivals: they must keep racing even when you fall behind; a plane or
-      // helicopter still in the air comes down first (one you bailed out of froze in the sky), and a wreck on
-      // fire burns out (it froze mid-fire and went up when you came back)
+      // helicopter still in the air comes down first (one you bailed out of froze in the sky; a wreck shot down
+      // too), and a vehicle on fire burns out (it froze mid-fire and went up when you came back)
       if (
         d2(veh.pos.x, veh.pos.z, focus.x, focus.z) > 450 * 450 &&
         veh !== PL.veh &&
         !(veh.ai && veh.ai.mode === 'race') &&
-        !(!veh.dead && (veh.burn > 0 || ((veh.kind === 'plane' || veh.kind === 'heli') && !veh.ground)))
+        !((!veh.dead && veh.burn > 0) || ((veh.kind === 'plane' || veh.kind === 'heli') && !veh.ground))
       )
         continue;
       for (let k = 0; k < steps; k++) updateVehicle(veh, sdt, T);

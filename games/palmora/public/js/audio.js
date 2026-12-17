@@ -505,6 +505,19 @@ function sfx(name, dist) {
       tone('sine', 72, 26, 1.1, 0.95 * fall);
       if (!PL.indoor && inCity(PL.x, PL.z)) burst('bandpass', 700, 1.1, 0.22 * fall, t + 0.16, 0, 0.6, 180);
       break;
+    case 'cannon':
+      // an aircraft's rotary cannon: the rounds run together into one tearing, buzzing roar
+      burst('bandpass', 900, 0.16, 0.55 * fall, 0, 0, 1.2, 380);
+      burst('lowpass', 500, 0.2, 0.6 * fall, 0, 0, 0, 120);
+      tone('sawtooth', 95, 80, 0.15, 0.09 * fall);
+      break;
+    case 'seek':
+      // a missile's seeker growling in the headset
+      tone('square', 820, 820, 0.06, 0.035);
+      break;
+    case 'lockon':
+      tone('square', 1350, 1350, 0.3, 0.04);
+      break;
     case 'rocket':
       // the motor lighting with a crack and tearing away in a hiss
       burst('highpass', 2400, 0.12, 0.5 * fall);
@@ -634,6 +647,8 @@ function sfx(name, dist) {
 function UI_engineProfile(v) {
   const d = v.def,
     id = v.id;
+  // a jet: the turbine's rising whine over a broad roar (the rasp, a band of noise) that the afterburner swells
+  if (d.jet) return { lo: 70, hi: 190, gears: 0, bright: 2.4, vol: 0.13, saw: 0.25, rasp: 1.8 };
   if (v.kind === 'plane') return { lo: 32, hi: 98, gears: 0, bright: 1.2, vol: 0.12, saw: 0.35, rasp: 0.5 };
   if (v.kind === 'heli') return { lo: 20, hi: 40, gears: 0, bright: 0.4, vol: 0.04, saw: 0.2, rasp: 0.2 };
   if (v.kind === 'boat')

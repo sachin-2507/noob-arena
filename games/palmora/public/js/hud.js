@@ -610,7 +610,7 @@ function UI_routeFort(q) {
   BM.zoom = Math.max(BM.zoom, 1.6);
   drawBigMap();
   toast(
-    'Route set to Fort Palmora. The army tank and helicopter are inside, but soldiers shoot trespassers on sight.',
+    'Route set to Fort Palmora. The army tank, helicopter and fighter jet are inside, but soldiers shoot trespassers on sight.',
     5200,
   );
 }
@@ -717,7 +717,7 @@ function drawBigMap() {
   {
     const [x, y] = P(UI_FORT_GATE.x, UI_FORT_GATE.z);
     g.drawImage(UI_blipSprite('army', bp), x - bp / 2, y - bp / 2);
-    if (names) caption('Fort Palmora · tank, helicopter', x, y);
+    if (names) caption('Fort Palmora · tank, helicopter, jet', x, y);
   }
   // pickups: one taken is faded until it is back. Two close together (the fort's pair) have their names one
   // above and one below, not on top of each other

@@ -2731,7 +2731,7 @@ function MUG_end() {
    it comes looking for you, chases you through the streets the way the police do (on what they can see of you),
    and the one in the passenger seat leans out of the window and shoots. Stop near it on foot and they get out and
    come at you; wreck it, or get well away from it for long enough, and that is the end of it ---- */
-const GC = { v: null, s: null, cool: 15, lostT: 0, fireT: 1.5, burst: 0 };
+const GC = { v: null, s: null, cool: 15, lostT: 0, found: false, fireT: 1.5, burst: 0 };
 const GC_CARS = ['stallion', 'venturo', 'coaster'];
 const GC_P = new V3();
 function GC_update(dt) {
@@ -2771,9 +2771,12 @@ function GC_update(dt) {
     A.lkx = me.x;
     A.lkz = me.z;
     GC.lostT = 0;
+    GC.found = true;
   } else GC.lostT += dt;
-  // given up: you got away, went indoors or went down
-  if (GC.lostT > 28 || d > 330 || PL.indoor || PL.state === 'dead') {
+  // given up: you got away, went indoors or went down. (The clock ran from the moment the car set out, before
+  // they had ever seen you: from 200 m off with corners to take it gave up on the way, short of you, and the
+  // drive-by hardly ever came. Lost once found, it is 28 s; never found at all, 75)
+  if (GC.lostT > (GC.found ? 28 : 75) || d > 330 || PL.indoor || PL.state === 'dead') {
     TR_copLeave(v);
     return GC_end(rand(70, 130));
   }
@@ -2852,7 +2855,7 @@ function GC_arm(P, phi, left, me) {
 }
 // a car out of sight on the roads round you, coming your way
 function GC_spawn(s, me) {
-  const c = spawnTrafficCar(me.x, me.z, { id: pick(GC_CARS), min: 100, max: 210, mode: 'crew' });
+  const c = spawnTrafficCar(me.x, me.z, { id: pick(GC_CARS), min: 80, max: 160, mode: 'crew', toward: true });
   if (!c) return;
   const seed = c.uid * 3.7 + 11;
   c.color = W_hash(seed, 1) < 0.5 ? 0x0e5c57 : 0x14211f;
@@ -2882,6 +2885,7 @@ function GC_spawn(s, me) {
   GC.v = c;
   GC.s = s;
   GC.lostT = 0;
+  GC.found = false;
   GC.fireT = 1.5;
   GC.burst = 0;
 }

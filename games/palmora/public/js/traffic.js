@@ -442,16 +442,35 @@ function TR_showSig(v, sig, t) {
 }
 
 /* ---------------- civilian traffic ---------------- */
+const TR_RING = [];
 function spawnTrafficCar(fx, fz, opts) {
   opts = opts || {};
   const mn = opts.min || 65,
     mx = opts.max || 250;
-  for (let tries = 0; tries < 16; tries++) {
-    const n = NODES[Math.floor(Math.random() * NODES.length)];
+  // the junctions in the ring, then tries among those (16 draws from the whole map found one in a narrow ring a
+  // third of the time: the Vipers' car took four or five tries, 4 s apart, to set out)
+  const C = TR_RING;
+  C.length = 0;
+  for (const n of NODES) {
     if (!n || !n.nb.length) continue;
     const dist = Math.hypot(n.x - fx, n.z - fz);
-    if (dist < mn || dist > mx) continue;
-    const to = NODES[pick(n.nb)];
+    if (dist >= mn && dist <= mx) C.push(n);
+  }
+  for (let tries = 0; tries < 16 && C.length; tries++) {
+    const n = C[Math.floor(Math.random() * C.length)];
+    const dist = Math.hypot(n.x - fx, n.z - fz);
+    // (toward: of the ways out of that junction, the one heading most nearly at the point, for a car sent after
+    // someone; facing a random way it often had to turn round first, wedged in a three-point turn)
+    const to = opts.toward
+      ? NODES[
+          n.nb.reduce((b, id) =>
+            (NODES[id].x - n.x) * (fx - n.x) + (NODES[id].z - n.z) * (fz - n.z) >
+            (NODES[b].x - n.x) * (fx - n.x) + (NODES[b].z - n.z) * (fz - n.z)
+              ? id
+              : b,
+          )
+        ]
+      : NODES[pick(n.nb)];
     const dx = Math.sign(to.x - n.x),
       dz = Math.sign(to.z - n.z);
     const s = rand(16, SPC - 28);

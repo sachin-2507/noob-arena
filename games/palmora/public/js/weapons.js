@@ -183,6 +183,24 @@ const WPN_DEFS = {
     kick: 0,
     snd: 'batswing',
   },
+  knife: {
+    name: 'Combat knife',
+    short: 'Knife',
+    blurb: 'A 7-inch clip-point blade · quick and quiet; from behind, one stab takes someone down',
+    price: 220,
+    melee: true,
+    knife: true,
+    mag: 1,
+    give: 1,
+    rate: 0.36,
+    range: 1.7,
+    reload: 0,
+    box: 0,
+    boxPrice: 0,
+    max: 1,
+    kick: 0,
+    snd: 'swing',
+  },
 };
 const WPN_LIST = Object.keys(WPN_DEFS); // the order switching goes through, after bare hands
 const WPN = {
@@ -316,6 +334,21 @@ function WPN_model(id) {
     };
     lathe(prof, 0xc49a62);
     lathe(prof.slice(2, 6), 0x1b1b1c, 1.08); // the tape over the handle
+  } else if (id === 'knife') {
+    // a fighting knife: the black grip with its finger grooves and pommel, the crossguard, then the satin blade,
+    // its spine straight to the clip that drops to the point, a dark edge bevel down the belly
+    const blk = 0x18191b,
+      steel = 0xb9bec4,
+      edge = 0x8d9399;
+    B(0.024, 0.03, 0.11, 0, 0, 0, blk); // the grip
+    for (const z of [-0.03, 0, 0.03]) B(0.026, 0.006, 0.012, 0, -0.016, z, 0x2b2d30); // the grooves
+    B(0.028, 0.034, 0.016, 0, 0, -0.062, 0x3a3d41); // the pommel
+    B(0.016, 0.06, 0.012, 0, 0.004, 0.061, 0x2b2d30); // the crossguard
+    B(0.005, 0.032, 0.12, 0, 0.004, 0.128, steel); // the blade
+    B(0.0052, 0.008, 0.12, 0, -0.009, 0.128, edge); // its edge
+    B(0.005, 0.022, 0.04, 0, -0.001, 0.205, steel); // narrowing
+    B(0.0048, 0.012, 0.026, 0, -0.004, 0.236, steel); // to the point
+    B(0.006, 0.004, 0.1, 0, 0.0185, 0.12, 0x9aa0a6); // the spine
   } else if (id === 'launcher') {
     const olive = 0x4b5233,
       dark = 0x23251d,
@@ -399,6 +432,7 @@ const WPN_MUZZLE = {
   grenade: [0, 0],
   molotov: [0, 0],
   bat: [0, 0.7],
+  knife: [0, 0.22],
 };
 // the gun's mesh (placed each frame by WPN_pose)
 function WPN_hold(id) {
@@ -509,9 +543,11 @@ function WPN_wheelMark() {
   el.querySelector('.wmid small').textContent = !id
     ? 'Put your weapon away'
     : own
-      ? WPN_DEFS[id].melee
-        ? 'Swing it with FIRE'
-        : `${WPN_ammo(id)} ${WPN_DEFS[id].thrown ? 'left' : 'rounds'}`
+      ? WPN_DEFS[id].knife
+        ? 'Stab with FIRE · silent from behind'
+        : WPN_DEFS[id].melee
+          ? 'Swing it with FIRE'
+          : `${WPN_ammo(id)} ${WPN_DEFS[id].thrown ? 'left' : 'rounds'}`
       : `${money(WPN_DEFS[id].price)} at the gun shop`;
 }
 function WPN_wheelClose(pick) {
@@ -1729,9 +1765,10 @@ function GAS_update(dt) {
 const MEL = { t: -1, side: 1, cool: 0, guard: 0, chain: 0, chainT: 0, lx: 0, lz: 0 };
 // a punch, and a swing of the bat: how long it takes, when it lands, its reach, where you step in to
 const MEL_FIST = { len: 0.34, hit: 0.11, reach: 1.75, wide: 3.2, step: 0.85, cool: 0.4 },
-  MEL_BAT = { len: 0.6, hit: 0.23, reach: 2.4, wide: 3.6, step: 1.45, cool: 0.66, bat: true };
+  MEL_BAT = { len: 0.6, hit: 0.23, reach: 2.4, wide: 3.6, step: 1.45, cool: 0.66, bat: true },
+  MEL_KNIFE = { len: 0.32, hit: 0.11, reach: 1.7, wide: 3.0, step: 0.95, cool: 0.36, knife: true };
 function MEL_spec() {
-  return WPN.cur && WPN_DEFS[WPN.cur].melee ? MEL_BAT : MEL_FIST;
+  return WPN.cur && WPN_DEFS[WPN.cur].melee ? (WPN_DEFS[WPN.cur].knife ? MEL_KNIFE : MEL_BAT) : MEL_FIST;
 }
 // the nearest person in front within reach (wide: for turning onto them)
 function MEL_target(wide) {
@@ -1777,6 +1814,7 @@ function MEL_update(dt, fire) {
       if (IN.mode === 'kb') PL.h = CAM.yaw;
     }
     sfx(K.bat ? 'batswing' : 'swing');
+    if (K.knife) MEL.guard = 1.2; // (a shorter guard: a knife is carried low again sooner)
   }
   if (MEL.t >= 0) {
     const was = MEL.t;
@@ -1800,6 +1838,7 @@ function MEL_strike(K) {
     l = Math.hypot(dx, dz) || 1;
   MEL.chain = MEL.chainT > 0 ? MEL.chain + 1 : 1;
   MEL.chainT = K.bat ? 1.5 : 1.1;
+  if (K.knife) return MEL_stab(p, dx, dz, l);
   p.hp = (p.hp === undefined ? 100 : p.hp) - (K.bat ? (MEL.chain >= 2 ? 45 : 35) : MEL.chain >= 3 ? 30 : 15);
   sfx(K.bat ? 'bathit' : 'punch', l);
   FX_burst(
@@ -1849,8 +1888,78 @@ function MEL_strike(K) {
   else if (policeNear(p.x, p.z, 60)) WPN_crime(1, 'Assault');
   else WIT_report(p.x, p.z, 'Assault', p);
 }
+// the knife into someone: from behind, unaware, they go down at once and without a sound; face on, two stabs
+// (an officer or a soldier takes three). Blood, a stagger, and the street runs from it
+function MEL_stab(p, dx, dz, l) {
+  const fh = p.h || 0,
+    behind = Math.sin(fh) * (dx / l) + Math.cos(fh) * (dz / l) > 0.55, // they face the way you are stabbing
+    unaware =
+      behind && p.state !== 'flee' && p.state !== 'fight' && p.state !== 'alert' && p.state !== 'chase';
+  const tough = p.cop || p.soldier;
+  p.hp = (p.hp === undefined ? 100 : p.hp) - (unaware ? 999 : tough ? 36 : 55);
+  sfx('hitflesh', l);
+  sfx('swing', l);
+  FX_burst('hit', p.x - (dx / l) * 0.15, (p.y || 0) + 1.25, p.z - (dz / l) * 0.15, 0.7, 6);
+  CAM.shake = Math.min(1, CAM.shake + 0.06);
+  if (p.hp <= 0) {
+    // they fold where they stand (a quiet one drops forward, away from you)
+    knockPed(p, (dx / l) * (unaware ? 1.2 : 2.2), (dz / l) * (unaware ? 1.2 : 2.2), unaware ? 0.6 : 1.6);
+    p.vy = 0.4;
+    p.dead = true;
+    p.down = 1e9;
+    MEL.chain = 0;
+  } else {
+    p.x += (dx / l) * 0.2;
+    p.z += (dz / l) * 0.2;
+    if (!p.cop && !p.soldier && p.state !== 'knocked') {
+      p.thx = PL.x;
+      p.thz = PL.z;
+      p.state = 'flee';
+      p.t = 0;
+    }
+  }
+  // a silent take-down from behind goes unseen unless someone is right there; anything else clears the street
+  const quiet = unaware && p.dead;
+  for (const q of PEDS) {
+    if (q === p || q.cop || q.soldier || q.state === 'knocked' || q.state === 'flee') continue;
+    if (d2(q.x, q.z, p.x, p.z) > (quiet ? 6 * 6 : 14 * 14)) continue;
+    q.thx = PL.x;
+    q.thz = PL.z;
+    q.state = 'flee';
+    q.t = 0;
+  }
+  if (p.cop) WPN_crime(p.dead ? 4 : 2, p.dead ? 'Killed an officer' : 'Assaulted an officer');
+  else if (p.dead && (!quiet || policeNear(p.x, p.z, 40))) WPN_crime(3, 'Stabbed someone to death');
+  else if (p.dead) WIT_report(p.x, p.z, 'Murder', p);
+  else if (policeNear(p.x, p.z, 60)) WPN_crime(2, 'Assault with a knife');
+  else WIT_report(p.x, p.z, 'Assault with a knife', p);
+}
+// the knife into a car's tyre: it goes flat with a hiss
+const MEL_TYRE = new V3();
+function MEL_slash() {
+  const fx = Math.sin(PL.h),
+    fz = Math.cos(PL.h),
+    hx = PL.x + fx * 0.8,
+    hz = PL.z + fz * 0.8;
+  for (const v of VEHICLES) {
+    if (v === PL.veh || v.dead || (v.kind !== 'car' && v.kind !== 'bike') || v.def.tank || !v.wheels)
+      continue;
+    if (d2(v.pos.x, v.pos.z, PL.x, PL.z) > 49) continue;
+    for (let k = 0; k < v.wheels.length; k++) {
+      if (v.flat && v.flat[k]) continue;
+      v.wheels[k].parent.getWorldPosition(MEL_TYRE);
+      if (d2(MEL_TYRE.x, MEL_TYRE.z, hx, hz) > 0.85 * 0.85) continue;
+      VH_burst(v, k);
+      CAR_alarm(v);
+      if (policeNear(v.pos.x, v.pos.z, 40)) WPN_crime(1, 'Vandalism');
+      return true;
+    }
+  }
+  return false;
+}
 // the bat (or a fist) against a car: a dent and sparks off the panel (a fist only thumps it); its alarm may go
 function MEL_car(K) {
+  if (K.knife) return MEL_slash();
   const fx = Math.sin(PL.h),
     fz = Math.cos(PL.h);
   for (const v of VEHICLES) {
@@ -1930,6 +2039,35 @@ function MEL_batPose(P, m) {
   I.pole.set(1, -0.6, -0.3);
   WPN_reach(P.armL, I.L, I.pole, 1);
   P.root.rotation.y += k(7);
+}
+// the knife in the right hand: carried low by the hip, blade forward; after a stab, a guard with the left hand
+// up; a stab drives the hand straight out at chest height, the body turning into it
+function MEL_knifePose(P, m) {
+  if (m.parent !== P.spine) P.spine.add(m);
+  const I = WPN_IK,
+    sx = P.armR.g.position.x, // the right shoulder (on -x)
+    sy = P.armR.g.position.y,
+    g = Math.min(1, MEL.guard * 2),
+    e = MEL.t >= 0 ? Math.sin(Math.PI * clamp(MEL.t / MEL_KNIFE.len, 0, 1)) ** 0.7 : 0,
+    up = Math.max(g, e);
+  P.root.updateMatrixWorld(true);
+  I.G.set(sx * (0.95 - 0.45 * up - 0.42 * e), sy - 0.5 + 0.47 * up - 0.05 * e, 0.14 + 0.08 * up + 0.4 * e);
+  I.pole.set(-1, -0.75, -0.15);
+  WPN_reach(P.armR, I.G, I.pole, 1);
+  if (g > 0.01) {
+    I.L.set(-sx * 0.42, sy + 0.04, 0.24);
+    I.pole.set(1, -0.75, -0.15);
+    WPN_reach(P.armL, I.L, I.pole, g);
+  }
+  // the blade out of the fist: forward and a little down when carried, level in the stab
+  I.D.set(0, -0.35 + 0.33 * up, 1).normalize();
+  I.Z.copy(I.D);
+  I.X.set(0, 1, 0).cross(I.Z).normalize();
+  I.Y.crossVectors(I.Z, I.X);
+  I.m.makeBasis(I.X, I.Y, I.Z);
+  m.quaternion.setFromRotationMatrix(I.m);
+  m.position.copy(I.G).addScaledVector(I.D, 0.02);
+  P.root.rotation.y += 0.22 * e;
 }
 // the boxer's guard, and the punch thrown straight out from it (the body turning into it)
 function MEL_pose(P) {
@@ -2601,6 +2739,7 @@ function WPN_pose(P) {
   const m = WPN.mesh;
   if (!m) return;
   if (!WPN.cur || PL.state !== 'foot' || PL.para || PL.freefall || PL.swim) return;
+  if (WPN_DEFS[WPN.cur].knife) return MEL_knifePose(P, m);
   if (WPN_DEFS[WPN.cur].melee) return MEL_batPose(P, m);
   const I = WPN_IK,
     d = WPN_DEFS[WPN.cur],
@@ -2697,7 +2836,15 @@ function WPN_hud(force) {
   if (!owned) return;
   const fb = document.querySelector('#touch .tb.fire span');
   if (fb)
-    fb.textContent = !id ? 'PUNCH' : WPN_DEFS[id].melee ? 'SWING' : WPN_DEFS[id].thrown ? 'THROW' : 'FIRE';
+    fb.textContent = !id
+      ? 'PUNCH'
+      : WPN_DEFS[id].knife
+        ? 'STAB'
+        : WPN_DEFS[id].melee
+          ? 'SWING'
+          : WPN_DEFS[id].thrown
+            ? 'THROW'
+            : 'FIRE';
   if (!id) el.innerHTML = `${UI_icon('fist')}<span class="nm">Hands</span>`;
   else if (WPN_DEFS[id].melee) el.innerHTML = `${UI_icon(id)}<span class="nm">${WPN_DEFS[id].short}</span>`;
   else if (WPN_DEFS[id].thrown)

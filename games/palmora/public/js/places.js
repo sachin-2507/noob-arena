@@ -4115,11 +4115,13 @@ function buySel() {
       WPN_give(id, n);
       WPN_select(id, true);
       toast(
-        d.melee
-          ? `${d.name} bought. It is in your hand when you step outside: FIRE swings it.`
-          : d.thrown
-            ? `${n} ${d.ammoName.toLowerCase()} bought. Aim to see where one will land, then throw.`
-            : `${d.name} bought, with ${n} rounds. It is in your hand when you step outside.`,
+        d.knife
+          ? `${d.name} bought. FIRE stabs; from behind, one is enough. It also cuts tyres.`
+          : d.melee
+            ? `${d.name} bought. It is in your hand when you step outside: FIRE swings it.`
+            : d.thrown
+              ? `${n} ${d.ammoName.toLowerCase()} bought. Aim to see where one will land, then throw.`
+              : `${d.name} bought, with ${n} rounds. It is in your hand when you step outside.`,
         3500,
       );
     } else {

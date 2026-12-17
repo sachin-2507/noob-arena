@@ -933,9 +933,9 @@ function SOLD_look(i) {
   return L;
 }
 const SOLD_G = { rifle: null };
-function SOLD_spawn(post) {
+function SOLD_spawn(post, li) {
   const n = FT.soldiers.length;
-  const L = SOLD_look(SOLD_POSTS.indexOf(post));
+  const L = SOLD_look(li === undefined ? SOLD_POSTS.indexOf(post) : li);
   const P = makePerson(L);
   P.root.position.set(post.x, 0, post.z);
   PED_GROUP.add(P.root);
@@ -990,43 +990,62 @@ function SOLD_think(p, dt) {
   o.mode = 'idle';
   o.faceH = null;
   p.aiming = false;
-  const hostile = FT.alert > 0 && STATE === 'play' && !PL.indoor && PL.state !== 'dead';
+  const squad = po.squad, // off an army truck in a chase (ARMY_dismount): after you while you are wanted and near
+    me = SOLD_me.copy(playerXYZ()),
+    pd = Math.hypot(me.x - p.x, me.z - p.z);
+  const hostile =
+    (squad ? WANTED.level > 0 && pd < 110 : FT.alert > 0) &&
+    STATE === 'play' &&
+    !PL.indoor &&
+    PL.state !== 'dead';
   if (hostile && p.state !== 'alert') {
     p.state = 'alert';
     p.t = 0;
     p.fireT = rand(0.5, 1.4); // a moment to bring the rifle up
-  } else if (!hostile && p.state === 'alert') p.state = 'back';
-  const me = SOLD_me.copy(playerXYZ());
-  const pd = Math.hypot(me.x - p.x, me.z - p.z);
+  } else if (!hostile && p.state !== 'back' && (p.state === 'alert' || squad)) p.state = 'back';
   if (p.state === 'alert') {
     if ((p.losT = (p.losT || 0) - dt) <= 0) {
       p.losT = rand(0.25, 0.4);
       p.los = pd < 95 && segBlock(p.x, p.y + 1.5, p.z, me.x, me.y + (PL.veh ? 0.9 : 1.2), me.z) >= 1;
     }
-    const far = Math.hypot(p.x - po.x, p.z - po.z) > 120;
+    const far = !squad && Math.hypot(p.x - po.x, p.z - po.z) > 120,
+      fx = p.fx || 0, // a squad spreads round you, each to their own side, instead of filing in one behind another
+      fz = p.fz || 0;
     if (p.los) {
       p.lkx = me.x;
       p.lkz = me.z;
       p.aiming = true;
       o.faceH = Math.atan2(me.x - p.x, me.z - p.z);
-      if (pd > 45 && !far) {
-        // close in, rifle up
-        o.tx = me.x;
-        o.tz = me.z;
-        o.spd = 1.5;
-        o.mode = 'walk';
+      if (pd > (squad ? 22 : 45) && !far) {
+        // close in, rifle up (a squad off a truck advances at a jog)
+        o.tx = me.x + fx;
+        o.tz = me.z + fz;
+        o.spd = squad ? 2.8 : 1.5;
+        o.mode = squad ? 'run' : 'walk';
       }
       SOLD_fire(p, pd, me, dt);
-    } else if (!far && p.lkx !== undefined && d2(p.x, p.z, p.lkx, p.lkz) > 3 * 3) {
+    } else if (!far && p.lkx !== undefined && d2(p.x, p.z, p.lkx + fx, p.lkz + fz) > 3 * 3) {
       // to where you were last seen, at a run
-      o.tx = p.lkx;
-      o.tz = p.lkz;
+      o.tx = p.lkx + fx;
+      o.tz = p.lkz + fz;
       o.spd = p.spd;
       o.mode = 'run';
     } else if (!far && pd < 140) {
       p.lkx = me.x;
       p.lkz = me.z;
     } else o.faceH = Math.atan2(me.x - p.x, me.z - p.z);
+  } else if (p.state === 'back' && squad) {
+    // back to the truck and up over the tailboard; with the truck gone they hold where they are
+    const v = squad,
+      rx = v.pos.x - Math.sin(v.h) * 4.3,
+      rz = v.pos.z - Math.cos(v.h) * 4.3;
+    if (VEHICLES.includes(v) && !v.dead && v.driver === 'ai' && d2(p.x, p.z, rx, rz) < 70 * 70) {
+      if (d2(p.x, p.z, rx, rz) < 1.4 * 1.4) p.board = true;
+      o.tx = rx;
+      o.tz = rz;
+      o.spd = 3.6;
+      o.mode = 'run';
+    } else p.stranded = true;
   } else if (p.state === 'back') {
     if (d2(p.x, p.z, po.x, po.z) > 1.2 * 1.2) {
       o.tx = po.x;
@@ -1160,6 +1179,7 @@ function FORT_update(dt) {
       }
   // soldiers: one at each post while you are near it (one a frame, so the base fills in without a hitch); a
   // fallen one stays down until you have been away
+  ARMY_squads(me);
   for (let i = FT.soldiers.length - 1; i >= 0; i--)
     if (FT.soldiers[i].gone) {
       const p = FT.soldiers[i];
@@ -1272,6 +1292,69 @@ function FORT_update(dt) {
     if (d2(hx, hz, me.x, me.z) > 60 * 60 || !TR_inView(hx, hz, 0.3)) {
       FT.tank = new Vehicle('tank', hx, hz, 0, { parked: true });
       FT.tankT = 0;
+    }
+  }
+}
+
+/* ---------------- the army in a five-star chase ----------------
+   At five stars one or two of the units coming for you are army trucks (spawnCop, traffic.js). Catch you on foot
+   near one and it stops, and four soldiers jump down from the back, fan out and advance on you with rifles,
+   firing in bursts; they do not arrest, they shoot. Get clear (or lose the stars) and they run back and climb
+   aboard, and the truck takes up the chase again */
+function ARMY_wantTruck() {
+  let n = 0;
+  for (const c of WANTED.cops) if (c.def.truck) n++;
+  return n < (SET.quality === 'low' ? 1 : 2);
+}
+function ARMY_dismount(v) {
+  const s = Math.sin(v.h),
+    c = Math.cos(v.h);
+  for (let k = 0; k < 4; k++) {
+    // two either side of the tailboard, the second pair a step further back
+    const side = (k % 2 ? 1 : -1) * (0.55 + (k >> 1) * 0.5),
+      back = 4.2 + (k >> 1) * 0.9;
+    let x = v.pos.x - s * back + c * side,
+      z = v.pos.z - c * back - s * side;
+    if (segBlock(v.pos.x, v.pos.y + 1, v.pos.z, x, v.pos.y + 1, z) < 1) {
+      // backed up to a wall: down on the kerb side instead
+      x = v.pos.x + c * (1.9 + k * 0.6) * (k % 2 ? 1 : -1);
+      z = v.pos.z - s * (1.9 + k * 0.6) * (k % 2 ? 1 : -1);
+    }
+    const p = SOLD_spawn({ x, z, h: v.h + Math.PI, squad: v }, k + 1);
+    p.y = groundAt(x, z);
+    p.state = 'alert';
+    p.t = 0;
+    p.fireT = rand(0.9, 1.8) + k * 0.25;
+    p.hit = true; // a squad member hurt does not put the whole base on alert
+    p.car = v;
+    p.aboard = true; // counted in the truck's crew out
+    // each makes for their own point round you on the truck's side, fanned out across it
+    const me = playerXYZ(),
+      a = Math.atan2(v.pos.x - me.x, v.pos.z - me.z) + (k - 1.5) * 0.75;
+    p.fx = Math.sin(a) * rand(5, 8);
+    p.fz = Math.cos(a) * rand(5, 8);
+    WANTED.officers.push(p);
+  }
+  v.ai.out = (v.ai.out || 0) + 4;
+  v.ai.outT = 0;
+  v.officerOut = true;
+  sfx('clank', Math.hypot(v.pos.x - camera.position.x, v.pos.z - camera.position.z));
+}
+// each frame: the squad back aboard, fallen, or left behind
+function ARMY_squads(me) {
+  for (const p of FT.soldiers) {
+    const v = p.post.squad;
+    if (!v || p.gone) continue;
+    // the truck waits for its squad: a man down or stranded is one fewer to wait for
+    if (p.aboard && (p.board || p.dead || p.stranded)) {
+      p.aboard = false;
+      if (v.ai) v.ai.out = Math.max(0, (v.ai.out || 1) - 1);
+    }
+    const dd = d2(p.x, p.z, me.x, me.z);
+    if (p.board || ((p.stranded || p.dead) && dd > 60 * 60 && !TR_inView(p.x, p.z, 0.2)) || dd > 320 * 320) {
+      const i = PEDS.indexOf(p);
+      if (i >= 0) removePed(i);
+      else p.gone = true;
     }
   }
 }

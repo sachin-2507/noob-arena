@@ -748,17 +748,22 @@ function clearWanted() {
   WANTED.busting = 0;
   for (const c of WANTED.cops) TR_copLeave(c);
   WANTED.cops = [];
-  for (const o of WANTED.officers) o.state = o.car && VEHICLES.includes(o.car) ? 'return' : 'walk';
+  // (not the ones lying in the road: a new state got the shot dead back up to walk to their car; one only knocked
+  // over gets up in its own time and then stands down)
+  for (const o of WANTED.officers)
+    if (o.state !== 'knocked') o.state = o.car && VEHICLES.includes(o.car) ? 'return' : 'walk';
   WANTED.officers = [];
 }
 function policeNear(x, z, r) {
   return VEHICLES.some((v) => v.def.police && !v.dead && d2(v.pos.x, v.pos.z, x, z) < r * r);
 }
 function spawnCop(px, pz) {
-  // they come from where you were last seen, out of sight if possible
-  const v = spawnTrafficCar(px, pz, { id: 'patrol', min: 120, max: 230, mode: 'chase' });
+  // they come from where you were last seen, out of sight if possible; at five stars the army comes too, a
+  // truck with a squad of soldiers in the back (fort.js)
+  const army = WANTED.level >= 5 && typeof ARMY_wantTruck === 'function' && ARMY_wantTruck();
+  const v = spawnTrafficCar(px, pz, { id: army ? 'armytruck' : 'patrol', min: 120, max: 230, mode: 'chase' });
   if (!v) return;
-  v.siren = true;
+  v.siren = !army;
   v.ai.cruise = 26 + WANTED.level * 2.5;
   v.ai.path = null;
   v.ai.repath = 0;
@@ -766,7 +771,7 @@ function spawnCop(px, pz) {
   v.ai.losT = 0;
   v.ai.los = false;
   v.ai.role = WANTED.cops.length % 3;
-  v.driverLook = TR_copLook();
+  v.driverLook = army ? SOLD_look(0) : TR_copLook();
   WANTED.cops.push(v);
 }
 /* the marine unit: police cars stop at the shore, so when you run by sea with two or more stars a police boat
@@ -1115,17 +1120,18 @@ function driveCop(v, dt, t, P) {
   }
   const ps = TR_steerTo(v, tx, tz);
   const err = ps.alpha;
-  // reverse out when wedged
+  // reverse out when wedged: on the throttle and going nowhere, still short of where it means to stop (with you
+  // on foot it pulls up 8 m off you, and wedged against a wall short of that it used to sit there flooring it)
+  const wantGo = gd > Math.max(9, stopAt + 3) && cornerV > 0;
   if (ai.stuck >= 1.5)
     ai.stuck += dt; // reversing out: finish the move
-  else
-    ai.stuck =
-      v.speed < 1.2 && gd > 9 && stopAt === 0 && cornerV > 0 ? ai.stuck + dt : Math.max(0, ai.stuck - dt * 2);
+  else ai.stuck = v.speed < 1.2 && wantGo && C.thr > 0.3 ? ai.stuck + dt : Math.max(0, ai.stuck - dt * 2);
   // scraping along a wall without getting anywhere counts as stuck too
   ai.progT = (ai.progT || 0) + dt;
   if (ai.progT > 2.5) {
     const moved = ai.progX === undefined ? 99 : Math.hypot(v.pos.x - ai.progX, v.pos.z - ai.progZ);
-    if (moved < 4 && gd > 14 && cornerV > 0 && stopAt === 0 && ai.stuck < 1.5) ai.stuck = 1.6;
+    if (moved < 4 && gd > Math.max(14, stopAt + 6) && cornerV > 0 && C.thr > 0.3 && ai.stuck < 1.5)
+      ai.stuck = 1.6;
     ai.progX = v.pos.x;
     ai.progZ = v.pos.z;
     ai.progT = 0;
@@ -1138,6 +1144,8 @@ function driveCop(v, dt, t, P) {
       ai.stuck = 0;
       ai.revN = (ai.revN || 0) + 1;
       ai.path = null;
+      // it cannot get any nearer you on foot: the crew goes in on foot from here
+      if (P.onFoot && seenNow && dist < 45 && ai.revN >= 2) TR_crewOut(v);
     }
     return;
   }
@@ -1164,6 +1172,13 @@ function driveCop(v, dt, t, P) {
   // you are on foot close by: they stop and an officer gets out
   if ((P.onFoot && seenNow && dist < 18 && v.speed < 1.5 && ai.los) || ai.footT > 3) {
     ai.footT = 0;
+    TR_crewOut(v);
+  }
+}
+// out of the car on foot: one or two officers, or the squad from the back of an army truck (fort.js)
+function TR_crewOut(v) {
+  if (v.def.truck && typeof ARMY_dismount === 'function') ARMY_dismount(v);
+  else {
     const crew = WANTED.level >= 3 ? 2 : 1;
     for (let k = 0; k < crew; k++) TR_officerOut(v, k);
   }
@@ -1174,7 +1189,7 @@ function updatePolice(dt, t, P) {
   if (WANTED.level <= 0) {
     for (let i = WANTED.officers.length - 1; i >= 0; i--) {
       const o = WANTED.officers[i];
-      o.state = o.car && VEHICLES.includes(o.car) ? 'return' : 'walk';
+      if (o.state !== 'knocked') o.state = o.car && VEHICLES.includes(o.car) ? 'return' : 'walk';
     }
     WANTED.officers.length = 0;
     return null;

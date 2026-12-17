@@ -1049,20 +1049,94 @@ export function buildWorld(scene, course, quality = 1) {
     const tg = new THREE.CylinderGeometry(0.18, 0.28, 3, 6);
     tg.translate(0, 1.5, 0);
     instanced(tg, trunk, pines.concat(leafy), hi);
-    const pineG = new THREE.ConeGeometry(2.1, 6.5, 8);
-    pineG.translate(0, 5.2, 0);
-    const pine2 = new THREE.ConeGeometry(1.6, 4.5, 8);
-    pine2.translate(0, 7.6, 0);
-    const pineM = keep(new THREE.MeshLambertMaterial({ flatShading: true }));
-    const green = (t, k) => tmp.setHSL(0.27 + ((k * 37) % 10) / 160, 0.45, 0.22 + ((k * 13) % 7) / 70);
-    instanced(pineG, pineM, pines, hi, green);
-    instanced(pine2, pineM, pines, hi, green);
-    const leafG = new THREE.IcosahedronGeometry(2.4, 1);
-    leafG.scale(1, 0.85, 1);
-    leafG.translate(0, 4.4, 0);
-    const leafM = keep(new THREE.MeshLambertMaterial({ flatShading: true }));
+    // a spruce as they stand round real courses (it was two smooth cones): four tiers of boughs whose rims
+    // are jagged with the drooping bough tips, lit brighter at the tips than in the shaded heart and dark
+    // underneath, the top tier drawn up into the leader. The shading is in the vertex colours, times each
+    // tree's own green. 80 triangles, one draw call for every spruce
+    const spruceG = (() => {
+      const pos = [],
+        cl = [];
+      const tri = (a, b, d, ca, cb, cd) => {
+        pos.push(...a, ...b, ...d);
+        cl.push(ca, ca, ca, cb, cb, cb, cd, cd, cd);
+      };
+      const N = 10;
+      [
+        [2.0, 2.2, 2.6],
+        [3.6, 1.75, 2.3],
+        [5.0, 1.3, 2.1],
+        [6.3, 0.85, 3.3],
+      ].forEach(([y0, r, h], t) => {
+        const apex = [0, y0 + h, 0],
+          heart = [0, y0 + 0.5, 0];
+        const rim = [];
+        for (let k = 0; k < N; k++) {
+          const a = (k / N) * Math.PI * 2 + t * 0.9,
+            tip = k % 2 === 0,
+            rr = tip ? r : r * 0.74;
+          rim.push({
+            p: [Math.cos(a) * rr, y0 + (tip ? -0.32 : 0.12), Math.sin(a) * rr],
+            c: tip ? 1.05 : 0.8,
+          });
+        }
+        for (let k = 0; k < N; k++) {
+          const A = rim[k],
+            B = rim[(k + 1) % N];
+          tri(apex, B.p, A.p, 0.62, B.c, A.c); // the top, facing out and up
+          tri(heart, A.p, B.p, 0.28, 0.5, 0.5); // the shaded underside
+        }
+      });
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+      g.computeVertexNormals();
+      return g;
+    })();
+    const pineM = keep(new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true }));
+    const green = (t, k) => tmp.setHSL(0.31 + ((k * 37) % 10) / 160, 0.45, 0.1 + ((k * 13) % 7) / 110); // spruce's dark blue-green
+    instanced(spruceG, pineM, pines, hi, green);
+    // a broadleaf crown as real ones grow (it was one smooth ball): lumpy clumps of leaves, a big one and two
+    // smaller ones on its flanks, each corner pushed in or out by a hash of where it sits (so shared corners
+    // stay together) and lit light on top, dark underneath where the leaves shade each other
+    const clump = (r, detail, x, y, z) => {
+      const g = new THREE.IcosahedronGeometry(r, detail);
+      const P = g.attributes.position,
+        cl = new Float32Array(P.count * 3);
+      for (let k = 0; k < P.count; k++) {
+        const px = P.getX(k),
+          py = P.getY(k),
+          pz = P.getZ(k);
+        const hsh = Math.sin(px * 12.9898 + py * 78.233 + pz * 37.719) * 43758.5453;
+        const f = 1 + (hsh - Math.floor(hsh) - 0.5) * 0.34;
+        P.setXYZ(k, px * f, py * f * (py < 0 ? 0.78 : 0.95), pz * f);
+        const v = 0.5 + 0.55 * Math.min(1, Math.max(0, (py / r) * 0.5 + 0.5));
+        cl.set([v, v, v], k * 3);
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+      return g.translate(x, y, z);
+    };
+    const leafG = (() => {
+      const parts = [clump(2.5, 1, 0, 4.7, 0), clump(1.9, 0, 1.8, 3.8, 0.6), clump(1.8, 0, -1.6, 4.0, -0.8)];
+      let n = 0;
+      for (const g of parts) n += g.attributes.position.count;
+      const pos = new Float32Array(n * 3),
+        cl = new Float32Array(n * 3);
+      let o = 0;
+      for (const g of parts) {
+        pos.set(g.attributes.position.array, o * 3);
+        cl.set(g.attributes.color.array, o * 3);
+        o += g.attributes.position.count;
+        g.dispose();
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+      g.computeVertexNormals();
+      return g;
+    })();
+    const leafM = keep(new THREE.MeshLambertMaterial({ flatShading: true, vertexColors: true }));
     instanced(leafG, leafM, leafy, hi, (t, k) =>
-      tmp.setHSL(0.2 + ((k * 29) % 10) / 120, 0.5, 0.3 + ((k * 7) % 5) / 60),
+      tmp.setHSL(0.2 + ((k * 29) % 10) / 120, 0.5, 0.33 + ((k * 7) % 5) / 60),
     );
     instanced(
       new THREE.DodecahedronGeometry(1, 0),

@@ -1152,6 +1152,37 @@ function TRUCK_build() {
     VH_box(B, 0x1d1f22, 0.24, 0.14, 0.05, sx * 0.95, 1.1, -3.5);
     VH_box(B, 0xd9d6c8, 0.005, 0.12, 0.6, sx * 0.96, 1.6, 2.6);
   }
+  /* the kit real ones carry: two jerry cans in a rack on the wing (the pressed X on their sides, three handles on
+     top), the pioneer tools clamped along a drop side (shovel, axe and pick), rubber mud flaps behind the tandem,
+     and the unit's white stencil codes on the bumper */
+  {
+    const CAN = 0x4a5130;
+    for (const z of [1.94, 2.32]) {
+      VH_box(B, CAN, 0.165, 0.47, 0.345, 1.12, 1.665, z);
+      for (const r of [0.62, -0.62]) VH_box(B, 0x3f4529, 0.012, 0.5, 0.028, 1.205, 1.665, z, r, 0, 0);
+      for (const dz of [-0.09, 0, 0.09]) VH_box(B, CAN, 0.03, 0.045, 0.03, 1.12, 1.92, z + dz);
+      VH_box(B, CAN, 0.03, 0.03, 0.22, 1.12, 1.95, z);
+      VH_cyl(B, CAN, 0.035, 0.035, 0.05, 1.12, 1.925, z + 0.14, 0, 0, 0, 8); // the spout's cap
+    }
+    VH_box(B, C.steel, 0.2, 0.03, 0.8, 1.12, 1.46, 2.13); // the rack: its floor, its strap and its end posts
+    VH_box(B, C.steel, 0.19, 0.03, 0.8, 1.12, 1.74, 2.13);
+    for (const z of [1.74, 2.52]) VH_box(B, C.steel, 0.2, 0.32, 0.03, 1.12, 1.6, z);
+    // the tools along the left side: wooden helves, steel heads, held in dark clamps
+    const WOOD = 0x8a6a42;
+    VH_cyl(B, WOOD, 0.02, 0.02, 0.95, -1.27, 1.74, -0.75, PI / 2, 0, 0, 6);
+    VH_box(B, C.steel, 0.02, 0.24, 0.3, -1.27, 1.74, -1.38); // the shovel's blade
+    VH_box(B, WOOD, 0.03, 0.1, 0.04, -1.27, 1.74, -0.25); // its D-grip
+    VH_cyl(B, WOOD, 0.022, 0.022, 0.85, -1.27, 1.5, -2.1, PI / 2, 0, 0, 6);
+    VH_box(B, C.steel, 0.03, 0.2, 0.1, -1.27, 1.55, -2.55); // the axe's head
+    VH_cyl(B, WOOD, 0.022, 0.022, 0.9, -1.27, 1.78, -2.6, PI / 2, 0, 0, 6);
+    VH_box(B, C.steel, 0.03, 0.06, 0.62, -1.27, 1.78, -3.08, 0, 0, 0); // the pick's head, across its helve
+    for (const z of [-0.55, -1.1, -1.85, -2.35, -2.9]) VH_box(B, 0x1d1e1b, 0.04, 0.42, 0.04, -1.255, 1.64, z);
+    for (const sx of [-1, 1]) {
+      VH_box(B, 0x1a1a18, 0.46, 0.55, 0.02, sx * 1.0, 0.72, -3.32); // the mud flaps
+      VH_box(B, 0xe6e2d3, 0.005, 0.07, 0.32, sx * 0.85, 1.0, 3.505, 0, PI / 2, 0); // the bumper's codes
+      VH_box(B, 0xe6e2d3, 0.005, 0.07, 0.22, sx * 0.4, 1.0, 3.505, 0, PI / 2, 0);
+    }
+  }
   TANK_dust(B, 1.2, 0.5);
   // lamps (night and braking), as the cars have them
   const HB = VH_geo(),

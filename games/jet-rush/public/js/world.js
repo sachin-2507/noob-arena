@@ -1448,12 +1448,59 @@ transformed.y += sin(uT * 4.3 + fph - position.x * 1.7) * 0.07 * fk;`,
     // broadleaf trees: a near model and a cheap far one; some tall poplars near the road
     const leaf = '#5d8a3c',
       bark = '#5a3f2a';
+    // near: a broadleaf tree as real ones grow (it was a stick under four smooth balls): a trunk that flares
+    // into its roots and forks into two limbs reaching up into the crown, and a crown of lumpy leaf clumps,
+    // each lit light on top and dark underneath where the leaves shade each other. ~190 triangles, about what
+    // the balls cost
+    const lumpy = (r, detail, x, y, z) => {
+      const g = new THREE.IcosahedronGeometry(r, detail);
+      const P = g.attributes.position,
+        cols = new Float32Array(P.count * 3),
+        lo = col('#2f4f22'),
+        hi = col('#7aa64c'),
+        c = new THREE.Color();
+      for (let k = 0; k < P.count; k++) {
+        const px = P.getX(k),
+          py = P.getY(k),
+          pz = P.getZ(k);
+        // pushed in or out by a hash of where the corner sits, so corners shared by faces stay together
+        const h = Math.sin(px * 12.9898 + py * 78.233 + pz * 37.719) * 43758.5453;
+        const f = 1 + (h - Math.floor(h) - 0.5) * 0.36;
+        P.setXYZ(k, px * f, py * f * (py < 0 ? 0.8 : 1), pz * f); // a little flatter underneath
+        c.copy(lo).lerp(hi, Math.min(1, Math.max(0, (py / r) * 0.5 + 0.55)));
+        cols.set([c.r, c.g, c.b], k * 3);
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      g.computeVertexNormals();
+      return g.translate(x, y, z);
+    };
+    const trunk = new THREE.CylinderGeometry(0.24, 0.34, 3.8, 6, 2, true);
+    {
+      const P = trunk.attributes.position;
+      for (let k = 0; k < P.count; k++)
+        if (P.getY(k) < -1.8) {
+          P.setX(k, P.getX(k) * 1.7); // the root flare
+          P.setZ(k, P.getZ(k) * 1.7);
+        }
+      trunk.translate(0, 1.9, 0);
+    }
+    const limb = (rx, rz) =>
+      tint(
+        new THREE.CylinderGeometry(0.1, 0.17, 2.2, 5, 1, true)
+          .translate(0, 1.1, 0)
+          .rotateX(rx)
+          .rotateZ(rz)
+          .translate(0, 3.4, 0),
+        bark,
+      );
     const treeHi = mergeGeos([
-      tint(new THREE.CylinderGeometry(0.25, 0.42, 3.6, 6).translate(0, 1.8, 0), bark),
-      tint(new THREE.IcosahedronGeometry(2.4, 1).translate(0, 5.2, 0), leaf),
-      tint(new THREE.IcosahedronGeometry(1.9, 0).translate(1.2, 4.4, 0.6), leaf),
-      tint(new THREE.IcosahedronGeometry(1.8, 0).translate(-1.1, 4.6, -0.5), leaf),
-      tint(new THREE.IcosahedronGeometry(1.6, 0).translate(0.2, 6.6, 0.2), leaf),
+      tint(trunk, bark),
+      limb(0.25, 0.45),
+      limb(-0.3, -0.5),
+      lumpy(2.3, 1, 0, 5.4, 0),
+      lumpy(1.8, 0, 1.4, 4.6, 0.7),
+      lumpy(1.7, 0, -1.3, 4.8, -0.6),
+      lumpy(1.5, 0, 0.3, 6.8, -0.2),
     ]);
     const treeLo = mergeGeos([
       tint(new THREE.CylinderGeometry(0.25, 0.42, 3.6, 4).translate(0, 1.8, 0), bark),

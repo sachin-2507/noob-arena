@@ -1820,7 +1820,47 @@ function AA_make(x, z) {
   for (const sx of [-1, 1]) VH_box(T, OD, 0.22, 1.25, 1.3, sx * 1.04, 1.1, 0.25);
   VH_box(T, OD, 0.7, 0.85, 0.8, 0, 1.45, -1.05);
   VH_cyl(T, GM, 0.05, 0.05, 0.4, 0, 2.05, -1.05, 0, 0, 0, 6);
-  VH_box(T, GM, 0.75, 0.42, 0.05, 0, 2.3, -1.05, -0.3);
+  /* the fire-control radar: a dish (a rim, its rounded back) tipped up at the sky, the feed horn held at its
+     focus on three struts */
+  {
+    const n = [0, Math.sin(0.3), Math.cos(0.3)],
+      c = [0, 2.38, -1.05];
+    VH_cyl(T, GM, 0.36, 0.36, 0.03, c[0], c[1], c[2], H - 0.3, 0, 0, 16);
+    const back = VH_place(
+      new THREE.SphereGeometry(0.5, 16, 4, 0, Math.PI * 2, 0, 0.8),
+      0,
+      c[1] + n[1] * 0.348,
+      c[2] + n[2] * 0.348,
+      -(H + 0.3),
+      0,
+      0,
+    );
+    VH_add(T, back, GM);
+    back.dispose();
+    const f = [0, c[1] + n[1] * 0.3, c[2] + n[2] * 0.3];
+    VH_cyl(T, BL, 0.035, 0.05, 0.1, f[0], f[1], f[2], H - 0.3, 0, 0, 8);
+    const u2 = [0, n[2], -n[1]];
+    for (const t of [H, H + 2.09, H + 4.19])
+      VH_tube(
+        T,
+        GM,
+        0.008,
+        [
+          Math.cos(t) * 0.33,
+          c[1] + Math.sin(t) * 0.33 * u2[1] + n[1] * 0.02,
+          c[2] + Math.sin(t) * 0.33 * u2[2] + n[2] * 0.02,
+        ],
+        f,
+      );
+  }
+  // grab handles along the turret's top, the panel seams down its sides
+  for (const sx of [-1, 1]) {
+    VH_tube(T, BL, 0.018, [sx * 0.7, 1.08, -1.2], [sx * 0.7, 1.16, -1.1]);
+    VH_tube(T, BL, 0.018, [sx * 0.7, 1.16, -1.1], [sx * 0.7, 1.16, -0.6]);
+    VH_tube(T, BL, 0.018, [sx * 0.7, 1.16, -0.6], [sx * 0.7, 1.08, -0.5]);
+    for (const z of [-1.0, 0.35]) VH_box(T, OD, 0.012, 1.0, 0.025, sx * 0.952, 0.55, z);
+    VH_box(T, OD, 0.012, 0.025, 2.4, sx * 0.952, 0.62, -0.2);
+  }
   for (const sx of [-1, 1]) {
     VH_box(T, BL, 0.42, 0.12, 0.45, sx * 0.55, 1.12, -1.35);
     VH_box(T, BL, 0.42, 0.5, 0.08, sx * 0.55, 1.4, -1.58);
@@ -1836,7 +1876,16 @@ function AA_make(x, z) {
     VH_box(B, OD, 0.3, 0.5, 0.62, sx * 1.36, 0.47, -0.35);
     VH_cyl(B, OD, 0.11, 0.11, 0.65, sx * 1.36, 0.05, 1.1, H, 0, 0, 10);
     VH_cyl(B, GM, 0.072, 0.072, 3.2, sx * 1.36, 0.05, 2.65, H, 0, 0, 10);
-    VH_cyl(B, GM, 0.12, 0.12, 0.38, sx * 1.36, 0.05, 4.25, H, 0, 0, 10);
+    /* the muzzle brake: baffles with gaps between them (the gas vents sideways from them as it fires), and the
+       perforated cooling jacket round the barrel ahead of the cradle; on top of the feed, the brass of the next
+       rounds in their clip */
+    VH_cyl(B, BL, 0.085, 0.085, 0.42, sx * 1.36, 0.05, 4.25, H, 0, 0, 10);
+    for (const z of [4.08, 4.22, 4.36]) VH_cyl(B, GM, 0.135, 0.135, 0.06, sx * 1.36, 0.05, z, H, 0, 0, 10);
+    for (let k = 0; k < 6; k++) VH_cyl(B, GM, 0.1, 0.1, 0.03, sx * 1.36, 0.05, 1.5 + k * 0.09, H, 0, 0, 10);
+    for (let k = 0; k < 5; k++) {
+      VH_cyl(B, 0xc29a45, 0.026, 0.026, 0.12, sx * 1.36, 0.77, -0.6 + k * 0.12, 0, 0, 0, 8);
+      VH_cyl(B, 0x3a3d33, 0.004, 0.026, 0.07, sx * 1.36, 0.865, -0.6 + k * 0.12, 0, 0, 0, 8);
+    }
   }
   VH_cyl(B, GM, 0.09, 0.09, 2.6, 0, 0, 0, 0, 0, H, 8);
   const bm = VH_mesh(pitch, VH_build(B), VH_MAT.trim, true);

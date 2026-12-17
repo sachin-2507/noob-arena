@@ -755,6 +755,35 @@ function onMoney(n, why) {
 (() => {
   $('wanted').innerHTML = Array.from({ length: 5 }, () => UI_icon('star', 'st')).join('');
 })();
+/* which street (x, z) is on, or beside: the nearer of the avenue and the street of the grid square it is in.
+   '' outside the city; null in the middle of a crossing (keep showing the last one) */
+const UI_AREAS = {
+  downtown: 'Downtown',
+  midtown: 'Midtown',
+  suburb: 'Palm Heights',
+  beach: 'Beachfront',
+  industrial: 'Dockside',
+  park: 'City Park',
+  airport: 'Airport',
+};
+function UI_streetAt(x, z) {
+  if (!inCity(x, z)) return '';
+  const i = clamp(Math.round((x - RX[0]) / SPC), 0, NX - 1),
+    j = clamp(Math.round((z - RZ[0]) / SPC), 0, NZ - 1),
+    dx = Math.abs(x - RX[i]),
+    dz = Math.abs(z - RZ[j]);
+  if (dx <= HW && dz <= HW) return null;
+  const bi = Math.floor((x - RX[0]) / SPC),
+    bj = Math.floor((z - RZ[0]) / SPC),
+    av = segV(i, bj) ? W_AVENUES[i] : '',
+    st = segH(bi, j) ? W_STREETS[j] : '';
+  return (dx < dz ? av || st : st || av) || '';
+}
+function UI_areaAt(x, z) {
+  const bi = Math.floor((x - RX[0]) / SPC),
+    bj = Math.floor((z - RZ[0]) / SPC);
+  return UI_AREAS[zone(bi, bj) || zone(bi - 1, bj) || zone(bi, bj - 1) || zone(bi - 1, bj - 1)] || '';
+}
 function updateHUD(dt) {
   // money counts up/down to the new value like a ticker
   const target = Math.round(S.money);
@@ -799,6 +828,26 @@ function updateHUD(dt) {
     UI_H.wx = wx;
     $('UI_wx').innerHTML = UI_icon(wx);
   }
+  // the street you are on: shown over the minimap for a few seconds once you have been on a new one for a
+  // moment (so cutting a corner doesn't flash it), as a car's navigation shows it
+  const sp = PL.veh ? PL.veh.pos : PL,
+    hi = sp.y - groundAt(sp.x, sp.z) > 30, // flying: no street
+    nm = PL.indoor || hi ? '' : UI_streetAt(sp.x, sp.z),
+    U = UI_H.street || (UI_H.street = { name: '', pend: '', t: 0, show: 0 });
+  if (nm !== null) {
+    if (nm !== U.pend) ((U.pend = nm), (U.t = 0));
+    else if (nm !== U.name && (U.t += dt) > 0.6) {
+      U.name = nm;
+      if (nm) {
+        const el = $('UI_street');
+        el.firstChild.textContent = nm;
+        el.lastChild.textContent = UI_areaAt(sp.x, sp.z);
+        el.classList.add('on');
+        U.show = 4.5;
+      }
+    }
+  }
+  if (U.show > 0 && (U.show -= dt) <= 0) $('UI_street').classList.remove('on');
   // health and stamina
   const hp = Math.round(clamp(S.health, 0, 100));
   if (hp !== UI_H.hp) {

@@ -761,7 +761,7 @@ function updateAudio(dt, st) {
     thr = heli ? v.thr || 0 : 0,
     hv = 1;
   // or the police helicopter overhead, fading with distance
-  const ph = !heli && !paused && typeof COPHELI !== 'undefined' ? COPHELI.v : null;
+  const ph = !heli && !paused && typeof AIR_near === 'function' ? AIR_near() : null;
   if (ph && !ph.dead) {
     const d = Math.hypot(
       ph.pos.x - camera.position.x,

@@ -1226,8 +1226,9 @@ function updatePolice(dt, t, P) {
     }
     if (P.inBoat || P.inAir) seen = seen && nearest < 40;
     // the helicopter overhead keeps you in sight anywhere it can see down to you
-    const hv = typeof COPHELI !== 'undefined' ? COPHELI.v : null;
-    if (!seen && hv && !hv.dead && !hv.burn && VEHICLES.includes(hv)) {
+    for (const U of typeof AIR_UNITS !== 'undefined' ? AIR_UNITS : []) {
+      const hv = U.v;
+      if (seen || !hv || hv.dead || hv.burn || !VEHICLES.includes(hv)) continue;
       const d = Math.hypot(hv.pos.x - P.x, hv.pos.z - P.z);
       if (d < 140 && segBlock(hv.pos.x, hv.pos.y - 0.5, hv.pos.z, P.x, (P.y || 0) + 1.5, P.z) >= 1)
         seen = true;

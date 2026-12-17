@@ -523,6 +523,7 @@ function WPN_pickTarget() {
 
 /* ---- a shot: what the ray meets first ---- */
 const WPN_HIT = { t: 0, kind: null, obj: null, head: false, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
+let WPN_castSkip = null;
 function WPN_cast(O, D, t0, range) {
   const H = WPN_HIT;
   H.t = range;
@@ -573,9 +574,11 @@ function WPN_cast(O, D, t0, range) {
       H.obj = p;
       H.head = y > 1.46;
     }
-  // vehicles: a box each, turned with the vehicle
+  // vehicles: a box each, turned with the vehicle: not the one you are in, or for a shell or rocket the one that
+  // fired it (the army's rockets can hit yours)
+  const skip = WPN_castSkip || PL.veh;
   for (const v of VEHICLES) {
-    if (v === PL.veh) continue;
+    if (v === skip) continue;
     const rx = v.pos.x - O.x,
       rz = v.pos.z - O.z,
       reach = v.def.len * 0.6 + 1;
@@ -830,7 +833,8 @@ function WPN_impact(H, d) {
   }
 }
 // gunfire empties the street; hitting someone, or shooting where the police can hear, is a crime
-function WPN_alarm(p, hx, hz) {
+// quiet: set off by the army or the police, not you (people still run, but it is no crime of yours)
+function WPN_alarm(p, hx, hz, quiet) {
   for (const q of PEDS) {
     if (q.cop || q.state === 'knocked' || q.state === 'flee' || q.state === 'getup' || q.state === 'dodge')
       continue;
@@ -841,6 +845,7 @@ function WPN_alarm(p, hx, hz) {
     q.state = dd < 12 * 12 && Math.random() < 0.5 ? 'cower' : 'flee';
     q.t = 0;
   }
+  if (quiet) return;
   if (p) WPN_crime(p.cop ? (p.dead ? 4 : 3) : p.dead ? 2 : 1, p.cop ? 'Shot an officer' : 'Shot someone');
   else if (policeNear(PL.x, PL.z, 70)) WPN_crime(1, 'Shots fired');
 }
@@ -1059,7 +1064,8 @@ function NADE_boom(g) {
   NADE_blast(x, y, z, NADE_REACH, 0.55, 'Caught in a grenade blast');
 }
 /* a blast: reach R metres, k the size of the fireball. Grenades (8 m) and tank shells (11 m) */
-function NADE_blast(x, y, z, R, k, why) {
+// ai: set off by the army or the police, not you: no crime of yours
+function NADE_blast(x, y, z, R, k, why, ai) {
   explode(x, y, z, k);
   let killed = 0,
     cop = false,
@@ -1096,8 +1102,11 @@ function NADE_blast(x, y, z, R, k, why) {
     if (d > R + 1) continue;
     const f = 1 - d / (R + 1),
       dmg = 160 * f * f;
-    if (d < R * 0.33 && segBlock(x, y + 0.3, z, v.pos.x, v.pos.y + 0.8, v.pos.z) >= 1) blowUp(v);
-    else v.damage(dmg);
+    // (the army's, close to what you are driving, sets it burning: you have a few seconds to get out)
+    if (d < R * 0.33 && segBlock(x, y + 0.3, z, v.pos.x, v.pos.y + 0.8, v.pos.z) >= 1) {
+      if (ai && v === PL.veh && !v.def.tank) v.damage(1e4);
+      else blowUp(v);
+    } else v.damage(dmg);
     if (v.vel && v.kind !== 'plane') {
       const l = Math.hypot(dx, dz) || 1;
       v.vel.x += (dx / l) * 5 * f;
@@ -1124,7 +1133,8 @@ function NADE_blast(x, y, z, R, k, why) {
       PLR_knock((dx / l) * 9 * f, (dz / l) * 9 * f, 2 + 4 * f, 1 + f, rand(-6, 6));
   }
   // everyone for blocks around runs; the police take it seriously
-  WPN_alarm(null, x, z);
+  WPN_alarm(null, x, z, ai);
+  if (ai) return;
   if (cop) WPN_crime(4, 'Killed an officer');
   else if (killed) WPN_crime(3, 'Explosion: people killed');
   else if (hurtSome || policeNear(x, z, 90)) WPN_crime(2, 'Explosion');
@@ -1342,7 +1352,9 @@ function COP_update(dt) {
   COPHELI_update(dt);
 }
 
-/* the air unit */
+/* the air units: the police helicopter from three stars, and from five the army's gunship as well, which
+   circles wider and higher, turns its nose on you and fires its rockets in pairs (with time between to run
+   for cover) while the door gunner keeps up a rifle */
 const COPHELI = {
   v: null,
   t: 6,
@@ -1352,6 +1364,20 @@ const COPHELI = {
   climb: false,
   downed: false,
 };
+const GUNSHIP = {
+  v: null,
+  t: 5,
+  ang: Math.random() * 6.283,
+  fireT: 3,
+  probeT: 0,
+  climb: false,
+  downed: false,
+  army: true,
+  rkT: 5,
+  salvo: 0,
+  told: false,
+};
+const AIR_UNITS = [COPHELI, GUNSHIP];
 const COPHELI_BEAM = new THREE.Mesh(
   new THREE.CylinderGeometry(0.12, 2.6, 1, 18, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2),
   new THREE.MeshBasicMaterial({
@@ -1382,35 +1408,65 @@ COPHELI_POOL.visible = false;
 COPHELI_POOL.renderOrder = 4;
 scene.add(COPHELI_POOL);
 const COPHELI_aim = new V3();
-function COPHELI_spawn(me) {
+function COPHELI_spawn(U, me) {
   const a = Math.random() * 6.283,
     x = me.x + Math.cos(a) * 320,
     z = me.z + Math.sin(a) * 320;
-  const v = new Vehicle('policeheli', x, z, Math.atan2(me.x - x, me.z - z));
+  const v = new Vehicle(U.army ? 'armyheli' : 'policeheli', x, z, Math.atan2(me.x - x, me.z - z));
   v.pos.y = Math.max(0, groundAt(x, z)) + 85;
   v.root.position.copy(v.pos);
   v.driver = 'ai';
   v.ai = { mode: 'air' };
   v.thr = 1;
   v.ground = false;
-  v.siren = true;
-  COPHELI.v = v;
-  COPHELI.downed = false;
-  COPHELI_aim.set(me.x, me.y, me.z);
+  v.siren = !U.army;
+  U.v = v;
+  U.downed = false;
+  if (U.army) {
+    U.rkT = 4;
+    U.salvo = 0;
+    if (!U.told) {
+      U.told = true;
+      toast(
+        'Five stars: the army has sent a gunship. Keep moving and get under cover from its rockets.',
+        4200,
+      );
+    }
+  } else COPHELI_aim.set(me.x, me.y, me.z);
+}
+// the one nearest the camera that is up and flying (for the rotor's sound)
+function AIR_near() {
+  let best = null,
+    bd = 1e18;
+  for (const U of AIR_UNITS) {
+    const v = U.v;
+    if (!v || v.dead) continue;
+    const d = d2(v.pos.x, v.pos.z, camera.position.x, camera.position.z);
+    if (d < bd) {
+      bd = d;
+      best = v;
+    }
+  }
+  return best;
 }
 function COPHELI_update(dt) {
-  let v = COPHELI.v;
-  if (v && !VEHICLES.includes(v)) v = COPHELI.v = null;
+  COPHELI_BEAM.visible = COPHELI_POOL.visible = false;
+  for (const U of AIR_UNITS) AIR_unit(U, dt);
+}
+function AIR_unit(U, dt) {
+  let v = U.v;
+  if (v && !VEHICLES.includes(v)) v = U.v = null;
   const me = playerXYZ(),
     L = WANTED.level,
+    army = !!U.army,
+    from = army ? 5 : 3,
     night = NIGHTF > 0.25;
-  COPHELI_BEAM.visible = COPHELI_POOL.visible = false;
   if (!v) {
-    if (L < 3)
-      COPHELI.t = 6; // it is up about six seconds after the third star
-    else if (STATE === 'play' && !PL.indoor && (COPHELI.t -= dt) <= 0) {
-      COPHELI.t = 40;
-      COPHELI_spawn(me);
+    if (L < from)
+      U.t = army ? 5 : 6; // up some seconds after the third star (the gunship after the fifth)
+    else if (STATE === 'play' && !PL.indoor && (U.t -= dt) <= 0) {
+      U.t = army ? 60 : 40;
+      COPHELI_spawn(U, me);
     }
     return;
   }
@@ -1419,20 +1475,21 @@ function COPHELI_update(dt) {
   v.pitchV = 0;
   if (v.dead || v.burn > 0) {
     // hit hard: it spins and comes down
-    if (!COPHELI.downed) {
-      COPHELI.downed = true;
-      if (L > 0) WPN_crime(Math.min(5, L + 1), 'Downed the police helicopter');
+    if (!U.downed) {
+      U.downed = true;
+      if (L > 0)
+        WPN_crime(Math.min(5, L + 1), army ? 'Downed an army gunship' : 'Downed the police helicopter');
     }
     C.up = 0;
     C.down = 1;
     if (!v.ground) v.h += dt * 3.2;
     if (v.dead && v.ground && Math.hypot(v.pos.x - me.x, v.pos.z - me.z) > 160) {
       v.remove();
-      COPHELI.v = null;
+      U.v = null;
     }
     return;
   }
-  const leave = L < 3,
+  const leave = L < from,
     dx = me.x - v.pos.x,
     dz = me.z - v.pos.z,
     d = Math.hypot(dx, dz) || 1;
@@ -1443,14 +1500,16 @@ function COPHELI_update(dt) {
     tz = v.pos.z - (dz / d) * 120;
     if (d > 420) {
       v.remove();
-      COPHELI.v = null;
+      U.v = null;
       return;
     }
   } else {
-    COPHELI.ang += dt * 0.16;
-    const lead = PL.veh ? 1.6 : 0.8;
-    tx = me.x + Math.cos(COPHELI.ang) * 26 + (PL.veh ? PL.veh.vel.x : PL.vx) * lead;
-    tz = me.z + Math.sin(COPHELI.ang) * 26 + (PL.veh ? PL.veh.vel.z : PL.vz) * lead;
+    // the gunship stands off wider, where its rockets have room to fly
+    U.ang += dt * (army ? 0.11 : 0.16);
+    const lead = PL.veh ? 1.6 : 0.8,
+      R = army ? 62 : 26;
+    tx = me.x + Math.cos(U.ang) * R + (PL.veh ? PL.veh.vel.x : PL.vx) * lead;
+    tz = me.z + Math.sin(U.ang) * R + (PL.veh ? PL.veh.vel.z : PL.vz) * lead;
   }
   const ex = tx - v.pos.x,
     ez = tz - v.pos.z,
@@ -1459,27 +1518,28 @@ function COPHELI_update(dt) {
     uz = ez / el;
   // height: well above the street and you, and over any tower in its way (three looks ahead across the
   // rotor's width, towards where it is going)
-  if ((COPHELI.probeT -= dt) <= 0) {
-    COPHELI.probeT = 0.3;
-    COPHELI.climb = false;
+  if ((U.probeT -= dt) <= 0) {
+    U.probeT = 0.3;
+    U.climb = false;
     for (const o of [-4.5, 0, 4.5]) {
       const x0 = v.pos.x - uz * o,
         z0 = v.pos.z + ux * o;
-      if (segBlock(x0, v.pos.y + 0.5, z0, x0 + ux * 20, v.pos.y + 0.5, z0 + uz * 20) < 1)
-        COPHELI.climb = true;
+      if (segBlock(x0, v.pos.y + 0.5, z0, x0 + ux * 20, v.pos.y + 0.5, z0 + uz * 20) < 1) U.climb = true;
     }
   }
   // far off it cruises high over the towers, and comes down to circle low once it is over you
-  let alt = Math.max(me.y, groundAt(v.pos.x, v.pos.z, v.pos.y), 0) + (d > 90 || leave ? 85 : 34);
-  if (COPHELI.climb) alt = Math.max(alt, v.pos.y + 20);
+  let alt =
+    Math.max(me.y, groundAt(v.pos.x, v.pos.z, v.pos.y), 0) +
+    (d > 90 + (army ? 60 : 0) || leave ? 85 : army ? 44 : 34);
+  if (U.climb) alt = Math.max(alt, v.pos.y + 20);
   const err = alt - v.pos.y;
   C.up = clamp(err / 6, 0, 1);
   C.down = clamp(-err / 8, 0, 1);
-  const sp = Math.min(leave ? 30 : 27, el * 0.7) * (COPHELI.climb ? 0.35 : 1);
+  const sp = Math.min(leave ? 30 : 27, el * 0.7) * (U.climb ? 0.35 : 1);
   v.vel.x += ((ex / el) * sp - v.vel.x) * Math.min(1, dt * 0.9);
   v.vel.z += ((ez / el) * sp - v.vel.z) * Math.min(1, dt * 0.9);
   // the nose: along the way when travelling, on you when it is circling close
-  const face = !leave && d < 70 ? Math.atan2(dx, dz) : Math.atan2(v.vel.x, v.vel.z);
+  const face = !leave && d < (army ? 150 : 70) ? Math.atan2(dx, dz) : Math.atan2(v.vel.x, v.vel.z);
   v.h += wrapA(face - v.h) * Math.min(1, dt * 1.2);
   // lean as a real one does: nose down to go, into the turn
   const s = Math.sin(v.h),
@@ -1488,6 +1548,7 @@ function COPHELI_update(dt) {
     side = v.vel.x * c - v.vel.z * s;
   v.rollV = clamp(-side / 30, -1, 1) * 0.18;
   v.vis.rotation.set(clamp(fwd / 27, -0.5, 1) * 0.16, 0, v.rollV);
+  if (army) return AIR_gunship(U, v, me, leave, dt);
   // the searchlight sweeps after you at night
   COPHELI_aim.x += (me.x - COPHELI_aim.x) * Math.min(1, dt * 2.2);
   COPHELI_aim.z += (me.z - COPHELI_aim.z) * Math.min(1, dt * 2.2);
@@ -1518,8 +1579,8 @@ function COPHELI_update(dt) {
     COPHELI_BEAM.visible = COPHELI_POOL.visible = true;
   }
   // the marksman (four stars and up)
-  if (L >= 4 && !leave && STATE === 'play' && !PL.indoor && (COPHELI.fireT -= dt) <= 0) {
-    COPHELI.fireT = rand(1.4, 2.4);
+  if (L >= 4 && !leave && STATE === 'play' && !PL.indoor && (U.fireT -= dt) <= 0) {
+    U.fireT = rand(1.4, 2.4);
     const ox = v.pos.x + c * 1.3,
       oy = v.pos.y + 1.3,
       oz = v.pos.z - s * 1.3,
@@ -1527,6 +1588,61 @@ function COPHELI_update(dt) {
     if (d3 < 80 && segBlock(ox, oy, oz, me.x, me.y + 1, me.z) >= 1)
       COP_shoot(ox, oy, oz, COP_chance(d3 * 0.6, 0.3), 7);
   }
+}
+// the gunship's weapons: rockets in pairs from the pods when its nose is on you (aimed a little ahead of where
+// you are going, and never quite true, so a sprint sideways or a corner beats them), and the door gunner's rifle
+const AIR_P = new V3(),
+  AIR_D = new V3();
+function AIR_gunship(U, v, me, leave, dt) {
+  if (leave || STATE !== 'play' || PL.indoor || v.ground) return;
+  const s = Math.sin(v.h),
+    c = Math.cos(v.h),
+    d3 = Math.hypot(me.x - v.pos.x, me.y - v.pos.y, me.z - v.pos.z),
+    off = Math.abs(wrapA(Math.atan2(me.x - v.pos.x, me.z - v.pos.z) - v.h));
+  // the door gunner, from the side door
+  if ((U.fireT -= dt) <= 0) {
+    U.fireT = rand(1.1, 2);
+    const ox = v.pos.x + c * 1.2,
+      oy = v.pos.y + 1.2,
+      oz = v.pos.z - s * 1.2;
+    if (d3 < 95 && segBlock(ox, oy, oz, me.x, me.y + 1, me.z) >= 1)
+      COP_shoot(ox, oy, oz, COP_chance(d3 * 0.7, 0.25), 9);
+  }
+  U.rkT -= dt;
+  if (U.salvo <= 0 && (U.rkT > 0 || off > 0.3 || d3 > 175 || d3 < 22)) return;
+  if (U.salvo <= 0) {
+    U.salvo = 2;
+    U.rkT = 0;
+  }
+  if (U.rkT > 0) return;
+  // a pod's mouth, and the line from it to the mark: the ground just ahead of you, or the vehicle you are in
+  HELI_aimLine(v, AIR_P, AIR_D, U.salvo % 2 ? 1 : -1);
+  const pv = PL.veh,
+    vx = pv ? pv.vel.x : PL.vx,
+    vz = pv ? pv.vel.z : PL.vz,
+    tgo = d3 / 120,
+    miss = pv ? rand(1.5, 4.5) : rand(3, 7),
+    ma = Math.random() * 6.283,
+    lead = pv ? 0.75 : 0.4,
+    tx = me.x + vx * tgo * lead + Math.cos(ma) * miss,
+    tz = me.z + vz * tgo * lead + Math.sin(ma) * miss,
+    ty =
+      pv && pv.kind !== 'car' && pv.kind !== 'bike'
+        ? me.y + 0.6
+        : groundAt(tx, tz, me.y + 1) + (pv ? 0.7 : 0.15);
+  if (segBlock(AIR_P.x, AIR_P.y, AIR_P.z, me.x, me.y + 1.2, me.z) < 1) {
+    // lost sight of you behind a building: hold the second one
+    U.salvo = 0;
+    U.rkT = rand(2, 3);
+    return;
+  }
+  AIR_D.set(tx - AIR_P.x, ty - AIR_P.y, tz - AIR_P.z).normalize();
+  TANK_rocket(AIR_P, AIR_D, 70, v, null); // (its own speed left out: it would carry them long)
+  FX_spawn(FX_KIND.mflash, AIR_P.x, AIR_P.y, AIR_P.z, 0, 0, 0).s = 2.4;
+  FX_spawn(FX_KIND.smoke, AIR_P.x - AIR_D.x * 1.5, AIR_P.y, AIR_P.z - AIR_D.z * 1.5, 0, 0.5, 0);
+  sfx('rocket', Math.hypot(AIR_P.x - camera.position.x, AIR_P.z - camera.position.z));
+  if (--U.salvo > 0) U.rkT = 0.35;
+  else U.rkT = pv ? rand(5.5, 8) : rand(8, 11); // slower at someone on foot, who has to be able to run for it
 }
 
 /* body armour, worn: a plate carrier over the top, built to your own build from the torso's shape */

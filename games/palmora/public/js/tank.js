@@ -637,6 +637,7 @@ function TANK_rocket(P, D, sp0, v, base, lock) {
   s.trail = 0;
   s.v = v;
   s.lock = lock || null; // an aircraft its seeker has locked on to (the launcher's), steered for in flight
+  s.ai = !!v && v.driver === 'ai'; // the army's: what it blows up is not your crime
   s.p.copy(P);
   s.vel.copy(D).multiplyScalar(sp0);
   if (base) s.vel.add(base);
@@ -680,14 +681,17 @@ function TANK_shells(dt) {
       step = sp * dt;
     TANK_D.copy(s.vel).divideScalar(sp);
     // what it meets this frame (the tank that fired it is left out: it is the player's)
+    WPN_castSkip = s.v;
     WPN_cast(s.p, TANK_D, 0, step);
+    WPN_castSkip = null;
     const H = WPN_HIT;
     // a rocket's proximity fuse: one passing within a few metres of an aircraft in the air goes off beside it (a
-    // direct hit on a moving helicopter at a hundred metres and more is down to luck)
+    // direct hit on a moving helicopter at a hundred metres and more is down to luck). Yours, for any aircraft
+    // but your own; the army's, only for the one you are flying
     if (rocket)
       for (const o of VEHICLES) {
-        if (o === s.v || o === PL.veh || o.dead || o.ground || (o.kind !== 'heli' && o.kind !== 'plane'))
-          continue;
+        if (o === s.v || (s.ai ? o !== PL.veh : o === PL.veh)) continue;
+        if (o.dead || o.ground || (o.kind !== 'heli' && o.kind !== 'plane')) continue;
         const cx = o.pos.x - s.p.x,
           cy = o.pos.y + 1.5 - s.p.y,
           cz = o.pos.z - s.p.z,
@@ -722,9 +726,9 @@ function TANK_shells(dt) {
             12,
           );
         sfx('splash', Math.hypot(s.p.x - camera.position.x, s.p.z - camera.position.z));
-        WPN_alarm(null, s.p.x, s.p.z);
+        WPN_alarm(null, s.p.x, s.p.z, s.ai);
       } else if (H.kind)
-        TANK_boom(H.x - TANK_D.x * 0.4, H.y - TANK_D.y * 0.4, H.z - TANK_D.z * 0.4, H, rocket);
+        TANK_boom(H.x - TANK_D.x * 0.4, H.y - TANK_D.y * 0.4, H.z - TANK_D.z * 0.4, H, rocket, s.ai);
       continue;
     }
     s.p.addScaledVector(TANK_D, step);
@@ -735,13 +739,16 @@ function TANK_shells(dt) {
     else s.m.scale.set(0.09, 0.09, Math.min(6, step * 1.5));
   }
 }
-function TANK_boom(x, y, z, H, rocket) {
+function TANK_boom(x, y, z, H, rocket, ai) {
   // a direct hit on a vehicle destroys it (another tank only takes a bad knock); then the blast all round
+  // (but one of the army's rockets into what you are driving sets it on fire, which gives you a few seconds to
+  // jump out before it goes up)
   if (H.kind === 'veh' && H.obj && !H.obj.dead) {
     if (H.obj.def.tank) H.obj.damage(rocket ? 300 : 450);
+    else if (ai && H.obj === PL.veh) H.obj.damage(1e4);
     else blowUp(H.obj);
   }
-  if (rocket) NADE_blast(x, y, z, 8.5, 0.8, 'Caught in a rocket blast');
+  if (rocket) NADE_blast(x, y, z, 8.5, 0.8, 'Caught in a rocket blast', ai);
   else NADE_blast(x, y, z, 11, 1.2, 'Caught in a tank shell blast');
   if (H.kind === 'world')
     for (let i = 0; i < 10; i++) emit('chunk', x, y, z, rand(-6, 6), rand(2, 8), rand(-6, 6), 1);

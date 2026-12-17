@@ -402,8 +402,8 @@ function drawMinimap(dt) {
   for (const o of VEHICLES) {
     if (o.def.police && !o.dead)
       blip(o.pos.x, o.pos.z, (x, y) => dot(g, x, y, 4.5 * dpr, flash ? '#ff3b3b' : '#3b6bff'));
-    // the army in a chase (a truck with a squad aboard): solid red, no lights to flash
-    else if (o.ai && o.ai.mode === 'chase' && !o.dead)
+    // the army in a chase (a truck with a squad aboard, the gunship overhead): solid red, no lights to flash
+    else if (o.ai && (o.ai.mode === 'chase' || o.ai.mode === 'air') && !o.dead)
       blip(o.pos.x, o.pos.z, (x, y) => dot(g, x, y, 4.5 * dpr, '#e03131'));
     else if (o.owned && o !== v) blip(o.pos.x, o.pos.z, (x, y) => dot(g, x, y, 4.5 * dpr, '#4be08a'));
   }

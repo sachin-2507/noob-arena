@@ -3276,7 +3276,21 @@ function buildProps() {
         roughness: 0.95,
       }),
       TREES.length,
-    );
+    ),
+    tcard = TG.cards
+      ? new THREE.InstancedMesh(
+          TG.cards,
+          new THREE.MeshStandardMaterial({
+            map: TX.leafCard,
+            color: 0xffffff,
+            vertexColors: true,
+            roughness: 0.95,
+            alphaTest: 0.5,
+            side: THREE.DoubleSide,
+          }),
+          TREES.length,
+        )
+      : null;
   const tc = new THREE.Color();
   let nt = 0;
   TREES.forEach((t) => {
@@ -3292,6 +3306,10 @@ function buildProps() {
     ttr.setMatrixAt(k, m4);
     tcan.setMatrixAt(k, m4);
     tcan.setColorAt(k, tc);
+    if (tcard) {
+      tcard.setMatrixAt(k, m4);
+      tcard.setColorAt(k, tc);
+    }
     // up to the top of the crown: it stopped at 3 m, so a helicopter (or a car off a jump) went
     // straight through the leaves
     addCol({ cx: t.x, cz: t.z, r: 0.3, y1: gy + 6.6 * sc.y, noTop: true, noCam: true });
@@ -3300,6 +3318,10 @@ function buildProps() {
   ttr.castShadow = tcan.castShadow = true;
   W_split(ttr);
   W_split(tcan);
+  if (tcard) {
+    tcard.count = nt;
+    W_split(tcard);
+  }
   // street lamps + glow pools for the night (none on the runway's approach or in a stunt ramp's lane)
   for (let k = LAMPS.length - 1; k >= 0; k--) if (W_keepClear(LAMPS[k].x, LAMPS[k].z)) LAMPS.splice(k, 1);
   const poleG = mergeGeos([
@@ -4242,7 +4264,93 @@ function W_treeGeo() {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     return g;
   });
-  return { trunk: mergeGeos(wood), crown: mergeGeos(geos) };
+  // Balanced and High: a shell of leaf cards round each mass (TX.leafCard, cut out), so the crown's edge is a
+  // ragged fringe of leaf sprays with sky through it, as a real one is, not the smooth outline of the masses;
+  // the masses shrink a little inside them to be the dense shade at the heart. The cards' normals point out from
+  // the middle of the crown, so they light as one canopy, not as flat boards. (Their own seed: the world's
+  // random sequence is not touched.) Low keeps the masses alone
+  let cards = null;
+  if (q !== 'low') {
+    for (const g of geos) {
+      const p = g.attributes.position;
+      for (let k = 0; k < p.count; k++) {
+        const bi = geos.indexOf(g),
+          [mx, my, mz] = masses[bi];
+        p.setXYZ(k, mx + (p.getX(k) - mx) * 0.8, my + (p.getY(k) - my) * 0.8, mz + (p.getZ(k) - mz) * 0.8);
+      }
+      // (in the shade of the sprays round them)
+      const cl = g.attributes.color;
+      for (let k = 0; k < cl.count; k++) cl.setXYZ(k, cl.getX(k) * 0.8, cl.getY(k) * 0.8, cl.getZ(k) * 0.8);
+    }
+    let sd = 977;
+    const rnd = () => ((sd = (sd * 16807) % 2147483647) - 1) / 2147483646;
+    const pos = [],
+      nor = [],
+      uv = [],
+      col = [],
+      idx = [],
+      n = new V3(),
+      U = new V3(),
+      W = new V3(),
+      c = new V3(),
+      v = new V3();
+    masses.forEach(([x, y, z, r], bi) => {
+      const N = (q === 'high' ? 12 : 8) + (bi === 0 ? 4 : 0);
+      for (let i = 0; i < N; i++) {
+        // out from the mass, more up and round the sides than down under it
+        const th = rnd() * Math.PI * 2,
+          cy = -0.4 + rnd() * 1.4,
+          sr = Math.sqrt(Math.max(0, 1 - cy * cy));
+        n.set(Math.cos(th) * sr, cy, Math.sin(th) * sr);
+        c.set(x + n.x * r * 0.78, y + n.y * r * (n.y < 0 ? 0.52 : 0.8), z + n.z * r * 0.78);
+        // the card faces out, give or take, turned about its own middle at random
+        n.x += (rnd() - 0.5) * 0.9;
+        n.y += (rnd() - 0.5) * 0.9;
+        n.z += (rnd() - 0.5) * 0.9;
+        n.normalize();
+        U.set(0, 1, 0).cross(n);
+        if (U.lengthSq() < 1e-4) U.set(1, 0, 0);
+        U.normalize();
+        W.copy(n).cross(U).normalize();
+        const a = rnd() * Math.PI * 2,
+          ca = Math.cos(a),
+          sa = Math.sin(a),
+          s = r * (1.15 + rnd() * 0.45);
+        const ux = (U.x * ca + W.x * sa) * s,
+          uy = (U.y * ca + W.y * sa) * s,
+          uz = (U.z * ca + W.z * sa) * s,
+          wx = (W.x * ca - U.x * sa) * s,
+          wy = (W.y * ca - U.y * sa) * s,
+          wz = (W.z * ca - U.z * sa) * s;
+        const base = pos.length / 3;
+        for (const [f, h, tu, tv] of [
+          [-0.5, -0.5, 0, 0],
+          [0.5, -0.5, 1, 0],
+          [0.5, 0.5, 1, 1],
+          [-0.5, 0.5, 0, 1],
+        ]) {
+          const px = c.x + ux * f + wx * h,
+            py = c.y + uy * f + wy * h,
+            pz = c.z + uz * f + wz * h;
+          pos.push(px, py, pz);
+          v.set(px, py - 4.6, pz).normalize();
+          nor.push(v.x, v.y, v.z);
+          uv.push(tu, tv);
+          const up = Math.min(1, Math.max(0, (py - 3.1) / 3.6)),
+            kk = 0.5 + 0.32 * up;
+          col.push(kk, kk, kk * 0.92);
+        }
+        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    });
+    cards = new THREE.BufferGeometry();
+    cards.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    cards.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    cards.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    cards.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    cards.setIndex(idx);
+  }
+  return { trunk: mergeGeos(wood), crown: mergeGeos(geos), cards };
 }
 
 /* ---------------- the cargo port on the south shore, below the industrial district ---------------- */

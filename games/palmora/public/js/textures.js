@@ -1371,6 +1371,67 @@ TX.leaves = canvasTex(256, 256, (g, w, h) => {
   leaf(1700, 2.5, 4.5, ['#a3b08c', '#b5c29c', '#c6d2ad', '#98a682', '#d4ddb8']);
 });
 
+// a spray of leaves on its twigs, on clear ground (the leaf cards round a tree's crown, cut out with alphaTest):
+// twigs from the middle, and pointed leaves with a midrib along each, denser and in more shade towards the middle
+// and thinning out to a ragged edge, grey-green like TX.leaves so each tree's own tint shows through
+TX.leafCard = (() => {
+  const t = canvasTex(256, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * 6.283,
+        L = 62 + Math.random() * 44;
+      g.strokeStyle = 'rgba(78,64,48,0.95)';
+      g.lineWidth = 2.2 - i * 0.12;
+      g.beginPath();
+      g.moveTo(128, 128);
+      g.quadraticCurveTo(
+        128 + Math.cos(a + 0.35) * L * 0.5,
+        128 + Math.sin(a + 0.35) * L * 0.5,
+        128 + Math.cos(a) * L,
+        128 + Math.sin(a) * L,
+      );
+      g.stroke();
+    }
+    const greens = [
+      [92, 112, 70],
+      [106, 126, 80],
+      [124, 144, 94],
+      [138, 156, 104],
+      [80, 98, 60],
+      [150, 166, 112],
+    ];
+    for (let i = 0; i < 720; i++) {
+      const rr = Math.sqrt(Math.random()) * 114,
+        a = Math.random() * 6.283,
+        x = 128 + Math.cos(a) * rr,
+        y = 128 + Math.sin(a) * rr,
+        L = 6 + Math.random() * 7,
+        W = L * (0.36 + Math.random() * 0.12),
+        r = a + (Math.random() - 0.5) * 1.7,
+        lt = 0.82 + 0.26 * Math.random() - (1 - rr / 114) * 0.3,
+        c = greens[(Math.random() * greens.length) | 0];
+      g.fillStyle = `rgb(${Math.min(255, Math.round(c[0] * lt))},${Math.min(255, Math.round(c[1] * lt))},${Math.min(255, Math.round(c[2] * lt))})`;
+      // a pointed leaf: two arcs meeting at the tip and the stalk end
+      const cx = Math.cos(r),
+        sy = Math.sin(r);
+      g.beginPath();
+      g.moveTo(x - cx * L, y - sy * L);
+      g.quadraticCurveTo(x - sy * W * 1.6, y + cx * W * 1.6, x + cx * L, y + sy * L);
+      g.quadraticCurveTo(x + sy * W * 1.6, y - cx * W * 1.6, x - cx * L, y - sy * L);
+      g.fill();
+      g.strokeStyle = 'rgba(58,68,44,0.5)';
+      g.lineWidth = 0.7;
+      g.beginPath();
+      g.moveTo(x - cx * L * 0.9, y - sy * L * 0.9);
+      g.lineTo(x + cx * L * 0.8, y + sy * L * 0.8);
+      g.stroke();
+    }
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+})();
+
 /* ---- shop signs: one atlas of made-up shop names, 2 columns x 8 rows of 8:1 boards ---- */
 const W_SIGN_NAMES = [
   ['CAFE LUNA', '#2b2d42', '#ffd166'],

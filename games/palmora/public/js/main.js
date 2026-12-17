@@ -636,7 +636,7 @@ function playTick(rdt) {
       const v = nearestVehicle(3.2);
       if (v)
         acts.push({
-          label: (v.driver === 'ai' ? 'Take the ' : 'Get in the ') + v.def.name,
+          label: (v.driver === 'ai' ? 'Take the ' : `Get ${MS_inOn(v)} the `) + v.def.name, // on a bike or boat
           key: 'enter',
           pri: 1,
           run: () => {},

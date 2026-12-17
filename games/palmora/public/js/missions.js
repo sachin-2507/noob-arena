@@ -81,6 +81,20 @@ const MS_LOOKS = {
 function nodeXZ(i, j) {
   return { x: RX[i], z: RZ[j] };
 }
+// which way the street lies from a spot on a block's edge (from sidewalkSpot)
+function MS_kerbOut(p) {
+  const b = PED_BLOCKS.find(
+    (b) => p.x >= b.x0 - 0.05 && p.x <= b.x1 + 0.05 && p.z >= b.z0 - 0.05 && p.z <= b.z1 + 0.05,
+  );
+  if (!b) return { x: 0, z: 1 };
+  const e = [
+    [p.x - b.x0, -1, 0],
+    [b.x1 - p.x, 1, 0],
+    [p.z - b.z0, 0, -1],
+    [b.z1 - p.z, 0, 1],
+  ].sort((a, c) => a[0] - c[0])[0];
+  return { x: e[1], z: e[2] };
+}
 function sidewalkSpot(fx, fz, min, max) {
   for (let k = 0; k < 60; k++) {
     const b = pick(PED_BLOCKS);
@@ -462,10 +476,19 @@ function checkpoints(text, ptsFn, o) {
       }
       const cp = D.cps[D.ci];
       const q = me();
-      const hit =
+      let hit =
         cp.y !== undefined
           ? Math.hypot(q.x - cp.x, (q.y || 0) - cp.y, q.z - cp.z) < (o.ring || 15)
           : d2(q.x, q.z, cp.x, cp.z) < (o.r || 7) ** 2 && Math.abs((q.y || 0) - MS_floorAt(cp.x, cp.z)) < 8;
+      // a pizza is handed over, not thrown: stop by the customer (riding past at 60 km/h delivered it)
+      if (o.hand) {
+        const fast = hit && !!PL.veh && PL.veh.speed > 4;
+        if (fast !== !!D.handMsg) {
+          D.handMsg = fast;
+          MS_obj(fast ? 'Stop by the customer to hand it over' : label(D));
+        }
+        if (fast) hit = false;
+      }
       if (hit) {
         D.ci++;
         sfx('check');
@@ -510,8 +533,9 @@ function showCP(D, o) {
     const key = D.ci % 2 ? 'custB' : 'custA';
     const a = MS_actor(key);
     setLook(a.P, randomLook());
-    const fx = cp.x + (Math.random() - 0.5) * 2;
-    MS_put(key, { x: cp.x + 0.8, z: cp.z + 0.8 }, fx, cp.z);
+    // at the kerb, facing the street you come along (they faced any way before)
+    const n = MS_kerbOut(cp);
+    MS_put(key, { x: cp.x - n.z * 0.8, z: cp.z + n.x * 0.8 }, cp.x + n.x * 6, cp.z + n.z * 6);
   }
 }
 function spawnMissionVeh(D, key, id, spot, o) {
@@ -950,7 +974,13 @@ const MISSIONS = [
     reward: 2000,
     setup(D) {
       const r = PLACE.pizza.road;
-      spawnMissionVeh(D, 'veh', 'zipper', { x: r.x + 6, z: r.z, h: Math.PI / 2 }, { color: 0xc92a2a });
+      spawnMissionVeh(
+        D,
+        'veh',
+        'zipper',
+        { x: r.x + 6, z: r.z, h: Math.PI / 2 },
+        { color: 0xc92a2a, pizza: true },
+      );
     },
     fail: (D) => MS_lost(D.veh, 'The scooter'),
     steps: [
@@ -962,8 +992,9 @@ const MISSIONS = [
       checkpoints('Deliver the pizzas', MS_deliveries(4), {
         time: 240,
         veh: 'veh',
-        r: 6,
+        r: 7,
         npc: true,
+        hand: true,
         count: true,
         onCP: MS_delivered,
       }),
@@ -1229,7 +1260,7 @@ const MISSIONS = [
       },
       goTo('Race to the marina', MS_MARINA, 9, {}),
       {
-        text: 'Get in the speedboat',
+        text: 'Get on the speedboat',
         start(D) {
           MS_markVeh(D.boat);
         },
@@ -1382,7 +1413,7 @@ function sideMission(a) {
       },
       fail: (D) => MS_lost(D.veh, 'Your boat'),
       steps: [
-        getIn('Get in the speedboat'),
+        getIn('Get on the speedboat'),
         MS_countdown('veh'),
         checkpoints('Hit every buoy', () => BOAT_PTS, { veh: 'veh', r: 12, mr: 3, time: 140, count: true }),
       ],
@@ -1394,7 +1425,13 @@ function sideMission(a) {
     reward: 0,
     setup(D) {
       const r = PLACE.pizza.road;
-      spawnMissionVeh(D, 'veh', 'zipper', { x: r.x + 6, z: r.z, h: Math.PI / 2 }, { color: 0xc92a2a });
+      spawnMissionVeh(
+        D,
+        'veh',
+        'zipper',
+        { x: r.x + 6, z: r.z, h: Math.PI / 2 },
+        { color: 0xc92a2a, pizza: true },
+      );
     },
     fail: (D) => MS_lost(D.veh, 'The scooter'),
     steps: [
@@ -1402,8 +1439,9 @@ function sideMission(a) {
       checkpoints('Deliver the pizzas', MS_deliveries(5), {
         time: 270,
         veh: 'veh',
-        r: 6,
+        r: 7,
         npc: true,
+        hand: true,
         count: true,
         onCP: (D) => {
           MS_delivered(D);

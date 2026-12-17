@@ -3099,8 +3099,36 @@ function vehiclePeds(v) {
 
 /* parked vehicles appear near you and go away when you leave */
 const parkedLive = new Map();
+/* rides left behind (a car you jacked or took from the kerb, a boat you stepped off, a mission ride you kept, a
+   wreck) go away once you are well off and they are out of sight, as in any open-world game; until now they
+   stayed all session, each one still simulated, checked for contacts and drawn. Never your own vehicles, a
+   parked one (they have their own rule above), anyone's ride, a mission's, or the one you got out of last,
+   which waits for you much longer. A kerbside spot whose car this was can fill again. */
+let VH_sweepT = 0;
+function VH_sweep(fx, fz) {
+  const now = performance.now();
+  if (now < VH_sweepT) return;
+  VH_sweepT = now + 1000;
+  const inMission = typeof MS !== 'undefined' && MS.cur ? Object.values(MS.D) : null;
+  for (let i = VEHICLES.length - 1; i >= 0; i--) {
+    const v = VEHICLES[i];
+    if (v.driver || v.owned || v.mission || v.parked || v === PL.veh || (PL.enter && PL.enter.v === v))
+      continue;
+    if (inMission && inMission.includes(v)) continue;
+    const far = d2(v.pos.x, v.pos.z, fx, fz),
+      keep = v === PL.lastVeh ? 600 : 260;
+    if (far < keep * keep) continue;
+    if (far < (keep + 200) * (keep + 200) && TR_inView(v.pos.x, v.pos.z, 0.2)) continue;
+    if (v.parkSpot !== undefined && PARKED[v.parkSpot]) {
+      PARKED[v.parkSpot].taken = false;
+      if (parkedLive.get(v.parkSpot) === v) parkedLive.delete(v.parkSpot);
+    }
+    v.remove();
+  }
+}
 function updateParked(fx, fz) {
   VH_frame();
+  VH_sweep(fx, fz);
   for (let k = 0; k < PARKED.length; k++) {
     const s = PARKED[k];
     const near = d2(s.x, s.z, fx, fz) < 170 * 170;

@@ -643,9 +643,158 @@ const BOAT_PTS = [
   [1310, 300],
   [1200, 420],
   [1000, 560],
-  [850, 650],
-  [790, 560],
+  // the last turn and the finish sit well out from the marina: they used to be at its mouth and inside a slip,
+  // and the turn at race speed swung you into the finger piers
+  [930, 690],
+  [870, 570],
 ].map((p) => ({ x: p[0], z: p[1] }));
+/* the course itself, out on the water for the whole trial as a real one is: the turn marks are the inflatable
+   three-sided cones of powerboat racing (red-orange PVC, a white band near the tip), the finish a black-and-white
+   chequered can. They ride the swell, and one you clip ducks under, leans away and springs back with a splash.
+   Two draw calls (the marks share one instanced mesh), only while the trial runs. */
+let MS_BUOY_G = null;
+function MS_buoyGeo() {
+  if (MS_BUOY_G) return MS_BUOY_G;
+  const lathe = (prof, seg) =>
+    new THREE.LatheGeometry(
+      prof.map((p) => new THREE.Vector2(p[0], p[1])),
+      seg,
+    );
+  // turn mark: a full skirt at the waterline tapering to a rounded tip; three soft lobes round it
+  const mk = lathe(
+    [
+      [0, -0.45],
+      [0.9, -0.4],
+      [1.1, -0.1],
+      [1.12, 0.15],
+      [1.0, 0.5],
+      [0.82, 0.9],
+      [0.66, 1.22],
+      [0.655, 1.23],
+      [0.52, 1.52],
+      [0.515, 1.53],
+      [0.36, 1.82],
+      [0.2, 2.04],
+      [0.08, 2.15],
+      [0, 2.18],
+    ],
+    18,
+  );
+  const P = mk.attributes.position,
+    col = new Float32Array(P.count * 3),
+    red = new THREE.Color(0xe2401c),
+    white = new THREE.Color(0xf4f1ea);
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i),
+      z = P.getZ(i),
+      y = P.getY(i),
+      k = 1 + 0.14 * Math.cos(3 * Math.atan2(z, x));
+    P.setXYZ(i, x * k, y, z * k);
+    (y > 1.225 && y < 1.525 ? white : red).toArray(col, i * 3);
+  }
+  mk.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  mk.computeVertexNormals();
+  // finish: a chequered can with a domed top. The lathe spaces its texture rows by profile point; spread them by
+  // distance along the profile instead, or the squares on the tall side wall come out as long bars
+  const fp = [
+    [0, -0.45],
+    [0.86, -0.4],
+    [0.95, 0],
+    [0.95, 1.85],
+    [0.88, 2.15],
+    [0.66, 2.38],
+    [0.34, 2.5],
+    [0, 2.53],
+  ];
+  const fin = lathe(fp, 20);
+  const arc = [0];
+  for (let j = 1; j < fp.length; j++)
+    arc.push(arc[j - 1] + Math.hypot(fp[j][0] - fp[j - 1][0], fp[j][1] - fp[j - 1][1]));
+  const UV = fin.attributes.uv;
+  for (let k = 0; k < UV.count; k++) UV.setY(k, arc[k % fp.length] / arc[fp.length - 1]);
+  // 16 squares round (about 37 cm each) and 12 up the 4.4 m profile
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 192;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 16; i++)
+    for (let j = 0; j < 12; j++) {
+      g.fillStyle = (i + j) % 2 ? '#141414' : '#f2f2ee';
+      g.fillRect(i * 16, j * 16, 16, 16);
+    }
+  const tex = new THREE.CanvasTexture(c);
+  tex.encoding = THREE.sRGBEncoding;
+  tex.anisotropy = 4;
+  MS_BUOY_G = {
+    mark: mk,
+    markMat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0 }),
+    fin,
+    finMat: new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0 }),
+  };
+  return MS_BUOY_G;
+}
+function MS_buoys(D, pts) {
+  const G = MS_buoyGeo(),
+    n = pts.length - 1;
+  const marks = new THREE.InstancedMesh(G.mark, G.markMat, n);
+  marks.frustumCulled = false; // spread over a square kilometre of sea: the shared geometry's sphere is one buoy
+  const fin = new THREE.Mesh(G.fin, G.finMat);
+  scene.add(marks, fin);
+  D.buoys = { marks, fin, pts, knock: pts.map(() => ({ k: 0, dx: 0, dz: 0 })) };
+  MS_buoyTick(D, 0);
+}
+const MS_bM = new THREE.Matrix4(),
+  MS_bQ = new THREE.Quaternion(),
+  MS_bE = new THREE.Euler(),
+  MS_bP = new THREE.Vector3(),
+  MS_bS = new THREE.Vector3(1, 1, 1);
+function MS_buoyTick(D, dt) {
+  const B = D.buoys;
+  if (!B) return;
+  const t = performance.now() / 1000,
+    v = PL.veh;
+  for (let i = 0; i < B.pts.length; i++) {
+    const p = B.pts[i],
+      K = B.knock[i];
+    if (v && v.kind === 'boat' && K.k < 0.3) {
+      const dx = p.x - v.pos.x,
+        dz = p.z - v.pos.z,
+        d = Math.hypot(dx, dz);
+      if (d < (v.def.wid || 2) / 2 + 1.1 && v.speed > 3) {
+        K.k = 1;
+        K.dx = dx / (d || 1);
+        K.dz = dz / (d || 1);
+        emit('spray', p.x, WATER_Y + 0.4, p.z, K.dx * 3, 3, K.dz * 3, 10);
+        sfx('splash');
+      }
+    }
+    K.k = Math.max(0, K.k - dt * 1.4);
+    const kk = K.k * K.k * (3 - 2 * K.k),
+      lean = 0.07 + kk * 0.9;
+    MS_bE.set(
+      Math.sin(t * 1.1 + i * 1.3) * 0.07 + K.dz * kk * 0.9,
+      i * 2.1,
+      Math.cos(t * 0.9 + i * 2.0) * 0.07 - K.dx * kk * 0.9,
+    );
+    MS_bQ.setFromEuler(MS_bE);
+    MS_bP.set(p.x, WATER_Y + Math.sin(t * 1.4 + i * 1.7) * 0.08 - kk * 0.9 * lean, p.z);
+    if (i < B.pts.length - 1) {
+      MS_bM.compose(MS_bP, MS_bQ, MS_bS);
+      B.marks.setMatrixAt(i, MS_bM);
+    } else {
+      B.fin.position.copy(MS_bP);
+      B.fin.quaternion.copy(MS_bQ);
+    }
+  }
+  B.marks.instanceMatrix.needsUpdate = true;
+}
+function MS_buoysGone(D) {
+  const B = D.buoys;
+  if (!B) return;
+  scene.remove(B.marks, B.fin);
+  B.marks.dispose();
+  D.buoys = null;
+}
 function raceStart(r) {
   // 14 m past the first corner, in the right-hand lane, facing along the first leg of the route
   const L = racePolyline(r);
@@ -1426,12 +1575,14 @@ function sideMission(a) {
         spawnMissionVeh(D, 'veh', 'speedboat', PLACE.boats.dock[1] || PLACE.boats.dock[0], {
           color: 0xff5a5f,
         });
+        MS_buoys(D, BOAT_PTS);
       },
+      during: (dt, D) => MS_buoyTick(D, dt),
       fail: (D) => MS_lost(D.veh, 'Your boat'),
       steps: [
         getIn('Get on the speedboat'),
         MS_countdown('veh'),
-        checkpoints('Hit every buoy', () => BOAT_PTS, { veh: 'veh', r: 12, mr: 3, time: 140, count: true }),
+        checkpoints('Pass every buoy', () => BOAT_PTS, { veh: 'veh', r: 12, mr: 3, time: 140, count: true }),
       ],
     };
   return {
@@ -1555,6 +1706,7 @@ function failMission(reason) {
 function endMission() {
   const D = MS.D;
   clearMarks();
+  MS_buoysGone(D);
   MS_obj('');
   MS_timer(null);
   say('', '', 0);

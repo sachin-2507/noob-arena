@@ -379,6 +379,7 @@ function exitVehicle(eject) {
   const v = PL.veh;
   if (!v) return;
   v.driver = null;
+  PL.lastVeh = v;
   for (const k in v.ctl) v.ctl[k] = 0;
   PL.P.root.getWorldPosition(PLR_exitFrom);
   v.vis.remove(PL.P.root);

@@ -745,7 +745,13 @@ function mergeParts(list, colors) {
 
 function makePerson(look) {
   const G = () => new THREE.Group();
-  const P = { look: null, ph: Math.random() * 6, mode: 'idle', blend: 0, blinkT: 1 + Math.random() * 3 };
+  // ph: the stride (or stroke) phase; gw: how far into a walk or run, so it settles into the stride smoothly
+  const P = {
+    look: null,
+    ph: Math.random() * 6,
+    gw: 0,
+    blinkT: 1 + Math.random() * 3,
+  };
   P.meshes = [];
   P.lines = [];
   P.olOn = true;
@@ -1726,7 +1732,7 @@ function animPerson(P, dt, mode, spd) {
     const uL = P.ph / (Math.PI * 2),
       uR = (uL + 0.5) % 1;
     P.stepHit = Math.floor(u0 * 2) !== Math.floor(uL * 2); // a heel has just come down
-    P.gw = (P.gw || 0) + (1 - (P.gw || 0)) * Math.min(1, dt * 8);
+    P.gw += (1 - P.gw) * Math.min(1, dt * 8);
     const kg = lerp(k, 1 - Math.exp(-40 * dt), P.gw); // follow the stride closely once under way
     ky = kg;
     const knL = GAIT_kn(uL),
@@ -1758,8 +1764,8 @@ function animPerson(P, dt, mode, spd) {
       fL = Math.cos(Math.PI * 2 * (uL - 0.5));
     AL.g.rotation.x += (aB - aA * fL - AL.g.rotation.x) * kg;
     AR.g.rotation.x += (aB + aA * fL - AR.g.rotation.x) * kg;
-    set(AL.g, AL.g.rotation.x, lerp(0.1, 0.14, j));
-    set(AR.g, AR.g.rotation.x, -lerp(0.1, 0.14, j));
+    AL.g.rotation.z += (lerp(0.1, 0.14, j) - AL.g.rotation.z) * k;
+    AR.g.rotation.z += (-lerp(0.1, 0.14, j) - AR.g.rotation.z) * k;
     AL.elbow.rotation.x += (GAIT_elbow(fL, j, sp) - AL.elbow.rotation.x) * kg;
     AR.elbow.rotation.x += (GAIT_elbow(-fL, j, sp) - AR.elbow.rotation.x) * kg;
     set(P.spine, lerp(0.04 + 0.01 * v, lerp(0.12, 0.2, sp), j));

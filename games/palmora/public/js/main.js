@@ -499,6 +499,11 @@ $('phoneClose').addEventListener('click', closePhone);
 /* ---------------- the loop ---------------- */
 let last = performance.now();
 const P_INFO = { x: 0, y: 0, z: 0, vx: 0, vz: 0, onFoot: true, inBoat: false, inAir: false, speed: 0 };
+// reused every frame, so playing makes no garbage for the phone to stop and collect
+const MAIN_threats = [],
+  MAIN_acts = [],
+  MAIN_envAt = { x: 0, y: 0, z: 0, indoor: false },
+  MAIN_noop = () => {};
 function frame(now) {
   requestAnimationFrame(frame);
   const rawMs = now - last;
@@ -543,6 +548,13 @@ function menuTick(dt) {
     refreshEnv(true);
   }
   updateFX(dt);
+}
+// moving vehicles near you, for people on foot to get out of the way of
+function MAIN_nearMovers(f) {
+  MAIN_threats.length = 0;
+  for (const v of VEHICLES)
+    if (v.speed > 4 && d2(v.pos.x, v.pos.z, f.x, f.z) < 150 * 150) MAIN_threats.push(v);
+  return MAIN_threats;
 }
 function playTick(rdt) {
   const paused = SHOP.open || PHONE.open || BM.open;
@@ -604,12 +616,7 @@ function playTick(rdt) {
       vehiclePeds(veh);
     }
     vehicleContacts();
-    updatePeds(
-      dt,
-      focus.x,
-      focus.z,
-      VEHICLES.filter((x) => x.speed > 4 && d2(x.pos.x, x.pos.z, focus.x, focus.z) < 150 * 150),
-    );
+    updatePeds(dt, focus.x, focus.z, MAIN_nearMovers(focus));
     updateParked(focus.x, focus.z);
     if (STATE === 'play' && !PL.indoor) {
       const r = updatePolice(dt, T, P_INFO);
@@ -636,7 +643,8 @@ function playTick(rdt) {
   }
   // what can you do right here?
   if (STATE === 'play' && !paused) {
-    const acts = [];
+    const acts = MAIN_acts;
+    acts.length = 0;
     placeActions(acts);
     missionActions(acts, dt, T);
     if (PL.state === 'foot' && !PL.indoor && !PL.para) {
@@ -646,7 +654,7 @@ function playTick(rdt) {
           label: (v.driver === 'ai' ? 'Take the ' : `Get ${MS_inOn(v)} the `) + v.def.name, // on a bike or boat
           key: 'enter',
           pri: 1,
-          run: () => {},
+          run: MAIN_noop,
         });
     }
     if (PL.veh && (PL.veh.kind === 'plane' || PL.veh.kind === 'heli') && SET.help && !PL.veh.helped) {
@@ -662,10 +670,10 @@ function playTick(rdt) {
         6000,
       );
     }
-    const vis = acts.filter((a) => !a.hidden).sort((a, b) => b.pri - a.pri);
-    // nothing to do while someone is talking to you: E skips their lines (the actions are still gathered,
-    // as gathering them also runs the room you are in)
-    const best = MS_busy() ? null : vis[0] || null;
+    // the most important one you can see (the first of equals); nothing while someone is talking to you: E
+    // skips their lines (the actions are still gathered, as gathering them also runs the room you are in)
+    let best = null;
+    if (!MS_busy()) for (const a of acts) if (!a.hidden && (!best || a.pri > best.pri)) best = a;
     setPrompt(best);
     if (best && IN.pressed.act && best.key !== 'enter') best.run();
   } else setPrompt(null);
@@ -681,7 +689,11 @@ function playTick(rdt) {
     if (SHOP.spin) SHOP.spin.rotation.y += rdt * 0.5;
   } else if (STATE === 'play' || STATE === 'dead') updateCamera(rdt);
   const q = playerXYZ();
-  updateEnv(rdt, S.time, { x: q.x, y: q.y, z: q.z, indoor: !!PL.indoor });
+  MAIN_envAt.x = q.x;
+  MAIN_envAt.y = q.y;
+  MAIN_envAt.z = q.z;
+  MAIN_envAt.indoor = !!PL.indoor;
+  updateEnv(rdt, S.time, MAIN_envAt);
   if ((envTick -= rdt) <= 0) {
     envTick = 2;
     refreshEnv(false);

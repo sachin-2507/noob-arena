@@ -189,7 +189,111 @@ function buildFort() {
     gbAt(bucket, AX, AZ).box(x0, y0, z0, x1, y1, z1, col3(c), us, vs, o);
 
   /* ---- the headland, its roads and its concrete ---- */
-  gbAt('grass', AX, AZ).box(FORT.x0, -3, FORT.z0, FORT.x1, 0, FORT.z1, WHITE, 8, 8);
+  /* a working base's ground is not a park lawn: mown short and sun-bleached toward straw on the open headland,
+     worn to bare earth along the beats the sentries walk and where they turn, and trodden bare round the gun pits
+     and under the towers (on Low: the city's grass, and no wear, for the draws) */
+  if (!lo && !WMAT.drygrass) {
+    WMAT.drygrass = new THREE.MeshStandardMaterial({ map: TX.grass, roughness: 1 });
+    WMAT.drygrass.color.setRGB(1.12, 0.94, 0.66);
+    const earth = (w, h, alpha) =>
+      canvasTex(w, h, (g) => {
+        const im = g.createImageData(w, h),
+          d = im.data;
+        for (let y = 0; y < h; y++)
+          for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4,
+              n = W_hash(x * 3.1, y * 1.7) * 0.5 + W_hash(x >> 2, y >> 2) * 0.5;
+            d[i] = 118 + n * 42;
+            d[i + 1] = 98 + n * 34;
+            d[i + 2] = 70 + n * 24;
+            d[i + 3] = Math.max(0, Math.min(255, alpha(x, y, W_hash(x * 0.37 + 5, y * 0.41)) * 255));
+          }
+        g.putImageData(im, 0, 0);
+        // pebbles and the odd tuft of grass surviving in it
+        for (let k = 0; k < (w * h) / 90; k++) {
+          const x = W_hash(k, 3) * w,
+            y = W_hash(k, 7) * h,
+            a = alpha(x | 0, y | 0, 0.5);
+          if (a < 0.3) continue;
+          g.fillStyle = W_hash(k, 11) < 0.7 ? 'rgba(170,160,140,0.8)' : 'rgba(84,104,40,0.75)';
+          g.fillRect(x, y, 1 + W_hash(k, 13) * 1.5, 1 + W_hash(k, 17) * 1.5);
+        }
+      });
+    const sm = (a, b, x) => Math.max(0, Math.min(1, (x - a) / (b - a)));
+    const mat = (map) =>
+      new THREE.MeshStandardMaterial({
+        map,
+        transparent: true,
+        depthWrite: false,
+        roughness: 1,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -2,
+      });
+    // a beaten path: across the strip (x) the grass closes in raggedly at the edges; along it (y) it repeats
+    WMAT.trail = mat(earth(32, 128, (x, y, r) => sm(0, 0.42, Math.min(x, 31 - x) / 31 + (r - 0.5) * 0.18)));
+    // a patch trodden bare: round, its rim broken up by the grass
+    WMAT.worn = mat(
+      earth(96, 96, (x, y, r) => sm(0, 0.32, 1 - Math.hypot(x - 47.5, y - 47.5) / 47.5 + (r - 0.5) * 0.2)),
+    );
+  }
+  gbAt(lo ? 'grass' : 'drygrass', AX, AZ).box(FORT.x0, -3, FORT.z0, FORT.x1, 0, FORT.z1, WHITE, 8, 8);
+  if (!lo) {
+    const trail = (ax, az, bx, bz, w) => {
+      const L = Math.hypot(bx - ax, bz - az),
+        dx = (bx - ax) / L,
+        dz = (bz - az) / L,
+        qx = dz * w,
+        qz = -dx * w;
+      // (across it the texture's width, facing up; along it, repeating every 5 m)
+      gbAt('trail', AX, AZ).face(
+        [ax + qx / 2, 0.012, az + qz / 2],
+        [-qx, 0, -qz],
+        [bx - ax, 0, bz - az],
+        0,
+        0,
+        1,
+        L / 5,
+        WHITE,
+      );
+    };
+    const worn = (x, z, r) => {
+      const a = W_hash(x, z) * 6.283,
+        c = Math.cos(a) * 2 * r,
+        s = Math.sin(a) * 2 * r;
+      gbAt('worn', AX, AZ).face(
+        [x - (c + s) / 2, 0.014, z - (s - c) / 2],
+        [c, 0, s],
+        [s, 0, -c],
+        0,
+        0,
+        1,
+        1,
+        WHITE,
+      );
+    };
+    // the sentries' beats (SOLD_POSTS) where they cross grass, and the bare ground where they turn
+    for (const [ax, az, bx, bz] of [
+      [-780, -812, -650, -812],
+      [-780, -990, -780, -812],
+      [-790, -1000, -430, -1000],
+      [-530, -990, -530, -862],
+      [-530, -990, -470, -990],
+      [-470, -990, -470, -866],
+    ]) {
+      trail(ax, az, bx, bz, 1.5);
+      worn(ax, az, 1.6);
+      worn(bx, bz, 1.6);
+    }
+    for (const [x, z] of AA_SITES) worn(x, z, 9.5);
+    for (const [x, z] of [
+      [X0 + 5, fz - 5],
+      [X1 - 5, fz - 5],
+      [X0 + 5, Z0 + 5],
+      [X1 - 5, Z0 + 5],
+    ])
+      worn(x, z, 5.5);
+  }
   const flat = (bucket, x0, z0, x1, z1, y = 0.02, us = 8) =>
     gbAt(bucket, AX, AZ).box(x0, -0.2, z0, x1, y, z1, WHITE, us, us, { noSides: true });
   flat('asphalt', gx - 4.5, -996, gx + 4.5, CITY.z0); // in from the avenue and up through the base

@@ -3724,6 +3724,9 @@ function finishBuckets() {
       'shopsign',
       'rock',
       'sand',
+      'drygrass',
+      'trail',
+      'worn',
     ].includes(name);
     m.receiveShadow = true;
     WORLD.add(m);

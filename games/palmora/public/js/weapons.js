@@ -231,6 +231,12 @@ const WPN_v = new V3(),
   WPN_m = new V3();
 const WPN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.55 });
 const WPN_BOX = new THREE.BoxGeometry(1, 1, 1);
+// round parts, unit size along +z: a cylinder, a taper (its wide end forward) and a cone (its point forward), and a
+// ball; scaled per part like the boxes
+const WPN_CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 12).rotateX(Math.PI / 2),
+  WPN_TAPER = new THREE.CylinderGeometry(0.5, 0.33, 1, 12).rotateX(Math.PI / 2),
+  WPN_CONE = new THREE.CylinderGeometry(0.03, 0.5, 1, 12).rotateX(Math.PI / 2),
+  WPN_SPH = new THREE.SphereGeometry(0.5, 12, 9);
 
 /* ---- the guns themselves: real proportions, merged into one mesh. Gun space: +z down the barrel, +y up,
    origin at the middle of the grip where the hand closes ---- */
@@ -246,6 +252,27 @@ function WPN_model(id) {
       c: col3(c),
     });
   };
+  // a round part (barrels, tubes, scopes, the rocket's nose): geo along +z, scaled w x h x d, turned rx then ry
+  const R = (geo, w, h, d, x, y, z, c, rx, ry) => {
+    q.setFromEuler(e.set(rx || 0, ry || 0, 0));
+    parts.push({ g: geo, m: new THREE.Matrix4().compose(new V3(x, y, z), q, new V3(w, h, d)), c: col3(c) });
+  };
+  const C = (w, h, d, x, y, z, c, rx) => R(WPN_CYL, w, h, d, x, y, z, c, rx);
+  const UP = Math.PI / 2; // (turns a round part to stand upright)
+  // a curved box magazine, as real ones are: segments each angled a little further forward at the bottom, from the
+  // top at (y0, z0) down; the floorplate at the end
+  const MAG = (w, dz, y0, z0, angles, len, c) => {
+    let y = y0,
+      z = z0,
+      a = 0;
+    for (const th of angles) {
+      a = th;
+      B(w, len + 0.006, dz, 0, y - (Math.cos(th) * len) / 2, z + (Math.sin(th) * len) / 2, c, -th);
+      y -= Math.cos(th) * len;
+      z += Math.sin(th) * len;
+    }
+    B(w + 0.004, 0.01, dz + 0.006, 0, y, z, 0x111214, -a);
+  };
   if (id === 'pistol') {
     const poly = 0x1c1d1f,
       steel = 0x383b40,
@@ -255,7 +282,7 @@ function WPN_model(id) {
     B(0.03, 0.026, 0.158, 0, 0.058, 0.048, poly); // frame
     B(0.031, 0.031, 0.186, 0, 0.085, 0.044, steel); // slide
     B(0.033, 0.024, 0.03, 0, 0.084, -0.02, 0x2c2f33); // rear serrations
-    B(0.014, 0.014, 0.006, 0, 0.083, 0.138, dark); // the muzzle
+    C(0.014, 0.014, 0.008, 0, 0.083, 0.138, dark); // the muzzle
     B(0.024, 0.006, 0.052, 0, 0.03, 0.064, poly); // trigger guard
     B(0.006, 0.026, 0.006, 0, 0.04, 0.09, poly);
     B(0.006, 0.02, 0.008, 0, 0.038, 0.05, dark); // trigger
@@ -266,10 +293,11 @@ function WPN_model(id) {
       steel = 0x2e3135;
     B(0.044, 0.07, 0.3, 0, 0.062, 0.07, poly); // receiver
     B(0.024, 0.012, 0.22, 0, 0.103, 0.06, steel); // top rail
-    B(0.03, 0.03, 0.08, 0, 0.066, 0.255, steel); // barrel shroud
-    B(0.014, 0.014, 0.006, 0, 0.066, 0.296, 0x0c0c0d);
+    C(0.032, 0.032, 0.08, 0, 0.066, 0.255, steel); // barrel shroud
+    C(0.016, 0.016, 0.03, 0, 0.066, 0.306, 0x18191b); // the barrel's end
+    C(0.009, 0.009, 0.004, 0, 0.066, 0.322, 0x050505); // its bore
     B(0.032, 0.1, 0.044, 0, -0.008, -0.01, poly, 0.25); // grip
-    B(0.028, 0.17, 0.036, 0, -0.04, 0.085, steel, 0.08); // straight magazine ahead of the grip
+    MAG(0.026, 0.036, 0.036, 0.08, [0.06, 0.16, 0.27], 0.056, steel); // the curved magazine ahead of the grip
     B(0.012, 0.035, 0.2, 0.012, 0.06, -0.17, steel); // folding wire stock
     B(0.012, 0.035, 0.2, -0.012, 0.06, -0.17, steel);
     B(0.036, 0.09, 0.022, 0, 0.045, -0.28, poly); // butt plate
@@ -279,11 +307,12 @@ function WPN_model(id) {
       steel = 0x3a3d42,
       wood = 0x6b4428;
     B(0.046, 0.065, 0.22, 0, 0.05, 0.06, black); // receiver
-    B(0.026, 0.026, 0.52, 0, 0.078, 0.42, steel); // barrel
-    B(0.024, 0.024, 0.4, 0, 0.044, 0.37, 0x2a2c2f); // magazine tube under it
-    B(0.044, 0.048, 0.17, 0, 0.042, 0.33, wood); // the pump
+    C(0.026, 0.026, 0.52, 0, 0.078, 0.42, steel); // barrel
+    C(0.024, 0.024, 0.4, 0, 0.044, 0.37, 0x2a2c2f); // magazine tube under it
+    C(0.05, 0.054, 0.17, 0, 0.044, 0.33, wood); // the pump, round round the tube
+    for (const z of [0.27, 0.3, 0.33, 0.36, 0.39]) C(0.052, 0.056, 0.008, 0, 0.044, z, 0x5a3820); // its grip grooves
     B(0.008, 0.01, 0.012, 0, 0.096, 0.67, 0xd8d8d0); // bead sight
-    B(0.016, 0.016, 0.006, 0, 0.078, 0.683, 0x0c0c0d);
+    C(0.016, 0.016, 0.006, 0, 0.078, 0.683, 0x0c0c0d);
     B(0.038, 0.09, 0.05, 0, -0.008, -0.025, wood, 0.38); // wrist of the stock
     B(0.042, 0.075, 0.28, 0, 0.03, -0.19, wood, -0.1); // stock
     B(0.046, 0.13, 0.026, 0, 0.012, -0.335, 0x222222, -0.1); // recoil pad
@@ -292,22 +321,19 @@ function WPN_model(id) {
     const olive = 0x3e4a2c,
       steel = 0x7c7f80;
     // the egg-shaped body (stacked boxes, wider in the middle), the fuse on top, the lever down one side
-    B(0.05, 0.03, 0.05, 0, -0.022, 0, olive);
-    B(0.058, 0.04, 0.058, 0, 0.008, 0, olive);
-    B(0.05, 0.026, 0.05, 0, 0.038, 0, olive);
-    B(0.028, 0.012, 0.028, 0, 0.056, 0, steel); // fuse head
-    B(0.012, 0.012, 0.01, 0, 0.068, 0, steel);
+    R(WPN_SPH, 0.058, 0.076, 0.058, 0, 0.012, 0, olive); // the egg
+    R(WPN_CYL, 0.028, 0.028, 0.014, 0, 0.055, 0, steel, UP); // fuse head
+    R(WPN_CYL, 0.012, 0.012, 0.012, 0, 0.068, 0, steel, UP);
     B(0.008, 0.074, 0.014, 0.031, 0.022, 0, steel, 0); // the lever (spoon)
     B(0.004, 0.022, 0.022, -0.017, 0.067, 0, 0xb0b3b5); // the pull ring
   } else if (id === 'molotov') {
     const glass = 0x5f7536,
       rag = 0xd8ccae;
     // a green glass bottle, its paper label, the rag stuffed in the neck with a corner hanging down
-    B(0.066, 0.13, 0.066, 0, 0, 0, glass);
-    B(0.07, 0.05, 0.07, 0, -0.01, 0, 0xc8b37c); // label
-    B(0.054, 0.03, 0.054, 0, 0.078, 0, glass);
-    B(0.04, 0.02, 0.04, 0, 0.1, 0, glass);
-    B(0.026, 0.06, 0.026, 0, 0.138, 0, glass); // neck
+    R(WPN_CYL, 0.066, 0.066, 0.13, 0, 0, 0, glass, UP);
+    R(WPN_CYL, 0.068, 0.068, 0.05, 0, -0.01, 0, 0xc8b37c, UP); // label
+    R(WPN_TAPER, 0.066, 0.066, 0.06, 0, 0.095, 0, glass, UP); // the shoulder, narrowing up to the neck
+    R(WPN_CYL, 0.026, 0.026, 0.06, 0, 0.14, 0, glass, UP); // neck
     B(0.032, 0.034, 0.032, 0, 0.18, 0, rag);
     B(0.01, 0.07, 0.028, 0.02, 0.15, 0, rag, 0.15); // the hanging corner
   } else if (id === 'bat') {
@@ -354,18 +380,16 @@ function WPN_model(id) {
       dark = 0x23251d,
       khaki = 0x7d7652;
     // the launch tube along the shoulder, most of it ahead of the grip, with the flared venturi behind
-    B(0.1, 0.1, 1.0, 0, 0.115, 0.1, olive);
-    B(0.12, 0.12, 0.06, 0, 0.115, -0.42, dark);
-    B(0.135, 0.135, 0.03, 0, 0.115, -0.46, dark);
-    B(0.112, 0.112, 0.04, 0, 0.115, 0.58, dark); // muzzle ring
-    // the rocket's nose out of the front, tapering to its fuse
-    B(0.085, 0.085, 0.08, 0, 0.115, 0.64, khaki);
-    B(0.066, 0.066, 0.07, 0, 0.115, 0.715, khaki);
-    B(0.044, 0.044, 0.06, 0, 0.115, 0.78, khaki);
-    B(0.018, 0.018, 0.04, 0, 0.115, 0.83, 0x3a3d40);
+    C(0.1, 0.1, 1.0, 0, 0.115, 0.1, olive);
+    R(WPN_TAPER, 0.15, 0.15, 0.09, 0, 0.115, -0.445, dark, 0, Math.PI); // the venturi, flaring out behind
+    C(0.112, 0.112, 0.04, 0, 0.115, 0.58, dark); // muzzle ring
+    // the rocket's warhead out of the front: its body, then the long ogive nose to the fuse
+    C(0.086, 0.086, 0.05, 0, 0.115, 0.625, khaki);
+    R(WPN_CONE, 0.086, 0.086, 0.18, 0, 0.115, 0.74, khaki);
+    C(0.012, 0.012, 0.03, 0, 0.115, 0.84, 0x3a3d40); // the fuse
     // carry bands, the pistol grip and its trigger, the front grip, the shoulder rest, the sight on the left
-    B(0.106, 0.106, 0.02, 0, 0.115, 0.3, dark);
-    B(0.106, 0.106, 0.02, 0, 0.115, -0.2, dark);
+    C(0.106, 0.106, 0.02, 0, 0.115, 0.3, dark);
+    C(0.106, 0.106, 0.02, 0, 0.115, -0.2, dark);
     B(0.032, 0.1, 0.045, 0, 0.02, 0, dark, 0.25);
     B(0.006, 0.02, 0.008, 0, 0.05, 0.04, 0x0c0c0d);
     B(0.03, 0.09, 0.04, 0, 0.03, 0.28, dark, -0.1);
@@ -377,8 +401,8 @@ function WPN_model(id) {
       steel = 0x34373b,
       od = 0x4a4f3a; // an olive-green synthetic stock, as the real ones often have
     B(0.044, 0.05, 0.25, 0, 0.07, 0.06, steel); // receiver
-    B(0.02, 0.02, 0.62, 0, 0.078, 0.5, steel); // the long free-floated barrel
-    B(0.032, 0.032, 0.07, 0, 0.078, 0.83, 0x111214); // muzzle brake
+    C(0.02, 0.02, 0.62, 0, 0.078, 0.5, steel); // the long free-floated barrel
+    C(0.034, 0.034, 0.07, 0, 0.078, 0.83, 0x111214); // muzzle brake
     B(0.008, 0.034, 0.05, 0, 0.078, 0.83, 0x0c0c0d); // its ports
     B(0.052, 0.058, 0.42, 0, 0.044, 0.25, od); // fore-end
     B(0.04, 0.1, 0.05, 0, -0.005, -0.03, od, 0.3); // pistol grip
@@ -390,13 +414,15 @@ function WPN_model(id) {
     B(0.07, 0.012, 0.012, 0.04, 0.075, -0.02, steel); // bolt handle
     B(0.022, 0.022, 0.022, 0.078, 0.07, -0.02, black); // its knob
     // the scope: tube, objective bell (lens at the front), eyepiece, turrets on top and the side, two rings
-    B(0.036, 0.036, 0.3, 0, 0.138, 0.06, black);
-    B(0.058, 0.058, 0.08, 0, 0.138, 0.245, black);
-    B(0.05, 0.05, 0.004, 0, 0.138, 0.286, 0x3a5a7a);
-    B(0.048, 0.048, 0.07, 0, 0.138, -0.115, black);
-    B(0.022, 0.028, 0.022, 0, 0.166, 0.06, black);
-    B(0.028, 0.022, 0.022, 0.03, 0.138, 0.06, black);
-    for (const z of [-0.01, 0.13]) B(0.046, 0.04, 0.02, 0, 0.112, z, black);
+    C(0.034, 0.034, 0.3, 0, 0.138, 0.06, black);
+    R(WPN_TAPER, 0.06, 0.06, 0.06, 0, 0.138, 0.215, black); // the objective bell, flaring to the front
+    C(0.06, 0.06, 0.03, 0, 0.138, 0.258, black);
+    C(0.052, 0.052, 0.004, 0, 0.138, 0.274, 0x3a5a7a); // its lens
+    R(WPN_TAPER, 0.046, 0.046, 0.05, 0, 0.138, -0.105, black, 0, Math.PI); // the eyepiece, flaring back
+    C(0.046, 0.046, 0.03, 0, 0.138, -0.145, black);
+    R(WPN_CYL, 0.026, 0.026, 0.03, 0, 0.17, 0.06, black, UP); // the elevation turret on top
+    R(WPN_CYL, 0.026, 0.026, 0.03, 0.034, 0.138, 0.06, black, 0, UP); // the windage turret on the side
+    for (const z of [-0.01, 0.13]) B(0.044, 0.036, 0.02, 0, 0.112, z, black);
     // the bipod's legs folded up under the fore-end
     for (const sx of [-1, 1]) B(0.012, 0.012, 0.2, sx * 0.014, 0.012, 0.36, black);
   } else if (id === 'rifle') {
@@ -405,13 +431,16 @@ function WPN_model(id) {
       steel = 0x34373b;
     B(0.044, 0.052, 0.27, 0, 0.078, 0.09, black); // upper receiver
     B(0.04, 0.04, 0.2, 0, 0.036, 0.05, grey); // lower
-    B(0.05, 0.056, 0.27, 0, 0.074, 0.36, grey); // handguard
-    B(0.018, 0.018, 0.2, 0, 0.078, 0.58, steel); // barrel
-    B(0.026, 0.026, 0.05, 0, 0.078, 0.7, 0x111214); // flash hider
+    C(0.052, 0.056, 0.27, 0, 0.076, 0.36, grey); // the round handguard
+    for (let k = 0; k < 6; k++) B(0.054, 0.006, 0.026, 0, 0.076, 0.25 + k * 0.045, 0x161719); // its vent slots
+    C(0.018, 0.018, 0.2, 0, 0.078, 0.58, steel); // barrel
+    C(0.026, 0.026, 0.05, 0, 0.078, 0.7, 0x111214); // flash hider
+    for (const sx of [-1, 1]) B(0.004, 0.026, 0.03, sx * 0.012, 0.078, 0.71, 0x050505); // its slots
     B(0.01, 0.06, 0.02, 0, 0.125, 0.47, black); // front sight post
-    B(0.032, 0.036, 0.11, 0, 0.122, 0.09, 0x151618); // optic
-    B(0.034, 0.034, 0.004, 0, 0.122, 0.146, 0x3a5a7a); // its lens
-    B(0.028, 0.17, 0.05, 0, -0.04, 0.14, black, 0.28); // magazine, raked forward
+    C(0.034, 0.036, 0.1, 0, 0.124, 0.09, 0x151618); // the optic's tube
+    B(0.024, 0.016, 0.07, 0, 0.1065, 0.09, 0x151618); // its mount
+    C(0.03, 0.032, 0.003, 0, 0.124, 0.141, 0x3a5a7a); // its lens
+    MAG(0.028, 0.054, 0.03, 0.135, [0.1, 0.22, 0.36], 0.062, black); // the magazine, curving forward at the bottom as a real one does (it was raked back, like the grip)
     B(0.03, 0.1, 0.045, 0, -0.01, -0.012, black, 0.3); // grip
     B(0.04, 0.072, 0.25, 0, 0.056, -0.2, black); // stock
     B(0.045, 0.125, 0.028, 0, 0.04, -0.33, 0x151618); // butt

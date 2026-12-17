@@ -463,14 +463,46 @@ function updateWorld(dt, t) {
 }
 // trees in planters: a trunk with branches and clumps of leaves
 const treeMat = [
-  pbr('#4f9a4a', { rough: 0.9, flatShading: true }),
-  pbr('#5fae4f', { rough: 0.9, flatShading: true }),
-  pbr('#3f8a45', { rough: 0.9, flatShading: true }),
+  pbr('#4f9a4a', { rough: 0.9, flatShading: true, vertexColors: true }),
+  pbr('#5fae4f', { rough: 0.9, flatShading: true, vertexColors: true }),
+  pbr('#3f8a45', { rough: 0.9, flatShading: true, vertexColors: true }),
 ];
-const LEAF = new THREE.IcosahedronGeometry(1, 1);
+// a leaf clump as a real tree's canopy has them: lumpy (each corner pushed in or out by a hash of where it
+// sits, so shared corners stay welded) and lit lighter on top, darker underneath where the leaves shade
+// each other. The clumps only turn about the vertical, so the shading stays the right way up
+const LEAF = (() => {
+  const g = new THREE.IcosahedronGeometry(1, 1),
+    P = g.attributes.position,
+    col = new Float32Array(P.count * 3),
+    v = new V3();
+  for (let k = 0; k < P.count; k++) {
+    v.fromBufferAttribute(P, k);
+    const h = Math.sin(v.x * 12.9898 + v.y * 78.233 + v.z * 37.719) * 43758.5453;
+    v.multiplyScalar(0.84 + 0.3 * (h - Math.floor(h)));
+    if (v.y < 0) v.y *= 0.8;
+    P.setXYZ(k, v.x, v.y, v.z);
+    col[k * 3] = col[k * 3 + 1] = col[k * 3 + 2] = 0.5 + 0.62 * THREE.MathUtils.smoothstep(v.y, -0.8, 0.9);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+})();
+// the planter's coping: a flat stone ring over the wall's lip, the soil showing inside it
+const COPING = new THREE.LatheGeometry(
+  [
+    [1.12, 0.1],
+    [1.12, 0],
+    [1.42, 0],
+    [1.42, 0.1],
+    [1.12, 0.1],
+  ].map(([r, y]) => new THREE.Vector2(r, y)),
+  28,
+);
 function tree(x, z) {
   const t = group(scene, x, 0, z);
   part(CYL, pbr('#b8ae9e', { rough: 0.85 }), 1.3, 0.7, 1.3, 0, 0.35, 0, t);
+  // a dressed stone coping round the planter's lip, a little wider than its wall, as on a real plaza
+  part(COPING, pbr('#d6cdbf', { rough: 0.7 }), 1, 1, 1, 0, 0.68, 0, t);
   part(CYL, pbr('#4a3a2a', { rough: 1 }), 1.15, 0.08, 1.15, 0, 0.71, 0, t);
   const bark = pbr('#6b4a32', { rough: 0.95 });
   part(CYL, bark, 0.22, 3, 0.22, 0, 2.1, 0, t);
@@ -488,7 +520,7 @@ function tree(x, z) {
     [-0.2, 5.1, 0.1, 1.0],
   ]) {
     const l = part(LEAF, pick(treeMat), s, s * 0.85, s, lx, ly, lz, t);
-    l.rotation.set(rand(0, 3), rand(0, 3), 0);
+    l.rotation.y = rand(0, 6.28);
   }
   addCircle(x, z, 1.4);
 }
@@ -825,11 +857,15 @@ function gfxMerge(list, local) {
   const pos = new Float32Array(n * 3),
     nor = new Float32Array(n * 3),
     uv = new Float32Array(n * 2);
+  // vertex colours come along when any part has them (white where a part has none), so shaded shapes such
+  // as the leaf clumps keep their shading once baked
+  const col = parts.some((g) => g.attributes.color) ? new Float32Array(n * 3).fill(1) : null;
   let k = 0;
   for (const g of parts) {
     pos.set(g.attributes.position.array, k * 3);
     nor.set(g.attributes.normal.array, k * 3);
     uv.set(g.attributes.uv.array, k * 2);
+    if (col && g.attributes.color) col.set(g.attributes.color.array, k * 3);
     k += g.attributes.position.count;
     g.dispose();
   }
@@ -838,6 +874,7 @@ function gfxMerge(list, local) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  if (col) geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.computeBoundingSphere();
   const m = new THREE.Mesh(geo, list[0].material);
   m.castShadow = list[0].castShadow;

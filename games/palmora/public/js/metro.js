@@ -200,9 +200,11 @@ function MET_station(B, st) {
   [x, z] = at(sx, L / 2 - 2.6 - run - 1.4);
   st.foot = { x, z };
   // nobody walks through the low end of the flight (further up there is headroom under it)
-  for (const d of [0.75, 2.25]) {
+  // (two circles to 3 m left the underside at 1.8 m there, and a pinch between them: heads went through the
+  // flight. It clears 2.1 m at 3.5 m from the foot, so six overlapping ones to there)
+  for (const d of [0.5, 1.1, 1.7, 2.3, 2.9, 3.45]) {
     [x, z] = at(sx, a1 + d);
-    addCol({ cx: x, cz: z, r: 0.75, y1: 2.2 });
+    addCol({ cx: x, cz: z, r: 0.85, y1: 2.2 });
   }
 }
 

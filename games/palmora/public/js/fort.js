@@ -1006,6 +1006,16 @@ function buildFort() {
     const ac = (x, y, z, out) => {
       const zz = z + out * 0.34;
       gbAt('trim', AX, AZ).box(x - 0.36, y, Math.min(z, zz), x + 0.36, y + 0.44, Math.max(z, zz), AC);
+      // (solid: walking along the wall you passed through it at chest height)
+      addCol({
+        x0: x - 0.36,
+        x1: x + 0.36,
+        z0: Math.min(z, zz),
+        z1: Math.max(z, zz),
+        y0: y,
+        y1: y + 0.44,
+        noCam: true,
+      });
       gbAt('trim', AX, AZ).box(
         x - 0.3,
         y + 0.06,
@@ -1053,7 +1063,12 @@ function buildFort() {
           z = zf + (zl0 - zf) * t,
           y = ly * t;
         gbAt('trim', AX, AZ).box(sx0 + 0.1, y - 0.04, z - 0.14, sx1 - 0.1, y, z + 0.14, ST);
+        // (the flight had no colliders: you walked through it) each tread is a step up, 0.175 m at a time, so
+        // the stair climbs to the landing as a real one does
+        addCol({ x0: sx0, x1: sx1, z0: z - 0.14, z1: z + 0.13, y1: y, noCam: true });
       }
+      for (const zz of [zl0 + 0.1, zl1 - 0.1])
+        addCol({ cx: sx1 - 0.08, cz: zz, r: 0.1, y1: ly - 0.12, noCam: true });
       for (const x of [sx0 + 0.06, sx1 - 0.06]) bar(x, 0, zf, x, ly, zl0, 0.07, ST); // the stringers
       // the railing up the open side and round the landing
       bar(sx1 - 0.04, 1.0, zf, sx1 - 0.04, ly + 1.0, zl0, 0.03, ST);
@@ -1066,6 +1081,18 @@ function buildFort() {
       }
       for (const z of [zl0, (zl0 + zl1) / 2, zl1]) bar(sx1 - 0.04, ly, z, sx1 - 0.04, ly + 1.0, z, 0.025, ST);
       addCol({ x0: sx0, x1: sx1, z0: zl0, z1: zl1, y0: ly - 0.12, y1: ly, noCam: true });
+      // the railing holds you: round the landing's open side and far end, and up the flight's open side (you
+      // walked off the landing's end through it, 3.5 m down)
+      addCol({
+        x0: sx0,
+        x1: sx1 + 0.02,
+        z0: zl1 - 0.06,
+        z1: zl1 + 0.04,
+        y0: ly - 0.12,
+        y1: ly + 1.0,
+        noCam: true,
+      });
+      addCol({ x0: sx1 - 0.08, x1: sx1 + 0.02, z0: zf, z1: zl1, y1: ly + 1.0, noCam: true });
     }
   }
 

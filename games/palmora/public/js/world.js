@@ -2203,6 +2203,17 @@ function W_papi(RWY) {
     for (let k = 0; k < 4; k++) {
       const z = RWY.z + side * (RWY.w / 2 + 6 + k * 6);
       units.push({ x, z, y: CURB + 0.75, dir, ang: PAPI_ANG[k], w: -1 });
+      // (it had no collider: you walked through it) solid to someone on foot; frangible, as real ones are
+      // built to be, to anything fast (the street furniture's 'lamp' rule)
+      addCol({
+        x0: x - 0.38,
+        x1: x + 0.38,
+        z0: z - 0.53,
+        z1: z + 0.53,
+        y1: CURB + 0.97,
+        noCam: true,
+        lamp: true,
+      });
       // a squat box on two legs, its lenses facing the approach
       parts.push(
         new THREE.BoxGeometry(0.75, 0.5, 1.05).translate(x, CURB + 0.72, z),

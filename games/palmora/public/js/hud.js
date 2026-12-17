@@ -469,6 +469,8 @@ function drawMinimap(dt) {
     // the army in a chase (a truck with a squad aboard, the gunship overhead): solid red, no lights to flash
     else if (o.ai && (o.ai.mode === 'chase' || o.ai.mode === 'air') && !o.dead)
       blip(o.pos.x, o.pos.z, (x, y) => dot(g, x, y, 4.5 * dpr, '#e03131'));
+    // the cab you called: taxi yellow
+    else if (o === CAB.v) blip(o.pos.x, o.pos.z, (x, y) => dot(g, x, y, 5 * dpr, '#ffd23f'));
     // a Dock Vipers car after you: their teal
     else if (o.ai && o.ai.mode === 'crew' && !o.dead)
       blip(o.pos.x, o.pos.z, (x, y) => dot(g, x, y, 4.5 * dpr, '#1fd0c2'));

@@ -1945,6 +1945,8 @@ function updateTraffic(dt, t, fx, fz, P) {
       continue;
     }
     if (ai.mode === 'medic' || ai.mode === 'fire') EMS_drive(v, dt, t, ai.mode === 'medic' ? AMB : FTK);
+    else if (ai.mode === 'cabcall')
+      EMS_drive(v, dt, t, CAB); // a cab you waved down (missions.js)
     else if ((ai.mode === 'chase' && WANTED.level > 0) || ai.mode === 'crew') driveCop(v, dt, t, P);
     else {
       if (ai.mode === 'chase') TR_copLeave(v);

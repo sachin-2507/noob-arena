@@ -1885,6 +1885,8 @@ function missionActions(list, dt, t) {
   // police patrol job
   if ((PL.veh && PL.veh.def.police && PL.veh.kind === 'car' && !PL.veh.dead) || (VIG.on && !PL.veh))
     list.push({ label: VIG.on ? 'Stop patrol job' : 'Start patrol job', run: toggleVIG, pri: 4 });
+  // a cab to your waypoint, waved down from the kerb
+  CAB_actions(list);
 }
 
 /* ---------------- taxi job ---------------- */
@@ -2825,4 +2827,169 @@ function updateShells(dt, t) {
       }
     }
   }
+}
+
+/* ---------------- a cab to your waypoint ----------------
+   With a waypoint set well away and you on foot at the side of a street, wave down a cab. One comes down your
+   side of the street and pulls up at the kerb (the same way an ambulance does: traffic.js EMS_send/EMS_drive),
+   the driver gives the horn a tap, and you ride to the street nearest your waypoint for the fare: the screen goes
+   dark for the trip, the clock moves on as long as it takes, and you are let out on the pavement there while the
+   cab pulls away. Walk off, get in a car, or get the police after you, and the driver gives up on you */
+const CAB = {
+  v: null,
+  ph: '',
+  t: 0,
+  parkT: 0,
+  fare: 0,
+  x: 0,
+  z: 0,
+  retry: 0,
+  tries: 0,
+  e1: 0,
+  e2: 0,
+  rx: 0,
+  rz: 0,
+  dx: 0,
+  dz: 0,
+};
+function CAB_actions(list) {
+  if (PL.state !== 'foot' || PL.indoor || WANTED.level > 0) return;
+  if (CAB.v) {
+    if (CAB.ph === 'park' && d2(PL.x, PL.z, CAB.v.pos.x, CAB.v.pos.z) < 7 * 7)
+      list.push({ label: `Ride to your waypoint · ${money(CAB.fare)}`, run: CAB_go, pri: 5 });
+    return;
+  }
+  if (!WAYPOINT || CAB.retry > 0 || TAXI.on || PARA.on || FDJ.on || VIG.on) return;
+  if (Math.hypot(WAYPOINT.x - PL.x, WAYPOINT.z - PL.z) < 250) return;
+  const rp = TR_roadPoint(PL.x, PL.z);
+  if (!rp || d2(rp.x, rp.z, PL.x, PL.z) > 14 * 14) return;
+  list.push({ label: 'Hail a cab to your waypoint', run: () => CAB_call(false), pri: 1 });
+}
+// about what the meter would come to: a flag fall and so much a kilometre, over the roads (not as the crow flies)
+function CAB_fareTo(W) {
+  return 10 + Math.round(Math.hypot(W.x - PL.x, W.z - PL.z) * 1.3 * 0.015);
+}
+function CAB_call(again) {
+  const me = playerXYZ();
+  if (!again) {
+    subtitle('You', pick(['Taxi!', 'Hey, taxi!', 'Taxi! Over here!']), 1.6);
+    CAB.tries = 0;
+  }
+  // down the street where you stand, or a little along it (not right at a junction)
+  let v = null;
+  for (const [ox, oz] of [
+    [0, 0],
+    [16, 0],
+    [-16, 0],
+    [0, 16],
+    [0, -16],
+    [30, 0],
+    [-30, 0],
+    [0, 30],
+    [0, -30],
+  ]) {
+    v = EMS_send(CAB, 'cab', 'cabcall', me.x + ox, me.z + oz, me.x, me.z, 0);
+    if (v !== null) break;
+  }
+  if (!v) {
+    // the way in was blocked just now (0), or no street to come down (null): try again in a moment, a few times
+    if (v === 0 && ++CAB.tries < 6) CAB.retry = 1.2;
+    else {
+      CAB.retry = 0;
+      toast('No cabs about just here. Try from a straight stretch of street.', 2600);
+    }
+    return;
+  }
+  CAB.retry = 0;
+  v.siren = false;
+  v.ai.emerg = false;
+  v.ai.cruise = 13;
+  v.driverLook = randomLook();
+  Object.assign(CAB, { v, ph: 'go', t: 0, parkT: 0, x: me.x, z: me.z, fare: CAB_fareTo(WAYPOINT) });
+  toast('A cab is on its way.', 1800);
+}
+function CAB_end(msg) {
+  const v = CAB.v;
+  if (v && VEHICLES.includes(v) && v.ai) {
+    v.ai.mode = 'traffic';
+    v.ai.emerg = false;
+    v.ai.onScene = false;
+    v.ai.replan = null;
+    v.ai.plan = null;
+    v.ai.cruise = rand(9, 12);
+  }
+  Object.assign(CAB, { v: null, ph: '', t: 0, parkT: 0 });
+  if (msg) toast(msg, 2200);
+}
+function updateCAB(dt) {
+  if (CAB.retry > 0 && (CAB.retry -= dt) <= 0) {
+    if (WAYPOINT && PL.state === 'foot' && !PL.indoor && !WANTED.level) CAB_call(true);
+    else CAB.retry = 0;
+  }
+  const v = CAB.v;
+  if (!v || STATE !== 'play') return;
+  CAB.t += dt;
+  if (!VEHICLES.includes(v) || v.dead || v.driver !== 'ai') return CAB_end(null); // (taken, or wrecked)
+  const me = playerXYZ(),
+    away = Math.hypot(me.x - CAB.x, me.z - CAB.z) > 90;
+  if (PL.state !== 'foot' || PL.indoor || WANTED.level > 0 || MS.cur || !WAYPOINT || away)
+    return CAB_end(away || PL.state !== 'foot' ? 'The cab you called drives on.' : null);
+  if (CAB.ph === 'go' && CAB.t > 80) return CAB_end('The cab never made it. Try again.');
+  if (CAB.ph === 'park') {
+    if (!CAB.parkT) {
+      CAB.parkT = CAB.t;
+      sfx('horn', Math.hypot(me.x - v.pos.x, me.z - v.pos.z));
+      toast('Your cab is here.', 1800);
+    } else if (CAB.t - CAB.parkT > 45) return CAB_end('The cab got tired of waiting.');
+  }
+}
+function CAB_go() {
+  if (!WAYPOINT || !CAB.v) return;
+  CAB.fare = CAB_fareTo(WAYPOINT);
+  if (S.money < CAB.fare) {
+    toast('Not enough cash for the fare.');
+    sfx('fail');
+    return;
+  }
+  const W = { x: WAYPOINT.x, z: WAYPOINT.z };
+  sfx('door', 2);
+  fadeThen(() => CAB_drop(W));
+}
+// the trip, in the dark: out on the pavement by the street nearest the waypoint, as the cab pulls away
+function CAB_drop(W) {
+  const from = playerXYZ(),
+    fare = CAB.fare;
+  if (CAB.v) CAB.v.remove();
+  CAB_end(null);
+  const n = nearestNode(W.x, W.z),
+    to = NODES[n.nb[0]],
+    e = laneEnds(n, to, 5.2),
+    x = lerp(e.sx, e.ex, 0.3),
+    z = lerp(e.sz, e.ez, 0.3),
+    h = Math.atan2(e.dx, e.dz);
+  spend(fare);
+  // as long as it would take across town (about 45 km/h with the lights and the corners)
+  S.time += (((Math.hypot(x - from.x, z - from.z) * 1.3) / 12.5) * 24) / DAY_SECONDS;
+  const c = new Vehicle('cab', x, z, h);
+  c.ai = TR_newAI({ ai: { mode: 'traffic' } }, n.id, to.id);
+  c.ai.cruise = rand(10, 12);
+  c.driver = 'ai';
+  c.driverLook = randomLook();
+  // the kerb: whichever side of the cab leaves the road first
+  const rx = -Math.cos(h),
+    rz = Math.sin(h);
+  let px = x,
+    pz = z;
+  for (const sd of [1, -1]) {
+    let k = 1.6;
+    while (k < 9 && onRoad(x + rx * sd * k, z + rz * sd * k)) k += 0.5;
+    if (k < 9) {
+      px = x + rx * sd * (k + 0.9);
+      pz = z + rz * sd * (k + 0.9);
+      break;
+    }
+  }
+  placePlayer(px, pz, Math.atan2(W.x - px, W.z - pz));
+  sfx('cash');
+  toast(`Dropped off. Fare ${money(fare)}.`, 2200);
 }

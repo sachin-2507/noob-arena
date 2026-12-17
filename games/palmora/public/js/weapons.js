@@ -1411,6 +1411,124 @@ function FIRE_update(dt) {
       emit('fire', me.x + rand(-0.2, 0.2), me.y + rand(0.4, 1.5), me.z + rand(-0.2, 0.2), 0, 1.2, 0, 1);
   }
 }
+/* ---- bare hands: with nothing in your hands FIRE throws punches, left and right in turn, at whoever is in
+   front of you (a thumb or a stick turns you onto the nearest). Each one rocks them back a step; three in a row,
+   or one when they are already hurt, puts them down. They run, or an officer comes for you; beating someone
+   in front of the police, or to death, is a crime. Your guard stays up a moment between punches ---- */
+const MEL = { t: -1, side: 1, cool: 0, guard: 0, chain: 0, chainT: 0, lx: 0, lz: 0 },
+  MEL_HIT = 0.11, // seconds into the punch that it lands
+  MEL_LEN = 0.34;
+// the nearest person in front within reach (wide: for turning onto them)
+function MEL_target(wide) {
+  let best = null,
+    bd = (wide ? 3.2 : 1.75) ** 2;
+  const fx = Math.sin(PL.h),
+    fz = Math.cos(PL.h);
+  for (const p of PEDS) {
+    if (p.dead || p.state === 'knocked' || p.state === 'getup' || Math.abs((p.y || 0) - PL.y) > 1.2) continue;
+    const dx = p.x - PL.x,
+      dz = p.z - PL.z,
+      d = dx * dx + dz * dz;
+    if (d > bd) continue;
+    const l = Math.sqrt(d) || 1;
+    if ((dx * fx + dz * fz) / l < (wide ? 0.2 : 0.45)) continue;
+    best = p;
+    bd = d;
+  }
+  return best;
+}
+function MEL_update(dt, fire) {
+  MEL.cool -= dt;
+  MEL.guard = Math.max(0, MEL.guard - dt);
+  if ((MEL.chainT -= dt) <= 0) MEL.chain = 0;
+  if (fire && MEL.cool <= 0 && MEL.t < 0 && !PL.climb) {
+    MEL.t = 0;
+    MEL.side = -MEL.side;
+    MEL.cool = 0.4;
+    MEL.guard = 2.5;
+    // square up: onto whoever is close, else the way the camera looks (with a mouse)
+    const p = MEL_target(true);
+    if (p) {
+      PL.h = Math.atan2(p.x - PL.x, p.z - PL.z);
+      // step in to them: a punch lands from about 0.8 m
+      const d = Math.hypot(p.x - PL.x, p.z - PL.z),
+        k = clamp(d - 0.85, 0, 0.5);
+      MEL.lx = Math.sin(PL.h) * k;
+      MEL.lz = Math.cos(PL.h) * k;
+    } else {
+      MEL.lx = MEL.lz = 0;
+      if (IN.mode === 'kb') PL.h = CAM.yaw;
+    }
+    sfx('swing');
+  }
+  if (MEL.t >= 0) {
+    const was = MEL.t;
+    MEL.t += dt;
+    // the step in, over the wind-up
+    if (was < MEL_HIT) {
+      const f = (Math.min(MEL.t, MEL_HIT) - was) / MEL_HIT;
+      PL.x += MEL.lx * f;
+      PL.z += MEL.lz * f;
+      collideCircle(PL, 0.35, PL.y, 1.0);
+    }
+    if (was < MEL_HIT && MEL.t >= MEL_HIT) MEL_strike();
+    if (MEL.t > MEL_LEN) MEL.t = -1;
+  }
+}
+function MEL_strike() {
+  const p = MEL_target(false);
+  if (!p) return;
+  const dx = p.x - PL.x,
+    dz = p.z - PL.z,
+    l = Math.hypot(dx, dz) || 1;
+  MEL.chain = MEL.chainT > 0 ? MEL.chain + 1 : 1;
+  MEL.chainT = 1.1;
+  p.hp = (p.hp === undefined ? 100 : p.hp) - (MEL.chain >= 3 ? 30 : 15);
+  sfx('punch', l);
+  FX_burst('hit', p.x - (dx / l) * 0.2, (p.y || 0) + 1.5, p.z - (dz / l) * 0.2, 0.6, 2);
+  CAM.shake = Math.min(1, CAM.shake + 0.07);
+  if (p.hp <= 0 || MEL.chain >= 3 || p.hp < 40) {
+    // down
+    knockPed(p, (dx / l) * 3.5, (dz / l) * 3.5, 2.2);
+    p.vy = 1.2;
+    if (p.hp <= 0) {
+      p.dead = true;
+      p.down = 1e9;
+    }
+    MEL.chain = 0;
+  } else {
+    // rocked back a step
+    p.x += (dx / l) * 0.3;
+    p.z += (dz / l) * 0.3;
+  }
+  if (!p.cop && !p.soldier && p.state !== 'knocked') {
+    p.thx = PL.x;
+    p.thz = PL.z;
+    p.state = 'flee';
+    p.t = 0;
+  }
+  WPN_alarm(p, p.x, p.z, true);
+  if (p.cop) WPN_crime(p.dead ? 4 : 2, p.dead ? 'Killed an officer' : 'Assaulted an officer');
+  else if (p.dead) WPN_crime(3, 'Beat someone to death');
+  else if (policeNear(p.x, p.z, 60)) WPN_crime(1, 'Assault');
+}
+// the boxer's guard, and the punch thrown straight out from it (the body turning into it)
+function MEL_pose(P) {
+  if ((MEL.guard <= 0 && MEL.t < 0) || !WPN_ready()) return;
+  const I = WPN_IK,
+    sx = P.armR.g.position.x, // the right shoulder (on -x)
+    sy = P.armR.g.position.y,
+    g = Math.min(1, MEL.guard * 2),
+    ext = MEL.t >= 0 ? Math.sin(Math.PI * clamp(MEL.t / MEL_LEN, 0, 1)) ** 0.7 : 0;
+  P.root.updateMatrixWorld(true);
+  for (const s of [1, -1]) {
+    const e = MEL.t >= 0 && MEL.side === s ? ext : 0;
+    I.G.set(sx * s * (0.5 - 0.42 * e), sy + 0.03 - 0.05 * e, 0.2 + 0.4 * e);
+    I.pole.set(-s, -0.75, -0.15);
+    WPN_reach(s > 0 ? P.armR : P.armL, I.G, I.pole, Math.max(g, e));
+  }
+  P.root.rotation.y += MEL.side * 0.2 * ext;
+}
 // aiming a grenade: the arc it will fly, dotted, and a ring where it comes down
 const NADE_ARC_N = 48;
 // round dots: a soft-edged disc drawn once
@@ -2060,6 +2178,7 @@ function WPN_reach(arm, T, pole, wgt) {
   arm.elbow.rotation.z *= 1 - wgt;
 }
 function WPN_pose(P) {
+  if (!WPN.cur) return MEL_pose(P);
   const m = WPN.mesh;
   if (!m) return;
   if (!WPN.cur || PL.state !== 'foot' || PL.para || PL.freefall || PL.swim) return;
@@ -2157,7 +2276,7 @@ function WPN_hud(force) {
   el.hidden = !owned;
   if (!owned) return;
   const fb = document.querySelector('#touch .tb.fire span');
-  if (fb) fb.textContent = id && WPN_DEFS[id].thrown ? 'THROW' : 'FIRE';
+  if (fb) fb.textContent = !id ? 'PUNCH' : WPN_DEFS[id].thrown ? 'THROW' : 'FIRE';
   if (!id) el.innerHTML = `${UI_icon('fist')}<span class="nm">Hands</span>`;
   else if (WPN_DEFS[id].thrown)
     el.innerHTML = `${UI_icon(id)}<span class="am"><b>×${WPN_ammo(id)}</b></span>`;
@@ -2264,6 +2383,11 @@ function updateWeapons(dt) {
   const want = ready && (aim || fire || WPN.sinceShot < 1.1) ? 1 : 0;
   WPN.raise = damp(WPN.raise, want, want ? (fire ? 22 : 12) : 6, dt);
   WPN.zoom = damp(WPN.zoom, !ready ? 0 : aim ? 1 : want ? 0.4 : 0, 7, dt);
+  // bare hands: FIRE throws punches
+  const fists = !WPN.cur && WPN_ready();
+  $('touch').classList.toggle('fists', fists);
+  if (fists) MEL_update(dt, fire);
+  else MEL.t = -1;
   if (!ready) {
     WPN.target = null;
     if (!DBY.ok) WPN.reloadT = 0; // (a drive-by reloads in the car)

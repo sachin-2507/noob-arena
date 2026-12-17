@@ -511,6 +511,16 @@ function sfx(name, dist) {
       burst('lowpass', 500, 0.2, 0.6 * fall, 0, 0, 0, 120);
       tone('sawtooth', 95, 80, 0.15, 0.09 * fall);
       break;
+    case 'swing':
+      // a fist through the air
+      burst('bandpass', 900, 0.12, 0.1, 0, 0, 1.2, 600);
+      break;
+    case 'punch':
+      // a solid, dull smack
+      burst('lowpass', 420, 0.07, 0.5 * fall);
+      tone('sine', 110, 60, 0.09, 0.3 * fall);
+      burst('bandpass', 1800, 0.025, 0.14 * fall, t + 0.005, 0, 2);
+      break;
     case 'lighter':
       // a lighter's wheel, and the rag catching
       burst('highpass', 5200, 0.05, 0.2);

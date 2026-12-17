@@ -1621,6 +1621,10 @@ body.UI_down #prompt {
 #touch:not(.armed) .tb.gun {
   display: none !important;
 }
+/* bare hands on foot: the fire button punches (the rest of the gun buttons stay hidden) */
+#touch.fists .tb.fire {
+  display: flex !important;
+}
 /* drive-by: shown at the wheel when you have a pistol or an SMG */
 #touch:not(.dbygun) .tb.dby {
   display: none !important;

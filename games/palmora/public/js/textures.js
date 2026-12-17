@@ -110,11 +110,249 @@ function W_facadeLayout(kind) {
       }
   return out;
 }
+/* a shop's display window, painted as the lit room behind it (after street photos of small shops): a warm
+   back wall under ceiling downlights, a floor running back in perspective, and either wall shelves of real-
+   looking goods (boxes, bottles and jars of different sizes, with labels) behind a display table, or a rail
+   of hanging clothes with a dressed mannequin in front. Painted into its own small canvas so the same room
+   can light the window at night without the glass's reflections */
+function W_shopRoom(w, h, style) {
+  const S = 2,
+    c = document.createElement('canvas');
+  c.width = Math.ceil(w * S);
+  c.height = Math.ceil(h * S);
+  const g = c.getContext('2d');
+  g.scale(S, S);
+  const R = Math.random,
+    pick = (a) => a[Math.floor(R() * a.length)];
+  const ceil = h * 0.08,
+    floor = h * 0.8;
+  let gr = g.createLinearGradient(0, ceil, 0, floor); // back wall
+  gr.addColorStop(0, '#f3e8d6');
+  gr.addColorStop(1, '#cdb89a');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#ddd6cb'; // ceiling, with its downlights
+  g.fillRect(0, 0, w, ceil);
+  for (let i = 0; i < 3; i++) {
+    const lx = w * (0.2 + i * 0.3),
+      lg = g.createRadialGradient(lx, ceil, 0, lx, ceil, h * 0.22);
+    lg.addColorStop(0, 'rgba(255,250,235,0.9)');
+    lg.addColorStop(1, 'rgba(255,240,210,0)');
+    g.fillStyle = lg;
+    g.fillRect(lx - h * 0.22, 0, h * 0.44, h * 0.3);
+    g.fillStyle = '#fffaf0';
+    g.fillRect(lx - 2, ceil - 1.5, 4, 1.5);
+  }
+  gr = g.createLinearGradient(0, floor, 0, h); // floor, its boards running back to the middle
+  gr.addColorStop(0, '#9a8670');
+  gr.addColorStop(1, '#6a5a48');
+  g.fillStyle = gr;
+  g.fillRect(0, floor, w, h - floor);
+  g.strokeStyle = 'rgba(0,0,0,0.12)';
+  g.lineWidth = 0.5;
+  for (let i = -4; i <= 4; i++) {
+    g.beginPath();
+    g.moveTo(w / 2 + i * w * 0.06, floor);
+    g.lineTo(w / 2 + i * w * 0.3, h);
+    g.stroke();
+  }
+  const GOODS = [
+    '#d23a3a',
+    '#f0c419',
+    '#2f7fc1',
+    '#3a9d5d',
+    '#f28c28',
+    '#8e5bb5',
+    '#ffffff',
+    '#20262b',
+    '#e86a92',
+  ];
+  if (style === 'goods') {
+    // wall shelving: four boards, each filled left to right with something different
+    for (let r = 0; r < 4; r++) {
+      const by = ceil + (floor - ceil) * (0.24 + r * 0.24);
+      let x = 3;
+      while (x < w - 5) {
+        const kind = R(),
+          col = pick(GOODS);
+        let iw;
+        if (kind < 0.45) {
+          // a box: front face, a lighter top edge and a label band
+          iw = 3 + R() * 6;
+          const ih = 4 + R() * 7;
+          g.fillStyle = col;
+          g.fillRect(x, by - ih, iw, ih);
+          g.fillStyle = 'rgba(255,255,255,0.35)';
+          g.fillRect(x, by - ih, iw, 0.8);
+          g.fillStyle = 'rgba(255,255,255,0.75)';
+          g.fillRect(x + iw * 0.15, by - ih * 0.62, iw * 0.7, ih * 0.22);
+        } else if (kind < 0.8) {
+          // a row of bottles: body, shoulder, neck and cap, a label
+          const n = 2 + Math.floor(R() * 3),
+            bh = 7 + R() * 4;
+          iw = n * 2.4;
+          for (let k = 0; k < n; k++) {
+            const bx = x + k * 2.4;
+            g.fillStyle = col;
+            g.fillRect(bx, by - bh * 0.7, 2, bh * 0.7);
+            g.fillRect(bx + 0.5, by - bh, 1, bh * 0.32);
+            g.fillStyle = '#c8c8c8';
+            g.fillRect(bx + 0.45, by - bh - 0.8, 1.1, 0.9);
+            g.fillStyle = 'rgba(255,255,255,0.7)';
+            g.fillRect(bx, by - bh * 0.48, 2, bh * 0.2);
+          }
+        } else {
+          // jars: short and round-shouldered
+          const n = 2 + Math.floor(R() * 2);
+          iw = n * 3.4;
+          for (let k = 0; k < n; k++) {
+            const jx = x + k * 3.4;
+            g.fillStyle = col;
+            g.beginPath();
+            g.ellipse(jx + 1.5, by - 2.4, 1.5, 2.4, 0, 0, Math.PI * 2);
+            g.fill();
+            g.fillStyle = '#e8e2d6';
+            g.fillRect(jx + 0.4, by - 5.4, 2.2, 1);
+          }
+        }
+        x += iw + 0.8 + R() * 1.5;
+      }
+      g.fillStyle = '#6b5640'; // the board and the shadow under it
+      g.fillRect(0, by, w, 1.3);
+      g.fillStyle = 'rgba(0,0,0,0.16)';
+      g.fillRect(0, by + 1.3, w, 2);
+    }
+    // a display table at the front with a pyramid of boxes and a sign
+    const ty = floor + (h - floor) * 0.45;
+    g.fillStyle = '#c9a57a';
+    g.fillRect(w * 0.12, ty, w * 0.76, 3);
+    g.fillStyle = '#9c7c58';
+    g.fillRect(w * 0.15, ty + 3, 2, h - ty - 3);
+    g.fillRect(w * 0.83, ty + 3, 2, h - ty - 3);
+    const col = pick(GOODS);
+    for (let r = 0; r < 3; r++)
+      for (let k = 0; k < 4 - r; k++) {
+        g.fillStyle = col;
+        g.fillRect(w * 0.3 + r * 3.5 + k * 7, ty - (r + 1) * 6, 6.4, 5.6);
+        g.fillStyle = 'rgba(255,255,255,0.6)';
+        g.fillRect(w * 0.3 + r * 3.5 + k * 7 + 1, ty - (r + 1) * 6 + 2, 4.4, 1.4);
+      }
+    g.fillStyle = '#fff';
+    g.fillRect(w * 0.66, ty - 9, 9, 9);
+    g.fillStyle = '#d23a3a';
+    g.font = '900 5px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.fillText('2 FOR', w * 0.66 + 4.5, ty - 5);
+    g.fillText('$5', w * 0.66 + 4.5, ty - 1);
+  } else {
+    // a clothes rail: shirts on hangers, overlapping, in muted colours
+    const ry = ceil + (floor - ceil) * 0.18,
+      CL = [
+        '#2d3e50',
+        '#c0392b',
+        '#ecf0f1',
+        '#7f8c8d',
+        '#d4a373',
+        '#264653',
+        '#e9c46a',
+        '#6d597a',
+        '#1d3557',
+      ];
+    g.fillStyle = '#9aa0a6';
+    g.fillRect(w * 0.05, ry, w * 0.9, 1);
+    for (let x = w * 0.08; x < w * 0.9; x += 3.4 + R() * 1.6) {
+      const len = 16 + R() * 10,
+        cw = 7 + R() * 2;
+      g.strokeStyle = '#555';
+      g.lineWidth = 0.4;
+      g.beginPath();
+      g.moveTo(x, ry + 1);
+      g.lineTo(x, ry - 1.5);
+      g.stroke();
+      g.fillStyle = pick(CL);
+      g.beginPath();
+      g.moveTo(x - cw * 0.35, ry + 2);
+      g.lineTo(x + cw * 0.35, ry + 2);
+      g.lineTo(x + cw * 0.5, ry + 2 + len);
+      g.lineTo(x - cw * 0.5, ry + 2 + len);
+      g.closePath();
+      g.fill();
+      g.fillStyle = 'rgba(0,0,0,0.18)';
+      g.fillRect(x + cw * 0.3, ry + 2, 0.8, len);
+    }
+    // a mannequin in front: head, neck, a dress or a top and trousers, on a stand
+    const mx = w * (0.3 + R() * 0.4),
+      my = floor - (floor - ceil) * 0.62,
+      top = pick(CL);
+    g.fillStyle = '#ece6dc';
+    g.beginPath();
+    g.ellipse(mx, my, 3.2, 4, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillRect(mx - 1.2, my + 3.5, 2.4, 3);
+    g.fillStyle = top;
+    g.beginPath();
+    g.moveTo(mx - 7, my + 7);
+    g.lineTo(mx + 7, my + 7);
+    g.lineTo(mx + 5, my + 22);
+    g.lineTo(mx + 9, my + 44);
+    g.lineTo(mx - 9, my + 44);
+    g.lineTo(mx - 5, my + 22);
+    g.closePath();
+    g.fill();
+    g.fillStyle = '#ece6dc';
+    g.fillRect(mx - 9.5, my + 8, 2.4, 16);
+    g.fillRect(mx + 7.1, my + 8, 2.4, 16);
+    g.fillStyle = '#555b60';
+    g.fillRect(mx - 0.6, my + 44, 1.2, h - my - 46);
+    g.fillRect(mx - 7, h - 3, 14, 2);
+    // a low table of folded clothes
+    const ty = floor + (h - floor) * 0.5;
+    g.fillStyle = '#e9e2d6';
+    g.fillRect(w * 0.06, ty, w * 0.3, 2.5);
+    for (let k = 0; k < 4; k++)
+      for (let r = 0; r < 3; r++) {
+        g.fillStyle = pick(CL);
+        g.fillRect(w * 0.08 + k * 5.6, ty - (r + 1) * 2.2, 5, 2);
+      }
+  }
+  // the room darkens away from the lights, toward the window's frame
+  gr = g.createLinearGradient(0, 0, w, 0);
+  gr.addColorStop(0, 'rgba(40,30,20,0.25)');
+  gr.addColorStop(0.15, 'rgba(40,30,20,0)');
+  gr.addColorStop(0.85, 'rgba(40,30,20,0)');
+  gr.addColorStop(1, 'rgba(40,30,20,0.25)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, w, h);
+  return c;
+}
+// the glass over a shop room: sky reflected at the top, a glint, and now and then a decal
+function W_shopGlass(g, x, y, w, h, decal) {
+  let gr = g.createLinearGradient(0, y, 0, y + h * 0.45);
+  gr.addColorStop(0, 'rgba(225,238,248,0.42)');
+  gr.addColorStop(1, 'rgba(225,238,248,0)');
+  g.fillStyle = gr;
+  g.fillRect(x, y, w, h);
+  g.fillStyle = 'rgba(255,255,255,0.12)';
+  g.beginPath();
+  g.moveTo(x + w * 0.55, y);
+  g.lineTo(x + w * 0.75, y);
+  g.lineTo(x + w * 0.35, y + h);
+  g.lineTo(x + w * 0.15, y + h);
+  g.fill();
+  if (decal) {
+    g.fillStyle = 'rgba(214,40,52,0.92)';
+    g.font = '900 13px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.fillText(decal, x + w * 0.5, y + h * 0.42);
+  }
+}
+
 function facadePair(kind) {
   const W = 256,
     H = 224;
   const rects = W_facadeLayout(kind);
   const lit = rects.map(() => Math.random() < 0.4);
+  let shopRooms = null; // a shop's lit rooms, painted once for the day map and the night glow
   const map = canvasTex(W * 2, H * 2, (g) => {
     g.scale(2, 2);
     const base = (c, n, a) => {
@@ -295,16 +533,10 @@ function facadePair(kind) {
           g.fillRect(x + w / 2 + 10, 130, 3, 26);
           continue;
         }
-        W_pane(g, x, 66, w, H - 100);
-        // goods on display shelves
-        for (let s = 0; s < 2; s++) {
-          g.fillStyle = 'rgba(40,35,30,0.55)';
-          g.fillRect(x + 4, 110 + s * 34, w - 8, 3);
-          for (let i = 0; i < 6; i++) {
-            g.fillStyle = `hsla(${Math.random() * 360},45%,55%,0.7)`;
-            g.fillRect(x + 6 + i * ((w - 12) / 6), 98 + s * 34, (w - 12) / 6 - 3, 12);
-          }
-        }
+        const room = W_shopRoom(w, H - 100, k === 0 ? 'goods' : 'clothes');
+        (shopRooms || (shopRooms = [])).push([room, x, w]);
+        g.drawImage(room, x, 66, w, H - 100);
+        W_shopGlass(g, x, 66, w, H - 100, k === 2 && Math.random() < 0.7 ? 'SALE' : '');
       }
       g.fillStyle = '#8d8a84';
       g.fillRect(0, H - 12, W, 12); // stone base
@@ -325,8 +557,9 @@ function facadePair(kind) {
         gr.addColorStop(1, k === 1 ? '#6e5130' : '#a8783e');
         g.fillStyle = gr;
         if (k === 1) g.fillRect(x + w / 2 - 18, 76, 36, H - 92);
-        else g.fillRect(x, 66, w, H - 100);
       }
+      // the display windows glow with the room behind them
+      for (const [room, x, w] of shopRooms) g.drawImage(room, x, 66, w, H - 100);
       return;
     }
     rects.forEach((r, i) => {

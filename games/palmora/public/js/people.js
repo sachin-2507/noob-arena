@@ -139,7 +139,9 @@ function randomLook() {
    Everyone is a small rig of joints (hips, spine, head, arms, legs). setLook() shapes the body, face,
    hair and clothes from simple parts, then merges the parts on each joint into one mesh with vertex
    colours plus one inverted-hull outline, so a whole crowd stays cheap to draw. */
-const EYE_COLS = [0x6b4426, 0x3f8cff, 0x2fbf71, 0x8b5cf6, 0xff5d73, 0xf2a33a, 0x30c6d8, 0x3a3a46];
+// real eye colours (they included pink, purple, orange and cyan, so townspeople had anime eyes): brown first,
+// as most people's are, then dark brown, hazel, amber, green, grey-green, blue and grey
+const EYE_COLS = [0x6b4426, 0x3b2414, 0x8a6a3a, 0xa8742c, 0x5b7f4a, 0x7d8a6a, 0x4f7fb8, 0x7d8b98];
 const TOON_RAMP = (() => {
   // two hard steps, lit and shaded, like cel animation. The values are low because the toon ramp
   // multiplies the full strength of the sun (2.4 at noon); this keeps clothes from washing out.
@@ -327,14 +329,121 @@ const RIG = {
 };
 const HS = new V3(0.122, 0.142, 0.13); // head size
 
-// the anime head: a round skull that narrows to a pointed chin
+// the head: a round skull (as before) over a lower face shaped after a real one.
+// A keyed curve through (s, v) points: cubic Hermite with finite-difference tangents, so it has no flat steps
+function HEAD_curve(pts) {
+  const n = pts.length,
+    m = pts.map((p, i) => {
+      const a = pts[Math.max(0, i - 1)],
+        b = pts[Math.min(n - 1, i + 1)];
+      return (b[1] - a[1]) / (b[0] - a[0]);
+    });
+  m[0] = 0; // eases out of the round skull, so there is no crease where the shaping starts
+  return (s) => {
+    if (s <= pts[0][0]) return pts[0][1];
+    for (let i = 1; i < n; i++)
+      if (s <= pts[i][0]) {
+        const a = pts[i - 1],
+          b = pts[i],
+          h = b[0] - a[0],
+          t = (s - a[0]) / h,
+          t2 = t * t,
+          t3 = t2 * t;
+        return (
+          (2 * t3 - 3 * t2 + 1) * a[1] +
+          (t3 - 2 * t2 + t) * h * m[i - 1] +
+          (-2 * t3 + 3 * t2) * b[1] +
+          (t3 - t2) * h * m[i]
+        );
+      }
+    return pts[n - 1][1];
+  };
+}
+/* the lower head after a real one: the cheeks carry down to a jaw angle below the ears, the jawline runs
+   from there forward and down to a rounded chin that sits a little forward, under the lower lip, and the
+   underside of the jaw rises back to the neck. Each ring of the sphere below the eyes becomes a section of
+   the face: its front edge follows the face's profile, its back edge the back of the skull and jaw, and it
+   tilts (front low, back high) the further down it is. Offsets from the sphere, keyed by how far down it is */
+const HEAD_K = {
+  fz: HEAD_curve([
+    [0, 0],
+    [0.2, -0.013],
+    [0.4, 0.01],
+    [0.55, 0.057],
+    [0.7, 0.138],
+    [0.82, 0.233],
+    [0.92, 0.31],
+    [1, 0.35],
+  ]),
+  fy: HEAD_curve([
+    [0, 0],
+    [0.2, 0],
+    [0.4, -0.01],
+    [0.55, -0.025],
+    [0.7, -0.05],
+    [0.82, -0.058],
+    [0.92, -0.048],
+    [1, 0.05],
+  ]),
+  bz: HEAD_curve([
+    [0, 0],
+    [0.2, 0.013],
+    [0.4, 0.02],
+    [0.55, 0.043],
+    [0.7, 0.122],
+    [0.82, 0.217],
+    [0.92, 0.29],
+    [1, 0.35],
+  ]),
+  by: HEAD_curve([
+    [0, 0],
+    [0.2, 0],
+    [0.4, 0],
+    [0.55, 0.005],
+    [0.7, 0.03],
+    [0.82, 0.08],
+    [0.92, 0.13],
+    [1, 0.05],
+  ]),
+  w: HEAD_curve([
+    [0, 1],
+    [0.2, 0.93],
+    [0.4, 0.925],
+    [0.55, 0.94],
+    [0.7, 0.97],
+    [0.82, 0.97],
+    [0.92, 0.98],
+    [1, 0.98],
+  ]),
+  nar: HEAD_curve([
+    [0, 0],
+    [0.4, 0],
+    [0.55, 0.06],
+    [0.7, 0.2],
+    [0.82, 0.36],
+    [0.92, 0.42],
+    [1, 0.42],
+  ]),
+};
 function headShape(x, y, z) {
-  const t = Math.min(1, Math.max(0, (0.1 - y) / 1.1));
-  x *= 1 - 0.45 * Math.pow(t, 1.3);
-  z = z * (1 - 0.2 * t) + (z > 0 ? 0.1 * t * z : 0);
-  y -= 0.14 * t * t;
+  if (y < 0.1) {
+    const s = Math.min(1, (0.1 - y) / 1.1),
+      r = Math.hypot(x, z),
+      cx = r > 1e-6 ? x / r : 0,
+      cz = r > 1e-6 ? z / r : 0,
+      K = HEAD_K;
+    const zf = r + K.fz(s),
+      zb = -r + K.bz(s),
+      yf = y + K.fy(s),
+      yb = y + K.by(s);
+    const f = Math.max(0, cz);
+    x = cx * r * K.w(s) * (1 - K.nar(s) * f * f);
+    z = (zf + zb) / 2 + (cz * (zf - zb)) / 2;
+    y = yf + ((yb - yf) * (1 - cz)) / 2;
+  }
   return [x * HS.x, y * HS.y, z * HS.z];
 }
+
 function shapedSphere(g) {
   const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setXYZ(i, ...headShape(pos.getX(i), pos.getY(i), pos.getZ(i)));
@@ -342,10 +451,30 @@ function shapedSphere(g) {
   return g;
 }
 const HEADG = () => geo('head', () => shapedSphere(new THREE.SphereGeometry(1, 32, 24)));
+// glasses' arms (for the left side; the right is mirrored): hinge, over the ear's root, behind the ear
+const GLASS_ARM = [
+  [new V3(0.096, -0.006, 0.112), new V3(0.122, -0.004, -0.015)],
+  [new V3(0.122, -0.004, -0.015), new V3(0.109, -0.034, -0.038)],
+];
+// the beard's cover: the jaw from ear to ear below the mouth; its top edge sits at the mouth in front and
+// climbs the cheeks to the sideburns at the sides, the line a real beard grows to
 const JAWG = () =>
-  geo('jaw', () =>
-    shapedSphere(new THREE.SphereGeometry(1, 28, 12, Math.PI / 2 - 1.2, 2.4, Math.PI * 0.7, Math.PI * 0.28)),
-  );
+  geo('jaw', () => {
+    const g = new THREE.SphereGeometry(1, 32, 12, Math.PI / 2 - 1.62, 3.24, Math.PI * 0.7, Math.PI * 0.28),
+      pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i),
+        y = pos.getY(i),
+        z = pos.getZ(i),
+        r = Math.hypot(x, z) || 1e-6,
+        cz = z / r,
+        t = (Math.acos(Math.max(-1, Math.min(1, y))) - Math.PI * 0.7) / (Math.PI * 0.28),
+        top = Math.PI * (0.7 - 0.1 * (1 - cz * cz)),
+        th = top + t * (Math.PI * 0.98 - top);
+      pos.setXYZ(i, (x / r) * Math.sin(th), Math.cos(th), cz * Math.sin(th));
+    }
+    return shapedSphere(g);
+  });
 const HAIRCAPG = () =>
   geo('haircap', () => {
     const g = new THREE.SphereGeometry(1, 28, 18);
@@ -616,9 +745,27 @@ function setLook(P, L) {
     );
   }
   if (L.top === 'jacket') {
-    // the open front: a dark shirt showing between the jacket halves, following the chest
-    for (let y = shirt0 + 0.03; y < D.topY - 0.06; y += 0.03)
-      add('spine', SPH(0), 0x2a2d33, TM(...front(y, 0.0), 0, 0, 0, [0.026, 0.022, 0.006]), false);
+    // the open front: a dark shirt showing between the jacket halves, one strip that follows the chest and
+    // opens wider towards the collar (it was a stack of flattened balls that read as a string of beads)
+    const y0 = shirt0 + 0.03,
+      y1 = D.topY - 0.035,
+      n = 6;
+    for (let i = 0; i < n; i++) {
+      const A = new V3(...front(y0 + ((y1 - y0) * (i + 1)) / n, 0.005)),
+        B = new V3(...front(y0 + ((y1 - y0) * i) / n, 0.005)),
+        w = +(0.024 + (0.016 * i) / (n - 1)).toFixed(3);
+      add(
+        'spine',
+        CAPG(w, +A.distanceTo(B).toFixed(3)),
+        0x2a2d33,
+        new THREE.Matrix4().compose(
+          A,
+          new THREE.Quaternion().setFromUnitVectors(new V3(0, -1, 0), B.clone().sub(A).normalize()),
+          _as.set(1, 1, 0.25),
+        ),
+        false,
+      );
+    }
     add(
       'spine',
       TOR(tp(shirt0 + 0.01) + loose + 0.004, 0.016),
@@ -654,7 +801,8 @@ function setLook(P, L) {
       add('spine', SPH(0), 0x1d1f22, TM(...front(y, 0.004), 0, 0, 0, [0.008, 0.008, 0.004]), false);
   }
   // neck, jewellery
-  add('spine', CYL(), SKIN, TM(0, RIG.neckY - 0.03, 0, 0, 0, 0, [0.036, 0.15, 0.04]));
+  // a real neck is most of the jaw's width and runs up into the skull behind the jaw, so no gap shows under it
+  add('spine', CYL(), SKIN, TM(0, RIG.neckY - 0.01, 0, 0, 0, 0, [0.044, 0.19, 0.047]));
   if (L.jewel === 'chain' || L.jewel === 'both' || L.jewel === 'diamond') {
     const dia = L.jewel === 'diamond';
     add(
@@ -941,33 +1089,52 @@ function setLook(P, L) {
     false,
   );
   // beards
+  // stubble shades the skin; fair stubble on darker skin only greys it a little (it was a pale mask)
+  const lum = (c) => new THREE.Color(c).getHSL({}).l;
   if (L.beard === 'stubble')
-    add('head', JAWG(), mixHex(SKIN, BODY_HAIR, 0.3), TM(0, 0, 0, 0, 0, 0, 1.006), false);
-  if (L.beard === 'full') add('head', JAWG(), BODY_HAIR, TM(0, -0.004, 0.002, 0, 0, 0, 1.03), false);
-  if (L.beard === 'goatee' || L.beard === 'full')
     add(
       'head',
-      CONE(),
-      BODY_HAIR,
-      faceAt(0, -0.112, -0.004, 0.2)
-        .clone()
-        .multiply(TM(0, 0, 0, Math.PI, 0, 0, [0.02, 0.05, 0.012])),
+      JAWG(),
+      mixHex(SKIN, BODY_HAIR, lum(BODY_HAIR) > lum(SKIN) ? 0.12 : 0.3),
+      TM(0, 0, 0, 0, 0, 0, 1.006),
       false,
     );
+  if (L.beard === 'full') add('head', JAWG(), BODY_HAIR, TM(0, -0.004, 0.002, 0, 0, 0, 1.03), false);
+  /* facial hair after real ones: the mustache is a band over the upper lip, thickest in the middle and
+     following the lip down to the corners of the mouth; a goatee rings the mouth and fills the chin; a full
+     beard adds the chin's fullness under the jaw cover. (A goatee was a cone hanging off the chin.) */
+  const BH = (g, at, m) => add('head', g, BODY_HAIR, at.clone().multiply(m), false);
   if (L.beard === 'mustache' || L.beard === 'goatee' || L.beard === 'full')
-    for (const s of [-1, 1])
-      add(
-        'head',
-        CAPG(0.005, 0.022),
-        BODY_HAIR,
-        faceAt(s * 0.012, -0.07, bp + 0.001)
-          .clone()
-          .multiply(TM(0, 0, 0, 0, 0, s * 1.2)),
-        false,
-      );
+    BH(
+      TOR(0.06, 0.005, 0.74),
+      faceAt(0, -0.069, bp + 0.002, 0.7),
+      TM(0, -0.06, 0, 0, 0, Math.PI / 2 - 0.37, [1, 1.4, 0.7]),
+    );
+  // down from the corners of the mouth and round under the lower lip; a goatee then fills the chin
+  if (L.beard === 'goatee' || L.beard === 'full')
+    BH(
+      TOR(0.022, 0.0036, Math.PI),
+      faceAt(0, -0.09, bp + 0.0012, 0.6),
+      TM(0, 0, 0, 0, 0, Math.PI, [1, 1.25, 0.45]),
+    );
+  if (L.beard === 'goatee') {
+    BH(SPH(1), faceAt(0, -0.117, 0.0008, 0.5), TM(0, 0, 0, 0, 0, 0, [0.022, 0.015, 0.006]));
+    BH(SPH(1), faceAt(0, -0.102, 0.0005, 0.7), TM(0, 0, 0, 0, 0, 0, [0.009, 0.009, 0.0025]));
+  }
+  if (L.beard === 'full')
+    BH(SPH(1), faceAt(0, -0.126, 0.002, 0.3), TM(0, -0.003, 0, 0, 0, 0, [0.027, 0.017, 0.01]));
   buildHair(add, L.hair, HAIR, hatOn);
   if (hatOn) buildHat(add, L.hat, HAT);
   if (L.glasses && L.glasses !== 'none') {
+    const armM = (a, b, s) => {
+      const A = new V3(s * a.x, a.y, a.z),
+        d = new V3(s * b.x, b.y, b.z).sub(A).normalize();
+      return new THREE.Matrix4().compose(
+        A,
+        new THREE.Quaternion().setFromUnitVectors(new V3(0, -1, 0), d),
+        _as.set(1, 1, 1),
+      );
+    };
     const fr = L.glasses === 'aviator' ? GOLD_C : 0x1d1f22;
     for (const s of [1, -1]) {
       const F = faceAt(s * 0.047, -0.012, 0.014, 0.9);
@@ -999,7 +1166,9 @@ function setLook(P, L) {
           'flat',
         );
       }
-      add('head', CAPG(0.003, 0.1), fr, TM(s * 0.104, -0.008, 0.06, Math.PI / 2), false);
+      // the arms: from the hinge at the lens's outer edge back over the root of the ear, then down behind it
+      // (they were straight rods inside the head, only a dash of them showing by the cheek)
+      for (const [a, b] of GLASS_ARM) add('head', CAPG(0.0028, a.distanceTo(b)), fr, armM(a, b, s), false);
     }
     add(
       'head',
@@ -1007,7 +1176,7 @@ function setLook(P, L) {
       fr,
       faceAt(0, -0.008, 0.014, 0.6)
         .clone()
-        .multiply(TM(0.014, 0, 0, 0, 0, Math.PI / 2)),
+        .multiply(TM(-0.014, 0, 0, 0, 0, Math.PI / 2)), // the capsule runs towards +x from here: centred on the nose
       false,
     );
   }

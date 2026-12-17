@@ -3950,6 +3950,14 @@ function W_carport(bx, bz, xw, xo, zc) {
    its floor 1.05 m up, the red flag on the side, raised at some houses. Colours from the spot's hash, so the
    world's random sequence (and so everything else) is unchanged */
 let W_MBOX = null;
+/* a long prop's collider: a row of circles along its length (local x, turned by its heading as the props are
+   placed), so its ends block as its middle does. A bench is 1.8 m long and a planter 1.5 m: each had one circle
+   of 0.45 m, and you walked (and drove) through their ends */
+function W_colRow(x, z, h, xs, r, y1) {
+  const c = Math.cos(h),
+    s = Math.sin(h);
+  for (const u of xs) addCol({ cx: x + u * c, cz: z - u * s, r, y1, noCam: true, lamp: true });
+}
 function W_mailbox(x, zf, o) {
   const lo = SET.quality === 'low';
   if (!W_MBOX || W_MBOX.lo !== lo) {
@@ -4675,7 +4683,16 @@ function W_details() {
         W_occAdd(x, y, kind === 'planter' ? 1 : 0.8);
         if (W_inApron(x, y)) continue;
         W_FURN[kind].push({ x, z: y, h });
-        addCol({ cx: x, cz: y, r: kind === 'bin' ? 0.3 : 0.45, y1: CURB + 0.9, noCam: true, lamp: true });
+        if (kind === 'bin') addCol({ cx: x, cz: y, r: 0.3, y1: CURB + 0.9, noCam: true, lamp: true });
+        else
+          W_colRow(
+            x,
+            y,
+            h,
+            kind === 'bench' ? [-0.6, 0, 0.6] : [-0.35, 0.35],
+            kind === 'bench' ? 0.33 : 0.55,
+            CURB + 0.9,
+          );
       }
     }
   }
@@ -4694,8 +4711,7 @@ function W_details() {
   for (let k = F.parkBench.length - 1; k >= 0; k--)
     if (FORT_clear(F.parkBench[k].x, F.parkBench[k].z)) F.parkBench.splice(k, 1); // the fort's gate road
   const benches = F.bench.concat(F.parkBench);
-  for (const b of F.parkBench)
-    addCol({ cx: b.x, cz: b.z, r: 0.45, y1: (b.y || 0) + 0.9, noCam: true, lamp: true });
+  for (const b of F.parkBench) W_colRow(b.x, b.z, b.h, [-0.6, 0, 0.6], 0.33, (b.y || 0) + 0.9);
   const placeBench = (b) => at(b.x, b.y !== undefined ? b.y : CURB, b.z, b.h);
   inst(benchWood, 'trim', benches, placeBench, true, col3(0x9a6b43));
   inst(benchIron, 'trim', benches, placeBench, true, col3(0x2f3336));

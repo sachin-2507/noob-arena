@@ -2265,11 +2265,12 @@ function GANG_spots() {
   GANG.box = { x0: x0 - 280, x1: x1 + 280, z0: z0 - 280, z1: z1 + 280 };
   return S;
 }
-function GANG_look(seed) {
+function GANG_look(seed, mine) {
   const fem = W_hash(seed, 2.1) < 0.2,
     L = defaultLook(fem),
     r = (k) => W_hash(seed * 1.7 + k, k * 3.3),
-    teal = GANG_TEAL[Math.floor(r(1) * GANG_TEAL.length)];
+    pal = mine ? TURF_PURPLE : GANG_TEAL, // (your own crew, on a corner you took, wear purple)
+    teal = pal[Math.floor(r(1) * pal.length)];
   L.skin = Math.floor(r(2) * SKINS.length);
   L.hair = fem ? (r(3) < 0.5 ? 'long' : 'curly') : ['buzz', 'short', 'tight', 'spiky'][Math.floor(r(3) * 4)];
   L.hairCol = Math.floor(r(4) * 3);
@@ -2292,7 +2293,7 @@ function GANG_spawn(s, k) {
     rr = 1.05 + W_hash(k, s.x) * 0.35,
     x = s.x + Math.cos(a) * rr,
     z = s.z + Math.sin(a) * rr;
-  const P = makePerson(GANG_look(s.x * 0.13 + s.z * 0.07 + k * 5.1));
+  const P = makePerson(GANG_look(s.x * 0.13 + s.z * 0.07 + k * 5.1, s.mine));
   P.root.position.set(x, 0, z);
   PED_GROUP.add(P.root);
   const pb = nearestPedBlock(x, z);
@@ -2336,13 +2337,15 @@ function GANG_say(s, kind) {
 }
 // the corner turns on you, and the next corner along hears it
 function GANG_rile(s) {
+  if (s.mine) return; // (your own crew: they do not turn on you)
   if (!s.hostile) {
     GANG.sayT = 0; // (over a warning still up)
     GANG_say(s, 'mad');
   }
   s.hostile = 30;
   for (const q of GANG.spots)
-    if (q !== s && !q.hostile && q.members.length && Math.hypot(q.x - s.x, q.z - s.z) < 120) q.hostile = 30;
+    if (q !== s && !q.hostile && !q.mine && q.members.length && Math.hypot(q.x - s.x, q.z - s.z) < 120)
+      q.hostile = 30;
 }
 // a gun pointed at one of them
 const GANG_D = new V3();
@@ -2463,7 +2466,9 @@ function GANG_update(dt) {
   const me = playerXYZ(),
     B = GANG.box;
   if (!GANG.list.length && !(me.x > B.x0 && me.x < B.x1 && me.z > B.z0 && me.z < B.z1)) return;
-  let spawned = false;
+  let spawned = false,
+    alive = 0; // (the fallen lie where they are till you go: they do not hold a corner's refill back)
+  for (const p of GANG.list) if (!p.dead) alive++;
   for (const s of GANG.spots) {
     const d = Math.hypot(me.x - s.x, me.z - s.z);
     if (s.hostile > 0) {
@@ -2477,7 +2482,7 @@ function GANG_update(dt) {
         s.warn = 0;
         s.said = false;
       }
-    } else if (s.members.length) {
+    } else if (s.members.length && !s.mine) {
       // shots fired near them, a gun on one of them, or standing about among them
       if (WPN.sinceShot < 0.2 && d < 45 && PL.state === 'foot') GANG_rile(s);
       else if (d < 32 && GANG_aimedAt(s)) GANG_rile(s);
@@ -2500,6 +2505,7 @@ function GANG_update(dt) {
       for (const p of s.members) GANG_remove(p);
       s.members.length = 0;
       s.filled = false;
+      s.warDone = false;
       if (s.car) s.gone = true; // (a car crew's spot: they were all it had)
     } else if (
       !s.car &&
@@ -2507,7 +2513,7 @@ function GANG_update(dt) {
       !spawned &&
       d < 170 &&
       !s.hostile &&
-      GANG.list.length < Math.round(Q().peds * 0.6) && // (as many as half the street's crowd again, at most)
+      alive < Math.round(Q().peds * 0.6) && // (as many as half the street's crowd again, at most)
       (GANG.spawnT -= dt) <= 0
     ) {
       if (d < 70 && TR_inView(s.x, s.z, 0.3)) continue;
@@ -2518,6 +2524,205 @@ function GANG_update(dt) {
     }
   }
   if (GANG.spots.some((s) => s.gone)) GANG.spots = GANG.spots.filter((s) => !s.gone);
+}
+
+/* ---- turf wars: wipe out a Dock Vipers corner and they come back for it, three waves of them on foot from the
+   blocks round about (and their car, as it comes to any corner at war). Hold the corner through all three and it is
+   yours: a crew of your own in purple hangs about on it from then on, it pays $250 a day, and the Vipers never
+   take it back. Walk away from it, die or start a job and the war is lost (the corner fills with Vipers again) ---- */
+const TURF = { war: null, S: null, day: 0, greetT: 0, fallen: [] };
+const TURF_PURPLE = [0x6b2fa8, 0x7d3cc4, 0x5a2590, 0x8e4fd1];
+const TURF_WAVES = () => (Q().env ? [4, 5, 6] : [3, 4, 5]);
+const TURF_key = (s) => (Math.round(s.x) + 5000) * 10000 + (Math.round(s.z) + 5000);
+const TURF_CREW = [
+  'Boss! All quiet on the corner.',
+  'No Vipers round here since you showed up.',
+  'Business is good, boss.',
+  'We got this corner. Go do your thing.',
+];
+// somewhere for a wave to come from: a block corner on the pavement 35 to 75 m off, out of sight if it can be
+function TURF_from(s, used) {
+  let best = null,
+    bs = -1e9;
+  for (const b of PED_BLOCKS)
+    for (const [x, z] of [
+      [b.x0, b.z0],
+      [b.x1, b.z0],
+      [b.x0, b.z1],
+      [b.x1, b.z1],
+    ]) {
+      const d = Math.hypot(x - s.x, z - s.z);
+      if (d < 35 || d > 75 || used.some((u) => Math.hypot(u.x - x, u.z - z) < 20)) continue;
+      const sc = (TR_inView(x, z, 0.3) ? 0 : 100) + W_hash(x * 0.37 + TURF.war.wave, z * 0.29) * 10;
+      if (sc > bs) {
+        bs = sc;
+        best = { x, z };
+      }
+    }
+  return best;
+}
+function TURF_alive(w) {
+  return w.list.filter((p) => !p.dead && !p.gone && PEDS.includes(p)).length;
+}
+function TURF_obj() {
+  const w = TURF.war;
+  MS_obj(
+    w.away > 0
+      ? `Get back to the corner! ${Math.ceil(10 - w.away)}`
+      : w.left > 0
+        ? `Turf war: wave ${w.wave}/3. ${w.left} Viper${w.left > 1 ? 's' : ''} left`
+        : `Turf war: hold the corner. Wave ${w.wave + 1}/3 is coming`,
+  );
+}
+function TURF_end(won) {
+  const w = TURF.war,
+    s = w.s;
+  TURF.war = null;
+  MS_obj('');
+  if (!won) {
+    if (PL.state !== 'dead') bigMessage('TURF WAR LOST', 'The Vipers kept their corner', 2600);
+    return;
+  }
+  s.mine = true;
+  s.hostile = 0;
+  s.warn = 0;
+  s.said = false;
+  if (!S.turf.includes(TURF_key(s))) S.turf.push(TURF_key(s));
+  // the fallen lie where they are until you have gone; your crew moves in
+  for (const p of s.members) TURF.fallen.push(p);
+  s.members.length = 0;
+  s.filled = false;
+  s.n = 3;
+  const pay = 3000;
+  earn(pay, 'Turf war');
+  sfx('cash');
+  bigMessage('TURF TAKEN', `${money(pay)}. The corner pays ${money(250)} a day`, 3200);
+  subtitle('Your crew', "This corner's ours now, boss. We'll hold it.", 3.5);
+  writeSave();
+}
+function TURF_update(dt) {
+  if (STATE !== 'play' || !GANG.spots) return;
+  // a save loaded or a new game: which corners are yours
+  if (TURF.S !== S) {
+    TURF.S = S;
+    TURF.day = S.day;
+    if (TURF.war) TURF.war = null;
+    for (const s of GANG.spots) {
+      const mine = S.turf.includes(TURF_key(s));
+      if (!!s.mine === mine) continue;
+      s.mine = mine;
+      for (const p of s.members) GANG_remove(p);
+      s.members.length = 0;
+      s.filled = false;
+      s.hostile = 0;
+    }
+  }
+  // a day's take from every corner you hold
+  if (S.day !== TURF.day) {
+    const n = S.turf.length,
+      days = Math.max(0, S.day - TURF.day);
+    TURF.day = S.day;
+    if (n && days) {
+      earn(250 * n * days, 'Turf');
+      toast(`Your ${n > 1 ? n + ' corners' : 'corner'} paid ${money(250 * n * days)}`, 3000);
+    }
+  }
+  const me = playerXYZ();
+  if (TURF.fallen.length && TURF.fallen.every((p) => p.gone || Math.hypot(p.x - me.x, p.z - me.z) > 230)) {
+    for (const p of TURF.fallen) if (!p.gone) GANG_remove(p);
+    TURF.fallen.length = 0;
+  }
+  // your crew say hello when you walk up
+  if ((TURF.greetT -= dt) <= 0 && PL.state === 'foot' && !TURF.war)
+    for (const s of GANG.spots)
+      if (s.mine && s.members.some((p) => !p.dead) && Math.hypot(me.x - s.x, me.z - s.z) < 7) {
+        subtitle('Your crew', pick(TURF_CREW), 2.6);
+        TURF.greetT = 45;
+        break;
+      }
+  const w = TURF.war;
+  if (!w) {
+    // a corner wiped out by you, with nothing else on: the war starts
+    if (MS.cur || VIG.on || TAXI.on || PARA.on || FDJ.on || PL.state === 'dead' || PL.indoor) return;
+    for (const s of GANG.spots) {
+      if (s.mine || s.car || !s.filled || !s.members.length || s.warDone) continue;
+      if (Math.hypot(me.x - s.x, me.z - s.z) > 80 || !s.members.every((p) => p.dead)) continue;
+      s.warDone = true; // (once a fill: lose, and it has to fill again before another)
+      TURF.war = { s, wave: 0, t: 4.5, left: 0, list: [], q: 0, from: [], away: 0, spawnT: 0 };
+      bigMessage('TURF WAR', 'The Vipers want their corner back. Hold it', 3000);
+      say('Dock Viper', 'You hit our corner?! Everybody, get down there!', 3);
+      TURF_obj();
+      return;
+    }
+    return;
+  }
+  const s = w.s;
+  if (MS.cur || PL.state === 'dead') return TURF_end(false);
+  s.hostile = Math.max(s.hostile, 20);
+  // stay close: 10 seconds to get back when you wander off
+  const d = Math.hypot(me.x - s.x, me.z - s.z);
+  if (d > 95 || PL.indoor) {
+    w.away += dt;
+    if (w.away >= 10) return TURF_end(false);
+    TURF_obj();
+  } else if (w.away) {
+    w.away = 0;
+    TURF_obj();
+  }
+  // the next wave lines up, then comes in from two directions, a few at a time
+  if (w.q > 0) {
+    if ((w.spawnT -= dt) <= 0) {
+      w.spawnT = 0.18;
+      const f = w.from[w.q % w.from.length];
+      GANG_spawn(s, s.members.length);
+      const p = s.members[s.members.length - 1],
+        a = W_hash(w.q * 1.7, w.wave) * 6.283,
+        x = f.x + Math.cos(a) * 1.2,
+        z = f.z + Math.sin(a) * 1.2;
+      p.x = x;
+      p.z = z;
+      p.y = groundAt(x, z);
+      p.P.root.position.set(x, p.y, z);
+      p.h = Math.atan2(s.x - x, s.z - z);
+      p.lkx = me.x;
+      p.lkz = me.z;
+      w.list.push(p);
+      w.q--;
+    }
+  } else if (w.left > 0 || w.list.length) {
+    // it is a war: they know roughly where you are, so none of them hangs back behind a wall
+    if ((w.seekT = (w.seekT || 0) - dt) <= 0) {
+      w.seekT = 3;
+      for (const p of w.list)
+        if (!p.dead && !p.los) {
+          p.lkx = me.x;
+          p.lkz = me.z;
+        }
+    }
+    const n = TURF_alive(w);
+    if (n !== w.left) {
+      w.left = n;
+      if (!n) {
+        w.list.length = 0;
+        if (w.wave >= 3) return TURF_end(true);
+        w.t = 6;
+        bigMessage(`WAVE ${w.wave} DOWN`, 'More are on the way', 1800);
+      }
+      TURF_obj();
+    }
+  } else if ((w.t -= dt) <= 0) {
+    w.wave++;
+    w.from = [];
+    for (let k = 0; k < 2; k++) {
+      const f = TURF_from(s, w.from);
+      if (f) w.from.push(f);
+    }
+    if (!w.from.length) w.from.push({ x: s.x + 50, z: s.z });
+    w.q = w.left = TURF_WAVES()[w.wave - 1];
+    w.spawnT = 0;
+    if (w.wave > 1) say('Dock Viper', pick(['Take it back!', 'There he is! Get him!', 'Vipers, move!']), 2.4);
+    TURF_obj();
+  }
 }
 
 /* ---- street muggings: now and then, out in the city, someone is held up on the pavement in front of you. A man

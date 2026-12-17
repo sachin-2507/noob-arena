@@ -504,6 +504,18 @@ function drawMinimap(dt) {
   }
   if (TAXI.on && TAXI.mark)
     blip(TAXI.mark.position.x, TAXI.mark.position.z, (x, y) => dot(g, x, y, 6 * dpr, '#37b6ff'), true);
+  // your corners in purple; in a turf war, the corner (pinned to the edge) and the Vipers coming for it
+  if (GANG.spots)
+    for (const s of GANG.spots)
+      if (s.mine || (TURF.war && TURF.war.s === s))
+        blip(
+          s.x,
+          s.z,
+          (x, y) => dot(g, x, y, 5.5 * dpr, TURF.war && !s.mine ? '#b06cff' : '#8e4fd1', '★'),
+          !!TURF.war,
+        );
+  if (TURF.war)
+    for (const p of TURF.war.list) if (!p.dead) blip(p.x, p.z, (x, y) => dot(g, x, y, 3.5 * dpr, '#1fd0c2'));
   if (WAYPOINT) blip(WAYPOINT.x, WAYPOINT.z, (x, y) => UI_pinMark(g, x, y, dpr), true);
   // player arrow: heading relative to the map rotation
   const h = (v ? v.h : PL.h) - CAM.yaw;

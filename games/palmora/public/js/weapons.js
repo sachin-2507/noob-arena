@@ -2975,6 +2975,7 @@ function updateWeapons(dt) {
   VEST_update();
   FORT_update(dt);
   GANG_update(dt);
+  TURF_update(dt);
   MUG_update(dt);
   GC_update(dt);
   TANK_update(dt);

@@ -1013,7 +1013,8 @@ function WPN_impact(H, d) {
   } else if (H.kind === 'water') {
     emit('spray', H.x, WATER_Y + 0.05, H.z, 0, 2.4, 0, 6);
   } else if (H.kind) {
-    // a chip off the wall or the street: a puff of grit and a spark or two
+    // a chip off the wall or the street: a puff of grit and a spark or two, and the pock it leaves
+    FX_pock(H.x, H.y, H.z, H.kind);
     FX_spawn(
       FX_KIND.chip,
       H.x - WPN_d.x * 0.05,

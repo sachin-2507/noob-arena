@@ -2978,37 +2978,7 @@ const VH_HOLE_MAT = new THREE.MeshStandardMaterial({
     g.beginPath();
     g.arc(32, 32, 5, 0, Math.PI * 2);
     g.fill();
-    // the window: crushed white glass round the hole, cracks running out from it and rings of cracks across them
-    g.strokeStyle = 'rgba(245,248,250,0.85)';
-    g.lineWidth = 1;
-    for (let i = 0; i < 11; i++) {
-      let a = (i / 11) * Math.PI * 2 + rnd() * 0.4,
-        x = 96,
-        y = 32;
-      const len = 16 + rnd() * 14;
-      g.beginPath();
-      g.moveTo(x, y);
-      for (let k = 1; k <= 3; k++) {
-        a += (rnd() - 0.5) * 0.35;
-        x = 96 + (Math.cos(a) * (len * k)) / 3;
-        y = 32 + (Math.sin(a) * (len * k)) / 3;
-        g.lineTo(x, y);
-      }
-      g.stroke();
-    }
-    for (const r of [9, 16]) {
-      g.beginPath();
-      g.arc(96, 32, r, rnd() * 6, rnd() * 6 + 3.6);
-      g.stroke();
-    }
-    const cr = g.createRadialGradient(96, 32, 1, 96, 32, 6);
-    cr.addColorStop(0, 'rgba(40,44,48,1)');
-    cr.addColorStop(0.45, 'rgba(235,240,244,0.95)');
-    cr.addColorStop(1, 'rgba(235,240,244,0)');
-    g.fillStyle = cr;
-    g.beginPath();
-    g.arc(96, 32, 6, 0, Math.PI * 2);
-    g.fill();
+    FX_drawCrack(g, 96, 32, 7); // the window's (effects.js)
   }),
   transparent: true,
   depthWrite: false,

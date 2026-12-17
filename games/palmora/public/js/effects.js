@@ -491,6 +491,178 @@ SKID.renderOrder = 1;
 scene.add(SKID);
 let skHead = 0,
   FX_skDirty = false;
+/* bullet strikes on a wall or the street, as they really look: a dark pit where the round went in, a ragged chip
+   of the pale concrete or stone under the paint knocked out round it, and a faint grey bloom of the dust it threw.
+   One mesh of the last FX_POCK_N, oldest overwritten (only building fronts, whose collision boxes are their walls,
+   and paved ground; the round trunks and posts would leave a mark hanging in the air) */
+// a bullet's hole in toughened glass, drawn centred on (x, y) of a 64 px cell: crushed white glass round the hole,
+// cracks running out from it and rings of cracks across them (cars' windows use it too: vehicles.js)
+function FX_drawCrack(g, x0, y0, seed) {
+  let sd = seed || 7;
+  const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  g.strokeStyle = 'rgba(245,248,250,0.85)';
+  g.lineWidth = 1;
+  for (let i = 0; i < 11; i++) {
+    let a = (i / 11) * Math.PI * 2 + rnd() * 0.4,
+      x = x0,
+      y = y0;
+    const len = 16 + rnd() * 14;
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let k = 1; k <= 3; k++) {
+      a += (rnd() - 0.5) * 0.35;
+      x = x0 + (Math.cos(a) * (len * k)) / 3;
+      y = y0 + (Math.sin(a) * (len * k)) / 3;
+      g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+  for (const r of [9, 16]) {
+    g.beginPath();
+    g.arc(x0, y0, r, rnd() * 6, rnd() * 6 + 3.6);
+    g.stroke();
+  }
+  const cr = g.createRadialGradient(x0, y0, 1, x0, y0, 6);
+  cr.addColorStop(0, 'rgba(40,44,48,1)');
+  cr.addColorStop(0.45, 'rgba(235,240,244,0.95)');
+  cr.addColorStop(1, 'rgba(235,240,244,0)');
+  g.fillStyle = cr;
+  g.beginPath();
+  g.arc(x0, y0, 6, 0, Math.PI * 2);
+  g.fill();
+}
+const FX_POCK_N = 120;
+const FX_POCK = (() => {
+  const g = new THREE.BufferGeometry(),
+    N = FX_POCK_N,
+    idx = new Uint16Array(N * 6);
+  for (let i = 0; i < N; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 12), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N * 12), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(N * 8), 2));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.setDrawRange(0, 0);
+  const m = new THREE.Mesh(
+    g,
+    new THREE.MeshStandardMaterial({
+      map: canvasTex(128, 64, (c) => {
+        let sd = 11;
+        const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+        const du = c.createRadialGradient(32, 32, 6, 32, 32, 31);
+        du.addColorStop(0, 'rgba(120,116,110,0.34)');
+        du.addColorStop(1, 'rgba(120,116,110,0)');
+        c.fillStyle = du;
+        c.fillRect(0, 0, 64, 64);
+        c.beginPath();
+        for (let i = 0; i <= 14; i++) {
+          const a = (i / 14) * Math.PI * 2,
+            r = 7 + rnd() * 6;
+          c[i ? 'lineTo' : 'moveTo'](32 + Math.cos(a) * r, 32 + Math.sin(a) * r);
+        }
+        const ch = c.createRadialGradient(32, 32, 2, 32, 32, 12);
+        ch.addColorStop(0, '#8d8880');
+        ch.addColorStop(1, '#d2cdc4');
+        c.fillStyle = ch;
+        c.fill();
+        // the crater's shadowed side, then the pit
+        c.fillStyle = 'rgba(70,66,61,0.75)';
+        c.beginPath();
+        c.arc(32.6, 33.2, 6.2, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = 'rgba(24,22,20,0.97)';
+        c.beginPath();
+        c.arc(32, 32, 3.8, 0, Math.PI * 2);
+        c.fill();
+        FX_drawCrack(c, 96, 32, 7); // a shop window's
+      }),
+      transparent: true,
+      depthWrite: false,
+      roughness: 0.95,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    }),
+  );
+  m.frustumCulled = false; // (they are anywhere)
+  m.renderOrder = 1;
+  scene.add(m);
+  return { m, g, n: 0 };
+})();
+function FX_pock(x, y, z, kind) {
+  let nx = 0,
+    ny = 0,
+    nz = 0;
+  let glass = false;
+  if (kind === 'ground') {
+    if (!inCity(x, z)) return; // (grass and sand just take it)
+    ny = 1;
+  } else {
+    // the building whose wall this is, and which of its faces is nearest the hit
+    let wall = null;
+    for (const c of colsNear(x - 0.05, z - 0.05, x + 0.05, z + 0.05))
+      if (
+        c.x0 - 0.03 <= x &&
+        x <= c.x1 + 0.03 &&
+        c.z0 - 0.03 <= z &&
+        z <= c.z1 + 0.03 &&
+        y >= c.y0 &&
+        y <= c.y1 + 0.03
+      ) {
+        if (!c.bld) return;
+        wall = c;
+        break;
+      }
+    if (!wall) return;
+    const f = [x - wall.x0, wall.x1 - x, z - wall.z0, wall.z1 - z, wall.y1 - y];
+    let k = 0;
+    for (let i = 1; i < 5; i++) if (f[i] < f[k]) k = i;
+    if (f[k] > 0.08) return;
+    if (k === 0) ((nx = -1), (x = wall.x0));
+    else if (k === 1) ((nx = 1), (x = wall.x1));
+    else if (k === 2) ((nz = -1), (z = wall.z0));
+    else if (k === 3) ((nz = 1), (z = wall.z1));
+    else ((ny = 1), (y = wall.y1));
+    // a shop's ground floor is its plate-glass windows above a low stall riser
+    glass = k < 4 && wall.shop !== undefined && y > wall.shop - 3.9 && y < wall.shop - 0.9;
+  }
+  // the quad in the surface: one edge across it, the other up it (or along the ground), turned at random
+  // (wound so the quad faces out of the surface: across x up = out)
+  const tx = ny ? 1 : nz,
+    tz = ny ? 0 : -nx,
+    bx = 0,
+    by = ny ? 0 : 1,
+    bz = ny ? -1 : 0;
+  const a = Math.random() * 6.283,
+    ca = Math.cos(a),
+    sa = Math.sin(a),
+    hs = glass ? rand(0.14, 0.19) : rand(0.08, 0.11);
+  const ux = (tx * ca + bx * sa) * hs,
+    uy = by * sa * hs,
+    uz = (tz * ca + bz * sa) * hs,
+    vx = (bx * ca - tx * sa) * hs,
+    vy = by * ca * hs,
+    vz = (bz * ca - tz * sa) * hs;
+  const ox = x + nx * 0.012,
+    oy = y + ny * 0.012,
+    oz = z + nz * 0.012;
+  const P = FX_POCK.g.attributes.position,
+    Nm = FX_POCK.g.attributes.normal,
+    U = FX_POCK.g.attributes.uv,
+    i = FX_POCK.n % FX_POCK_N;
+  P.setXYZ(i * 4, ox - ux - vx, oy - uy - vy, oz - uz - vz);
+  P.setXYZ(i * 4 + 1, ox + ux - vx, oy + uy - vy, oz + uz - vz);
+  P.setXYZ(i * 4 + 2, ox + ux + vx, oy + uy + vy, oz + uz + vz);
+  P.setXYZ(i * 4 + 3, ox - ux + vx, oy - uy + vy, oz - uz + vz);
+  for (let k = 0; k < 4; k++) Nm.setXYZ(i * 4 + k, nx, ny, nz);
+  const u0 = glass ? 0.5 : 0;
+  U.setXY(i * 4, u0, 0);
+  U.setXY(i * 4 + 1, u0 + 0.5, 0);
+  U.setXY(i * 4 + 2, u0 + 0.5, 1);
+  U.setXY(i * 4 + 3, u0, 1);
+  P.needsUpdate = Nm.needsUpdate = U.needsUpdate = true;
+  FX_POCK.n++;
+  FX_POCK.g.setDrawRange(0, Math.min(FX_POCK.n, FX_POCK_N) * 6);
+}
 function FX_markQuad(ax, az, bx, bz, cx, cz, dx, dz, y, u0, u1, life) {
   const o = skHead * 12,
     ou = skHead * 8;

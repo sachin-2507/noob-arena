@@ -646,7 +646,18 @@ function building(x0, z0, x1, z1, h, style, col, o) {
     top: !o.pitched,
   });
   const top = g0 + h;
-  addCol({ x0, x1, z0, z1, y0: -1, y1: top, noTop: !!o.pitched });
+  // (bld: its faces are its walls; shop: the top of the shop front, its windows below)
+  addCol({
+    x0,
+    x1,
+    z0,
+    z1,
+    y0: -1,
+    y1: top,
+    noTop: !!o.pitched,
+    bld: true,
+    shop: o.store ? g0 + 4.5 : undefined,
+  });
   if (style === 'apart' && h > 8) W_balconies(x0, z0, x1, z1, y, top, o.store ? 0 : 1, sides, o.railCol);
   if (o.pitched) {
     const rh = o.pitched,

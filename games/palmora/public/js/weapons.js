@@ -859,6 +859,7 @@ function WPN_impact(H, d) {
   } else if (H.kind === 'veh') {
     const v = H.obj;
     v.damage(d.vdmg);
+    VH_shotTyre(v, H.x, H.y, H.z);
     FX_crash(H.x, H.y, H.z, -WPN_d.x, -WPN_d.z, 6);
     sfx('ricochet', Math.hypot(H.x - PL.x, H.z - PL.z));
   } else if (H.kind === 'water') {

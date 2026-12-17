@@ -493,6 +493,7 @@ function driveAI(v, dt, t) {
   C.steer = ps.steer;
   C.hb = 0;
   let target = ai.cruise;
+  if (v.flats) target = Math.min(target, v.flats >= 2 ? 6 : 11); // limping along on burst tyres
   // the junction ahead: lights, turning speed, yielding
   let stop = ai.stops[0];
   let ds = 1e9;
@@ -1475,7 +1476,6 @@ function RB_clear() {
   RB.on = null;
   RB.cool = rand(25, 45);
 }
-const RB_W = new V3();
 function RB_update(dt, P) {
   const R = RB.on;
   if (!R) {
@@ -1524,14 +1524,16 @@ function RB_update(dt, P) {
     }
   }
 }
-// a tyre bursts: a bang, bits of rubber, and the wheel sits down on its rim
+// a tyre bursts: a bang, bits of rubber, and the wheel squats flat on the road
 function VH_burst(v, k) {
   v.flat = v.flat || [];
   if (v.flat[k]) return;
   v.flat[k] = true;
   v.flats = (v.flats || 0) + 1;
+  // (the wheel's mount is squashed, so the tyre bulges flat at the road, whichever way the wheel has turned)
   const piv = v.wheels[k].parent;
-  piv.position.y -= v.def.wr * 0.24;
+  piv.position.y -= v.def.wr * 0.18;
+  piv.scale.y = 0.82;
   const sh = Math.sin(v.h),
     ch = Math.cos(v.h),
     x = v.pos.x + piv.position.x * ch + piv.position.z * sh,
@@ -1550,7 +1552,31 @@ function VH_burst(v, k) {
 // a repair shop puts new tyres on
 function VH_fixTyres(v) {
   if (!v.flats) return;
-  for (let k = 0; k < v.wheels.length; k++) if (v.flat[k]) v.wheels[k].parent.position.y += v.def.wr * 0.24;
+  for (let k = 0; k < v.wheels.length; k++)
+    if (v.flat[k]) {
+      v.wheels[k].parent.position.y += v.def.wr * 0.18;
+      v.wheels[k].parent.scale.y = 1;
+    }
   v.flat = [];
   v.flats = 0;
+}
+// a bullet into a tyre bursts it (the one nearest the hit, if the hit is down at the wheels)
+const VH_TYRE_P = new V3();
+function VH_shotTyre(v, x, y, z) {
+  if ((v.kind !== 'car' && v.kind !== 'bike') || v.def.tank || v.dead || !v.wheels || !v.wheels.length)
+    return;
+  const r = v.def.wr || 0.35;
+  if (y > v.pos.y + r * 2 + 0.15) return;
+  let best = -1,
+    bd = (r + 0.3) * (r + 0.3);
+  for (let k = 0; k < v.wheels.length; k++) {
+    if (v.flat && v.flat[k]) continue;
+    v.wheels[k].parent.getWorldPosition(VH_TYRE_P);
+    const d = (VH_TYRE_P.x - x) ** 2 + (VH_TYRE_P.y - y) ** 2 + (VH_TYRE_P.z - z) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = k;
+    }
+  }
+  if (best >= 0) VH_burst(v, best);
 }

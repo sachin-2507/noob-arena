@@ -1127,6 +1127,7 @@ const MISSIONS = [
           if (D.w > 1.5 && !D.painted) {
             D.painted = true;
             v.health = 100;
+            VH_fixTyres(v);
             v.paint.color.setHex(0x22a6b3);
             v.color = 0x22a6b3;
             sfx('click');

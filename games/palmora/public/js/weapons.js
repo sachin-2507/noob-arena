@@ -740,6 +740,7 @@ function WPN_cast(O, D, t0, range) {
       H.obj = v;
     }
   }
+  if (GAS.list.length) GAS_ray(O, D, t0, H);
   H.x = O.x + D.x * H.t;
   H.y = O.y + D.y * H.t;
   H.z = O.z + D.z * H.t;
@@ -937,6 +938,10 @@ function WPN_impact(H, d) {
     VH_shotTyre(v, H.x, H.y, H.z);
     CAR_alarm(v);
     FX_crash(H.x, H.y, H.z, -WPN_d.x, -WPN_d.z, 6);
+    sfx('ricochet', Math.hypot(H.x - PL.x, H.z - PL.z));
+  } else if (H.kind === 'gas') {
+    GAS_hit(H.obj, Math.max(6, d.vdmg), WPN_castSkip && WPN_castSkip !== PL.veh);
+    FX_crash(H.x, H.y, H.z, -WPN_d.x, -WPN_d.z, 4);
     sfx('ricochet', Math.hypot(H.x - PL.x, H.z - PL.z));
   } else if (H.kind === 'water') {
     emit('spray', H.x, WATER_Y + 0.05, H.z, 0, 2.4, 0, 6);
@@ -1212,6 +1217,7 @@ function NADE_boom(g) {
 function NADE_blast(x, y, z, R, k, why, ai) {
   explode(x, y, z, k);
   AA_blast(x, y, z, R, ai);
+  GAS_blast(x, y, z, R, ai);
   let killed = 0,
     cop = false,
     hurtSome = false;
@@ -1503,6 +1509,217 @@ function FIRE_update(dt) {
     if (PL.state !== 'foot' || PL.swim) PL.burnT = 0;
     else if (Math.random() < 0.8)
       emit('fire', me.x + rand(-0.2, 0.2), me.y + rand(0.4, 1.5), me.z + rand(-0.2, 0.2), 0, 1.2, 0, 1);
+  }
+}
+
+/* ---- the fuel pumps at Palm Petrol: a modern dispenser, built once and drawn as instances (one draw for all
+   eight). A handful of rounds into one, a car driven into it hard, a blast near it, or a fire or a burning car
+   beside it for a few seconds, and it sparks, then goes up in a fireball that leaves a pool of burning fuel, and
+   the blast can set off the next one along. A wreck is rebuilt a few minutes later, once you are well away ---- */
+const GAS = { list: [], im: null, glow: null, cx: 0, cz: 0, chkT: 0 },
+  GAS_HP = 40,
+  GAS_M = new THREE.Matrix4(),
+  GAS_Q = new THREE.Quaternion(),
+  GAS_E = new THREE.Euler(),
+  GAS_S = new V3(),
+  GAS_C = new THREE.Color();
+function GAS_geo() {
+  const B = VH_geo(),
+    STEEL = 0xc9cdd2,
+    SEAM = 0x8a9097,
+    WHITE = 0xf1f2f0,
+    GREEN = 0x0f6b3a,
+    YEL = 0xf2c21b,
+    BLK = 0x16171a,
+    LCD = 0x1f3a2a;
+  VH_box(B, 0x3a3d42, 0.62, 0.12, 1.28, 0, 0.06, 0); // the plinth
+  VH_box(B, STEEL, 0.56, 0.95, 1.2, 0, 0.595, 0); // the hydraulics cabinet, stainless
+  VH_box(B, GREEN, 0.57, 0.14, 1.21, 0, 0.82, 0); // the brand band round it
+  VH_box(B, WHITE, 0.5, 0.75, 1.14, 0, 1.445, 0); // the electronics head
+  VH_box(B, GREEN, 0.54, 0.28, 1.26, 0, 1.96, 0); // the lit valance on top
+  VH_box(B, YEL, 0.55, 0.04, 1.27, 0, 1.86, 0);
+  for (const sx of [-1, 1]) {
+    const fx = sx * 0.255;
+    VH_box(B, SEAM, 0.012, 0.6, 0.012, sx * 0.282, 0.45, 0); // the door seam
+    VH_box(B, 0xf7f7f5, 0.012, 0.16, 0.5, sx * 0.284, 0.45, 0.3); // the price-and-grade label
+    VH_box(B, 0x23272c, 0.02, 0.36, 0.5, fx, 1.6, -0.26); // the sale display, its bezel and the lit numbers
+    VH_box(B, LCD, 0.024, 0.26, 0.42, fx, 1.6, -0.26);
+    for (const y of [1.66, 1.54]) VH_box(B, 0x9fe0a8, 0.028, 0.05, 0.3, fx, y, -0.26);
+    VH_box(B, 0x2a2d31, 0.02, 0.26, 0.22, fx, 1.6, 0.27); // the card reader and keypad
+    VH_box(B, 0x8fa3b5, 0.026, 0.07, 0.15, fx, 1.68, 0.27);
+    for (let r = 0; r < 3; r++) VH_box(B, 0xbfc3c7, 0.026, 0.035, 0.16, fx, 1.58 - r * 0.05, 0.27);
+    // the grade buttons, and the three nozzles in their boots with the hoses looping down from the head
+    const grades = [0x1f9d55, YEL, BLK];
+    for (let k = 0; k < 3; k++) {
+      const z = (k - 1) * 0.36;
+      VH_box(B, grades[k], 0.026, 0.07, 0.12, fx, 1.27, z);
+      VH_box(B, 0x2a2d31, 0.1, 0.24, 0.12, sx * 0.31, 0.92, z); // the boot
+      VH_box(B, grades[k], 0.07, 0.2, 0.07, sx * 0.35, 0.98, z); // the handle in it
+      VH_box(B, 0x9aa0a6, 0.03, 0.03, 0.14, sx * 0.37, 0.88, z + 0.04); // the spout
+      const top = [sx * 0.27, 1.8, z * 1.05],
+        low = [sx * (0.4 + k * 0.03), 0.38 + k * 0.06, z * 1.15],
+        up = [sx * 0.36, 1.07, z];
+      VH_tube(B, BLK, 0.017, top, low);
+      VH_tube(B, BLK, 0.017, low, up);
+    }
+  }
+  return VH_build(B);
+}
+function GAS_build(pumps) {
+  if (!pumps.length) return;
+  const im = new THREE.InstancedMesh(
+    GAS_geo(),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 }),
+    pumps.length,
+  );
+  GAS.list.length = 0;
+  pumps.forEach((q, i) => {
+    const p = {
+      i,
+      x: q.x,
+      z: q.z,
+      y: CURB + 0.2,
+      hp: GAS_HP,
+      dead: false,
+      fuse: 0,
+      reT: 0,
+      heat: 0,
+      ai: false,
+    };
+    p.col = addCol({
+      x0: q.x - 0.32,
+      x1: q.x + 0.32,
+      z0: q.z - 0.66,
+      z1: q.z + 0.66,
+      y1: p.y + 2.1,
+      noCam: true,
+    });
+    if (p.col) p.col.gas = p;
+    GAS.list.push(p);
+    GAS.cx += q.x / pumps.length;
+    GAS.cz += q.z / pumps.length;
+    GAS_pose(im, p);
+  });
+  im.instanceMatrix.needsUpdate = true;
+  WORLD.add(im);
+  GAS.im = im;
+}
+// whole, or a gutted shell: blackened, slumped and leaning
+function GAS_pose(im, p) {
+  if (p.dead) {
+    GAS_E.set(0, 0, (p.i % 2 ? 1 : -1) * 0.22);
+    GAS_S.set(1, 0.72, 1);
+  } else {
+    GAS_E.set(0, 0, 0);
+    GAS_S.set(1, 1, 1);
+  }
+  GAS_M.compose(new V3(p.x, p.y - (p.dead ? 0.06 : 0), p.z), GAS_Q.setFromEuler(GAS_E), GAS_S);
+  im.setMatrixAt(p.i, GAS_M);
+  im.setColorAt(p.i, GAS_C.setHex(p.dead ? 0x2b2724 : 0xffffff));
+  im.instanceMatrix.needsUpdate = true;
+  if (im.instanceColor) im.instanceColor.needsUpdate = true;
+}
+// a bullet ray through a pump's box (see WPN_cast)
+function GAS_ray(O, D, t0, H) {
+  for (const p of GAS.list) {
+    if (p.dead) continue;
+    const rx = p.x - O.x,
+      rz = p.z - O.z,
+      tc = rx * D.x + rz * D.z;
+    if (tc < t0 - 1.5 || tc > H.t + 1.5) continue;
+    let a = t0,
+      b = H.t,
+      ok = true;
+    const lo = [O.x - p.x, O.y - p.y, O.z - p.z],
+      ld = [D.x, D.y, D.z],
+      mn = [-0.3, 0, -0.64],
+      mx = [0.3, 2.1, 0.64];
+    for (let k = 0; k < 3 && ok; k++) {
+      if (Math.abs(ld[k]) < 1e-9) {
+        if (lo[k] < mn[k] || lo[k] > mx[k]) ok = false;
+        continue;
+      }
+      let u = (mn[k] - lo[k]) / ld[k],
+        w = (mx[k] - lo[k]) / ld[k];
+      if (u > w) [u, w] = [w, u];
+      a = Math.max(a, u);
+      b = Math.min(b, w);
+      if (a > b) ok = false;
+    }
+    if (ok && a < H.t) {
+      H.t = a;
+      H.kind = 'gas';
+      H.obj = p;
+    }
+  }
+}
+// damage: at nothing left it sparks for a moment, then goes
+function GAS_hit(p, dmg, ai, fuse) {
+  if (!p || p.dead || p.fuse > 0) return;
+  p.hp -= dmg;
+  p.ai = !!ai;
+  if (p.hp <= 0) p.fuse = fuse || rand(0.45, 0.8);
+}
+// a blast near the pumps: the near ones go up after it, one after another
+function GAS_blast(x, y, z, R, ai) {
+  for (const p of GAS.list) {
+    if (p.dead || p.fuse > 0) continue;
+    const d = Math.hypot(p.x - x, p.y + 1 - y, p.z - z),
+      reach = R + 1.5;
+    if (d > reach) continue;
+    GAS_hit(p, 25 + 120 * (1 - d / reach), ai, 0.22 + d * 0.05 + Math.random() * 0.15);
+  }
+}
+function GAS_boom(p) {
+  p.dead = true;
+  p.fuse = 0;
+  p.heat = 0;
+  p.reT = 180;
+  GAS_pose(GAS.im, p);
+  // the blast, a fireball rolling up out of it, and the fuel from the broken lines burning on round the wreck
+  NADE_blast(p.x, p.y + 0.9, p.z, 9, 1.5, 'Caught in a fuel pump explosion', p.ai);
+  FX_burst('fire', p.x, p.y + 3, p.z, 3, MOBILE ? 8 : 14, true);
+  FIRE_at(p.x + (p.i % 2 ? 0.9 : -0.9), CURB, p.z, 28, 30);
+  CAM.shake = Math.min(1, CAM.shake + 0.5 * clamp(1 - Math.hypot(PL.x - p.x, PL.z - p.z) / 120, 0, 1));
+}
+function GAS_update(dt) {
+  if (!GAS.list.length) return;
+  const me = playerXYZ(),
+    far = Math.hypot(me.x - GAS.cx, me.z - GAS.cz);
+  // the forecourt's light on the concrete at night
+  if (GAS.glow) GAS.glow.material.opacity = far < 400 ? clamp((NIGHTF - 0.12) / 0.45, 0, 1) * 0.5 : 0;
+  const chk = (GAS.chkT -= dt) <= 0;
+  if (chk) GAS.chkT = 0.25;
+  for (const p of GAS.list) {
+    if (p.dead) {
+      // rebuilt once you are well away
+      if ((p.reT -= dt) <= 0 && Math.hypot(me.x - p.x, me.z - p.z) > 140) {
+        p.dead = false;
+        p.hp = GAS_HP;
+        GAS_pose(GAS.im, p);
+      }
+      continue;
+    }
+    if (p.fuse > 0) {
+      // sparks off the torn casing and a first lick of flame, then it goes
+      if (Math.random() < 0.7)
+        emit('spark', p.x + rand(-0.3, 0.3), p.y + rand(0.5, 1.8), p.z + rand(-0.5, 0.5), 0, 3, 0, 2);
+      if (Math.random() < 0.4) emit('fire', p.x, p.y + 1, p.z, 0, 1.5, 0, 1);
+      if ((p.fuse -= dt) <= 0) GAS_boom(p);
+      continue;
+    }
+    // shot up but still standing: it smokes
+    if (p.hp < GAS_HP * 0.5 && Math.random() < dt * 4) emit('smoke', p.x, p.y + 2.2, p.z, 0, 1, 0, 1);
+    if (!chk || far > 200) continue;
+    // a fire or a burning car beside it heats it up until it catches
+    let hot = false;
+    for (const f of FIRES)
+      if (f.m.visible && f.t < f.life && Math.hypot(f.x - p.x, f.z - p.z) < f.r + 1.2) hot = true;
+    if (!hot)
+      for (const v of VEHICLES)
+        if (v.burn > 0 && !v.dead && Math.abs(v.pos.x - p.x) < 4 && Math.abs(v.pos.z - p.z) < 4) hot = true;
+    p.heat = hot ? p.heat + 0.25 : Math.max(0, p.heat - 0.25);
+    if (p.heat > 3.5) GAS_hit(p, 1e3, p.ai, 0.5);
   }
 }
 /* ---- bare hands: with nothing in your hands FIRE throws punches, left and right in turn, at whoever is in
@@ -2530,6 +2747,7 @@ function updateWeapons(dt) {
   WPN_crosshair(dt);
   NADE_update(dt);
   FIRE_update(dt);
+  GAS_update(dt);
   COP_update(dt);
   VEST_update();
   FORT_update(dt);

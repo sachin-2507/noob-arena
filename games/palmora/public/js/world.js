@@ -163,6 +163,7 @@ const COLS = [],
   CCELL = 32;
 const ckey = (cx, cz) => (cx + 4096) * 8192 + (cz + 4096);
 function addCol(c) {
+  if (W_SINK) return c; // a block built into the throwaway (see W_sinkOn)
   if (c.r) {
     c.x0 = c.cx - c.r;
     c.x1 = c.cx + c.r;
@@ -558,6 +559,11 @@ const BUCKETS = new Map(); // "mat|chunk" -> GB
 const gbKey = (matName, x, z) =>
   matName + '|' + Math.floor((x + 1000) / CHUNK) + ',' + Math.floor((z + 1000) / CHUNK);
 function gbAt(matName, x, z) {
+  if (W_SINK) {
+    let g = W_SINK.geo.get(matName);
+    if (!g) W_SINK.geo.set(matName, (g = new GB()));
+    return g;
+  }
   const k = gbKey(matName, x, z);
   let g = BUCKETS.get(k);
   if (!g) BUCKETS.set(k, (g = new GB()));
@@ -593,6 +599,8 @@ const PLACES = [
   { id: 'planes', type: 'planes', name: 'Skylark Aviation', i: 0, j: 0, special: 'airport' },
   // on the back street behind Police HQ, built with it (W_fireStation)
   { id: 'fire', type: 'fire', name: 'Fire Station 1', i: 5, j: 8, special: 'firehouse' },
+  // the corner filling station by Harbor View, built over block 10,8 (W_gasStation)
+  { id: 'gas', type: 'gas', name: 'Palm Petrol', i: 10, j: 8, special: 'station' },
 ];
 const PLACE = {};
 for (const p of PLACES) PLACE[p.id] = p;
@@ -1061,6 +1069,7 @@ function W_rooftop(x0, z0, x1, z1, top, h, style, o) {
 function buildBlocks() {
   for (let i = 0; i < NX - 1; i++)
     for (let j = 0; j < NZ - 1; j++) {
+      if (W_SINK) W_sinkOff();
       const z = zone(i, j),
         r = blockRect(i, j);
       const ix0 = r.x0 + SWK,
@@ -1152,6 +1161,7 @@ function buildBlocks() {
         );
         PED_BLOCKS.push({ x0: r.x0 + 2, x1: r.x1 - 2, z0: r.z0 + 2, z1: r.z1 - 2, i, j });
       }
+      if (i === GAS_BLOCK.i && j === GAS_BLOCK.j) W_sinkOn();
       if (merged) continue;
       // parcels: 2 x 2 with a 6 m alley between
       const pw = (ix1 - ix0 - 6) / 2;
@@ -1260,6 +1270,7 @@ function buildBlocks() {
         industrial(ix0, iz0, ix1, iz1);
       }
     }
+  if (W_SINK) W_sinkOff();
 }
 function parkingLot(x0, z0, x1, z1) {
   const mg = gbAt('marks', x0, z0),
@@ -1424,6 +1435,295 @@ function W_containers(cx, cz, st, cc, base, alongZ) {
 function randiW(a, b) {
   return Math.floor(wr(a, b + 1));
 }
+/* ---- Palm Petrol, the corner filling station by Harbor View (block 10,8) ----
+   The block is generated as it always was but into a throwaway (its geometry, colliders and props discarded, see
+   W_sinkOn), so every random draw after it lands where it did and the rest of the city is unchanged; then the
+   station is built in its place. A real American corner station: an asphalt lot; a concrete forecourt under a flat
+   canopy on columns, LED panels beneath; eight dispensers on four islands with bollards (the pumps themselves are
+   GAS_build's, in weapons.js, since they can blow up); the store with its glass front, entrance canopy and sign,
+   the ice chest and propane cage; a drive-through car wash; an air stand; a price pylon on the corner; parking
+   bays before the store and hedges along the back */
+const GAS_BLOCK = { i: 10, j: 8 };
+let W_SINK = null;
+const W_SINK_ARR = () => [PARKED, TREES, PALMS, SIGNS, HELIPADS, LAMPS, RAMPS, W_TANKS, W_MASTS];
+function W_sinkOn() {
+  W_SINK = { geo: new Map(), n: W_SINK_ARR().map((a) => a.length) };
+}
+function W_sinkOff() {
+  const n = W_SINK.n;
+  W_SINK = null;
+  // the rooftop tanks and aerials each take a draw when they are set up, so those stay, sunk out of sight
+  W_SINK_ARR().forEach((a, k) => {
+    if (a === W_TANKS || a === W_MASTS) for (let q = n[k]; q < a.length; q++) a[q].y = -500;
+    else a.length = n[k];
+  });
+  W_gasStation();
+}
+function W_gasStation() {
+  const r = blockRect(GAS_BLOCK.i, GAS_BLOCK.j),
+    X0 = r.x0 + SWK,
+    X1 = r.x1 - SWK,
+    Z0 = r.z0 + SWK,
+    Z1 = r.z1 - SWK,
+    G = CURB,
+    cx = (X0 + X1) / 2,
+    cz = (Z0 + Z1) / 2;
+  const tr = gbAt('trim', cx, cz),
+    green = col3(0x0f6b3a),
+    yellow = col3(0xf2c21b),
+    white = col3(0xf3f4f2),
+    grey = col3(0x8d9196),
+    dark = col3(0x24272b),
+    blue = col3(0x2b6fd0);
+  // the lot, and the concrete forecourt (pale slabs, as a real one is, so spilt fuel does not eat it)
+  gbAt('lot', cx, cz).face(
+    [X0, G + 0.02, Z1],
+    [X1 - X0, 0, 0],
+    [0, 0, Z0 - Z1],
+    X0 / 8,
+    -Z1 / 8,
+    X1 / 8,
+    -Z0 / 8,
+    WHITE,
+  );
+  const cX0 = X1 - 35,
+    cX1 = X1 - 7,
+    cZ0 = Z1 - 29,
+    cZ1 = Z1 - 9;
+  gbAt('path', cx, cz).face(
+    [cX0 - 3, G + 0.035, cZ1 + 4],
+    [cX1 - cX0 + 6, 0, 0],
+    [0, 0, cZ0 - cZ1 - 8],
+    cX0 / 8,
+    -cZ1 / 8,
+    cX1 / 8,
+    -cZ0 / 8,
+    WHITE,
+  );
+  // the islands: four across, two rows; a dispenser on each (GAS_build), bollards at the ends
+  const pumps = [],
+    rows = [cZ0 + 5.6, cZ1 - 5.6];
+  for (let k = 0; k < 4; k++)
+    for (const rz of rows) {
+      const ix = cX0 + 3.5 + k * 7;
+      tr.box(ix - 0.65, G + 0.03, rz - 2.4, ix + 0.65, G + 0.2, rz + 2.4, col3(0xcfcac0));
+      for (const e of [-1, 1]) {
+        tr.box(ix - 0.65, G + 0.03, rz + e * 2.4 - 0.25, ix + 0.65, G + 0.21, rz + e * 2.4 + 0.25, yellow);
+        for (const sx of [-0.38, 0.38]) {
+          tr.box(
+            ix + sx - 0.1,
+            G + 0.2,
+            rz + e * 2.15 - 0.1,
+            ix + sx + 0.1,
+            G + 1.15,
+            rz + e * 2.15 + 0.1,
+            yellow,
+          );
+          tr.box(
+            ix + sx - 0.105,
+            G + 0.8,
+            rz + e * 2.15 - 0.105,
+            ix + sx + 0.105,
+            G + 0.9,
+            rz + e * 2.15 + 0.105,
+            dark,
+          );
+        }
+      }
+      // a squeegee bucket and paper-towel stand at one end
+      tr.box(ix - 0.2, G + 0.2, rz - 1.75, ix + 0.2, G + 1.0, rz - 1.45, col3(0x1f5c3a));
+      pumps.push({ x: ix, z: rz });
+    }
+  GAS_build(pumps);
+  // the canopy: columns at the islands' ends, a deep fascia in the brand's colours, LED panels beneath
+  for (let k = 0; k < 4; k++)
+    for (const cz2 of [rows[0] - 1.6, rows[1] + 1.6]) {
+      const ix = cX0 + 3.5 + k * 7;
+      tr.box(ix - 0.25, G + 0.2, cz2 - 0.25, ix + 0.25, G + 5.0, cz2 + 0.25, white);
+      tr.box(ix - 0.27, G + 0.2, cz2 - 0.27, ix + 0.27, G + 1.3, cz2 + 0.27, green);
+      addCol({ cx: ix, cz: cz2, r: 0.3, y1: G + 5.0, noCam: true });
+    }
+  tr.box(cX0, G + 5.0, cZ0, cX1, G + 5.95, cZ1, white, 4, 4, { bottom: true });
+  for (const [a0, b0, a1, b1] of [
+    [cX0 - 0.03, cZ1, cX1 + 0.03, cZ1 + 0.03],
+    [cX0 - 0.03, cZ0 - 0.03, cX1 + 0.03, cZ0],
+    [cX0 - 0.03, cZ0, cX0, cZ1],
+    [cX1, cZ0, cX1 + 0.03, cZ1],
+  ]) {
+    tr.box(a0, G + 5.32, b0, a1, G + 5.7, b1, green);
+    tr.box(a0, G + 5.2, b0, a1, G + 5.28, b1, yellow);
+  }
+  addCol({ x0: cX0, x1: cX1, z0: cZ0, z1: cZ1, y0: G + 5.0, y1: G + 5.95 });
+  // the soffit: white panels, always lit by the panels set in it (shaded, the ground's bounce turned it tan)
+  const SOF = new GB();
+  SOF.face([cX0, G + 4.985, cZ0], [cX1 - cX0, 0, 0], [0, 0, cZ1 - cZ0], 0, 0, 1, 1, WHITE);
+  WORLD.add(new THREE.Mesh(SOF.geometry(), new THREE.MeshBasicMaterial({ color: 0xd3d6da })));
+  const LED = new GB();
+  for (let x = cX0 + 2; x < cX1 - 1; x += 3.5)
+    for (let z = cZ0 + 2; z < cZ1 - 1; z += 3.5)
+      LED.box(x - 0.45, G + 4.95, z - 0.45, x + 0.45, G + 4.98, z + 0.45, WHITE, 4, 4, {
+        bottom: true,
+        top: false,
+      });
+  const ledM = new THREE.MeshStandardMaterial({
+    color: 0xf2f4f6,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.06,
+    roughness: 0.4,
+  });
+  NIGHT.signs.push(ledM);
+  WORLD.add(new THREE.Mesh(LED.geometry(), ledM));
+  // the light it throws on the forecourt at night (GAS_update sets how strong)
+  const pool = new THREE.Mesh(
+    new THREE.PlaneGeometry(cX1 - cX0 + 10, cZ1 - cZ0 + 10).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({
+      map: TX.pool,
+      color: 0xfff4e4,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  pool.position.set((cX0 + cX1) / 2, G + 0.06, (cZ0 + cZ1) / 2);
+  pool.renderOrder = 1;
+  WORLD.add(pool);
+  GAS.glow = pool;
+  SIGNS.push({
+    x: (cX0 + cX1) / 2,
+    y: G + 5.5,
+    z: cZ1 + 0.06,
+    w: 6,
+    text: 'PALM PETROL',
+    type: 'gas',
+    rot: 0,
+  });
+  SIGNS.push({
+    x: cX1 + 0.06,
+    y: G + 5.5,
+    z: (cZ0 + cZ1) / 2,
+    w: 6,
+    text: 'PALM PETROL',
+    type: 'gas',
+    rot: Math.PI / 2,
+  });
+  // the store, its glass front facing the forecourt
+  const sx0 = X0 + 6,
+    sx1 = X0 + 32,
+    sz0 = Z0 + 5,
+    sz1 = Z0 + 20;
+  tr.box(sx0, G, sz0, sx1, G + 4.3, sz1, col3(0xe8dfcd), 4, 4, {
+    topGB: gbAt('roof', cx, cz),
+    topCol: col3(0x8e9296),
+  });
+  addCol({ x0: sx0, x1: sx1, z0: sz0, z1: sz1, y1: G + 5.0 });
+  tr.box(sx0 - 0.05, G + 4.3, sz1 - 0.3, sx1 + 0.05, G + 5.0, sz1 + 0.08, green);
+  tr.box(sx0 - 0.05, G + 4.22, sz1, sx1 + 0.05, G + 4.3, sz1 + 0.1, yellow);
+  tr.box(sx0 + 1.2, G, sz1, sx1 - 1.2, G + 0.45, sz1 + 0.05, grey);
+  const GL = new GB(),
+    gx0 = sx0 + 1.2,
+    gx1 = sx1 - 1.2;
+  GL.box(gx0, G + 0.45, sz1, gx1, G + 3.4, sz1 + 0.03, WHITE, 4, 4);
+  const glassM = new THREE.MeshStandardMaterial({
+    color: 0x22313b,
+    emissive: 0xfff0d2,
+    emissiveIntensity: 0.06,
+    roughness: 0.12,
+    metalness: 0.35,
+  });
+  NIGHT.signs.push(glassM);
+  WORLD.add(new THREE.Mesh(GL.geometry(), glassM));
+  for (let x = gx0; x <= gx1 + 0.01; x += (gx1 - gx0) / 8)
+    tr.box(x - 0.06, G + 0.45, sz1, x + 0.06, G + 3.4, sz1 + 0.07, white);
+  tr.box(gx0, G + 3.4, sz1, gx1, G + 3.52, sz1 + 0.07, white);
+  // the entrance: double doors (the middle bay) under a small canopy
+  const dx = (sx0 + sx1) / 2;
+  tr.box(dx - 1.1, G + 0.02, sz1 + 0.04, dx + 1.1, G + 2.4, sz1 + 0.09, col3(0x3b4148));
+  tr.box(dx - 0.04, G + 0.02, sz1 + 0.09, dx + 0.04, G + 2.4, sz1 + 0.11, white);
+  tr.box(dx - 2.2, G + 3.45, sz1, dx + 2.2, G + 3.65, sz1 + 1.6, green, 4, 4, { bottom: true });
+  SIGNS.push({ x: dx, y: G + 4.65, z: sz1 + 0.1, w: 6.4, text: 'PALM MART', type: 'gas', rot: 0 });
+  // the ice chest and the propane cage by the door
+  tr.box(sx1 - 4.2, G, sz1 + 0.3, sx1 - 2.3, G + 1.25, sz1 + 1.1, white);
+  tr.box(sx1 - 4.21, G + 0.92, sz1 + 0.29, sx1 - 2.29, G + 1.12, sz1 + 1.11, blue);
+  addCol({ x0: sx1 - 4.2, x1: sx1 - 2.3, z0: sz1 + 0.3, z1: sz1 + 1.1, y1: G + 1.25, noCam: true });
+  tr.box(sx0 + 1.4, G, sz1 + 0.3, sx0 + 3.2, G + 1.7, sz1 + 1.1, col3(0x6c777c));
+  for (let k = 0; k < 4; k++)
+    tr.box(sx0 + 1.55 + k * 0.42, G + 0.1, sz1 + 0.55, sx0 + 1.85 + k * 0.42, G + 1.0, sz1 + 0.85, white);
+  addCol({ x0: sx0 + 1.4, x1: sx0 + 3.2, z0: sz1 + 0.3, z1: sz1 + 1.1, y1: G + 1.7, noCam: true });
+  // parking bays before the store
+  const mk = gbAt('marks', cx, cz),
+    wm = col3(0xeeeeee);
+  for (let x = sx0 + 1; x <= sx1 - 1; x += 3)
+    mk.face([x, G + 0.04, sz1 + 9], [0.12, 0, 0], [0, 0, -5], 0, 0, 1, 1, wm);
+  for (const k of [1, 4, 6]) PARKED.push({ x: sx0 + 2.5 + k * 3, z: sz1 + 6.5, h: Math.PI, kind: 'car' });
+  // two cars filling up
+  PARKED.push({ x: cX0 + 3.5 + 1.95, z: rows[1], h: 0, kind: 'car' });
+  PARKED.push({ x: cX0 + 17.5 - 1.95, z: rows[0], h: Math.PI, kind: 'car' });
+  // the car wash, drive-through, in the far corner: two walls and a roof, brushes inside
+  const wx0 = X1 - 11,
+    wx1 = X1 - 3,
+    wz0 = Z0 + 3,
+    wz1 = Z0 + 23;
+  for (const [a0, a1] of [
+    [wx0, wx0 + 0.4],
+    [wx1 - 0.4, wx1],
+  ]) {
+    tr.box(a0, G, wz0, a1, G + 4.6, wz1, white);
+    tr.box(a0 - 0.02, G + 2.9, wz0, a1 + 0.02, G + 3.4, wz1, blue);
+    addCol({ x0: a0, x1: a1, z0: wz0, z1: wz1, y1: G + 4.6 });
+  }
+  tr.box(wx0, G + 4.6, wz0, wx1, G + 5.0, wz1, white, 4, 4, {
+    topGB: gbAt('roof', cx, cz),
+    topCol: col3(0x9a9ea2),
+  });
+  tr.box(wx0, G + 4.0, wz0, wx1, G + 4.6, wz1, col3(0x3a3f45), 4, 4, {
+    bottom: true,
+    top: false,
+    noSides: true,
+  });
+  tr.box(wx0, G + 3.9, wz1 - 0.3, wx1, G + 4.6, wz1 + 0.02, blue);
+  tr.box(wx0, G + 3.9, wz0 - 0.02, wx1, G + 4.6, wz0 + 0.3, blue);
+  addCol({ x0: wx0, x1: wx1, z0: wz0, z1: wz1, y0: G + 3.9, y1: G + 5.0 });
+  for (const z of [wz0 + 7, wz0 + 12]) {
+    for (const x of [wx0 + 0.9, wx1 - 0.9])
+      tr.box(x - 0.35, G + 0.3, z - 0.35, x + 0.35, G + 2.6, z + 0.35, col3(0x7b5cd6));
+    tr.box(wx0 + 0.4, G + 3.2, z - 0.2, wx1 - 0.4, G + 3.5, z + 0.2, col3(0x9aa3ab));
+  }
+  SIGNS.push({
+    x: (wx0 + wx1) / 2,
+    y: G + 4.25,
+    z: wz1 + 0.06,
+    w: 4.6,
+    text: 'CAR WASH',
+    type: 'wash',
+    rot: 0,
+  });
+  // the air and vacuum stand
+  tr.box(wx0 - 2.8, G, wz1 - 2.4, wx0 - 2.2, G + 1.4, wz1 - 1.9, blue);
+  tr.box(wx0 - 2.6, G + 1.4, wz1 - 2.3, wx0 - 2.4, G + 2.6, wz1 - 2.0, grey);
+  addCol({ cx: wx0 - 2.5, cz: wz1 - 2.15, r: 0.4, y1: G + 1.4, noCam: true });
+  // the price pylon on the corner
+  const px = X1 - 2.4,
+    pz = Z1 - 2.2;
+  for (const sx of [-1.5, 1.5])
+    tr.box(px + sx - 0.22, G, pz - 0.22, px + sx + 0.22, G + 4.5, pz + 0.22, col3(0xcfc8b8));
+  tr.box(px - 1.95, G + 4.5, pz - 0.3, px + 1.95, G + 7.8, pz + 0.3, dark);
+  tr.box(px - 2.0, G + 7.8, pz - 0.33, px + 2.0, G + 8.0, pz + 0.33, green);
+  addCol({ x0: px - 2, x1: px + 2, z0: pz - 0.35, z1: pz + 0.35, y1: G + 8, noCam: true });
+  SIGNS.push({ x: px, y: G + 7.2, z: pz + 0.31, w: 3.7, text: 'PALM PETROL', type: 'gas', rot: 0 });
+  SIGNS.push({ x: px, y: G + 6.15, z: pz + 0.31, w: 3.7, text: 'REGULAR 3.49', type: 'price', rot: 0 });
+  SIGNS.push({ x: px, y: G + 5.15, z: pz + 0.31, w: 3.7, text: 'DIESEL 4.19', type: 'price', rot: 0 });
+  // hedges along the back and the west side
+  const hg = gbAt('hedge', cx, cz);
+  hg.box(X0, G, Z0, X1 - 12, G + 1.0, Z0 + 0.9, WHITE, 2, 2);
+  hg.box(X0, G, Z0 + 0.9, X0 + 0.9, G + 1.0, Z1 - 4, WHITE, 2, 2);
+  // the pavements before the driveways kept clear (no tree, bench or bin in the way in)
+  W_CLEAR.push({ x0: cX0 - 5, x1: X1 + SWK + 1, z0: Z1 - 1, z1: Z1 + SWK + 1 });
+  W_CLEAR.push({ x0: X1 - 1, x1: X1 + SWK + 1, z0: cZ0 - 4, z1: Z1 + SWK + 1 });
+  PLACE.gas.door = { x: dx, z: sz1 + 2 };
+  PLACE.gas.road = { x: (cX0 + cX1) / 2, z: Z1 + SWK + 5 };
+}
+
 /* Fire Station 1, on the back street behind Police HQ (in the police block's empty back strip, so the city round
    it is unchanged). A two-storey brick firehouse on the classic American plan: three tall apparatus bays between
    brick piers on stone plinths under a limestone header with the station's name, the officers' wing with its
@@ -1538,7 +1838,7 @@ function W_fireStation(x1, z1) {
     tr.box(tx0 + 1.95, y, B + 4.6, tx0 + 2.65, y + 2.2, B + 4.63, glass);
   addCol({ x0: tx0, x1: W0, z0: B, z1: B + 4.6, y1: TH + 0.5 });
   PLACE.fire.door = { x: wx + 9, z: F + 2 };
-  W_APRON = { x0: wx - 0.6, x1: E + 0.6, z0: F, z1: z1 + 6 };
+  W_CLEAR.push({ x0: wx - 0.6, x1: E + 0.6, z0: F, z1: z1 + 6 });
   PLACE.fire.road = { x: wx + 9, z: z1 + 6 };
 }
 function wholeBlock(p, x0, z0, x1, z1, r) {
@@ -1998,8 +2298,8 @@ function W_inRampLane(x, z) {
   return false;
 }
 // the fire station's apron and the pavement before it, kept clear for the engines to pull out (set by W_fireStation)
-let W_APRON = null;
-const W_inApron = (x, z) => !!W_APRON && x > W_APRON.x0 && x < W_APRON.x1 && z > W_APRON.z0 && z < W_APRON.z1;
+const W_CLEAR = [];
+const W_inApron = (x, z) => W_CLEAR.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
 const W_keepClear = (x, z) => W_inApproach(x, z) || W_inRampLane(x, z) || FORT_clear(x, z) || W_inApron(x, z);
 
 function buildPark() {
@@ -3164,6 +3464,9 @@ function buildProps() {
     rico: ['#222', '#ffd23f'],
     fort: ['#2f3a23', '#efe4c4'],
     fire: ['#9b1219', '#f4d27a'],
+    gas: ['#0f6b3a', '#ffd23f'],
+    price: ['#121314', '#ffb21a'],
+    wash: ['#1d6fd1', '#ffffff'],
   };
   for (const s of SIGNS) {
     if (s.billboard) {

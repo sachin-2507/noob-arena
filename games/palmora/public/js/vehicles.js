@@ -2960,6 +2960,8 @@ function vehWalls(v, dt) {
     const cvx = v.vel.x + w * pz,
       cvz = v.vel.z - w * px;
     const vn = cvx * hit.nx + cvz * hit.nz;
+    // a fuel pump driven into hard enough comes apart
+    if (hit.col.gas && vn < -8) GAS_hit(hit.col.gas, (-vn - 6) * 8, v !== PL.veh);
     const tx = -hit.nz,
       tz = hit.nx,
       vt = cvx * tx + cvz * tz;
@@ -3840,6 +3842,7 @@ function blowUp(v, quiet) {
     if (v.kind !== 'plane' && v.kind !== 'heli') v.vy = 6;
     if (typeof onExplosion === 'function') onExplosion(v);
     for (const o of VEHICLES) if (o !== v && !o.dead && o.pos.distanceTo(v.pos) < 8) o.damage(60);
+    GAS_blast(v.pos.x, v.pos.y + 0.8, v.pos.z, 4.5, v !== PL.veh && !!v.ai);
   }
   // its fuel burns on under the wreck a good while, until it burns out or the fire brigade puts it out (not on
   // the water, nor from aircraft come down in pieces)

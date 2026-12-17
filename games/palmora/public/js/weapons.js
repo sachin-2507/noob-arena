@@ -1332,22 +1332,7 @@ function FIRE_start(g) {
   const x = g.x,
     z = g.z,
     y = groundAt(x, z, g.y + 0.3);
-  // the oldest goes if there are already four
-  let f = FIRES.find((q) => q.t >= q.life + 20);
-  if (!f && FIRES.length >= 4) f = FIRES.reduce((a, b) => (a.t > b.t ? a : b));
-  if (!f) {
-    const m = new THREE.Mesh(FIRE_SCORCH_GEO, FIRE_SCORCH_MAT.clone());
-    m.renderOrder = 1;
-    scene.add(m);
-    f = { m };
-    FIRES.push(f);
-  }
-  Object.assign(f, { x, y, z, t: 0, life: FIRE_LIFE * rand(0.9, 1.1), hurtT: 0, sndT: 0, r: 0 });
-  f.m.position.set(x, y + 0.03, z);
-  f.m.scale.setScalar(0.01);
-  f.m.material.opacity = 0.9;
-  f.m.rotation.y = Math.random() * 6.283;
-  f.m.visible = true;
+  FIRE_at(x, y, z, FIRE_LIFE * rand(0.9, 1.1), 5);
   // the bottle breaks and the fuel goes up with a whoomp
   const dc = Math.hypot(x - camera.position.x, z - camera.position.z);
   sfx('glass', dc);
@@ -1358,6 +1343,28 @@ function FIRE_start(g) {
   WPN.sinceShot = 0;
   WPN_crime(policeNear(x, z, 90) ? 2 : 1, 'Arson');
 }
+// a pool of burning fuel: from a bottle, or under a car that has gone up (vdmg: what it does to a vehicle in it,
+// a few times a second; a wreck's own fire does none, or one blast would chain through a car park)
+function FIRE_at(x, y, z, life, vdmg) {
+  // the oldest goes if there are already four
+  let f = FIRES.find((q) => q.t >= q.life + 20);
+  if (!f && FIRES.length >= 4) f = FIRES.reduce((a, b) => (a.t > b.t ? a : b));
+  if (!f) {
+    const m = new THREE.Mesh(FIRE_SCORCH_GEO, FIRE_SCORCH_MAT.clone());
+    m.renderOrder = 1;
+    scene.add(m);
+    f = { m };
+    FIRES.push(f);
+  }
+  Object.assign(f, { x, y, z, t: 0, life, vdmg, hurtT: 0, sndT: 0, r: 0 });
+  f.m.position.set(x, y + 0.03, z);
+  f.m.scale.setScalar(0.01);
+  f.m.material.opacity = 0.9;
+  f.m.rotation.y = Math.random() * 6.283;
+  f.m.visible = true;
+  return f;
+}
+let FIRE_spT = 0;
 function FIRE_update(dt) {
   const me = playerXYZ();
   for (const f of FIRES) {
@@ -1412,18 +1419,33 @@ function FIRE_update(dt) {
       }
       p.burnT = 4.5;
     }
-    for (const v of VEHICLES)
-      if (!v.dead && v.kind !== 'plane' && d2(v.pos.x, v.pos.z, f.x, f.z) < (f.r + 1) * (f.r + 1))
-        v.damage(5);
+    if (f.vdmg)
+      for (const v of VEHICLES)
+        if (!v.dead && v.kind !== 'plane' && d2(v.pos.x, v.pos.z, f.x, f.z) < (f.r + 1) * (f.r + 1))
+          v.damage(f.vdmg);
     if (PL.state === 'foot' && !PL.indoor && d2(me.x, me.z, f.x, f.z) < R2 && Math.abs(me.y - f.y) < 1.5) {
       hurt(6, 'Burned to death');
       PL.burnT = Math.max(PL.burnT || 0, 1.2);
     }
   }
-  // people on fire: flames on them, hurt as they run, and they drop when it gets them
+  // people on fire: flames on them, hurt as they run, and they drop when it gets them; anyone they run into
+  // can catch it from them
+  const spread = (FIRE_spT -= dt) <= 0;
+  if (spread) FIRE_spT = 0.3;
   for (const p of PEDS) {
     if (!(p.burnT > 0)) continue;
     p.burnT -= dt;
+    if (spread && !p.dead)
+      for (const q of PEDS)
+        if (q !== p && !q.dead && !(q.burnT > 0) && d2(q.x, q.z, p.x, p.z) < 0.9 && Math.random() < 0.5) {
+          q.burnT = 4;
+          q.thx = p.x;
+          q.thz = p.z;
+          if (q.state !== 'knocked' && !q.soldier) {
+            q.state = 'flee';
+            q.t = 0;
+          }
+        }
     if (p.dead) {
       p.burnT = Math.min(p.burnT, 1.5);
     } else {

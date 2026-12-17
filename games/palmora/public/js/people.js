@@ -2333,6 +2333,16 @@ function TR_pose(p, dt, mode, spd, kind) {
     TR_mix(AL.g, -0.95 - 0.6 * l, -0.35 + 0.25 * l, w);
     TR_mix(AL.elbow, -2.05 + 1.95 * l, null, w);
     hx = 0.12;
+  } else if (k === 'burn') {
+    // on fire: arms thrown up and beating at the flames, out of step with each other, the head jerking about
+    const a = Math.sin(t * 13),
+      b = Math.sin(t * 10.7 + 1.3);
+    TR_mix(AL.g, -2.3 + a * 0.7, 0.45 + b * 0.35, w);
+    TR_mix(AR.g, -2.1 - b * 0.7, -0.45 - a * 0.35, w);
+    TR_mix(AL.elbow, -1.1 + b * 0.7, null, w);
+    TR_mix(AR.elbow, -1.0 + a * 0.7, null, w);
+    hx = Math.sin(t * 9) * 0.18;
+    hy = Math.sin(t * 6.5) * 0.45;
   } else if (k === 'aimgun') {
     // an officer's two-handed pistol stance: both arms out at you, the left hand cupping the right
     const up = p.aimP || 0;
@@ -2811,6 +2821,15 @@ function updatePeds(dt, fx, fz, threats) {
         }
         spd = p.fleeSpd || 5;
         mode = 'run';
+        if (p.burnT > 0 && tx !== undefined) {
+          // on fire: blind panic, veering one way and the other
+          const a = Math.sin(p.t * 2.3 + p.seed * 7) * 1.3,
+            ux = tx - p.x,
+            uz = tz - p.z;
+          tx = p.x + ux * Math.cos(a) + uz * Math.sin(a);
+          tz = p.z - ux * Math.sin(a) + uz * Math.cos(a);
+          spd = 4.2;
+        }
         if (p.t > (p.fleeT || 8)) {
           if (p.cop) p.state = 'chase';
           else {
@@ -3014,6 +3033,7 @@ function updatePeds(dt, fx, fz, threats) {
     // animate near peds every frame, far ones every other frame
     if (dd < 70 * 70 || (i + pedPhase) % 2 === 0) {
       const adt = dd < 70 * 70 ? dt : dt * 2;
+      if (p.burnT > 0 && !p.dead && mode === 'run') pose = 'burn';
       if (pose || p.pw > 0) TR_pose(p, adt, mode, spd, pose);
       else animPerson(p.P, adt, mode, spd);
       // close by in the wet, their steps splash too

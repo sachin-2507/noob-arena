@@ -172,14 +172,27 @@ export function createInput(handlers = {}) {
     queue.length = 0;
   });
 
-  // Gamepad polling
+  // Gamepad polling: only while a pad is plugged in (most players never connect one, and this runs every
+  // frame), and a pad that was unplugged with a button held doesn't come back with that button stuck
   let prevButtons = [];
   let stickLockX = false;
   let stickLockY = false;
+  const firstPad = () => {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const g of pads) if (g && g.connected) return g;
+    return null;
+  };
+  let padLive = !!firstPad();
+  window.addEventListener('gamepadconnected', () => (padLive = true));
+  window.addEventListener('gamepaddisconnected', () => {
+    padLive = !!firstPad();
+    prevButtons = [];
+    stickLockX = stickLockY = false;
+  });
 
   function pollGamepad() {
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const gp = [...pads].find((g) => g && g.connected);
+    if (!padLive) return;
+    const gp = firstPad();
     if (!gp) return;
     const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
     const hit = (i) => btn(i) && !prevButtons[i];
@@ -208,5 +221,8 @@ export function createInput(handlers = {}) {
     prevButtons = gp.buttons.map((b) => !!b.pressed);
   }
 
-  return { consume, pollGamepad, clear: () => (queue.length = 0) };
+  // the menus read the same pad, and skip the browser's pad list too while none is plugged in
+  const pad = () => (padLive ? firstPad() : null);
+  const onPadLost = (fn) => window.addEventListener('gamepaddisconnected', fn);
+  return { consume, pollGamepad, pad, onPadLost, clear: () => (queue.length = 0) };
 }

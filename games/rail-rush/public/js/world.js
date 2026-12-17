@@ -328,38 +328,73 @@ export function createWorld(container, runnerStyle, boardStyle) {
     seg.add(ceil);
     ceilings.push(ceil);
 
-    // Overhead steel catenary arches every 30m + sagging power cables
+    // The overhead line as real electrified railways hang it (it was box columns, a box beam and one sagging
+    // cable a lane): every 30 m a portal of two I-beam masts carrying a lattice beam, insulators dropping from
+    // it, and over each lane a messenger wire that sags between portals, with the level contact wire the
+    // pantograph runs on hung under it by droppers every 5 m. Masts are at z -15 and 15, so a span's low
+    // point falls on z -30 / 0 / 30 and the wires run on across the joins between segments
+    const MW_TOP = 10.0,
+      MW_SAG = 0.38,
+      CW_Y = 9.52;
+    const mwY = (z) => {
+      const m = Math.round(z / 30) * 30; // the nearest mid-span
+      const t = (z - m) / 15;
+      return MW_TOP - MW_SAG * (1 - t * t);
+    };
     for (const az of [-15, 15]) {
       for (const side of [-1, 1]) {
-        const col = new THREE.Mesh(new THREE.BoxGeometry(0.32, 10.6, 0.36), steelArchM);
-        col.position.set(side * 5.45, 5.3, az);
-        col.castShadow = true;
-        seg.add(col);
+        // an I-beam mast: two flanges and the web between them
+        for (const fz of [-0.15, 0.15]) {
+          const fl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 11, 0.04), steelArchM);
+          fl.position.set(side * 5.45, 5.5, az + fz);
+          fl.castShadow = true;
+          seg.add(fl);
+        }
+        const web = new THREE.Mesh(new THREE.BoxGeometry(0.04, 11, 0.28), steelArchM);
+        web.position.set(side * 5.45, 5.5, az);
+        seg.add(web);
       }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(11.3, 0.34, 0.34), steelArchM);
-      beam.position.set(0, 10.6, az);
-      seg.add(beam);
-
-      // Ceramic insulator drop-hangers over each of the 3 lanes
+      // the lattice beam: a top and a bottom chord with diagonals zig-zagging between them, its underside
+      // (10.5 m) just over a jetpack runner's head
+      for (const cy of [10.98, 10.55]) {
+        const chord = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.1, 0.22), steelArchM);
+        chord.position.set(0, cy, az);
+        seg.add(chord);
+      }
+      const nD = 12,
+        dx = 10.6 / nD,
+        dl = Math.hypot(dx, 0.43),
+        da = Math.atan2(0.43, dx);
+      for (let k = 0; k < nD; k++) {
+        const d = new THREE.Mesh(new THREE.BoxGeometry(dl, 0.05, 0.05), steelArchM);
+        d.rotation.z = k % 2 ? da : -da;
+        d.position.set(-5.3 + dx * (k + 0.5), 10.765, az);
+        seg.add(d);
+      }
+      // insulators dropping from the beam to each lane's messenger wire
       for (const lx of LANES) {
-        const hanger = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.45, 6), steelArchM);
-        hanger.position.set(lx, 10.22, az);
+        const hanger = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 6), steelArchM);
+        hanger.position.set(lx, MW_TOP + 0.25, az);
         seg.add(hanger);
       }
     }
-
-    // Sagging overhead catenary cables spanning the 30m arch intervals
-    const spanLen = 15.05;
     for (const lx of LANES) {
-      for (const startZ of [-30, 0]) {
-        // Gentle V-sag over 30m span (startZ -> startZ+15 -> startZ+30)
-        const c1 = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, spanLen, 4), cableM);
-        c1.rotation.x = Math.PI * 0.5 - 0.022;
-        c1.position.set(lx, 9.86, startZ + 7.5);
-        const c2 = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, spanLen, 4), cableM);
-        c2.rotation.x = Math.PI * 0.5 + 0.022;
-        c2.position.set(lx, 9.86, startZ + 22.5);
-        seg.add(c1, c2);
+      const pts = [];
+      for (let z = -30; z <= 30.001; z += 2.5) pts.push(new THREE.Vector3(lx, mwY(z), z));
+      const mw = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.022, 3),
+        cableM,
+      );
+      const cw = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 60, 4), cableM);
+      cw.rotation.x = Math.PI * 0.5;
+      cw.position.set(lx, CW_Y, 0);
+      seg.add(mw, cw);
+      for (let z = -27.5; z < 30; z += 5) {
+        const top = mwY(z),
+          h = top - CW_Y;
+        const dr = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, h, 3), cableM);
+        dr.position.set(lx, CW_Y + h / 2, z);
+        seg.add(dr);
       }
     }
 

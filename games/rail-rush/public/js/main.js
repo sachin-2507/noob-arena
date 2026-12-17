@@ -942,6 +942,7 @@ document.addEventListener('visibilitychange', () => {
 const MENU_SCREENS = ['menu', 'shop', 'missions', 'how', 'pause', 'end'];
 const MENU_BACK = { shop: 'shopBack', missions: 'missBack', how: 'howBack', pause: 'resumeBtn' };
 let padPrevM = null; // null until the first poll, so buttons held then (from the lobby) aren't presses
+input.onPadLost(() => (padPrevM = null)); // nor ones held as a pad is plugged back in
 let padNav = { dir: '', t: 0 };
 let padEl = null;
 let padKey = '';
@@ -994,7 +995,7 @@ function padMove(dir, items) {
   }
 }
 function pollMenuPad(dt) {
-  const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find((g) => g && g.connected);
+  const gp = input.pad();
   if (!gp) return;
   const b = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
   if (!padPrevM) padPrevM = gp.buttons.map((_, i) => b(i));

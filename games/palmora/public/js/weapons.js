@@ -86,6 +86,23 @@ const WPN_DEFS = {
     snd: 'rifle',
     long: true,
   },
+  grenade: {
+    name: 'Grenades',
+    ammoName: 'Grenades',
+    blurb: 'Fragmentation grenade · 3.5-second fuse · throw it from cover',
+    price: 1200,
+    thrown: true,
+    mag: 1,
+    give: 3, // a new buyer gets a box of three
+    rate: 1.0,
+    range: 30,
+    reload: 0,
+    box: 3,
+    boxPrice: 900,
+    max: 10,
+    kick: 0,
+    snd: 'pin',
+  },
 };
 const WPN_LIST = Object.keys(WPN_DEFS); // the order switching goes through, after bare hands
 const WPN = {
@@ -106,6 +123,7 @@ const WPN = {
   rec: 0, // recoil still to settle back out of the view
   hitT: 0,
   bloom: 0, // spread a long burst has opened up
+  throwT: -1, // a grenade's throw: seconds into it, or -1
   helped: false,
 };
 const WPN_v = new V3(),
@@ -172,6 +190,17 @@ function WPN_model(id) {
     B(0.042, 0.075, 0.28, 0, 0.03, -0.19, wood, -0.1); // stock
     B(0.046, 0.13, 0.026, 0, 0.012, -0.335, 0x222222, -0.1); // recoil pad
     B(0.006, 0.02, 0.008, 0, 0.018, 0.03, 0x0c0c0d); // trigger
+  } else if (id === 'grenade') {
+    const olive = 0x3e4a2c,
+      steel = 0x7c7f80;
+    // the egg-shaped body (stacked boxes, wider in the middle), the fuse on top, the lever down one side
+    B(0.05, 0.03, 0.05, 0, -0.022, 0, olive);
+    B(0.058, 0.04, 0.058, 0, 0.008, 0, olive);
+    B(0.05, 0.026, 0.05, 0, 0.038, 0, olive);
+    B(0.028, 0.012, 0.028, 0, 0.056, 0, steel); // fuse head
+    B(0.012, 0.012, 0.01, 0, 0.068, 0, steel);
+    B(0.008, 0.074, 0.014, 0.031, 0.022, 0, steel, 0); // the lever (spoon)
+    B(0.004, 0.022, 0.022, -0.017, 0.067, 0, 0xb0b3b5); // the pull ring
   } else if (id === 'rifle') {
     const black = 0x202124,
       grey = 0x2a2c2f,
@@ -200,6 +229,7 @@ const WPN_MUZZLE = {
   smg: [0.066, 0.31],
   shotgun: [0.078, 0.7],
   rifle: [0.078, 0.74],
+  grenade: [0, 0],
 };
 // the gun's mesh (placed each frame by WPN_pose)
 function WPN_hold(id) {
@@ -230,6 +260,7 @@ function WPN_select(id, quiet) {
   if (id && !S.guns.includes(id)) return;
   WPN.cur = id;
   WPN.reloadT = 0;
+  WPN.throwT = -1;
   WPN.target = null;
   if (id && WPN.mag[id] === undefined) WPN.mag[id] = Math.min(WPN_DEFS[id].mag, WPN_ammo(id));
   if (!quiet) {
@@ -308,7 +339,7 @@ function WPN_wheelMark() {
   el.querySelector('.wmid small').textContent = !id
     ? 'Put your weapon away'
     : own
-      ? `${WPN_ammo(id)} rounds`
+      ? `${WPN_ammo(id)} ${WPN_DEFS[id].thrown ? 'left' : 'rounds'}`
       : `${money(WPN_DEFS[id].price)} at the gun shop`;
 }
 function WPN_wheelClose(pick) {
@@ -542,6 +573,7 @@ function WPN_cast(O, D, t0, range) {
 function WPN_fire() {
   const id = WPN.cur,
     d = WPN_DEFS[id];
+  if (d.thrown) return NADE_start();
   if (WPN.mag[id] <= 0) {
     if (WPN_ammo(id) > 0) WPN_reload();
     else if (WPN.cool <= 0) {
@@ -717,6 +749,355 @@ function WPN_crime(atLeast, why) {
   else TR_witness();
 }
 
+/* ---- grenades: thrown in an arc (along the aim, or at whoever auto-aim picked), they bounce off the street,
+   kerbs, walls and cars, roll to a stop and go off when the fuse burns down. Everyone near is thrown off their
+   feet, the closest killed; a wall in between shelters you; cars nearby burn, or blow up if it lands next to
+   them; and the blast reaches you too if you are close. A grenade in the sea sends up a plume of water ---- */
+const NADE_FUSE = 3.4, // seconds after it leaves the hand (3.5 s from the lever flying off on the swing)
+  NADE_R = 0.045,
+  NADE_REACH = 8, // the blast's reach
+  NADE_REL = 0.16; // seconds into the throw that it leaves the hand
+const NADES = [];
+let NADE_geo = null;
+function NADE_get() {
+  let g = NADES.find((n) => !n.on);
+  if (!g) {
+    if (NADES.length >= 6) return null;
+    if (!NADE_geo) NADE_geo = WPN_model('grenade').geometry;
+    const m = new THREE.Mesh(NADE_geo, WPN_MAT);
+    m.castShadow = true;
+    scene.add(m);
+    g = { m, on: false };
+    NADES.push(g);
+  }
+  return g;
+}
+// the throw's velocity: a lob along the view (look up to throw further), or, with a target, the speed that
+// carries it there
+function NADE_vel(out) {
+  const tg = WPN_valid(WPN.target) ? WPN.target : null;
+  if (tg) {
+    const dist = Math.hypot(tg.x - PL.x, tg.z - PL.z),
+      a = 0.62,
+      sp = clamp(Math.sqrt((9.8 * Math.max(2, dist - 0.6)) / Math.sin(2 * a)), 5, 22),
+      h = Math.atan2(tg.x - PL.x, tg.z - PL.z);
+    return out.set(Math.sin(h) * Math.cos(a) * sp, Math.sin(a) * sp, Math.cos(h) * Math.cos(a) * sp);
+  }
+  camera.getWorldDirection(out);
+  const h = Math.atan2(out.x, out.z),
+    pitch = clamp(Math.asin(clamp(out.y, -1, 1)) + (IN.mode === 'kb' ? 0.32 : 0.5), -0.35, 1.15),
+    sp = 16.5;
+  return out.set(
+    Math.sin(h) * Math.cos(pitch) * sp,
+    Math.sin(pitch) * sp,
+    Math.cos(h) * Math.cos(pitch) * sp,
+  );
+}
+// where it leaves the hand: up past the right shoulder, as the arm comes over (the same point for the aim's
+// preview and the throw, so it lands where the ring shows); never from inside a wall
+function NADE_from(out) {
+  const h = PL.h,
+    fx = Math.sin(h),
+    fz = Math.cos(h);
+  out.set(PL.x + fx * 0.42 - fz * 0.16, PL.y + 1.68, PL.z + fz * 0.42 + fx * 0.16);
+  if (segBlock(PL.x, PL.y + 1.3, PL.z, out.x, out.y, out.z) < 1) out.set(PL.x, PL.y + 1.3, PL.z);
+  return out;
+}
+function NADE_start() {
+  if (WPN.throwT >= 0) return;
+  if (WPN_ammo('grenade') <= 0) {
+    if (WPN.cool <= 0) {
+      sfx('dry');
+      WPN.cool = 0.5;
+      toast('No grenades left. The gun shop sells them.', 1500);
+    }
+    return;
+  }
+  WPN.throwT = 0;
+  WPN.cool = WPN_DEFS.grenade.rate;
+  WPN.sinceShot = 0;
+  sfx('pin');
+}
+function NADE_release() {
+  if (WPN_ammo('grenade') <= 0) return;
+  const g = NADE_get();
+  if (!g) return;
+  S.ammo.grenade = WPN_ammo('grenade') - 1;
+  WPN.mag.grenade = Math.min(1, S.ammo.grenade);
+  NADE_from(WPN_m);
+  NADE_vel(WPN_v);
+  Object.assign(g, {
+    on: true,
+    x: WPN_m.x,
+    y: WPN_m.y,
+    z: WPN_m.z,
+    vx: WPN_v.x + PL.vx * 0.5,
+    vy: WPN_v.y,
+    vz: WPN_v.z + PL.vz * 0.5,
+    fuse: NADE_FUSE,
+    wet: false,
+    rest: false,
+    touch: false,
+    spin: rand(8, 14),
+  });
+  g.m.position.set(g.x, g.y, g.z);
+  g.m.visible = true;
+  sfx('throw');
+  WPN_hud(true);
+}
+// does the box of vehicle v hold this point? (in its own space; 'top' when it is just above the roof)
+function NADE_inVeh(v, x, y, z) {
+  const s = Math.sin(v.h),
+    c = Math.cos(v.h),
+    ox = x - v.pos.x,
+    oz = z - v.pos.z,
+    lx = ox * c - oz * s,
+    lz = ox * s + oz * c,
+    ly = y - v.pos.y;
+  return Math.abs(lx) < v.def.wid / 2 && Math.abs(lz) < v.def.len / 2 && ly > 0.1 && ly < v.def.hgt * 0.92;
+}
+function NADE_step(g, h) {
+  g.vy -= 9.8 * h;
+  if (g.wet) {
+    // sinking: the water takes the speed out of it
+    const k = Math.exp(-4 * h);
+    g.vx *= k;
+    g.vz *= k;
+    g.vy = Math.max(g.vy * k, -1.2);
+  }
+  let nx = g.x + g.vx * h,
+    ny = g.y + g.vy * h,
+    nz = g.z + g.vz * h,
+    hit = 0;
+  // walls, and kerbs too high to roll over: bounce back off whichever way is blocked
+  const step = (x, z) => groundAt(x, z, ny + 0.3) > ny - NADE_R + 0.1;
+  if (segBlock(g.x, ny, g.z, nx, ny, nz) < 1 || step(nx, nz)) {
+    const bx = segBlock(g.x, ny, g.z, nx, ny, g.z) < 1 || step(nx, g.z),
+      bz = segBlock(g.x, ny, g.z, g.x, ny, nz) < 1 || step(g.x, nz);
+    if (bx || !bz) g.vx *= -0.42;
+    if (bz || !bx) g.vz *= -0.42;
+    hit = Math.hypot(g.vx, g.vz) * 2;
+    nx = g.x;
+    nz = g.z;
+    g.touch = true;
+  }
+  // cars: onto the roof if it came down on one, off the side if it flew into one
+  for (const v of VEHICLES) {
+    if (Math.abs(v.pos.x - nx) > 6 || Math.abs(v.pos.z - nz) > 6) continue;
+    if (!NADE_inVeh(v, nx, ny, nz)) continue;
+    const roof = v.pos.y + v.def.hgt * 0.92;
+    if (g.y >= roof - 0.06) {
+      hit = Math.abs(g.vy);
+      ny = roof + NADE_R;
+      g.vy = g.vy < -1.2 ? -g.vy * 0.3 : 0;
+      g.vx *= 0.6;
+      g.vz *= 0.6;
+    } else {
+      hit = Math.hypot(g.vx, g.vz);
+      g.vx = -g.vx * 0.22 + (v.vel ? v.vel.x : 0); // a door panel soaks up most of it
+      g.vz = -g.vz * 0.22 + (v.vel ? v.vel.z : 0);
+      nx = g.x;
+      nz = g.z;
+    }
+    g.touch = true;
+    break;
+  }
+  // the ground: a bounce, then rolling
+  const gy = groundAt(nx, nz, ny + 0.3);
+  if (!g.wet && gy < WATER_Y && ny < WATER_Y && isWater(nx, nz)) {
+    g.wet = g.touch = true;
+    if (!g.sim) {
+      emit('spray', nx, WATER_Y + 0.05, nz, 0, 2.2, 0, 8);
+      sfx('splash', Math.hypot(nx - PL.x, nz - PL.z));
+    }
+  }
+  if (ny < gy + NADE_R) {
+    ny = gy + NADE_R;
+    g.touch = true;
+    if (g.vy < -1.2) hit = Math.max(hit, -g.vy);
+    g.vy = g.vy < -1.2 ? -g.vy * 0.3 : 0;
+    const f = g.vy > 0 ? 0.5 : Math.exp(-5 * h); // a bounce takes a lot off, rolling on grit a little at a time
+    g.vx *= f;
+    g.vz *= f;
+    g.rest = g.vy === 0 && Math.hypot(g.vx, g.vz) < 0.15;
+  } else g.rest = false;
+  g.x = nx;
+  g.y = ny;
+  g.z = nz;
+  if (hit > 1.5 && !g.wet && !g.sim) sfx('clink', Math.hypot(g.x - PL.x, g.z - PL.z) + 12 / hit);
+}
+function NADE_update(dt) {
+  for (const g of NADES) {
+    if (!g.on) continue;
+    g.fuse -= dt;
+    if (!g.rest) {
+      const steps = Math.min(8, Math.ceil((Math.hypot(g.vx, g.vy, g.vz) * dt) / 0.2) || 1);
+      for (let i = 0; i < steps; i++) NADE_step(g, dt / steps);
+      g.m.rotation.x += g.spin * dt;
+      g.m.rotation.z += g.spin * 0.4 * dt;
+      g.spin *= Math.exp(-dt * (g.y - groundAt(g.x, g.z, g.y + 0.3) < 0.1 ? 3 : 0.2));
+    }
+    g.m.position.set(g.x, g.y, g.z);
+    if (g.fuse <= 0) NADE_boom(g);
+  }
+}
+function NADE_boom(g) {
+  g.on = false;
+  g.m.visible = false;
+  const x = g.x,
+    y = g.y,
+    z = g.z;
+  if (g.wet) {
+    // under water: a dull thump and a column of white water
+    for (let i = 0; i < 4; i++)
+      emit('spray', x + rand(-0.6, 0.6), WATER_Y + 0.05, z + rand(-0.6, 0.6), 0, 7 + i * 2, 0, 10);
+    sfx('thud', Math.hypot(x - PL.x, z - PL.z));
+    CAM.shake = Math.min(1, CAM.shake + Math.max(0, 0.4 - Math.hypot(x - PL.x, z - PL.z) / 60));
+    WPN_alarm(null, x, z);
+    return;
+  }
+  explode(x, y, z, 0.55);
+  let killed = 0,
+    cop = false,
+    hurtSome = false;
+  // people: thrown away from it, killed close in; a wall in between keeps them safe
+  for (const p of PEDS) {
+    const dx = p.x - x,
+      dz = p.z - z,
+      d = Math.hypot(dx, dz, (p.y || 0) + 0.9 - y);
+    if (d > NADE_REACH || segBlock(x, y + 0.3, z, p.x, (p.y || 0) + 1, p.z) < 1) continue;
+    const f = 1 - d / NADE_REACH,
+      ux = d > 0.01 ? dx / Math.hypot(dx, dz) || 0 : 1,
+      uz = d > 0.01 ? dz / Math.hypot(dx, dz) || 0 : 0;
+    const was = p.dead;
+    p.hp = (p.hp === undefined ? 100 : p.hp) - (200 * f * f + 20);
+    if (p.state === 'knocked') p.state = 'walk'; // already down: thrown again
+    knockPed(p, ux * (4 + 11 * f), uz * (4 + 11 * f), 3 + 8 * f);
+    p.vy = 2 + 5 * f;
+    if (p.hp <= 0 || was) {
+      p.dead = true;
+      p.down = 1e9;
+      if (!was) {
+        killed++;
+        if (p.cop) cop = true;
+      }
+    } else hurtSome = true;
+  }
+  // vehicles: a close one goes up, the rest are holed and shoved
+  for (const v of VEHICLES) {
+    if (v.dead) continue;
+    const dx = v.pos.x - x,
+      dz = v.pos.z - z,
+      d = Math.hypot(dx, dz, v.pos.y + 0.6 - y);
+    if (d > NADE_REACH + 1) continue;
+    const f = 1 - d / (NADE_REACH + 1),
+      dmg = 160 * f * f;
+    if (d < 2.6 && segBlock(x, y + 0.3, z, v.pos.x, v.pos.y + 0.8, v.pos.z) >= 1) blowUp(v);
+    else v.damage(dmg);
+    if (v.vel && v.kind !== 'plane') {
+      const l = Math.hypot(dx, dz) || 1;
+      v.vel.x += (dx / l) * 5 * f;
+      v.vel.z += (dz / l) * 5 * f;
+      if (v.vy !== undefined && f > 0.5) v.vy = Math.max(v.vy || 0, 3 * f);
+    }
+    hurtSome = true;
+  }
+  // you
+  const me = playerXYZ(),
+    dx = me.x - x,
+    dz = me.z - z,
+    d = Math.hypot(dx, dz, me.y + 0.9 - y);
+  if (
+    PL.state === 'foot' &&
+    !PL.indoor &&
+    d < NADE_REACH * 0.85 &&
+    segBlock(x, y + 0.3, z, me.x, me.y + 1, me.z) >= 1
+  ) {
+    const f = 1 - d / (NADE_REACH * 0.85),
+      l = Math.hypot(dx, dz) || 1;
+    hurt(Math.round(130 * f * f + 8), 'Caught in a grenade blast');
+    if (f > 0.25 && PL.state === 'foot')
+      PLR_knock((dx / l) * 9 * f, (dz / l) * 9 * f, 2 + 4 * f, 1 + f, rand(-6, 6));
+  }
+  // everyone for blocks around runs; the police take it seriously
+  WPN_alarm(null, x, z);
+  if (cop) WPN_crime(4, 'Killed an officer');
+  else if (killed) WPN_crime(3, 'Explosion: people killed');
+  else if (hurtSome || policeNear(x, z, 90)) WPN_crime(2, 'Explosion');
+  else WPN_crime(1, 'Explosion');
+}
+// aiming a grenade: the arc it will fly, dotted, and a ring where it comes down
+const NADE_ARC_N = 48;
+// round dots: a soft-edged disc drawn once
+const NADE_DOT = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const x = c.getContext('2d'),
+    g = x.createRadialGradient(16, 16, 0, 16, 16, 15);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.6, 'rgba(255,255,255,0.95)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g;
+  x.beginPath();
+  x.arc(16, 16, 15, 0, Math.PI * 2);
+  x.fill();
+  return new THREE.CanvasTexture(c);
+})();
+const NADE_ARC = new THREE.Points(
+  new THREE.BufferGeometry().setAttribute(
+    'position',
+    new THREE.BufferAttribute(new Float32Array(NADE_ARC_N * 3), 3),
+  ),
+  new THREE.PointsMaterial({
+    color: 0xffc94d,
+    map: NADE_DOT,
+    size: 0.24,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+    fog: false,
+  }),
+);
+NADE_ARC.frustumCulled = false;
+NADE_ARC.visible = false;
+NADE_ARC.renderOrder = 6;
+scene.add(NADE_ARC);
+const NADE_LAND = new THREE.Mesh(
+  new THREE.RingGeometry(0.62, 0.8, 32).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.8, depthWrite: false }),
+);
+NADE_LAND.visible = false;
+NADE_LAND.renderOrder = 6;
+scene.add(NADE_LAND);
+const NADE_SIM = { sim: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, wet: false, rest: false, touch: false };
+function NADE_arc(show) {
+  NADE_ARC.visible = NADE_LAND.visible = !!show;
+  if (!show) return;
+  NADE_from(WPN_m);
+  NADE_vel(WPN_v);
+  const G = NADE_SIM,
+    a = NADE_ARC.geometry.attributes.position;
+  Object.assign(G, {
+    x: WPN_m.x,
+    y: WPN_m.y,
+    z: WPN_m.z,
+    vx: WPN_v.x,
+    vy: WPN_v.y,
+    vz: WPN_v.z,
+    wet: false,
+    rest: false,
+    touch: false,
+  });
+  // the flight until it first lands, a dot every 0.06 s (about a metre apart)
+  for (let i = 0; i < NADE_ARC_N; i++) {
+    if (i) for (let k = 0; k < 2 && !G.touch; k++) NADE_step(G, 0.03);
+    a.setXYZ(i, G.x, G.y + 0.02, G.z);
+  }
+  a.needsUpdate = true;
+  NADE_LAND.position.set(G.x, G.y - NADE_R + 0.04, G.z);
+  NADE_LAND.visible = G.touch;
+}
+
 /* ---- the tracer: a bright streak from the barrel that fades in a blink ---- */
 const WPN_TR = [];
 const WPN_TR_MAT = new THREE.MeshBasicMaterial({
@@ -830,6 +1211,35 @@ function WPN_pose(P) {
   if (t) I.D.set(t.x - PL.x, t.y + 1.22 - (PL.y + 1.4), t.z - PL.z).normalize();
   else camera.getWorldDirection(I.D);
   I.D.applyQuaternion(I.q2);
+  if (d.thrown) {
+    // a grenade: in the hand by the hip; aimed, cocked back past the shoulder with the free arm pointing the
+    // way; thrown, the hand comes over the top and forward, lets go and follows through down
+    I.Gl.set(sx + 0.04, sy - 0.5, 0.12);
+    I.G.set(sx - 0.07, sy + 0.13, -0.17);
+    const u = WPN.throwT;
+    let w = r,
+      free = r;
+    if (u >= 0 && u < NADE_REL) {
+      I.t.set(sx + 0.03, sy + 0.2, 0).addScaledVector(I.D, 0.5);
+      I.G.lerp(I.t, (u / NADE_REL) ** 2);
+      w = 1;
+    } else if (u >= NADE_REL) {
+      const e = clamp((u - NADE_REL) / 0.42, 0, 1);
+      I.G.set(sx + 0.14, sy - 0.14, 0.08).addScaledVector(I.D, 0.42);
+      w = 1 - e * e;
+      free = r * (1 - e);
+    }
+    I.G.lerp(I.Gl, 1 - w);
+    m.position.copy(I.G);
+    m.rotation.set(0, 0, 0);
+    I.pole.set(-1, -0.45, -0.3);
+    WPN_reach(P.armR, I.G, I.pole, 1);
+    I.L.set(-sx, sy, 0.02).addScaledVector(I.D, 0.5);
+    I.pole.set(0.8, -1, 0);
+    WPN_reach(P.armL, I.L, I.pole, free * 0.9);
+    P.head.rotation.x = r > 0.01 ? clamp(-Math.asin(clamp(I.D.y, -1, 1)), -1, 1) * 0.4 * r : 0;
+    return;
+  }
   // lowered and raised: where the grip is and which way the barrel points
   if (long) {
     I.Dl.set(0.3, -0.72, 0.62).normalize();
@@ -879,7 +1289,11 @@ function WPN_hud(force) {
   WPN_hudKey = key;
   el.hidden = !owned;
   if (!owned) return;
+  const fb = document.querySelector('#touch .tb.fire span');
+  if (fb) fb.textContent = id && WPN_DEFS[id].thrown ? 'THROW' : 'FIRE';
   if (!id) el.innerHTML = `${UI_icon('fist')}<span class="nm">Hands</span>`;
+  else if (WPN_DEFS[id].thrown)
+    el.innerHTML = `${UI_icon(id)}<span class="am"><b>×${WPN_ammo(id)}</b></span>`;
   else {
     const left = WPN_ammo(id) - WPN.mag[id];
     el.innerHTML = `${UI_icon(id)}<span class="am"><b>${WPN.reloadT > 0 ? '··' : WPN.mag[id]}</b><small>${Math.max(0, left)}</small></span>`;
@@ -894,7 +1308,8 @@ function WPN_crosshair(dt) {
   if (!el) return;
   WPN.hitT = Math.max(0, WPN.hitT - dt);
   const t = WPN.target,
-    show = WPN.cur && WPN.raise > 0.5 && STATE === 'play';
+    show =
+      WPN.cur && WPN.raise > 0.5 && STATE === 'play' && (!WPN_DEFS[WPN.cur].thrown || (t && WPN_valid(t)));
   if (!show) {
     if (!el.hidden) el.hidden = true;
     return;
@@ -918,6 +1333,7 @@ function WPN_crosshair(dt) {
 function updateWeapons(dt) {
   WPN_tracers(dt);
   WPN_crosshair(dt);
+  NADE_update(dt);
   WPN.cool -= dt;
   WPN.sinceShot += dt;
   WPN.kick = Math.max(0, WPN.kick - dt * 9);
@@ -931,9 +1347,20 @@ function updateWeapons(dt) {
   // the gun shows in your hand on foot, stays out of sight in vehicles, water and shops
   const show = WPN.cur && PL.state === 'foot' && !PL.indoor && !PL.swim && STATE === 'play';
   const m = WPN_hold(WPN.cur);
+  // a grenade: out of the hand once thrown, the next one taken from the belt after
+  const thrown = !!WPN.cur && !!WPN_DEFS[WPN.cur].thrown;
+  if (WPN.throwT >= 0) {
+    const was = WPN.throwT;
+    WPN.throwT += dt;
+    if (was < NADE_REL && WPN.throwT >= NADE_REL) NADE_release();
+    if (WPN.throwT > 0.62 || !show) WPN.throwT = -1;
+  }
   if (m) {
     if (m.parent !== PL.P.spine) PL.P.spine.add(m);
-    m.visible = !!show;
+    m.visible =
+      !!show &&
+      (!thrown ||
+        (WPN_ammo(WPN.cur) > 0 && !(WPN.throwT >= NADE_REL) && !(WPN.throwT < 0 && WPN.cool > 0.45)));
   }
   // a controller: the left trigger aims, the right fires; the bumpers switch weapons on foot
   let padAim = false,
@@ -954,6 +1381,7 @@ function updateWeapons(dt) {
     WPN.target = null;
     WPN.reloadT = 0;
     $('touch').classList.toggle('armed', false);
+    NADE_arc(false);
     return;
   }
   $('touch').classList.toggle('armed', true);
@@ -992,6 +1420,8 @@ function updateWeapons(dt) {
       6000,
     );
   }
+  // aiming a grenade shows where it will go (not while one is on its way out of the hand)
+  NADE_arc(thrown && aim && WPN.raise > 0.6 && WPN.throwT < 0 && WPN_ammo(WPN.cur) > 0);
   WPN_hud(false);
 }
 // the weapon on the HUD: a tap steps to the next, press and hold for the wheel

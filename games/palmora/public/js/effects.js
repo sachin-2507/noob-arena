@@ -565,7 +565,7 @@ function FX_updateMarks(dt) {
     const f = FX_ringT / 0.55;
     if (f >= 1) FX_RING.visible = false;
     else {
-      const s = 1 + (1 - (1 - f) * (1 - f)) * 15;
+      const s = 1 + (1 - (1 - f) * (1 - f)) * 15 * FX_ringK;
       FX_RING.scale.set(s, s, s);
       FX_RING.material.opacity = 0.35 * (1 - f) * (1 - f);
     }
@@ -589,35 +589,41 @@ const FX_RING = new THREE.Mesh(
 FX_RING.visible = false;
 FX_RING.renderOrder = 5;
 scene.add(FX_RING);
-let FX_ringT = 0;
+let FX_ringT = 0,
+  FX_ringK = 1;
 let boomT = 0;
-function explode(x, y, z) {
+// k: the size, 1 for a car going up; a grenade is about half of that, mostly flash, dust and grit
+function explode(x, y, z, k = 1) {
   const gy = groundAt(x, z, y + 1);
   const g = Math.abs(gy - y) < 3 ? gy : y;
+  const n = (c) => Math.max(2, Math.round(c * k)),
+    sq = Math.sqrt(k);
   // smoke first so the fire (drawn later in the same batch) glows on top of it
-  FX_burst('black', x, y + 2, z, 3.5, MOBILE ? 14 : 22, true, undefined, 0.6);
-  FX_burst('smoke', x, y + 1, z, 2, 6, true, undefined, 1.2);
-  FX_spawn(FX_KIND.flash, x, y + 1.5, z, 0, 0, 0);
-  FX_burst('fireball', x, y + 1.3, z, 7, MOBILE ? 14 : 22, true);
-  FX_burst('fire', x, y + 1, z, 5, 14, true);
-  FX_burst('spark', x, y + 1, z, 16, MOBILE ? 24 : 40, true, g + 0.05);
-  FX_burst('chunk', x, y + 1, z, 11, MOBILE ? 8 : 14, true, g + 0.1);
+  FX_burst('black', x, y + 2 * k, z, 3.5 * sq, n(MOBILE ? 14 : 22), true, undefined, 0.6);
+  FX_burst('smoke', x, y + k, z, 2, n(6), true, undefined, 1.2);
+  FX_spawn(FX_KIND.flash, x, y + 1.5 * k, z, 0, 0, 0).s *= k;
+  FX_burst('fireball', x, y + 1.3 * k, z, 7 * sq, n(MOBILE ? 14 : 22), true);
+  FX_burst('fire', x, y + k, z, 5 * sq, n(14), true);
+  FX_burst('spark', x, y + k, z, 16, n(MOBILE ? 24 : 40), true, g + 0.05);
+  FX_burst('chunk', x, y + k, z, 11 * sq, n(MOBILE ? 8 : 14), true, g + 0.1);
   // a ring of dust rolling out along the ground
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * 6.283;
-    FX_spawn(FX_KIND.dust, x, g + 0.4, z, Math.cos(a) * 9, 0.4, Math.sin(a) * 9).s = 1.6;
+    FX_spawn(FX_KIND.dust, x, g + 0.4, z, Math.cos(a) * 9 * sq, 0.4, Math.sin(a) * 9 * sq).s = 1.6 * sq;
   }
   FX_RING.position.set(x, g + 0.15, z);
   FX_RING.scale.set(1, 1, 1);
   FX_RING.visible = true;
   FX_ringT = 0;
-  FX_scorch(x, g, z, 3.4);
-  BOOM_LIGHT.position.set(x, y + 3, z);
-  BOOM_LIGHT.intensity = 10;
+  FX_ringK = k;
+  FX_scorch(x, g, z, 3.4 * sq);
+  BOOM_LIGHT.position.set(x, y + 3 * k, z);
+  BOOM_LIGHT.intensity = 10 * sq;
   boomT = 0.8;
   const dist = Math.hypot(x - camera.position.x, z - camera.position.z);
-  if (typeof sfx === 'function') sfx('boom', dist);
-  if (typeof CAM === 'object' && CAM) CAM.shake = Math.min(1, (CAM.shake || 0) + Math.max(0, 1 - dist / 80));
+  if (typeof sfx === 'function') sfx('boom', dist / sq);
+  if (typeof CAM === 'object' && CAM)
+    CAM.shake = Math.min(1, (CAM.shake || 0) + Math.max(0, 1 - dist / (80 * sq)));
 }
 function updateBoom(dt) {
   if (boomT > 0) {

@@ -3743,7 +3743,11 @@ function shopItems(t, tabKey) {
       name: WPN_DEFS[id].name,
       price: WPN_DEFS[id].price,
       gun: true,
-      sub: WPN_DEFS[id].blurb + ' · comes with ' + WPN_DEFS[id].mag * 3 + ' rounds',
+      sub:
+        WPN_DEFS[id].blurb +
+        (WPN_DEFS[id].thrown
+          ? ` · a box of ${WPN_DEFS[id].give}`
+          : ` · comes with ${WPN_DEFS[id].mag * 3} rounds`),
     }));
   if (tabKey === 'ammo')
     return WPN_owned().map((id) => ({
@@ -3989,12 +3993,18 @@ function buySel() {
     }
     spend(total);
     if (it.gun) {
-      WPN_give(id, d.mag * 3);
+      const n = d.give || d.mag * 3;
+      WPN_give(id, n);
       WPN_select(id, true);
-      toast(`${d.name} bought, with ${d.mag * 3} rounds. It is in your hand when you step outside.`, 3500);
+      toast(
+        d.thrown
+          ? `${n} grenades bought. Aim to see where one will land, then throw.`
+          : `${d.name} bought, with ${n} rounds. It is in your hand when you step outside.`,
+        3500,
+      );
     } else {
       WPN_addAmmo(id, d.box);
-      toast(`+${d.box} rounds (${WPN_ammo(id)} carried).`);
+      toast(`+${d.box} ${d.thrown ? 'grenades' : 'rounds'} (${WPN_ammo(id)} carried).`);
     }
     sfx('cash');
     PLC_say('guns', 'buy');

@@ -873,7 +873,8 @@ button.sw:active {
   box-shadow: 0 0 0 4px rgba(255, 190, 110, 0.35);
 }
 #UI_wheel .ws.locked {
-  opacity: 0.4;
+  opacity: 0.55;
+  background: rgba(12, 20, 30, 0.5);
 }
 #UI_wheel .wmid {
   position: absolute;

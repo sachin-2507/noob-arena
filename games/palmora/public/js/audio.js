@@ -428,6 +428,19 @@ function sfx(name, dist) {
       burst('bandpass', 1800, 0.05, 0.3, t + 0.38, 0, 2);
       burst('bandpass', 1250, 0.06, 0.32, t + 0.52, 0, 2);
       break;
+    case 'pin':
+      // the pin pulled, the ring's chink
+      tone('triangle', 3100, 2400, 0.06, 0.08);
+      burst('highpass', 4200, 0.03, 0.14, t + 0.02);
+      break;
+    case 'throw':
+      burst('bandpass', 700, 0.22, 0.16, 0, 0, 1.4, 1500); // the arm's swing
+      tone('triangle', 2600, 1800, 0.18, 0.05, t + 0.03); // the lever springing off
+      break;
+    case 'clink':
+      tone('triangle', rand(1700, 2300), rand(900, 1200), 0.09, 0.14 * fall);
+      burst('bandpass', rand(2500, 3400), 0.04, 0.16 * fall, 0, 0, 2);
+      break;
     case 'dry':
       tone('square', 1900, 0, 0.018, 0.05);
       burst('highpass', 3500, 0.02, 0.12);

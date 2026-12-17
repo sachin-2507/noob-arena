@@ -306,6 +306,13 @@ export function createWorld(container, runnerStyle, boardStyle) {
 
   for (let i = 0; i < 4; i++) {
     const seg = new THREE.Group();
+    // a static part of the segment at (x, y, z); mergeStatic folds each material's parts into one mesh
+    const put = (geo, mat, x, y, z) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      seg.add(m);
+      return m;
+    };
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(10.5, SEG_LEN), floorMat);
     ground.rotation.x = -Math.PI * 0.5;
@@ -314,10 +321,7 @@ export function createWorld(container, runnerStyle, boardStyle) {
 
     // Concrete platform curbs flush against the 10.5m ballast bed
     for (const sx of [-7.35, 7.35]) {
-      const walk = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.56, SEG_LEN), concreteMat);
-      walk.position.set(sx, 0.26, 0);
-      walk.receiveShadow = true;
-      seg.add(walk);
+      put(new THREE.BoxGeometry(4.2, 0.56, SEG_LEN), concreteMat, sx, 0.26, 0).receiveShadow = true;
     }
 
     // Overhead neon ceiling (revealed smoothly in Gravity Mode)
@@ -344,39 +348,23 @@ export function createWorld(container, runnerStyle, boardStyle) {
     for (const az of [-15, 15]) {
       for (const side of [-1, 1]) {
         // an I-beam mast: two flanges and the web between them
-        for (const fz of [-0.15, 0.15]) {
-          const fl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 11, 0.04), steelArchM);
-          fl.position.set(side * 5.45, 5.5, az + fz);
-          fl.castShadow = true;
-          seg.add(fl);
-        }
-        const web = new THREE.Mesh(new THREE.BoxGeometry(0.04, 11, 0.28), steelArchM);
-        web.position.set(side * 5.45, 5.5, az);
-        seg.add(web);
+        for (const fz of [-0.15, 0.15])
+          put(new THREE.BoxGeometry(0.34, 11, 0.04), steelArchM, side * 5.45, 5.5, az + fz).castShadow = true;
+        put(new THREE.BoxGeometry(0.04, 11, 0.28), steelArchM, side * 5.45, 5.5, az);
       }
       // the lattice beam: a top and a bottom chord with diagonals zig-zagging between them, its underside
       // (10.5 m) just over a jetpack runner's head
-      for (const cy of [10.98, 10.55]) {
-        const chord = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.1, 0.22), steelArchM);
-        chord.position.set(0, cy, az);
-        seg.add(chord);
-      }
+      for (const cy of [10.98, 10.55]) put(new THREE.BoxGeometry(11.2, 0.1, 0.22), steelArchM, 0, cy, az);
       const nD = 12,
         dx = 10.6 / nD,
         dl = Math.hypot(dx, 0.43),
         da = Math.atan2(0.43, dx);
-      for (let k = 0; k < nD; k++) {
-        const d = new THREE.Mesh(new THREE.BoxGeometry(dl, 0.05, 0.05), steelArchM);
-        d.rotation.z = k % 2 ? da : -da;
-        d.position.set(-5.3 + dx * (k + 0.5), 10.765, az);
-        seg.add(d);
-      }
+      for (let k = 0; k < nD; k++)
+        put(new THREE.BoxGeometry(dl, 0.05, 0.05), steelArchM, -5.3 + dx * (k + 0.5), 10.765, az).rotation.z =
+          k % 2 ? da : -da;
       // insulators dropping from the beam to each lane's messenger wire
-      for (const lx of LANES) {
-        const hanger = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 6), steelArchM);
-        hanger.position.set(lx, MW_TOP + 0.25, az);
-        seg.add(hanger);
-      }
+      for (const lx of LANES)
+        put(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 6), steelArchM, lx, MW_TOP + 0.25, az);
     }
     for (const lx of LANES) {
       const pts = [];
@@ -385,16 +373,11 @@ export function createWorld(container, runnerStyle, boardStyle) {
         new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.022, 3),
         cableM,
       );
-      const cw = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 60, 4), cableM);
-      cw.rotation.x = Math.PI * 0.5;
-      cw.position.set(lx, CW_Y, 0);
-      seg.add(mw, cw);
+      seg.add(mw);
+      put(new THREE.CylinderGeometry(0.02, 0.02, 60, 4), cableM, lx, CW_Y, 0).rotation.x = Math.PI * 0.5;
       for (let z = -27.5; z < 30; z += 5) {
-        const top = mwY(z),
-          h = top - CW_Y;
-        const dr = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, h, 3), cableM);
-        dr.position.set(lx, CW_Y + h / 2, z);
-        seg.add(dr);
+        const h = mwY(z) - CW_Y;
+        put(new THREE.CylinderGeometry(0.008, 0.008, h, 3), cableM, lx, CW_Y + h / 2, z);
       }
     }
 
@@ -404,50 +387,53 @@ export function createWorld(container, runnerStyle, boardStyle) {
         const h = 11 + ((i * 7 + b * 11 + (side > 0 ? 3 : 0)) % 15);
         const bz = -20 + b * 20;
         const bx = side * 13.8;
-        const box = new THREE.Mesh(new THREE.BoxGeometry(7, h, 17.6), bldgMat);
-        box.position.set(bx, h * 0.5, bz);
-        box.castShadow = true;
-        box.receiveShadow = true;
-        seg.add(box);
+        const box = put(new THREE.BoxGeometry(7, h, 17.6), bldgMat, bx, h * 0.5, bz);
+        box.castShadow = box.receiveShadow = true;
 
         // Rooftop parapet trim + water tower / HVAC unit
-        const parapet = new THREE.Mesh(new THREE.BoxGeometry(7.3, 0.45, 17.9), fireEscapeM);
-        parapet.position.set(bx, h + 0.18, bz);
-        seg.add(parapet);
+        put(new THREE.BoxGeometry(7.3, 0.45, 17.9), fireEscapeM, bx, h + 0.18, bz);
+        if (bRng() < 0.6)
+          put(new THREE.CylinderGeometry(1.1, 1.1, 2.2, 10), fireEscapeM, bx - side * 1.4, h + 1.4, bz);
+        else put(new THREE.BoxGeometry(2.4, 1.1, 3.2), steelArchM, bx - side * 1.2, h + 0.7, bz + 2);
 
-        if (bRng() < 0.6) {
-          const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.2, 10), fireEscapeM);
-          tank.position.set(bx - side * 1.4, h + 1.4, bz);
-          seg.add(tank);
-        } else {
-          const hvac = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.1, 3.2), steelArchM);
-          hvac.position.set(bx - side * 1.2, h + 0.7, bz + 2);
-          seg.add(hvac);
-        }
-
-        // Protruding iron fire-escape balconies on select buildings
+        // Iron fire escapes on select buildings, as on real city walls (they were black slabs): at each landing
+        // a slatted platform with a railing (top and mid rails, balusters, end rails back to the wall), and a
+        // stair climbing from one landing to the next along the wall
         if ((i + b) % 2 === 0) {
-          for (const fy of [4.2, 7.6]) {
-            if (fy < h - 1.5) {
-              const balc = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.16, 4.2), fireEscapeM);
-              balc.position.set(bx - side * 3.85, fy, bz);
-              seg.add(balc);
-            }
+          const fx = bx - side * 3.85, // the landings' centre line, out from the wall
+            ox = -side * 0.45, // their outer edge, from that line
+            fe = (w, hh, d, x, y, z) => put(new THREE.BoxGeometry(w, hh, d), fireEscapeM, x, y, z);
+          const levels = [4.2, 7.6].filter((fy) => fy < h - 1.5);
+          for (const fy of levels) {
+            for (let k = 0; k < 7; k++) fe(0.95, 0.05, 0.5, fx, fy, bz - 1.8 + k * 0.6); // slats
+            for (const z of [-2.05, 2.05]) fe(0.95, 0.12, 0.06, fx, fy - 0.04, bz + z); // end frames
+            fe(0.06, 0.12, 4.2, fx + ox, fy - 0.04, bz); // the outer frame
+            for (const ry of [0.95, 0.5]) fe(0.05, 0.05, 4.2, fx + ox, fy + ry, bz); // top and mid rails
+            for (let k = 0; k <= 12; k++) fe(0.035, 0.95, 0.035, fx + ox, fy + 0.475, bz - 2.1 + k * 0.35); // balusters
+            for (const z of [-2.1, 2.1]) fe(0.95, 0.05, 0.05, fx, fy + 0.95, bz + z); // end rails to the wall
+          }
+          // the stair between landings: two stringers rising along the wall with treads between them
+          for (let l = 0; l + 1 < levels.length; l++) {
+            const y0 = levels[l],
+              y1 = levels[l + 1],
+              run = 3.0,
+              rise = y1 - y0,
+              len = Math.hypot(run, rise),
+              ang = Math.atan2(rise, run);
+            for (const dx of [-0.15, 0.15])
+              fe(0.04, 0.16, len, fx + side * 0.05 + dx, (y0 + y1) / 2, bz).rotation.x = ang;
+            const n = 10;
+            for (let k = 1; k < n; k++)
+              fe(0.36, 0.03, 0.24, fx + side * 0.05, y0 + (rise * k) / n, bz + run / 2 - (run * k) / n);
           }
         }
       }
 
       // Trackside streetlight poles
       for (const pz of [-22, 8]) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 5.4, 8), poleM);
-        pole.position.set(side * 6.0, 2.7, pz);
-        seg.add(pole);
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.1, 0.12), poleM);
-        arm.position.set(side * 5.6, 5.35, pz);
-        seg.add(arm);
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.12, 0.24), lampM);
-        lamp.position.set(side * 5.35, 5.28, pz);
-        seg.add(lamp);
+        put(new THREE.CylinderGeometry(0.09, 0.12, 5.4, 8), poleM, side * 6.0, 2.7, pz);
+        put(new THREE.BoxGeometry(0.9, 0.1, 0.12), poleM, side * 5.6, 5.35, pz);
+        put(new THREE.BoxGeometry(0.65, 0.12, 0.24), lampM, side * 5.35, 5.28, pz);
       }
     }
 

@@ -370,7 +370,10 @@ function addCircle(x, z, r) {
 function addBox(x, z, w, d) {
   colliders.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
 }
-// fountain in the middle: a stone basin, a tiered column and arcing water jets
+// fountain in the middle, as real tiered plaza fountains are (the basin was a ring on a drum and the water just
+// eight arcs): a moulded stone basin (a plinth, the wall and a rounded coping lip over it), the tiered column,
+// water standing in both bowls and spilling over their lips as thin sheets streaked with flow, foam where the
+// sheets land, and the arcing jets into the basin
 const gfxWaterMat = new THREE.MeshStandardMaterial({
   color: '#3a8fc0',
   roughness: 0.05,
@@ -388,22 +391,85 @@ const gfxJetMat = new THREE.MeshStandardMaterial({
   depthWrite: false,
 });
 const gfxJets = [];
+// a falling sheet of water: broken vertical streaks, scrolled downwards to flow
+const gfxSheetTex = canvasTex(
+  64,
+  128,
+  (g, w, h) => {
+    for (let i = 0; i < 46; i++) {
+      const x = Math.random() * w,
+        wd = 1 + Math.random() * 2.5;
+      let y = -Math.random() * h;
+      while (y < h) {
+        const len = 10 + Math.random() * 50;
+        g.fillStyle = `rgba(255,255,255,${0.18 + Math.random() * 0.5})`;
+        g.fillRect(x, y, wd, len);
+        y += len + Math.random() * 14;
+      }
+    }
+  },
+  [6, 1],
+);
+const gfxSheetMat = new THREE.MeshStandardMaterial({
+  color: '#e8f8ff',
+  emissive: '#9fdcff',
+  emissiveIntensity: 0.2,
+  map: gfxSheetTex,
+  roughness: 0.1,
+  transparent: true,
+  opacity: 0.85,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+});
+const gfxFoamMat = new THREE.MeshBasicMaterial({
+  map: canvasTex(
+    128,
+    32,
+    (g, w, h) => {
+      for (let i = 0; i < 500; i++) {
+        g.fillStyle = `rgba(255,255,255,${Math.random() * 0.6})`;
+        g.beginPath();
+        g.arc(Math.random() * w, Math.random() * h, 0.5 + Math.random() * 2, 0, 7);
+        g.fill();
+      }
+    },
+    [8, 1],
+  ),
+  transparent: true,
+  opacity: 0.7,
+  depthWrite: false,
+});
+let gfxFoam = null;
 {
-  const stone = pbr('#cfc6b8', { rough: 0.75 }),
-    stoneD = pbr('#a99d8c', { rough: 0.8 });
+  const stone = pbr('#978c7b', { rough: 0.8 }); // weathered limestone (paler blew out to white in this sun)
   const f = group(scene);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(4.0, 0.35, 10, 48), stone);
-  rim.rotation.x = Math.PI / 2;
-  rim.position.y = 0.85;
-  rim.castShadow = rim.receiveShadow = true;
-  f.add(rim);
-  part(CYL, stoneD, 4.0, 0.8, 4.0, 0, 0.4, 0, f);
-  const water = new THREE.Mesh(new THREE.CircleGeometry(3.85, 40), gfxWaterMat);
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = 0.72;
-  f.add(water);
+  const V2 = (pts) => pts.map(([r, y]) => new THREE.Vector2(r, y));
+  // the basin, turned in one: up the plinth and the wall, over the rounded coping, down inside to the floor
+  const basin = new THREE.Mesh(
+    new THREE.LatheGeometry(
+      V2([
+        [4.36, 0],
+        [4.36, 0.15],
+        [4.2, 0.2],
+        [4.2, 0.74],
+        [4.3, 0.78],
+        [4.38, 0.84],
+        [4.37, 0.93],
+        [4.28, 0.99],
+        [4.08, 1.0],
+        [3.8, 0.96],
+        [3.8, 0.6],
+        [0, 0.6],
+      ]),
+      48,
+    ),
+    stone,
+  );
+  basin.castShadow = basin.receiveShadow = true;
+  f.add(basin);
+  const WY = 0.88; // the basin's water
   const lathe = new THREE.LatheGeometry(
-    [
+    V2([
       [0.9, 0],
       [0.5, 0.3],
       [0.35, 1.4],
@@ -413,29 +479,60 @@ const gfxJets = [];
       [0.25, 2.6],
       [0.8, 2.75],
       [0.15, 2.9],
-    ].map(([r, y]) => new THREE.Vector2(r, y)),
+    ]),
     24,
   );
   const col = new THREE.Mesh(lathe, stone);
   col.position.y = 0.7;
   col.castShadow = col.receiveShadow = true;
   f.add(col);
-  // arcing jets from the upper bowl into the basin
+  const flat = (g, y) => g.rotateX(-Math.PI / 2).translate(0, y, 0);
+  // water standing in the basin and in both bowls
+  f.add(
+    new THREE.Mesh(
+      mergeBufferGeos([
+        flat(new THREE.CircleGeometry(3.8, 48), WY),
+        flat(new THREE.CircleGeometry(1.52, 32), 2.52),
+        flat(new THREE.CircleGeometry(0.74, 24), 3.48),
+      ]),
+      gfxWaterMat,
+    ),
+  );
+  // the sheets spilling over each bowl's lip, flaring a little as they fall
+  const sheets = new THREE.Mesh(
+    mergeBufferGeos([
+      new THREE.CylinderGeometry(1.63, 1.74, 2.45 - WY, 40, 1, true).translate(0, (2.45 + WY) / 2, 0),
+      new THREE.CylinderGeometry(0.82, 0.9, 3.45 - 2.52, 28, 1, true).translate(0, (3.45 + 2.52) / 2, 0),
+    ]),
+    gfxSheetMat,
+  );
+  sheets.userData.dynamic = true;
+  f.add(sheets);
+  // foam where they land
+  gfxFoam = new THREE.Mesh(
+    mergeBufferGeos([
+      flat(new THREE.RingGeometry(1.6, 2.15, 40), WY + 0.01),
+      flat(new THREE.RingGeometry(0.8, 1.1, 28), 2.53),
+    ]),
+    gfxFoamMat,
+  );
+  gfxFoam.userData.dynamic = true;
+  f.add(gfxFoam);
+  // arcing jets from the upper bowl into the basin, one mesh (they were eight)
+  const arcs = [];
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     const pts = [];
     for (let t = 0; t <= 1.001; t += 0.1) {
       const r = 1.5 + t * 1.9;
-      pts.push(new V3(Math.cos(a) * r, 2.45 + Math.sin(t * Math.PI) * 0.7 - t * 1.75, Math.sin(a) * r));
+      pts.push(new V3(Math.cos(a) * r, 2.45 + Math.sin(t * Math.PI) * 0.7 - t * 1.6, Math.sin(a) * r));
     }
-    const jet = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.06, 5),
-      gfxJetMat,
-    );
-    f.add(jet);
-    jet.userData.dynamic = true;
-    gfxJets.push(jet);
+    arcs.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.06, 5));
   }
+  const jets = new THREE.Mesh(mergeBufferGeos(arcs), gfxJetMat);
+  jets.userData.dynamic = true;
+  f.add(jets);
+  gfxJets.push(jets);
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 1.1, 6), gfxJetMat);
   top.position.y = 4.1;
   f.add(top);
@@ -448,9 +545,12 @@ function updateWorld(dt, t) {
   gfxJetMat.opacity = 0.5 + Math.sin(t * 9) * 0.08;
   gfxJetMat.emissiveIntensity = 0.2 + Math.sin(t * 13) * 0.08;
   gfxJets[gfxJets.length - 1].scale.y = 1 + Math.sin(t * 7) * 0.12;
+  gfxSheetTex.offset.y = (t * 0.9) % 1; // the sheets flow down
+  gfxFoam.rotation.y = t * 0.25;
+  gfxFoamMat.opacity = 0.6 + Math.sin(t * 5) * 0.1;
   if (Math.random() < dt * (LOWFX ? 10 : 25)) {
     const a = rand(0, Math.PI * 2);
-    emit(sparkPool, new V3(Math.cos(a) * 3.4, 0.9, Math.sin(a) * 3.4), {
+    emit(sparkPool, new V3(Math.cos(a) * 3.4, 0.95, Math.sin(a) * 3.4), {
       vx: Math.cos(a) * 0.5,
       vy: rand(1.5, 3),
       vz: Math.sin(a) * 0.5,

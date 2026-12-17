@@ -1872,6 +1872,9 @@ function missionActions(list, dt, t) {
   // taxi job
   if (PL.veh && PL.veh.def.taxi)
     list.push({ label: TAXI.on ? 'Stop taxi job' : 'Start taxi job', run: toggleTaxi, pri: 4 });
+  // paramedic job
+  if (PL.veh && PL.veh.def.medic && !PL.veh.dead)
+    list.push({ label: PARA.on ? 'Stop paramedic job' : 'Start paramedic job', run: togglePara, pri: 4 });
 }
 
 /* ---------------- taxi job ---------------- */
@@ -2059,6 +2062,191 @@ function updateTaxi(dt, t) {
       MS_taxiAlight(v, TAXI.dest);
       MS_timer(null);
       newFare();
+    }
+  }
+}
+
+/* ---------------- paramedic job ----------------
+   In an ambulance, with the siren going: someone hurt somewhere in town lies on the pavement. Get to them
+   before the clock runs out and stop beside them; they pull themselves up and climb in at the back. Then race
+   them to Palmora General with a fresh clock; every hard knock on the way costs them time. Each one you save
+   pays a little more than the last. Lose one and the shift is over */
+const PARA = { on: false, stage: '', ped: null, pp: null, at: null, mark: null, tl: 0, count: 0, car: null };
+PARA.out = null;
+function togglePara() {
+  if (PARA.on) return stopPara(`Paramedic job ended · ${PARA.count} saved.`);
+  PARA.on = true;
+  PARA.count = 0;
+  PARA.car = PL.veh;
+  PARA.hp = PL.veh.health;
+  PL.veh.siren = true;
+  newPatient();
+  toast('Paramedic job started. Someone is hurt: get to them, siren on.');
+}
+function PARA_drop() {
+  const P = PARA.ped;
+  if (P && P.root.parent) P.root.parent.remove(P.root);
+  if (P) disposePerson(P);
+  PARA.ped = PARA.pp = null;
+}
+function stopPara(msg) {
+  PARA.on = false;
+  if (PARA.mark) MS_dispose(PARA.mark);
+  PARA.mark = null;
+  PARA_drop();
+  if (PARA.car) PARA.car.siren = false;
+  PARA.car = null;
+  if (!MS.cur) {
+    WAYPOINT = null;
+    MS_obj('');
+  }
+  MS_timer(null);
+  if (msg) toast(msg, 3500);
+}
+function newPatient() {
+  const v = PL.veh;
+  const p = sidewalkSpot(v.pos.x, v.pos.z, 110, 360);
+  PARA.stage = 'pickup';
+  PARA.at = p;
+  if (PARA.mark) MS_dispose(PARA.mark);
+  PARA.mark = makeMarker(0xff4b4b, 2.5, 2);
+  PARA.mark.position.set(p.x, CURB, p.z);
+  const P = makePerson(randomLook());
+  P.root.position.set(p.x, CURB, p.z);
+  P.root.rotation.y = rand(0, 6.283);
+  PED_GROUP.add(P.root);
+  PARA.ped = P;
+  PARA.pp = { P, t: 0, seed: rand(0, 9), pw: 0, pk: null };
+  PARA.tl = Math.hypot(p.x - v.pos.x, p.z - v.pos.z) / 10 + 28;
+  WAYPOINT = { x: p.x, z: p.z };
+  MS_obj('Paramedic: get to the injured person');
+}
+// the last patient walks in from the ambulance doors to the hospital entrance, then goes inside
+function PARA_walkOut(dt) {
+  const o = PARA.out;
+  if (!o) return;
+  o.t += dt;
+  const r = o.P.root,
+    dx = o.x - r.position.x,
+    dz = o.z - r.position.z,
+    d = Math.hypot(dx, dz);
+  if (d > 0.3) {
+    const s = Math.min(d, 1.2 * dt);
+    r.position.x += (dx / d) * s;
+    r.position.z += (dz / d) * s;
+    r.position.y = groundAt(r.position.x, r.position.z);
+    r.rotation.y = Math.atan2(dx, dz);
+    animPerson(o.P, dt, 'walk', 1.2);
+  }
+  if (d <= 0.3 || o.t > 12) {
+    PED_GROUP.remove(r);
+    disposePerson(o.P);
+    PARA.out = null;
+  }
+}
+function updatePara(dt, t) {
+  PARA_walkOut(dt);
+  if (!PARA.on) return;
+  const v = PL.veh;
+  if (!v || v !== PARA.car || v.dead) return stopPara(`Paramedic job ended · ${PARA.count} saved.`);
+  v.siren = true;
+  if (PARA.mark) animMarker(PARA.mark, t);
+  // the clock, and what a hard knock does to someone in the back
+  PARA.tl -= dt;
+  if (v.health < PARA.hp - 3 && PARA.stage === 'drive') {
+    PARA.tl -= 4;
+    if (!PARA.toldBump) {
+      PARA.toldBump = true;
+      toast('Careful! Every crash costs your patient time.', 2500);
+    }
+  }
+  PARA.hp = v.health;
+  MS_timer(Math.max(0, PARA.tl));
+  if (PARA.tl <= 0 && PARA.stage !== 'board')
+    return stopPara(`They did not make it. Shift over · ${PARA.count} saved.`);
+  const r = PARA.ped && PARA.ped.root;
+  if (PARA.stage === 'pickup') {
+    // down on the pavement, stirring
+    PARA.pp.t += dt;
+    animPerson(PARA.ped, dt, 'lie', 0);
+    r.position.y = groundAt(r.position.x, r.position.z);
+    if (d2(v.pos.x, v.pos.z, PARA.at.x, PARA.at.z) < 11 * 11 && v.speed < 2.5) {
+      PARA.stage = 'board';
+      PARA.bt = 0;
+      PARA.pp.t = 0;
+      PARA.pp.pw = 1;
+      PARA.pp.pk = 'getup';
+      MS_obj('Paramedic: wait while the patient gets in');
+    }
+  } else if (PARA.stage === 'board') {
+    PARA.bt += dt;
+    PARA.pp.t += dt;
+    // the back doors
+    const bx = v.pos.x - Math.sin(v.h) * (v.def.len / 2 + 0.6),
+      bz = v.pos.z - Math.cos(v.h) * (v.def.len / 2 + 0.6);
+    const dx = bx - r.position.x,
+      dz = bz - r.position.z,
+      d = Math.hypot(dx, dz);
+    if (v.speed > 3 || d > 16) {
+      // drove off without them: they lie back down
+      PARA.stage = 'pickup';
+      PARA.pp.pw = 0;
+      PARA.pp.pk = null;
+      PARA.ped.body.rotation.x = 0;
+      MS_obj('Paramedic: get to the injured person');
+      return;
+    }
+    if (PARA.pp.t < 1.3) {
+      // pulling themselves up off the ground
+      TR_pose(PARA.pp, dt, 'idle', 0, 'getup');
+    } else if (d > 0.5 && PARA.bt < 9) {
+      // a slow, careful walk to the back of the van
+      if (PARA.pp.pk) {
+        PARA.ped.body.rotation.x = 0;
+        PARA.pp.pk = null;
+        PARA.pp.pw = 0;
+      }
+      const s = Math.min(d, 1.1 * dt);
+      r.position.x += (dx / d) * s;
+      r.position.z += (dz / d) * s;
+      r.position.y = groundAt(r.position.x, r.position.z);
+      r.rotation.y = Math.atan2(dx, dz);
+      animPerson(PARA.ped, dt, 'walk', 1.1);
+    } else {
+      // in at the back doors, and off to the hospital
+      PARA_drop();
+      sfx('door');
+      const h = PLACE.hospital,
+        to = h.road;
+      PARA.dest = to;
+      PARA.tl = Math.hypot(to.x - v.pos.x, to.z - v.pos.z) / 10 + 30;
+      PARA.dist = Math.hypot(to.x - v.pos.x, to.z - v.pos.z);
+      PARA.stage = 'drive';
+      PARA.mark.position.set(to.x, CURB, to.z);
+      WAYPOINT = { x: to.x, z: to.z };
+      MS_obj('Paramedic: get them to Palmora General Hospital');
+    }
+  } else if (PARA.stage === 'drive') {
+    if (d2(v.pos.x, v.pos.z, PARA.dest.x, PARA.dest.z) < 12 * 12 && v.speed < 3) {
+      const pay = Math.round(40 + PARA.dist * 0.07 + PARA.count * 15),
+        tip = Math.round(Math.max(0, PARA.tl) * 1.5);
+      earn(pay + tip, 'Paramedic');
+      sfx('cash');
+      PARA.count++;
+      S.stats.jobs++;
+      toast(
+        `Patient saved! ${money(pay)}${tip ? ' + ' + money(tip) + ' for speed' : ''} · ${PARA.count} saved`,
+      );
+      // they walk in from the back doors to the entrance
+      const P = makePerson(randomLook()),
+        bx = v.pos.x - Math.sin(v.h) * (v.def.len / 2 + 0.6),
+        bz = v.pos.z - Math.cos(v.h) * (v.def.len / 2 + 0.6);
+      P.root.position.set(bx, groundAt(bx, bz), bz);
+      PED_GROUP.add(P.root);
+      if (PARA.out) (PED_GROUP.remove(PARA.out.P.root), disposePerson(PARA.out.P));
+      PARA.out = { P, t: 0, x: PLACE.hospital.door.x, z: PLACE.hospital.door.z };
+      sfx('door');
+      newPatient();
     }
   }
 }

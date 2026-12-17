@@ -1439,6 +1439,9 @@ function wholeBlock(p, x0, z0, x1, z1, r) {
     SIGNS.push({ x: cx, y: CURB + 30, z: z0 + 7.94, w: 26, text: 'HOSPITAL', type: p.type, rot: Math.PI });
     p.door = { x: cx, z: z0 + 5.5 };
     HELIPADS.push({ x: cx, z: (z0 + z1) / 2 + 2, y: CURB + 34 });
+    // two ambulances on stand-by in the forecourt, either side of the entrance (no draw on the world's dice)
+    for (const sx of [-1, 1])
+      PARKED.push({ x: cx + sx * 15, z: z0 + 4.2, h: Math.PI / 2, kind: 'car', model: 'ambulance' });
   } else if (p.type === 'police') {
     building(x0 + 4, z0 + 10, x1 - 4, z1 - 20, 16, 'brick', 0xd9dde2, { store: false });
     SIGNS.push({ x: cx, y: CURB + 12.5, z: z0 + 9.94, w: 22, text: 'POLICE', type: p.type, rot: Math.PI });

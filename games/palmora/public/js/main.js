@@ -653,6 +653,7 @@ function playTick(rdt) {
     updateWeapons(dt);
     updateMission(dt, T);
     updateTaxi(dt, T);
+    updatePara(dt, T);
     updateShells(dt, T);
     updateFX(dt);
     updatePAPI();
@@ -788,11 +789,11 @@ function UI_audioState(dt, q, paused) {
         cop = c;
       }
     }
-  if (AMB.v && AMB.ph === 'go') {
-    const d = Math.hypot(AMB.v.pos.x - q.x, AMB.v.pos.z - q.z);
+  for (const c of [AMB.v && AMB.ph === 'go' ? AMB.v : null, PARA.on ? PARA.car : null]) {
+    const d = c ? Math.hypot(c.pos.x - q.x, c.pos.z - q.z) : 1e9;
     if (d < sd) {
       sd = d;
-      cop = AMB.v;
+      cop = c;
     }
   }
   A.sirenDist = sd;

@@ -580,7 +580,7 @@ function driveAI(v, dt, t) {
   }
   // sirens behind: slow down and keep to the kerb
   let siren = false;
-  for (const c of AMB.v && AMB.ph === 'go' ? [AMB.v, ...WANTED.cops] : WANTED.cops) {
+  for (const c of TR_SIRENS) {
     if (!c.siren || c === v) continue;
     const dx = c.pos.x - v.pos.x,
       dz = c.pos.z - v.pos.z;
@@ -1756,12 +1756,18 @@ function AMB_drive(v, dt, t) {
   } else ai.cruise = 16;
   driveAI(v, dt, t);
 }
+const TR_SIRENS = [];
 function updateTraffic(dt, t, fx, fz, P) {
   TR_frameT = t;
   ALARM_update(dt, t);
   WIT_update(dt, t);
   AMB_update(dt, fx, fz);
   camera.getWorldDirection(TR_CAMF);
+  // sirens on the road, for drivers to pull over for: police cars, an ambulance on a call, yours on the job
+  TR_SIRENS.length = 0;
+  if (AMB.v && AMB.ph === 'go') TR_SIRENS.push(AMB.v);
+  if (typeof PARA !== 'undefined' && PARA.on && PARA.car) TR_SIRENS.push(PARA.car);
+  for (const c of WANTED.cops) TR_SIRENS.push(c);
   // people on or at the edge of the road, for drivers to look out for
   TR_ROADPEDS.length = 0;
   for (const p of PEDS) if (p.state === 'cross' || onRoad(p.x, p.z)) TR_ROADPEDS.push(p);

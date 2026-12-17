@@ -493,6 +493,12 @@ function sfx(name, dist) {
       tone('sine', 72, 26, 1.1, 0.95 * fall);
       if (!PL.indoor && inCity(PL.x, PL.z)) burst('bandpass', 700, 1.1, 0.22 * fall, t + 0.16, 0, 0.6, 180);
       break;
+    case 'rocket':
+      // the motor lighting with a crack and tearing away in a hiss
+      burst('highpass', 2400, 0.12, 0.5 * fall);
+      burst('bandpass', 1300, 0.9, 0.45 * fall, 0, 0, 0.7, 260);
+      tone('sawtooth', 190, 70, 0.4, 0.07 * fall);
+      break;
     case 'clank':
       // a track link coming round the sprocket
       burst('bandpass', rand(1100, 1600), 0.045, 0.1 * fall, 0, 0, 4);

@@ -1595,8 +1595,8 @@ body.UI_down #prompt {
 #touch:not(.armed) .tb.gun {
   display: none !important;
 }
-/* in the tank the fire button works the main gun */
-#touch.tank .tb.fire {
+/* in the tank (the main gun) and the army helicopter (rockets) the fire button works the vehicle's weapons */
+#touch.ordnance .tb.fire {
   display: flex !important;
 }
 .tb.brake {

@@ -402,6 +402,8 @@ addEventListener('blur', () => WPN_wheelClose(false));
 addEventListener('keydown', (e) => {
   if (IN.blocked || e.repeat || STATE !== 'play') return;
   if (e.code === 'KeyQ' && PL.state === 'foot') WPN_wheelOpen('key');
+  // guns are for on foot: in a vehicle the keys would swap the tank's or helicopter's readout for a gun's
+  if (PL.state !== 'foot') return;
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
   else if (e.code === 'KeyT') WPN_cycle(1);
   else if (e.code === 'Digit1') WPN_select(null);
@@ -1825,6 +1827,6 @@ function updateWeapons(dt) {
     el.addEventListener(ev, () => clearTimeout(tm));
   el.addEventListener('click', () => {
     if (held) return;
-    if (STATE === 'play' && !IN.blocked) WPN_cycle(1);
+    if (STATE === 'play' && !IN.blocked && PL.state === 'foot') WPN_cycle(1);
   });
 })();

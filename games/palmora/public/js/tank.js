@@ -544,9 +544,10 @@ function TANK_fire(v) {
     m.frustumCulled = false;
     m.renderOrder = 4;
     scene.add(m);
-    s = { m, p: new V3(), vel: new V3(), on: false, t: 0, v: null };
+    s = { m, p: new V3(), vel: new V3(), on: false, t: 0, v: null, kind: 'shell', trail: 0 };
     TANK_SH.push(s);
   }
+  s.kind = 'shell';
   s.on = true;
   s.t = 0;
   s.v = v;
@@ -597,7 +598,19 @@ function TANK_shells(dt) {
   for (const s of TANK_SH) {
     if (!s.on) continue;
     s.t += dt;
-    s.vel.y -= 3 * dt;
+    const rocket = s.kind === 'rocket';
+    if (rocket) {
+      // the motor burns for a second and a half, pushing it up to speed; a trail of smoke behind
+      const sp0 = s.vel.length();
+      if (s.t < 1.5) s.vel.multiplyScalar(Math.min(HELI_RK_TOP, sp0 + 240 * dt) / sp0);
+      s.vel.y -= 1.5 * dt;
+      // the motor's flare at the tail, and a white trail of smoke hanging behind it
+      if (s.t < 1.5) FX_spawn(FX_KIND.mflash, s.p.x, s.p.y, s.p.z, 0, 0, 0).s = 4.5;
+      if ((s.trail -= dt) <= 0) {
+        s.trail = MOBILE ? 0.06 : 0.035;
+        FX_spawn(FX_KIND.tire, s.p.x, s.p.y, s.p.z, rand(-0.3, 0.3), rand(0, 0.4), rand(-0.3, 0.3)).s = 1.2;
+      }
+    } else s.vel.y -= 3 * dt;
     const sp = s.vel.length(),
       step = sp * dt;
     TANK_D.copy(s.vel).divideScalar(sp);
@@ -605,7 +618,7 @@ function TANK_shells(dt) {
     WPN_cast(s.p, TANK_D, 0, step);
     const H = WPN_HIT;
     const water = isWater(s.p.x, s.p.z) && s.p.y + TANK_D.y * step < WATER_Y;
-    if (H.kind || water || s.t > 2.6) {
+    if (H.kind || water || s.t > (rocket ? 4 : 2.6)) {
       s.on = false;
       s.m.visible = false;
       if (water && !H.kind) {
@@ -622,23 +635,26 @@ function TANK_shells(dt) {
           );
         sfx('splash', Math.hypot(s.p.x - camera.position.x, s.p.z - camera.position.z));
         WPN_alarm(null, s.p.x, s.p.z);
-      } else if (H.kind) TANK_boom(H.x - TANK_D.x * 0.4, H.y - TANK_D.y * 0.4, H.z - TANK_D.z * 0.4, H);
+      } else if (H.kind)
+        TANK_boom(H.x - TANK_D.x * 0.4, H.y - TANK_D.y * 0.4, H.z - TANK_D.z * 0.4, H, rocket);
       continue;
     }
     s.p.addScaledVector(TANK_D, step);
     // the tracer: a streak behind the shell
     s.m.position.copy(s.p);
     s.m.lookAt(s.p.x + TANK_D.x, s.p.y + TANK_D.y, s.p.z + TANK_D.z);
-    s.m.scale.set(0.09, 0.09, Math.min(6, step * 1.5));
+    if (rocket) s.m.scale.set(0.14, 0.14, 1.1);
+    else s.m.scale.set(0.09, 0.09, Math.min(6, step * 1.5));
   }
 }
-function TANK_boom(x, y, z, H) {
+function TANK_boom(x, y, z, H, rocket) {
   // a direct hit on a vehicle destroys it (another tank only takes a bad knock); then the blast all round
   if (H.kind === 'veh' && H.obj && !H.obj.dead) {
-    if (H.obj.def.tank) H.obj.damage(450);
+    if (H.obj.def.tank) H.obj.damage(rocket ? 300 : 450);
     else blowUp(H.obj);
   }
-  NADE_blast(x, y, z, 11, 1.2, 'Caught in a tank shell blast');
+  if (rocket) NADE_blast(x, y, z, 8.5, 0.8, 'Caught in a rocket blast');
+  else NADE_blast(x, y, z, 11, 1.2, 'Caught in a tank shell blast');
   if (H.kind === 'world')
     for (let i = 0; i < 10; i++) emit('chunk', x, y, z, rand(-6, 6), rand(2, 8), rand(-6, 6), 1);
 }
@@ -708,7 +724,7 @@ function TANK_crush(v, vF, dt) {
 function TANK_hud(v) {
   const el = $('UI_wpn');
   const on = !!v && !v.dead;
-  $('touch').classList.toggle('tank', on);
+  $('touch').classList.toggle('ordnance', on);
   if (!el) return;
   if (!on) {
     if (TANK_hudKey) {
@@ -717,17 +733,23 @@ function TANK_hud(v) {
     }
     return;
   }
-  const ready = v.tk.reload <= 0;
-  const key = 'tank' + (ready ? 1 : Math.ceil(v.tk.reload * 4));
+  const heli = v.kind === 'heli',
+    R = heli ? HELI_rk(v) : null;
+  const left = heli ? R.reload : v.tk.reload,
+    ready = left <= 0;
+  const key = (heli ? 'rk' + R.n : 'tank') + (ready ? 1 : Math.ceil(left * 4));
   if (key !== TANK_hudKey) {
     TANK_hudKey = key;
     el.hidden = false;
     el.classList.remove('empty');
-    el.innerHTML = `<span class="nm">Main gun</span><span class="am"><b>${ready ? 'READY' : v.tk.reload.toFixed(1) + ' s'}</b></span>`;
+    el.innerHTML = heli
+      ? `<span class="nm">Rockets</span><span class="am"><b>${ready ? R.n : left.toFixed(1) + ' s'}</b></span>`
+      : `<span class="nm">Main gun</span><span class="am"><b>${ready ? 'READY' : left.toFixed(1) + ' s'}</b></span>`;
   }
   const xh = $('UI_xh');
   if (!xh) return;
-  TANK_muzzle(v, TANK_V, TANK_D);
+  if (heli) HELI_aimLine(v, TANK_V, TANK_D);
+  else TANK_muzzle(v, TANK_V, TANK_D);
   WPN_cast(TANK_V, TANK_D, 0, 500);
   TANK_V.set(WPN_HIT.x, WPN_HIT.y, WPN_HIT.z).project(camera);
   if (TANK_V.z >= 1) {
@@ -740,6 +762,85 @@ function TANK_hud(v) {
 }
 function TANK_update(dt) {
   TANK_shells(dt);
-  const v = PL.veh && PL.veh.def.tank && STATE === 'play' ? PL.veh : null;
+  const pv = PL.veh,
+    v = pv && STATE === 'play' && (pv.def.tank || (pv.def.army && pv.kind === 'heli')) ? pv : null;
+  if (v && v.kind === 'heli') HELI_tick(v, dt);
   TANK_hud(v);
+}
+
+/* ---- the army helicopter's rockets: two seven-tube pods under the stub wings, fired in turn from either side
+   straight along the nose (dip the nose to bring them onto a target, as real attack pilots do). Fourteen, then
+   the pods take a few seconds to reload ---- */
+const HELI_RK_N = 14,
+  HELI_RK_RELOAD = 6,
+  HELI_RK_TOP = 170, // m/s, the motor's top speed
+  HELI_RK_DIP = 0.07; // the pods sit angled a little nose-down
+let HELI_hint = false;
+function HELI_rk(v) {
+  if (!v.rk) v.rk = { n: HELI_RK_N, cool: 0, side: 1, reload: 0 };
+  return v.rk;
+}
+// the line the rockets fly, from a pod's mouth along the nose
+function HELI_aimLine(v, P, D, side = 0) {
+  v.vis.updateWorldMatrix(true, false);
+  TANK_M.copy(v.vis.matrixWorld);
+  P.set(side * 1.95, 1.3, 0.7).applyMatrix4(TANK_M);
+  D.set(0, -Math.sin(HELI_RK_DIP), Math.cos(HELI_RK_DIP)).transformDirection(TANK_M);
+}
+function HELI_tick(v, dt) {
+  const R = HELI_rk(v);
+  R.cool -= dt;
+  if (R.reload > 0 && (R.reload -= dt) <= 0) {
+    R.n = HELI_RK_N;
+    sfx('reload');
+  }
+  if (!HELI_hint) {
+    HELI_hint = true;
+    toast(
+      MOBILE
+        ? 'Army helicopter: FIRE launches rockets along the nose.'
+        : 'Army helicopter: left click fires rockets along the nose.',
+      5200,
+    );
+  }
+  const padFire = PAD.s && PAD.s.b[5] > 0.5;
+  const fire = (WPN.trig || touchHeld.fire || padFire) && !IN.blocked;
+  // only with the engine up to power and off the ground
+  if (!fire || v.dead || R.cool > 0 || R.n <= 0 || v.ground || (v.thr || 0) < 0.6) return;
+  R.cool = 0.2;
+  R.side = -R.side;
+  HELI_aimLine(v, TANK_V, TANK_D, R.side);
+  let s = TANK_SH.find((o) => !o.on);
+  if (!s) {
+    const m = new THREE.Mesh(TANK_SH_GEO, TANK_SH_MAT);
+    m.frustumCulled = false;
+    m.renderOrder = 4;
+    scene.add(m);
+    s = { m, p: new V3(), vel: new V3(), on: false, t: 0, v: null, kind: 'rocket', trail: 0 };
+    TANK_SH.push(s);
+  }
+  s.kind = 'rocket';
+  s.on = true;
+  s.t = 0;
+  s.trail = 0;
+  s.v = v;
+  s.p.copy(TANK_V);
+  s.vel.copy(TANK_D).multiplyScalar(70).add(v.vel);
+  s.vel.y += v.vy || 0;
+  s.m.visible = true;
+  FX_spawn(FX_KIND.mflash, TANK_V.x, TANK_V.y, TANK_V.z, 0, 0, 0).s = 2.4;
+  for (let i = 0; i < 3; i++)
+    FX_spawn(
+      FX_KIND.smoke,
+      TANK_V.x - TANK_D.x * 1.5,
+      TANK_V.y,
+      TANK_V.z - TANK_D.z * 1.5,
+      rand(-1, 1),
+      rand(0, 1),
+      rand(-1, 1),
+    );
+  sfx('rocket', 0);
+  CAM.shake = Math.min(1, CAM.shake + 0.08);
+  if (--R.n <= 0) R.reload = HELI_RK_RELOAD;
+  WPN.sinceShot = 0;
 }

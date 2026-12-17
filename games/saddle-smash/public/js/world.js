@@ -543,8 +543,14 @@ export function buildWorld(scene, course, quality = 1) {
     );
     const bark = keep(new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.95 }));
     const cut = keep(new THREE.MeshStandardMaterial({ map: ringTex, roughness: 0.8 }));
+    // the hedge's colour is in its vertices: darker and browner low down, fresh green on the clipped top
     const hedgeM = keep(
-      new THREE.MeshStandardMaterial({ color: 0x3e6b2a, roughness: 0.95, flatShading: true }),
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        roughness: 0.95,
+        flatShading: true,
+      }),
     );
     const woodM = keep(new THREE.MeshStandardMaterial({ color: 0x8a6239, roughness: 0.8 }));
     const whiteM = keep(new THREE.MeshStandardMaterial({ color: 0xf3f1ea, roughness: 0.6 }));
@@ -643,21 +649,84 @@ export function buildWorld(scene, course, quality = 1) {
             grp.add(st);
           }
       } else if (j.kind === 'hedge') {
-        const hg = keep(new THREE.BoxGeometry(span * 2, j.h, 1.1, 60, 4, 4));
+        // a real cross-country brush hedge: a clipped hedge, wider at the foot than the top, whose top swells
+        // in soft lumps where the bushes grow (it was a box roughened at random), dark and woody low down and
+        // fresh green on top, with brush (thin twigs) sticking up out of it, and a groundline rail on stakes on
+        // the take-off side
+        const hg = new THREE.BoxGeometry(span * 2, j.h, 1.1, 70, 8, 5).toNonIndexed();
         const p = hg.attributes.position;
+        const lump = (x) =>
+          0.07 * Math.sin(x * 2.3 + j.s) + 0.05 * Math.sin(x * 5.1 + 1.7) + 0.03 * Math.sin(x * 11);
         for (let v = 0; v < p.count; v++) {
-          const y = p.getY(v);
-          if (y > -j.h / 2 + 0.05) {
-            p.setX(v, p.getX(v) + (rand() - 0.5) * 0.12);
-            p.setY(v, y + (y > j.h / 2 - 0.05 ? (rand() - 0.3) * 0.16 : 0));
-            p.setZ(v, p.getZ(v) * (1 + (rand() - 0.5) * 0.25));
+          const x = p.getX(v),
+            y = p.getY(v),
+            t = (y + j.h / 2) / j.h;
+          if (t > 0.02) {
+            p.setY(v, y + (t > 0.98 ? lump(x) + (rand() - 0.5) * 0.05 : 0));
+            p.setZ(v, p.getZ(v) * (1.1 - 0.22 * t + lump(x * 1.3 + 3) * 0.8 + (rand() - 0.5) * 0.08));
+            p.setX(v, x + (rand() - 0.5) * 0.05);
           }
         }
-        hg.computeVertexNormals();
-        const hedge = new THREE.Mesh(hg, hedgeM);
+        const cols = [],
+          lo = new THREE.Color(0x121c08),
+          hi = new THREE.Color(0x34581a),
+          cc = new THREE.Color();
+        for (let v = 0; v < p.count; v += 3) {
+          // one colour a face (flat shaded), by its height, with a patch of lighter or darker growth here and there
+          const t = (p.getY(v) + p.getY(v + 1) + p.getY(v + 2)) / 3 / j.h + 0.5;
+          cc.copy(lo).lerp(hi, Math.min(1, Math.max(0, t * t * 0.95 + (rand() - 0.5) * 0.3)));
+          for (let k = 0; k < 3; k++) cols.push(cc.r, cc.g, cc.b);
+        }
+        hg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        // brush: twigs (thin three-sided spikes) standing up out of the top, leaning every way
+        const twigs = [];
+        const tw = new THREE.Color(0x6b5a3e);
+        for (let x = -span + 0.1; x < span; x += 0.16) {
+          const h = 0.18 + rand() * 0.25,
+            zz = (rand() - 0.5) * 0.6,
+            tw0 = new THREE.ConeGeometry(0.025, h, 3, 1, true)
+              .translate(0, h / 2, 0)
+              .rotateX((rand() - 0.5) * 0.7)
+              .rotateZ((rand() - 0.5) * 0.7)
+              .translate(x, j.h / 2 + lump(x) - 0.05, zz)
+              .toNonIndexed();
+          const n = tw0.attributes.position.count,
+            c3 = [];
+          for (let k = 0; k < n; k++) c3.push(tw.r, tw.g, tw.b);
+          tw0.setAttribute('color', new THREE.Float32BufferAttribute(c3, 3));
+          twigs.push(tw0);
+        }
+        const merged = new THREE.BufferGeometry();
+        const all = [hg, ...twigs];
+        for (const [name, size] of [
+          ['position', 3],
+          ['color', 3],
+        ]) {
+          const arr = new Float32Array(all.reduce((n, g) => n + g.attributes.position.count, 0) * size);
+          let o = 0;
+          for (const g of all) {
+            arr.set(g.attributes[name].array, o);
+            o += g.attributes[name].array.length;
+          }
+          merged.setAttribute(name, new THREE.BufferAttribute(arr, size));
+        }
+        merged.computeVertexNormals();
+        const hedge = new THREE.Mesh(keep(merged), hedgeM);
         hedge.position.y = j.h / 2;
-        const rail = new THREE.Mesh(keep(new THREE.BoxGeometry(span * 2, 0.14, 0.12)), woodM);
-        rail.position.set(0, 0.25, -0.62);
+        const nStake = Math.max(2, Math.round(span / 1.5) + 1);
+        const railG = keep(
+          mergeSimple([
+            new THREE.BoxGeometry(span * 2, 0.14, 0.12).translate(0, 0.25, -0.66),
+            ...Array.from({ length: nStake }, (_, k) =>
+              new THREE.BoxGeometry(0.08, 0.42, 0.08).translate(
+                -span + 0.2 + (k * (span * 2 - 0.4)) / (nStake - 1),
+                0.21,
+                -0.74,
+              ),
+            ),
+          ]),
+        );
+        const rail = new THREE.Mesh(railG, woodM);
         grp.add(hedge, rail);
       } else if (j.kind === 'poles') {
         for (const y of [0.35, 0.65, 0.95]) {

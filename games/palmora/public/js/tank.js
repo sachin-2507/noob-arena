@@ -386,6 +386,24 @@ function TANK_build() {
   VH_cyl(B, C.steel, 0.09, 0.09, 0.08, 0, 0, 5.24, PI / 2, 0, 0, 12);
   VH_cyl(B, 0x0b0b0b, 0.062, 0.062, 0.01, 0, 0, 5.285, PI / 2, 0, 0, 12); // the bore
   VH_box(B, C.steel, 0.09, 0.08, 0.14, 0, 0.12, 5.1);
+  // lamps (night and braking), as the cars have them: the headlamp lenses in their guards, the tail lamps in
+  // black housings on the rear plate, and their glows (with a pool of light on the road ahead)
+  const HB = VH_geo(),
+    TB = VH_geo(),
+    GF = VH_geo(),
+    GR = VH_geo();
+  for (const sx of [-1, 1]) {
+    VH_cyl(HB, 0xffffff, 0.068, 0.068, 0.02, sx * 1.44, 1.43, 2.752, PI / 2, 0, 0, 10);
+    VH_box(H, 0x1d1f22, 0.26, 0.16, 0.06, sx * 1.22, 1.55, -3.62);
+    VH_box(TB, 0xffffff, 0.2, 0.1, 0.03, sx * 1.22, 1.55, -3.66);
+    VH_quad(GF, 1, 0.5, 0.42, sx * 1.44, 1.43, 2.79, 'f');
+    VH_quad(GR, 1, 0.6, 0.45, sx * 1.22, 1.55, -3.7, 'b');
+  }
+  VH_quad(GF, 0.22, 5.2, 12, 0, 0.06, 2.9 + 6, 'u');
+  TANK_GEO.head = VH_build(HB);
+  TANK_GEO.tail = VH_build(TB);
+  TANK_GEO.glowF = VH_build(GF);
+  TANK_GEO.glowR = VH_build(GR);
   TANK_GEO.hull = VH_build(H);
   TANK_GEO.turret = VH_build(T);
   TANK_GEO.mantlet = VH_build(G);
@@ -415,6 +433,13 @@ function buildTank(v) {
   v.turret.add(v.gun);
   VH_mesh(v.gun, G.mantlet, TANK_MAT, true);
   v.barrel = VH_mesh(v.gun, G.barrel, TANK_MAT, true);
+  VH_lampSet(
+    v,
+    VH_mesh(v.vis, G.head, VH_MAT.headOff),
+    VH_mesh(v.vis, G.tail, VH_MAT.tailOff),
+    VH_mesh(v.vis, G.glowF, VH_MAT.glowF),
+    VH_mesh(v.vis, G.glowR, VH_MAT.glowR),
+  );
   v.seat = { x: TANK_HATCH.x, y: TANK_RING.y + TANK_HATCH.y, z: TANK_RING.z + TANK_HATCH.z };
   v.radius = 1.6;
   v.half = 2.35;

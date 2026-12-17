@@ -68,6 +68,8 @@ const UI_ICONS = {
     'M10 7.5h4l.8 2.2a6 6 0 1 1-5.6 0zM10.5 5h3v2.5h-3zM13.5 5.5l3.5 2.2-.9 1.4M9 4.6a1.6 1.6 0 1 1 1.6 1.4',
   fist: 'M7 12V8a1.5 1.5 0 0 1 3 0v2.5M10 10V7a1.5 1.5 0 0 1 3 0v3.5M13 10.5V8a1.5 1.5 0 0 1 3 0v3M16 11a1.5 1.5 0 0 1 3 0v3a6.5 6.5 0 0 1-6.5 6.5h-1A5.5 5.5 0 0 1 6 15v-2.5a1.5 1.5 0 0 1 3 0',
   target: 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M12 7.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9zM12 11.6v.8',
+  // a shield with two rank chevrons: the army base
+  army: 'M12 2.5l7.5 3v6c0 4.6-3.2 8.4-7.5 10-4.3-1.6-7.5-5.4-7.5-10v-6zM8 9.5l4 2.5 4-2.5M8 13.5l4 2.5 4-2.5',
 };
 // colour of each kind of place on the maps
 const UI_BLIP_COL = {
@@ -88,6 +90,7 @@ const UI_BLIP_COL = {
   bank: '#d9a31a',
   rico: '#f2c230',
   ramp: '#ff6a3d',
+  army: '#5d6b32',
 };
 const UI_BLIP_NAME = {
   home: 'Homes',
@@ -107,6 +110,7 @@ const UI_BLIP_NAME = {
   police: 'Police',
   bank: 'Bank',
   ramp: 'Stunt jumps',
+  army: 'Army base',
 };
 function UI_icon(name, cls) {
   const d = UI_ICONS[name];
@@ -374,6 +378,9 @@ function drawMinimap(dt) {
   for (const p of PLACES)
     if (p.door && UI_BLIP_COL[p.type])
       blip(p.door.x, p.door.z, (x, y) => g.drawImage(UI_blipSprite(p.type, bp), x - bp / 2, y - bp / 2));
+  blip(UI_FORT_GATE.x, UI_FORT_GATE.z, (x, y) =>
+    g.drawImage(UI_blipSprite('army', bp), x - bp / 2, y - bp / 2),
+  );
   // stunt jumps you have still to do (a done one drops off the minimap; the big map keeps it, faded)
   for (let k = 0; k < RAMPS.length; k++)
     if (!S.jumps.includes(k)) {
@@ -393,6 +400,9 @@ function drawMinimap(dt) {
   for (const o of VEHICLES) {
     if (o.def.police && !o.dead)
       blip(o.pos.x, o.pos.z, (x, y) => dot(g, x, y, 4.5 * dpr, flash ? '#ff3b3b' : '#3b6bff'));
+    // the army in a chase (a truck with a squad aboard): solid red, no lights to flash
+    else if (o.ai && o.ai.mode === 'chase' && !o.dead)
+      blip(o.pos.x, o.pos.z, (x, y) => dot(g, x, y, 4.5 * dpr, '#e03131'));
     else if (o.owned && o !== v) blip(o.pos.x, o.pos.z, (x, y) => dot(g, x, y, 4.5 * dpr, '#4be08a'));
   }
   if (TAXI.on && TAXI.mark)
@@ -501,6 +511,7 @@ function UI_renderLegend() {
   const types = [];
   for (const p of PLACES) if (p.door && UI_BLIP_COL[p.type] && !types.includes(p.type)) types.push(p.type);
   if (RAMPS.length) types.push('ramp');
+  types.push('army');
   $('UI_legend').innerHTML = types
     .map(
       (t) =>
@@ -514,6 +525,7 @@ $('UI_legend').addEventListener('click', (e) => {
   if (!b) return;
   const q = me();
   if (b.dataset.lg === 'ramp') return UI_routeJump(q);
+  if (b.dataset.lg === 'army') return UI_routeFort(q);
   let best = null,
     bd = Infinity;
   for (const p of PLACES)
@@ -534,6 +546,21 @@ $('UI_legend').addEventListener('click', (e) => {
   drawBigMap();
   toast('Route set to ' + best.name + '.');
 });
+// the army base chip: a route to Fort Palmora's front gate (the tank and the helicopter are inside, under guard)
+const UI_FORT_GATE = { x: FORT.gx, z: FORT.z1 + 6 };
+function UI_routeFort(q) {
+  WAYPOINT = { x: UI_FORT_GATE.x, z: UI_FORT_GATE.z };
+  gpsT = 0;
+  gpsPath = roadPath(q.x, q.z, WAYPOINT.x, WAYPOINT.z);
+  BM.cx = (FORT.x0 + FORT.x1) / 2;
+  BM.cz = (FORT.z0 + FORT.z1) / 2;
+  BM.zoom = Math.max(BM.zoom, 1.6);
+  drawBigMap();
+  toast(
+    'Route set to Fort Palmora. The army tank and helicopter are inside, but soldiers shoot trespassers on sight.',
+    5200,
+  );
+}
 // the jumps chip: a route to the start of the run-up of the nearest jump not yet done, so you arrive lined up
 function UI_routeJump(q) {
   const left = RAMPS.map((r, k) => k).filter((k) => !S.jumps.includes(k));
@@ -634,6 +661,11 @@ function drawBigMap() {
       g.drawImage(UI_blipSprite(p.type, bp), x - bp / 2, y - bp / 2);
       if (names) caption(p.name, x, y);
     }
+  {
+    const [x, y] = P(UI_FORT_GATE.x, UI_FORT_GATE.z);
+    g.drawImage(UI_blipSprite('army', bp), x - bp / 2, y - bp / 2);
+    if (names) caption('Fort Palmora · tank, helicopter', x, y);
+  }
   for (let k = 0; k < RAMPS.length; k++) {
     const r = RAMPS[k],
       done = S.jumps.includes(k),

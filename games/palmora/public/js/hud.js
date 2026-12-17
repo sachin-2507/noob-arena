@@ -97,6 +97,8 @@ const UI_ICONS = {
   pickup: 'M3.5 9h17v11h-17zM2.5 5.5h19V9h-19zM12 9v11M8.5 14.5h7',
   pk_health: 'M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5z',
   pk_armour: 'M8 3.5L4 6v14h16V6l-4-2.5c-.6 1.8-2.1 3-4 3s-3.4-1.2-4-3zM4 11h16',
+  // a police bribe: a six-pointed star badge
+  pk_bribe: 'M12 2.5l2.4 4.2h4.8l-2.4 4.3 2.4 4.3h-4.8L12 19.5l-2.4-4.2H4.8L7.2 11 4.8 6.7h4.8z',
 };
 for (const id of WPN_LIST) UI_ICONS['pk_' + id] = UI_ICONS[id];
 // colour of each kind of place on the maps
@@ -125,6 +127,7 @@ const UI_BLIP_COL = {
   pickup: '#ff8c1a',
   pk_health: '#2fbf62',
   pk_armour: '#3a8eea',
+  pk_bribe: '#ffd23f',
 };
 for (const id of WPN_LIST) UI_BLIP_COL['pk_' + id] = '#ff8c1a';
 const UI_BLIP_NAME = {

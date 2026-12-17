@@ -2679,12 +2679,19 @@ function updatePeds(dt, fx, fz, threats) {
     const dd = d2(p.x, p.z, fx, fz);
     // keep the crowd around you: people far behind you quietly go home
     const gone =
-      dd > 140 * 140 &&
-      !p.cop &&
-      !p.gang && // (a street crew comes and goes with its corner: fort.js GANG_update)
-      !p.vig && // (nor does a suspect on the run: missions.js updateVIG)
-      !p.mug && // (nor a mugger or their victim: fort.js MUG)
-      (dd > 230 * 230 || ((i + pedPhase) % 8 === 0 && !TR_inView(p.x, p.z, 0.2)));
+      (dd > 140 * 140 &&
+        !p.cop &&
+        !p.gang && // (a street crew comes and goes with its corner: fort.js GANG_update)
+        !p.vig && // (nor does a suspect on the run: missions.js updateVIG)
+        !p.mug && // (nor a mugger or their victim: fort.js MUG)
+        (dd > 230 * 230 || ((i + pedPhase) % 8 === 0 && !TR_inView(p.x, p.z, 0.2)))) ||
+      // a fallen officer or gang member taken away once they have lain 40 s out of your sight (they stayed for
+      // as long as you were about: a long fight left dozens lying round you)
+      (p.dead &&
+        (p.cop || p.gang) &&
+        (p.deadT = (p.deadT || 0) + dt) > 40 &&
+        (i + pedPhase) % 8 === 0 &&
+        !TR_inView(p.x, p.z, 0.2));
     if (gone || dd > 400 * 400) {
       removePed(i);
       continue;

@@ -1212,9 +1212,16 @@ function driveCop(v, dt, t, P) {
     (crew ? GC_out : TR_crewOut)(v);
   }
 }
-// out of the car on foot: one or two officers, or the squad from the back of an army truck (fort.js)
+// out of the car on foot: one or two officers, or the squad from the back of an army truck (fort.js). No more
+// than a dozen on their feet at once (seven on Low): in a long stand-off every car that gave up waiting for its
+// crew (45 s) pulled up and let out another pair, the first ones still there, until there were dozens about you
+const TR_FOOT_CAP = () => (Q().env ? 12 : 7);
 function TR_crewOut(v) {
-  if (v.def.truck && typeof ARMY_dismount === 'function') ARMY_dismount(v);
+  const truck = v.def.truck && typeof ARMY_dismount === 'function';
+  let n = truck ? 4 : WANTED.level >= 3 ? 2 : 1; // (the ones knocked over count: they get back up)
+  for (const o of WANTED.officers) if (!o.dead) n++;
+  if (n > TR_FOOT_CAP()) return;
+  if (truck) ARMY_dismount(v);
   else {
     const crew = WANTED.level >= 3 ? 2 : 1;
     for (let k = 0; k < crew; k++) TR_officerOut(v, k);

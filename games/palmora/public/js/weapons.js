@@ -3227,7 +3227,7 @@ function updateWeapons(dt) {
 const PICK = { list: null };
 const PICK_RING = new THREE.RingGeometry(0.36, 0.66, 28).rotateX(-Math.PI / 2);
 const PICK_GLOW = {};
-const PICK_COL = { gun: 0xff9a2e, health: 0x3fe07a, armour: 0x4aa8ff, cash: 0x7be36a };
+const PICK_COL = { gun: 0xff9a2e, health: 0x3fe07a, armour: 0x4aa8ff, cash: 0x7be36a, bribe: 0xffd23f };
 function PICK_glow(c) {
   return (
     PICK_GLOW[c] ||
@@ -3258,6 +3258,54 @@ function PICK_kit() {
   B(0.16, 0.03, 0.04, 0, 0.175, 0, 0x55585c);
   for (const sx of [-1, 1]) B(0.03, 0.05, 0.02, sx * 0.1, 0.16, 0, 0x55585c);
   return (PICK_KIT = mergeParts(parts, true));
+}
+// a police bribe: a gold six-pointed star badge, ball tips on its points, a blue enamel seal in the middle and a
+// raised rim round the seal, as a sheriff's star is made
+let PICK_BADGE = null;
+const PICK_BADGE_MAT = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.3,
+  metalness: 0.75,
+});
+function PICK_badge() {
+  if (PICK_BADGE) return PICK_BADGE;
+  const sh = new THREE.Shape(),
+    R = 0.2,
+    r = 0.105;
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2 + Math.PI / 2,
+      q = k % 2 ? r : R;
+    k ? sh.lineTo(Math.cos(a) * q, Math.sin(a) * q) : sh.moveTo(Math.cos(a) * q, Math.sin(a) * q);
+  }
+  const star = new THREE.ExtrudeGeometry(sh, {
+    depth: 0.022,
+    bevelEnabled: true,
+    bevelThickness: 0.006,
+    bevelSize: 0.006,
+    bevelSegments: 1,
+  }).translate(0, 0, -0.011);
+  const gold = col3(0xd9a92a),
+    parts = [{ g: star, m: new THREE.Matrix4(), c: gold }];
+  const S = (g, x, y, z, s, c) =>
+    parts.push({ g, m: new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion(), s), c: col3(c) });
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + Math.PI / 2;
+    S(
+      WPN_SPH,
+      Math.cos(a) * (R + 0.012),
+      Math.sin(a) * (R + 0.012),
+      0,
+      new V3(0.034, 0.034, 0.034),
+      0xe2b53a,
+    );
+  }
+  // the seal, front and back, inside its rim
+  S(WPN_CYL, 0, 0, 0, new V3(0.13, 0.13, 0.04), 0xe8bf45);
+  S(WPN_CYL, 0, 0, 0, new V3(0.105, 0.105, 0.046), 0x1f3a8a);
+  S(WPN_CYL, 0, 0, 0, new V3(0.04, 0.04, 0.05), 0xe8bf45);
+  PICK_BADGE = mergeParts(parts, true);
+  star.dispose();
+  return PICK_BADGE;
 }
 // a roll of notes: green bills folded over, a rubber band round the middle
 let PICK_CASH = null;
@@ -3291,9 +3339,19 @@ function PICK_init() {
     ['health', null, 50, 'beach'],
     ['armour', null, 50, 'midtown'],
     ['gun', 'molotov', 2, 'industrial'], // (last, so the ones before keep their blocks)
+    // police bribes, round the city: each takes a star off when you are wanted (after the rest, for the same reason)
+    ['bribe', null, 1, 'downtown'],
+    ['bribe', null, 1, 'downtown'],
+    ['bribe', null, 1, 'midtown'],
+    ['bribe', null, 1, 'midtown'],
+    ['bribe', null, 1, 'suburb'],
+    ['bribe', null, 1, 'industrial'],
+    ['bribe', null, 1, 'park'],
+    ['bribe', null, 1, 'beach'],
   ];
   const used = [];
   for (const [kind, id, n, zn] of want) {
+    let placed = false;
     const blocks = PED_BLOCKS.filter((b) => zone(b.i, b.j) === zn && !used.includes(b)).sort(
       (a, b) => W_hash(a.i * 3.1, a.j * 1.7) - W_hash(b.i * 3.1, b.j * 1.7),
     );
@@ -3307,8 +3365,32 @@ function PICK_init() {
       if (onRoad(q.x, q.z) || isWater(q.x, q.z) || collideCircle({ x: q.x, z: q.z }, 0.6, 0, 1.8)) continue;
       used.push(b);
       add(kind, id, n, q.x, q.z);
+      placed = true;
       break;
     }
+    // a district with no pavement loops (the park: lawns and paths): somewhere clear inside one of its own blocks
+    // (the park's first-aid kit was never put down at all)
+    if (!placed)
+      for (let i = 0; i < NX - 1 && !placed; i++)
+        for (let j = 0; j < NZ - 1 && !placed; j++) {
+          if (zone(i, j) !== zn) continue;
+          const r = blockRect(i, j);
+          for (const [fx, fz] of [
+            [0.5, 0.5],
+            [0.3, 0.5],
+            [0.7, 0.5],
+            [0.5, 0.3],
+            [0.5, 0.7],
+          ]) {
+            const x = r.x0 + (r.x1 - r.x0) * fx,
+              z = r.z0 + (r.z1 - r.z0) * fz;
+            if (onRoad(x, z) || isWater(x, z) || collideCircle({ x, z }, 0.8, 0, 1.8)) continue;
+            if (L.some((k) => Math.hypot(k.x - x, k.z - z) < 25)) continue;
+            add(kind, id, n, x, z);
+            placed = true;
+            break;
+          }
+        }
   }
   for (const k of L) k.y = groundAt(k.x, k.z);
   return L;
@@ -3324,6 +3406,9 @@ function PICK_build(k) {
   } else if (k.kind === 'cash') {
     mesh = new THREE.Mesh(PICK_cash(), PICK_KIT_MAT);
     mesh.scale.setScalar(1.6);
+  } else if (k.kind === 'bribe') {
+    mesh = new THREE.Mesh(PICK_badge(), PICK_BADGE_MAT);
+    mesh.scale.setScalar(1.5);
   } else {
     mesh = new THREE.Mesh(VEST_geo('m', 0x3d4a5c), VEST.mat);
     mesh.scale.setScalar(0.9);
@@ -3343,6 +3428,21 @@ function PICK_drop(k) {
 }
 // walked over: what it gives, or why it is left where it is
 function PICK_take(k) {
+  if (k.kind === 'bribe') {
+    // no use without a star on you: it stays where it is
+    if (WANTED.level <= 0) return false;
+    const L = WANTED.level - 1;
+    if (L <= 0) {
+      clearWanted();
+      onWanted(0);
+    } else {
+      WANTED.level = L;
+      WANTED.lose = 0;
+    }
+    toast(L > 0 ? 'Police bribe: one star off.' : 'Police bribe: the heat is off.', 2200);
+    sfx('cash');
+    return true;
+  }
   if (k.kind === 'cash') {
     earn(k.n, 'Picked up cash');
     toast(`Picked up ${money(k.n)}`, 1800);

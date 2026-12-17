@@ -876,14 +876,8 @@ function footUpdate(dt, t) {
   // free fall and the parachute
   const high = PL.y - g0;
   // after an ejection the chute opens by itself
-  if (PL.ejectT > 0 && (PL.ejectT -= dt) <= 0 && !PL.ground && !water && !PL.para && high > 3) {
-    PL.para = true;
-    PL.freefall = false;
-    PL.paraT = 0;
-    PL.foldT = 0;
-    canopy.visible = true;
-    sfx('door');
-  }
+  if (PL.ejectT > 0 && (PL.ejectT -= dt) <= 0 && !PL.ground && !water && !PL.para && high > 3)
+    PLR_openChute();
   if (!PL.ground && !water && !PL.para) {
     if (!PL.freefall && high > 7 && PL.vy < -7) {
       PL.freefall = true;
@@ -895,13 +889,14 @@ function footUpdate(dt, t) {
         );
       }
     }
-    if (high > 6 && PL.vy < -2 && (IN.pressed.enter || IN.pressed.jump)) {
-      PL.para = true;
-      PL.freefall = false;
-      PL.paraT = 0;
-      PL.foldT = 0;
-      canopy.visible = true;
-      sfx('door');
+    if (high > 6 && PL.vy < -2 && (IN.pressed.enter || IN.pressed.jump)) PLR_openChute();
+    // the automatic opener, as on a real skydiver's rig: still falling fast this near the ground, it fires the
+    // chute itself, at the last height the canopy can still slow you to a safe landing from (it needs about
+    // 0.44 m for every m/s; it was certain death to bail out of a helicopter and not know to open it). Only in a
+    // real free fall, from over 25 m: a jump off a wall still lands as a jump
+    else if (PL.freefall && PL.fallStart - g0 > 25 && PL.vy < -14 && high > 3 && high < 3 + 0.45 * -PL.vy) {
+      PLR_openChute();
+      toast('🪂 Your chute opened itself', 1800);
     }
   }
   if (PL.para) {
@@ -1090,6 +1085,14 @@ function footUpdate(dt, t) {
   }
 }
 /* touching down after a jump or a fall */
+function PLR_openChute() {
+  PL.para = true;
+  PL.freefall = false;
+  PL.paraT = 0;
+  PL.foldT = 0;
+  canopy.visible = true;
+  sfx('door');
+}
 function PLR_land(g, P) {
   const fall = PL.fallStart - g;
   const wasPara = PL.para;
@@ -1114,6 +1117,10 @@ function PLR_land(g, P) {
   }
   if (fall > 3.5 && !wasPara) PL.landT = Math.min(0.45, (fall - 3) * 0.06);
   if (fall > 4.5 && Q().env) emit('dust', PL.x, g + 0.1, PL.z, 0, 0.5, 0, 5);
+  if (wasPara && PL.vy < -9) {
+    hurt((-PL.vy - 9) * 6, 'Hard landing');
+    CAM.shake = Math.min(1, CAM.shake - PL.vy / 40);
+  }
   if (fall > 7 && !wasPara) {
     hurt((fall - 7) * 7, 'Fall');
     CAM.shake = Math.min(1, CAM.shake + fall / 30);

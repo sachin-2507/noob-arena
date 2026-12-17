@@ -1197,9 +1197,31 @@ function setLook(P, L) {
     add(fo, CAPG(D.foR + (longSl ? 0.011 : 0), RIG.fo), longSl ? TOP : SKIN, TM());
     if (longSl)
       add(fo, TOR(D.foR + 0.011, 0.008), shadeHex(TOP, 0.78), TM(0, -RIG.fo + 0.012, 0, Math.PI / 2), false);
-    // a slim anime hand with a thumb
-    add(fo, SPH(1), SKIN, TM(0, -RIG.fo - 0.045, 0, 0, 0, 0, [0.02, 0.048, 0.034]));
-    add(fo, CAPG(0.009, 0.024), SKIN, TM(-s * 0.007, -RIG.fo - 0.018, 0.026, 0.5));
+    /* a real hand, in proportion (wrist to fingertip about a tenth of the height, a tenth smaller on a woman):
+       the palm, which faces the thigh; four fingers, the middle one longest, each in two parts (the first
+       phalanx, then the other two) curled as a resting hand is, a little more from the index to the little
+       finger, so the same hand reads as relaxed hanging down and as gripping on a wheel, a handlebar or an
+       umbrella; and the thumb forward of the palm. (It was a small anime mitten half that size.) */
+    const hs = fem ? 0.9 : 1,
+      wy = -RIG.fo,
+      ky = wy - 0.086 * hs;
+    add(fo, SPH(0), SKIN, TM(0, wy - 0.045 * hs, 0, 0, 0, 0, [0.016 * hs, 0.05 * hs, 0.038 * hs]));
+    for (let f = 0; f < 4; f++) {
+      const r = [0.0088, 0.009, 0.0086, 0.0076][f] * hs,
+        len = [0.07, 0.078, 0.073, 0.056][f] * hs,
+        p1 = len * 0.56,
+        z = [0.027, 0.009, -0.009, -0.025][f] * hs,
+        a1 = -s * (0.3 + f * 0.07),
+        a2 = a1 - s * (0.62 + f * 0.06);
+      add(fo, CAPG(r, p1), SKIN, TM(0, ky, z, 0, 0, a1));
+      add(fo, CAPG(r * 0.92, len - p1), SKIN, TM(p1 * Math.sin(a1), ky - p1 * Math.cos(a1), z, 0, 0, a2));
+    }
+    add(
+      fo,
+      CAPG(0.0095 * hs, 0.044 * hs),
+      SKIN,
+      TM(-s * 0.004, wy - 0.026 * hs, 0.031 * hs, -0.36, 0, -s * 0.17),
+    );
     if (s < 0 && (L.jewel === 'watch' || L.jewel === 'both')) {
       add(fo, CYL(), GOLD_C, TM(0, -RIG.fo + 0.04, 0, 0, 0, 0, [D.foR + 0.008, 0.025, D.foR + 0.008]), false);
       add(

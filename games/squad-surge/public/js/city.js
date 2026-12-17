@@ -523,17 +523,141 @@ export function buildCity(engine, layout) {
   );
   {
     const T = PROP_TYPES.bus;
-    const body = new THREE.BoxGeometry(T.w, T.h - 0.5, T.d);
-    body.translate(0, 0.5 + (T.h - 0.5) / 2, 0);
-    const win = new THREE.BoxGeometry(T.w + 0.04, 1.1, T.d - 2.4);
-    win.translate(0, 2.2, 0.6);
-    const ws = new THREE.BoxGeometry(T.w - 0.2, 1.4, 0.06);
-    ws.translate(0, 2.0, -T.d / 2 - 0.01);
-    const wheels = wheelSet(T.w / 2 - 0.15, [-T.d / 2 + 2.2, T.d / 2 - 2.6], 0.5, 0.32);
+    /* A low-floor city bus as they run on real streets (it was a box with a band of windows). The body is its
+       side profile extruded across its width, the bevel rounding every edge: wheel arches cut over both axles,
+       the front drawn up into a raked windscreen and round into the roof. On it an air-con pod, flush glazing
+       in framed panes, two glass double doors on the kerb (+x) side, the route display glowing over the
+       windscreen, bumpers, mirrors on stalks, and head and tail lamps. The front is the -z end. Five draws
+       a block of buses: paint, glass, black (tyres, trim), chrome rims and the lamps */
+    const L = T.d / 2,
+      hw = T.w / 2,
+      bev = 0.12,
+      axF = -L + 2.6,
+      axR = L - 3.3,
+      ar = 0.62 + bev; // the arch radius before the bevel grows the outline into it
+    // in the profile, s runs from the back (-L) to the front (+L) and is drawn bev inside the real outline,
+    // which the bevel then grows back out
+    const yb = 0.3 + bev,
+      yt = 3.05 - bev,
+      sb = -L + bev,
+      sf = L - bev;
+    const prof = new THREE.Shape();
+    prof.moveTo(sb, yb);
+    for (const ax of [-axR, -axF]) {
+      prof.lineTo(ax - ar, yb);
+      prof.absarc(ax, yb, ar, Math.PI, 0, true);
+    }
+    prof.lineTo(sf, yb);
+    prof.lineTo(sf, 1.0);
+    prof.lineTo(sf - 0.1, yt - 0.3); // the windscreen's rake
+    prof.quadraticCurveTo(sf - 0.13, yt, sf - 0.45, yt);
+    prof.lineTo(sb + 0.3, yt);
+    prof.quadraticCurveTo(sb, yt, sb, yt - 0.3);
+    prof.lineTo(sb, yb);
+    const depth = T.w - 2 * bev;
+    const shell = new THREE.ExtrudeGeometry(prof, {
+      depth,
+      bevelEnabled: true,
+      bevelThickness: bev,
+      bevelSize: bev,
+      bevelSegments: 2,
+      curveSegments: 10,
+    })
+      .rotateY(Math.PI / 2) // s -> -z, the extrusion -> x
+      .translate(-depth / 2, 0, 0);
+    const body = mergeGeometries([
+      toPlain(shell),
+      toPlain(new THREE.BoxGeometry(1.9, 0.26, 3.2).translate(0, 3.05 + 0.13, 0.8)), // the air-con pod
+    ]);
+    const B = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    const glass = [],
+      dark = [],
+      lamps = [];
+    // side glazing: framed panes over a black band, so the pillars between them read black
+    const G0 = 1.42,
+      G1 = 2.8;
+    const panes = (sx, z0, z1, n) => {
+      const len = (z1 - z0) / n;
+      for (let k = 0; k < n; k++)
+        glass.push(B(0.03, G1 - G0, len - 0.09, sx * (hw + 0.006), (G0 + G1) / 2, z0 + len * (k + 0.5)));
+      dark.push(B(0.02, G1 - G0 + 0.06, z1 - z0 + 0.04, sx * (hw + 0.002), (G0 + G1) / 2, (z0 + z1) / 2));
+    };
+    // a glass double door, framed in black, on the kerb side
+    const door = (z0, z1) => {
+      glass.push(B(0.03, 2.4, z1 - z0 - 0.08, hw + 0.006, 1.56, (z0 + z1) / 2));
+      for (const z of [z0, (z0 + z1) / 2, z1]) dark.push(B(0.035, 2.46, 0.06, hw + 0.012, 1.56, z));
+      for (const y of [1.0, 2.79]) dark.push(B(0.035, 0.06, z1 - z0, hw + 0.012, y, (z0 + z1) / 2));
+    };
+    door(-L + 0.35, -L + 1.45);
+    door(-0.65, 0.65);
+    panes(1, -L + 1.55, -0.75, 3);
+    panes(1, 0.75, L - 0.35, 4);
+    panes(-1, -L + 0.3, -L + 1.5, 1); // the driver's window
+    panes(-1, -L + 1.6, L - 0.35, 8);
+    glass.push(
+      new THREE.BoxGeometry(T.w - 0.32, 1.62, 0.03).rotateX(0.061).translate(0, 1.81, -L + 0.03), // windscreen
+      B(T.w - 0.5, 0.9, 0.03, 0, 2.2, L + 0.005), // rear window
+    );
+    for (const z of [-L - 0.03, L + 0.03]) dark.push(B(T.w - 0.06, 0.3, 0.12, 0, 0.42, z)); // bumpers
+    for (const sx of [-1, 1]) {
+      // a mirror on a stalk reaching forward from the roof's front corner
+      dark.push(
+        new THREE.BoxGeometry(0.04, 0.04, 0.5)
+          .rotateY(sx * 0.45)
+          .translate(sx * (hw + 0.06), 2.74, -L - 0.17),
+        B(0.03, 0.2, 0.03, sx * (hw + 0.17), 2.63, -L - 0.38),
+        B(0.06, 0.42, 0.24, sx * (hw + 0.17), 2.36, -L - 0.38),
+      );
+    }
+    const lamp = (g, hex) => {
+      const c = new THREE.Color(hex),
+        n = g.attributes.position.count,
+        col = new Float32Array(n * 3);
+      for (let k = 0; k < n; k++) c.toArray(col, k * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      lamps.push(g);
+    };
+    for (const sx of [-1, 1]) {
+      lamp(B(0.42, 0.14, 0.04, sx * (hw - 0.4), 0.68, -L - 0.005), 0xfff4e0); // headlamps
+      lamp(B(0.14, 0.1, 0.04, sx * (hw - 0.1), 0.68, -L - 0.005), 0xffa000); // indicators
+      lamp(B(0.14, 0.6, 0.04, sx * (hw - 0.14), 1.25, L + 0.005), 0xff1a10); // tail lamps
+    }
+    lamp(B(T.w - 0.7, 0.2, 0.03, 0, 2.74, -L + 0.1), 0xffa21c); // the route display
+    const wheels = wheelSet(hw - 0.2, [axF, axR], 0.5, 0.32);
+    // tinted glass over the lit cabin, as a bus at night looks from the street (a flat glow read as paper):
+    // each pane shows the strip light along the ceiling, the warm cabin fading darker towards the floor, the
+    // backs of two seats and a yellow grab pole
+    const cabin = (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const g = c.getContext('2d');
+      const grd = g.createLinearGradient(0, 0, 0, 128);
+      grd.addColorStop(0, '#ffe6bc');
+      grd.addColorStop(0.45, '#a8804f');
+      grd.addColorStop(1, '#2a1f15');
+      g.fillStyle = grd;
+      g.fillRect(0, 0, 128, 128);
+      g.fillStyle = '#fff8e8';
+      g.fillRect(0, 0, 128, 9);
+      for (const x of [8, 68]) {
+        g.fillStyle = '#17110c';
+        g.beginPath();
+        g.roundRect(x, 70, 52, 62, 10);
+        g.fill();
+        g.fillStyle = '#4a3a2c';
+        g.fillRect(x + 6, 72, 40, 3); // light catching the seat-back's top
+      }
+      g.fillStyle = '#e0b420';
+      g.fillRect(62, 9, 4, 119);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
     const busWin = new THREE.MeshStandardMaterial({
       color: 0x0d1116,
-      emissive: 0xffe0b0,
-      emissiveIntensity: 0.55,
+      emissive: 0xffffff,
+      emissiveMap: cabin,
+      emissiveIntensity: 0.32,
       roughness: 0.08,
       metalness: 0.5,
     });
@@ -541,8 +665,14 @@ export function buildCity(engine, layout) {
       byType.bus || [],
       [
         { geo: body, mat: M.paint, color: () => 0x23466e },
-        { geo: mergeGeometries([win, ws]), mat: busWin },
-        { geo: wheels.tires, mat: M.rubber },
+        { geo: mergeGeometries(glass), mat: busWin },
+        { geo: mergeGeometries([wheels.tires, ...dark.map(toPlain)]), mat: M.rubber },
+        { geo: wheels.rims, mat: M.chrome, shadow: false },
+        {
+          geo: mergeGeometries(lamps),
+          mat: new THREE.MeshBasicMaterial({ vertexColors: true }),
+          shadow: false,
+        },
       ],
       { track: true },
     );

@@ -1368,7 +1368,9 @@ function buildCar(v) {
     const piv = new THREE.Group();
     piv.position.set(sx * (W / 2 - 0.15), r, sz * L * 0.32);
     v.wg.add(piv);
-    const wh = VH_mesh(piv, wg, VH_MAT.trim, true);
+    // no shadow of its own: a car's wheels sit inside the shadow of its body and its contact shadow, and were
+    // four of the seven shadow-map draws every car cost
+    const wh = VH_mesh(piv, wg, VH_MAT.trim, false);
     v.wheels.push(wh);
     if (sz > 0) v.steerPivots.push(piv);
   }
@@ -3134,9 +3136,29 @@ function VH_sweep(fx, fz) {
     v.remove();
   }
 }
+// real shadows only from vehicles near the focus: further out a car is a few texels of the shadow map and keeps
+// its contact shadow, while drawing it into the map cost three draws a car or more (the shadow pass was a third
+// of all draws downtown, most of it parked and passing cars). On within 65 m, off past 75 m so it never flickers
+function VH_shadowLOD(fx, fz) {
+  for (const v of VEHICLES) {
+    if (!v.casters) {
+      v.casters = [];
+      v.root.traverse((o) => {
+        if (o.isMesh && o.castShadow) v.casters.push(o);
+      });
+      v.shadowOn = true;
+    }
+    const d = d2(v.pos.x, v.pos.z, fx, fz),
+      on = d < (v.shadowOn ? 75 * 75 : 65 * 65);
+    if (on === v.shadowOn) continue;
+    v.shadowOn = on;
+    for (const m of v.casters) m.castShadow = on;
+  }
+}
 function updateParked(fx, fz) {
   VH_frame();
   VH_sweep(fx, fz);
+  VH_shadowLOD(fx, fz);
   for (let k = 0; k < PARKED.length; k++) {
     const s = PARKED[k];
     const near = d2(s.x, s.z, fx, fz) < 170 * 170;

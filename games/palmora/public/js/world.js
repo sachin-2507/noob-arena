@@ -37,8 +37,11 @@ const zone = (i, j) => (i < 0 || j < 0 || i >= NX - 1 || j >= NZ - 1 ? null : ZO
 // the nearest north-south road (an index into RX) to x, and east-west road (into RZ) to z
 const roadI = (x) => clamp(Math.round((x - RX[0]) / SPC), 0, NX - 1);
 const roadJ = (z) => clamp(Math.round((z - RZ[0]) / SPC), 0, NZ - 1);
+// the block (column i, row j) a point is in; a block lies between roads i and i+1, j and j+1
+const blockI = (x) => Math.floor((x - RX[0]) / SPC);
+const blockJ = (z) => Math.floor((z - RZ[0]) / SPC);
 // the zone of the block a point is in (null on a road at the city's edge or outside)
-const zoneAt = (x, z) => zone(Math.floor((x - RX[0]) / SPC), Math.floor((z - RZ[0]) / SPC));
+const zoneAt = (x, z) => zone(blockI(x), blockJ(z));
 const MERGED = { airport: 1, park: 1 };
 function segH(i, j) {
   // road along z = RZ[j], between x = RX[i] and RX[i+1]
@@ -64,8 +67,8 @@ function onRoad(x, z) {
   const nx = Math.abs(x - RX[i]) <= HW,
     nz = Math.abs(z - RZ[j]) <= HW;
   if (nx && nz) return nodeOK(i, j);
-  if (nx) return segV(i, Math.floor((z - RZ[0]) / SPC));
-  if (nz) return segH(Math.floor((x - RX[0]) / SPC), j);
+  if (nx) return segV(i, blockJ(z));
+  if (nz) return segH(blockI(x), j);
   return false;
 }
 /* road graph: nodes are intersections, used by traffic, police and the GPS */

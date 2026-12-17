@@ -598,18 +598,20 @@ function drawBigMap() {
   g.textAlign = 'center';
   g.textBaseline = 'top';
   g.font = `700 ${11 * dpr}px system-ui, sans-serif`;
+  g.lineWidth = 3 * dpr;
+  g.strokeStyle = 'rgba(0,0,0,0.65)';
+  g.fillStyle = '#fff';
+  // a blip's name under it, white on a dark halo
+  const caption = (t, x, y) => {
+    g.strokeText(t, x, y + bp / 2 + 2 * dpr);
+    g.fillText(t, x, y + bp / 2 + 2 * dpr);
+  };
   for (const p of PLACES)
     if (p.door && UI_BLIP_COL[p.type]) {
       const [x, y] = P(p.door.x, p.door.z);
       if (x < -bp || y < -bp || x > W + bp || y > H + bp) continue;
       g.drawImage(UI_blipSprite(p.type, bp), x - bp / 2, y - bp / 2);
-      if (names) {
-        g.lineWidth = 3 * dpr;
-        g.strokeStyle = 'rgba(0,0,0,0.65)';
-        g.strokeText(p.name, x, y + bp / 2 + 2 * dpr);
-        g.fillStyle = '#fff';
-        g.fillText(p.name, x, y + bp / 2 + 2 * dpr);
-      }
+      if (names) caption(p.name, x, y);
     }
   for (let k = 0; k < RAMPS.length; k++) {
     const r = RAMPS[k],
@@ -619,14 +621,7 @@ function drawBigMap() {
     g.globalAlpha = done ? 0.45 : 1;
     g.drawImage(UI_blipSprite('ramp', bp), x - bp / 2, y - bp / 2);
     g.globalAlpha = 1;
-    if (names) {
-      const t = done ? 'Stunt jump · done' : 'Stunt jump';
-      g.lineWidth = 3 * dpr;
-      g.strokeStyle = 'rgba(0,0,0,0.65)';
-      g.strokeText(t, x, y + bp / 2 + 2 * dpr);
-      g.fillStyle = '#fff';
-      g.fillText(t, x, y + bp / 2 + 2 * dpr);
-    }
+    if (names) caption(done ? 'Stunt jump · done' : 'Stunt jump', x, y);
   }
   for (const gm of giverMarks)
     dot(g, ...P(gm.p.x, gm.p.z), 9 * dpr, gm.story ? '#ffd23f' : '#37b6ff', gm.story ? '★' : '!');
@@ -808,15 +803,15 @@ function UI_streetAt(x, z) {
     dx = Math.abs(x - RX[i]),
     dz = Math.abs(z - RZ[j]);
   if (dx <= HW && dz <= HW) return null;
-  const bi = Math.floor((x - RX[0]) / SPC),
-    bj = Math.floor((z - RZ[0]) / SPC),
+  const bi = blockI(x),
+    bj = blockJ(z),
     av = segV(i, bj) ? W_AVENUES[i] : '',
     st = segH(bi, j) ? W_STREETS[j] : '';
   return (dx < dz ? av || st : st || av) || '';
 }
 function UI_areaAt(x, z) {
-  const bi = Math.floor((x - RX[0]) / SPC),
-    bj = Math.floor((z - RZ[0]) / SPC);
+  const bi = blockI(x),
+    bj = blockJ(z);
   return UI_AREAS[zone(bi, bj) || zone(bi - 1, bj) || zone(bi, bj - 1) || zone(bi - 1, bj - 1)] || '';
 }
 function updateHUD(dt) {

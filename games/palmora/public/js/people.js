@@ -2181,7 +2181,11 @@ function TR_pose(p, dt, mode, spd, kind) {
   let hx = 0,
     hy = 0;
   TR_phone(p, (k === 'phone' || k === 'text') && w > 0.6);
-  if (k === 'phone') {
+  if (k === 'umbrella') {
+    // the right hand up in front of the chest, the shaft held upright with the canopy over the head
+    TR_mix(AR.g, -0.55, 0.5, w);
+    TR_mix(AR.elbow, -2.2, null, w);
+  } else if (k === 'phone') {
     TR_mix(AR.g, -0.2, -0.78, w);
     TR_mix(AR.elbow, -2.65, null, w);
     hx = 0.06;
@@ -2446,7 +2450,8 @@ function updatePeds(dt, fx, fz, threats) {
   const now = typeof T === 'number' ? T : 0;
   // fewer people out late at night, and they hurry in the rain
   const want = Math.round(Q().peds * TR_timeFactor());
-  const wet = typeof WEATHER !== 'undefined' ? WEATHER.wet || 0 : 0;
+  const wet = typeof WEATHER !== 'undefined' ? WEATHER.wet || 0 : 0,
+    umbOn = typeof WEATHER !== 'undefined' && WEATHER.rain > 0.25;
   if (PEDS.length < want && Math.random() < 0.3) spawnPed(fx, fz);
   if ((TR_hazT -= dt) <= 0) {
     TR_hazT = 0.5;
@@ -2806,6 +2811,11 @@ function updatePeds(dt, fx, fz, threats) {
       const g = groundAt(p.x, p.z);
       p.y += (g - p.y) * Math.min(1, dt * 14);
     }
+    // in the rain about two in three of those out walking, waiting to cross or crossing hold an umbrella up
+    if (umbOn && !pose && mode === 'walk' && !p.cop && (p.state === 'walk' || p.state === 'cross')) {
+      if (p.umb === undefined) p.umb = Math.random() < 0.65 ? wpickR(TR_UMB_C, TR_UMB_W) : 0;
+      if (p.umb) pose = 'umbrella';
+    } else if (umbOn && pose === 'wait' && p.umb) pose = 'umbrella';
     p.P.root.position.set(p.x, p.y, p.z);
     p.P.root.rotation.y = p.h;
     setPersonOutline(p.P, dd < 45 * 45);
@@ -2816,9 +2826,88 @@ function updatePeds(dt, fx, fz, threats) {
       else animPerson(p.P, adt, mode, spd);
     }
   }
+  if (umbOn || (TR_UMB && TR_UMB.count)) TR_umbrellas(fx, fz);
   pedPhase++;
 }
 let pedPhase = 0;
+/* umbrellas: one instanced mesh for the whole crowd, so the rain costs one draw however many are up. A real
+   umbrella's shape: an eight-ribbed canopy about 1.1 m across, domed and coming to a point, on a thin shaft
+   with a handle, held upright whatever the arm is doing */
+let TR_UMB = null;
+const TR_UMB_C = [0x16171a, 0x1f2a44, 0x3a3d42, 0x7a1f2b, 0x2f5a9a, 0x2f4a38, 0xc0262e, 0xe0b02a, 0xd77a9a],
+  TR_UMB_W = [45, 15, 10, 8, 6, 5, 5, 3, 3],
+  TR_UMB_HAND = new V3(0, -RIG.fo - 0.03, 0.01);
+function TR_umbrellas(fx, fz) {
+  if (!TR_UMB) {
+    const W = new THREE.Color(1, 1, 1),
+      D = new THREE.Color(0.05, 0.05, 0.055); // shaft and handle: dark, whatever the canopy
+    const prof = [
+      [0.55, 0.63],
+      [0.51, 0.7],
+      [0.4, 0.79],
+      [0.22, 0.855],
+      [0.012, 0.88],
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    const g = mergeParts(
+      [
+        { g: new THREE.LatheGeometry(prof, 8), m: new THREE.Matrix4(), c: W },
+        {
+          g: new THREE.CylinderGeometry(0.0065, 0.0065, 0.98, 4),
+          m: new THREE.Matrix4().makeTranslation(0, 0.43, 0),
+          c: D,
+        },
+        {
+          g: new THREE.CylinderGeometry(0.017, 0.019, 0.13, 6),
+          m: new THREE.Matrix4().makeTranslation(0, -0.05, 0),
+          c: D,
+        },
+      ],
+      true,
+    );
+    TR_UMB = new THREE.InstancedMesh(
+      g,
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }),
+      48,
+    );
+    TR_UMB.setColorAt(0, W); // so the colours exist before the first draw compiles the shader
+    TR_UMB.count = 0;
+    TR_UMB.frustumCulled = false;
+    TR_UMB.castShadow = true;
+    scene.add(TR_UMB);
+  }
+  const M = TR_UMB_M,
+    q = TR_UMB_Q,
+    v = TR_UMB_V,
+    c = TR_UMB_COL;
+  let n = 0;
+  for (const p of PEDS) {
+    if (p.pk !== 'umbrella' || p.pw < 0.45 || !p.umb || n >= 48 || d2(p.x, p.z, fx, fz) > 90 * 90) continue;
+    const E = p.P.armR.elbow;
+    E.updateWorldMatrix(true, false);
+    v.copy(TR_UMB_HAND).applyMatrix4(E.matrixWorld);
+    // the shaft leans a little toward the head, as people hold one, so the canopy is over it
+    p.P.head.updateWorldMatrix(true, false);
+    TR_UMB_H.setFromMatrixPosition(p.P.head.matrixWorld);
+    q.setFromUnitVectors(
+      TR_UMB_UP,
+      TR_UMB_H.set((TR_UMB_H.x - v.x) * 0.7, 0.9, (TR_UMB_H.z - v.z) * 0.7).normalize(),
+    );
+    M.compose(v, q, p.P.root.scale);
+    TR_UMB.setMatrixAt(n, M);
+    TR_UMB.setColorAt(n, c.setHex(p.umb));
+    n++;
+  }
+  TR_UMB.count = n;
+  TR_UMB.visible = n > 0; // no empty draw once the rain has stopped
+  TR_UMB.instanceMatrix.needsUpdate = true;
+  if (TR_UMB.instanceColor) TR_UMB.instanceColor.needsUpdate = true;
+}
+const TR_UMB_M = new THREE.Matrix4(),
+  TR_UMB_Q = new THREE.Quaternion(),
+  TR_UMB_V = new V3(),
+  TR_UMB_UP = new V3(0, 1, 0),
+  TR_UMB_H = new V3(),
+  TR_UMB_COL = new THREE.Color();
 // pick something to do while standing still
 function TR_pedIdle(p) {
   p.state = 'idle';

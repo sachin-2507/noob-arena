@@ -513,7 +513,8 @@ function onExplosion(v) {
 let hornT = 0;
 function updatePlayer(dt, t) {
   if (PL.state === 'dead') return;
-  const sens = SET.sens * 0.0032;
+  // slower through a scope, in step with its narrow view
+  const sens = SET.sens * 0.0032 * (typeof WPN_scoped === 'function' && WPN_scoped() ? 0.14 : 1);
   CAM.yaw -= IN.lx * sens;
   CAM.pitch = clamp(CAM.pitch + IN.ly * sens * (SET.invert ? -1 : 1), -0.9, 1.25);
   if (IN.pressed.cam) {
@@ -1128,7 +1129,9 @@ function updateCamera(dt) {
     CAM.yaw += dt * 0.12;
     CAM.pitch = damp(CAM.pitch, 0.6, 0.8, dt);
   }
-  const fp = CAM.mode === 3 && !dead && !PL.indoor && PL.exitT >= 1 && PL.seatT >= 1 && !PL.knock;
+  // the sniper's scope: through it, from the eye
+  const scope = !dead && typeof WPN_scoped === 'function' && WPN_scoped();
+  const fp = (CAM.mode === 3 || scope) && !dead && !PL.indoor && PL.exitT >= 1 && PL.seatT >= 1 && !PL.knock;
   PLR_setHead(!fp);
   let projDirty = false;
   // shake: smooth wobble rather than per-frame noise
@@ -1281,8 +1284,10 @@ function updateCamera(dt) {
     (!v && sp > 6 && PL.ground ? 3 : 0) +
     (PL.freefall ? clamp(-PL.vy / 46, 0, 1) * 9 : 0) -
     (v ? 0 : WPN.zoom * 9);
-  if (Math.abs(camera.fov - fov) > 0.05) {
-    camera.fov += (fov - camera.fov) * Math.min(1, dt * 3);
+  // (through the scope: about 10x, snapped in quickly as a real one comes up to the eye)
+  const fovW = scope ? 7 : fov;
+  if (Math.abs(camera.fov - fovW) > 0.05) {
+    camera.fov += (fovW - camera.fov) * Math.min(1, dt * (scope || camera.fov < fov - 8 ? 16 : 3));
     projDirty = true;
   }
   if (projDirty) camera.updateProjectionMatrix();
@@ -1317,6 +1322,14 @@ function PLR_fpCamera(dt, v, looking) {
       Math.cos(CAM.yaw) * Math.cos(CAM.pitch),
     );
     if (IN.held.back) _cd.set(-Math.sin(PL.h), 0, -Math.cos(PL.h));
+    // through a scope the view sways a little with each breath and the heartbeat (more when out of breath)
+    else if (typeof WPN_scoped === 'function' && WPN_scoped()) {
+      const t = performance.now() / 1000,
+        k = 1 + clamp(Math.hypot(PL.vx, PL.vz) / 4, 0, 1.5),
+        y = CAM.yaw + (Math.sin(t * 0.83) * 0.0026 + Math.sin(t * 2.1) * 0.0007) * k,
+        p = CAM.pitch + (Math.sin(t * 1.27 + 1) * 0.0021 + Math.sin(t * 5.3) * 0.0003) * k;
+      _cd.set(Math.sin(y) * Math.cos(p), -Math.sin(p), Math.cos(y) * Math.cos(p));
+    }
     camera.position.set(PLR_v.x + _cd.x * 0.14, PLR_v.y + 0.02, PLR_v.z + _cd.z * 0.14);
     CAM.look.set(camera.position.x + _cd.x, camera.position.y + _cd.y, camera.position.z + _cd.z);
     camera.lookAt(CAM.look);

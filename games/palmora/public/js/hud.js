@@ -68,6 +68,11 @@ const UI_ICONS = {
     'M10 7.5h4l.8 2.2a6 6 0 1 1-5.6 0zM10.5 5h3v2.5h-3zM13.5 5.5l3.5 2.2-.9 1.4M9 4.6a1.6 1.6 0 1 1 1.6 1.4',
   fist: 'M7 12V8a1.5 1.5 0 0 1 3 0v2.5M10 10V7a1.5 1.5 0 0 1 3 0v3.5M13 10.5V8a1.5 1.5 0 0 1 3 0v3M16 11a1.5 1.5 0 0 1 3 0v3a6.5 6.5 0 0 1-6.5 6.5h-1A5.5 5.5 0 0 1 6 15v-2.5a1.5 1.5 0 0 1 3 0',
   target: 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M12 7.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9zM12 11.6v.8',
+  // looking through a scope: the round view with its cross
+  scope: 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18zM12 3v6M12 15v6M3 12h6M15 12h6',
+  // a long bolt-action rifle with its scope on top
+  sniper:
+    'M1.5 12.5l4.5-1.5h16v1.6H10l-1.2 1.6H6.6l-.5-1.6H4.2l-2.7 1.5zM8 8.3h8v2H8zM9.5 10.3v.7M14.5 10.3v.7M12 8.3V7',
   // a launch tube with its flared back end, the rocket's nose out of the front, the grip under it
   launcher: 'M3 9.5h14v4H3zM17 9.5l4 2-4 2M3 9l-1.5-1v7L3 14M8 13.5l-.8 4h2.3l.8-4',
   // a shield with two rank chevrons: the army base

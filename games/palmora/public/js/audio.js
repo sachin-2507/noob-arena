@@ -419,6 +419,18 @@ function sfx(name, dist) {
       tone('sine', 170, 52, 0.22, 0.5 * fall);
       if (!PL.indoor && inCity(PL.x, PL.z)) burst('bandpass', 1000, 0.5, 0.16 * fall, t + 0.12, 0, 0.7, 320);
       break;
+    case 'sniper':
+      // a full-power rifle round: a hard crack, a heavy boom rolling away; then the bolt worked, up, back, forward
+      burst('highpass', 2600, 0.06, 1.0 * fall);
+      burst('lowpass', 1200, 0.5, 0.95 * fall, 0, 0, 0, 120);
+      tone('sine', 150, 40, 0.32, 0.65 * fall);
+      if (!PL.indoor) burst('bandpass', 800, 0.9, 0.22 * fall, t + 0.15, 0, 0.6, 260);
+      if (dist === undefined) {
+        burst('bandpass', 2400, 0.04, 0.2, t + 0.5, 0, 2);
+        burst('bandpass', 1600, 0.06, 0.26, t + 0.66, 0, 2);
+        burst('bandpass', 1900, 0.05, 0.24, t + 0.84, 0, 2);
+      }
+      break;
     case 'shotgun':
       // the deep boom, then the pump racked back and forward
       burst('highpass', 2000, 0.06, 0.85 * fall);

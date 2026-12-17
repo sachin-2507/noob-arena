@@ -86,6 +86,29 @@ const WPN_DEFS = {
     snd: 'rifle',
     long: true,
   },
+  // a bolt-action rifle with a 10x scope: aim to look through it (WPN_scoped), the bolt worked after every shot.
+  // From the hip it is no use: the shot goes anywhere near the middle
+  sniper: {
+    name: 'Sniper rifle',
+    ammoName: 'Sniper rounds',
+    blurb: 'Bolt-action · 5-round magazine · a 10× scope: aim to look through it',
+    price: 9500,
+    mag: 5,
+    dmg: 160,
+    rate: 1.3,
+    spread: 0.0004,
+    hip: 0.03,
+    range: 600,
+    reload: 2.8,
+    box: 10,
+    boxPrice: 250,
+    max: 60,
+    kick: 0.03,
+    vdmg: 40,
+    snd: 'sniper',
+    long: true,
+    scope: true,
+  },
   // a shoulder-fired launcher: one rocket in the tube, reloaded by hand; the rocket flies (tank.js, TANK_rocket)
   // and blows up whatever it meets, a helicopter in the air included
   launcher: {
@@ -246,6 +269,33 @@ function WPN_model(id) {
     B(0.11, 0.03, 0.16, 0, 0.055, -0.12, dark);
     B(0.03, 0.05, 0.09, -0.07, 0.15, 0.08, 0x3a3d40);
     B(0.03, 0.03, 0.004, -0.07, 0.155, 0.126, 0x3a5a7a); // its lens
+  } else if (id === 'sniper') {
+    const black = 0x18191b,
+      steel = 0x34373b,
+      od = 0x4a4f3a; // an olive-green synthetic stock, as the real ones often have
+    B(0.044, 0.05, 0.25, 0, 0.07, 0.06, steel); // receiver
+    B(0.02, 0.02, 0.62, 0, 0.078, 0.5, steel); // the long free-floated barrel
+    B(0.032, 0.032, 0.07, 0, 0.078, 0.83, 0x111214); // muzzle brake
+    B(0.008, 0.034, 0.05, 0, 0.078, 0.83, 0x0c0c0d); // its ports
+    B(0.052, 0.058, 0.42, 0, 0.044, 0.25, od); // fore-end
+    B(0.04, 0.1, 0.05, 0, -0.005, -0.03, od, 0.3); // pistol grip
+    B(0.046, 0.085, 0.3, 0, 0.045, -0.2, od); // stock
+    B(0.026, 0.03, 0.12, 0, 0.1, -0.2, od); // cheek rest
+    B(0.05, 0.14, 0.03, 0, 0.03, -0.36, 0x151618); // recoil pad
+    B(0.03, 0.06, 0.07, 0, 0.01, 0.06, black); // box magazine
+    B(0.006, 0.02, 0.008, 0, 0.015, 0.02, 0x0c0c0d); // trigger
+    B(0.07, 0.012, 0.012, 0.04, 0.075, -0.02, steel); // bolt handle
+    B(0.022, 0.022, 0.022, 0.078, 0.07, -0.02, black); // its knob
+    // the scope: tube, objective bell (lens at the front), eyepiece, turrets on top and the side, two rings
+    B(0.036, 0.036, 0.3, 0, 0.138, 0.06, black);
+    B(0.058, 0.058, 0.08, 0, 0.138, 0.245, black);
+    B(0.05, 0.05, 0.004, 0, 0.138, 0.286, 0x3a5a7a);
+    B(0.048, 0.048, 0.07, 0, 0.138, -0.115, black);
+    B(0.022, 0.028, 0.022, 0, 0.166, 0.06, black);
+    B(0.028, 0.022, 0.022, 0.03, 0.138, 0.06, black);
+    for (const z of [-0.01, 0.13]) B(0.046, 0.04, 0.02, 0, 0.112, z, black);
+    // the bipod's legs folded up under the fore-end
+    for (const sx of [-1, 1]) B(0.012, 0.012, 0.2, sx * 0.014, 0.012, 0.36, black);
   } else if (id === 'rifle') {
     const black = 0x202124,
       grey = 0x2a2c2f,
@@ -274,6 +324,7 @@ const WPN_MUZZLE = {
   smg: [0.066, 0.31],
   shotgun: [0.078, 0.7],
   rifle: [0.078, 0.74],
+  sniper: [0.078, 0.87],
   launcher: [0.115, 0.62],
   grenade: [0, 0],
 };
@@ -362,7 +413,8 @@ function WPN_wheelOpen(by) {
   W.sel = Math.max(0, WPN_SLOTS.indexOf(WPN.cur));
   const el = $('UI_wheel'),
     n = WPN_SLOTS.length,
-    R = innerWidth < 500 ? 96 : 116;
+    // round enough that the 76 px slots never touch, however many guns there are
+    R = Math.max(innerWidth < 500 ? 96 : 116, Math.ceil(84 / (2 * Math.sin(Math.PI / n))));
   el.innerHTML =
     '<div class="ring">' +
     WPN_SLOTS.map((id, i) => {
@@ -644,10 +696,12 @@ function WPN_fire() {
   // where the shot goes: the camera's aim, or the target's chest. The spread opens up when moving, firing
   // from the hip and over a long burst
   const moving = Math.hypot(PL.vx, PL.vz) > 1;
-  const sp = d.spread * (moving ? 1.8 : 1) * (WPN.raise < 0.8 ? 1.5 : 1) + WPN.bloom;
+  let sp = d.spread * (moving ? 1.8 : 1) * (WPN.raise < 0.8 ? 1.5 : 1) + WPN.bloom;
   if (d.bloom) WPN.bloom = Math.min(d.bloom * 10, WPN.bloom + d.bloom);
+  const scoped = WPN_scoped();
+  if (d.scope && !scoped) sp = Math.max(sp, d.hip);
   let t0;
-  const tg = WPN_valid(WPN.target) ? WPN.target : null;
+  const tg = !scoped && WPN_valid(WPN.target) ? WPN.target : null;
   if (tg) {
     WPN_o.copy(mz);
     WPN_aim.set(tg.x, tg.y + 1.22, tg.z)
@@ -1934,6 +1988,7 @@ function updateWeapons(dt) {
   FORT_update(dt);
   TANK_update(dt);
   PICK_update(dt);
+  WPN_scopeTick();
   WPN.cool -= dt;
   WPN.sinceShot += dt;
   WPN.kick = Math.max(0, WPN.kick - dt * 9);
@@ -1972,8 +2027,16 @@ function updateWeapons(dt) {
     else if (PAD.hit && PAD.hit[5]) WPN_cycle(1);
   }
   const touchFire = !!touchHeld.fire;
+  // the scope button (touch) toggles: up with a tap, down with another; down by itself with a gun without one
+  const scopeGun = ready && !!WPN.cur && !!WPN_DEFS[WPN.cur].scope,
+    sb = !!touchHeld.scope;
+  if (sb && !WPN.scopePrev) WPN.scopeTog = !WPN.scopeTog;
+  WPN.scopePrev = sb;
+  if (!scopeGun) WPN.scopeTog = false;
+  $('touch').classList.toggle('scopegun', scopeGun);
+  $('touch').classList.toggle('scopeup', WPN.scopeTog);
   const fire = (WPN.trig || padFire || touchFire) && !IN.blocked && !WPN_WHEEL.open,
-    aim = (WPN.aimHeld || padAim) && !IN.blocked;
+    aim = (WPN.aimHeld || padAim || WPN.scopeTog) && !IN.blocked;
   const want = ready && (aim || fire || WPN.sinceShot < 1.1) ? 1 : 0;
   WPN.raise = damp(WPN.raise, want, want ? (fire ? 22 : 12) : 6, dt);
   WPN.zoom = damp(WPN.zoom, !ready ? 0 : aim ? 1 : want ? 0.4 : 0, 7, dt);
@@ -1986,7 +2049,7 @@ function updateWeapons(dt) {
   }
   $('touch').classList.toggle('armed', true);
   // auto-aim for thumbs and sticks; the mouse aims freely
-  if (IN.mode !== 'kb' && (aim || fire)) {
+  if (IN.mode !== 'kb' && (aim || fire) && !WPN_scoped()) {
     if ((WPN.tgtT -= dt) <= 0 || !WPN_valid(WPN.target)) {
       WPN.tgtT = 0.2;
       const keep =
@@ -2194,4 +2257,45 @@ function PICK_update(dt) {
       PICK_drop(k);
     }
   }
+}
+
+/* ---- the sniper's scope: aimed, the view is through it (player.js: from the eye, a narrow field of view, a slow
+   breathing sway; the mouse and thumbs turn it slower), with the reticle and the dark round the lens drawn over
+   the screen. The regular crosshair is hidden under it ---- */
+function WPN_scoped() {
+  return (
+    STATE === 'play' &&
+    PL.state === 'foot' &&
+    !PL.veh &&
+    !!WPN.cur &&
+    !!WPN_DEFS[WPN.cur].scope &&
+    WPN.zoom > 0.82 &&
+    WPN.reloadT <= 0 &&
+    WPN_ready()
+  );
+}
+const WPN_SCOPE = (() => {
+  const el = document.createElement('div');
+  el.id = 'UI_scope';
+  el.hidden = true;
+  // a duplex reticle: heavy posts in from the rim, fine wires across the middle with mil dots along them
+  let dots = '';
+  for (let k = -4; k <= 4; k++)
+    if (k) dots += `<circle cx="${k * 8}" cy="0" r="0.9"/><circle cx="0" cy="${k * 8}" r="0.9"/>`;
+  el.innerHTML = `<svg viewBox="-100 -100 200 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    <g stroke="#000" fill="none"><path stroke-width="0.35" d="M-100 0H100M0-100V100"/>
+    <path stroke-width="2.4" d="M-100 0H-38M38 0H100M0 38V100M0-100V-38"/>
+    <circle r="99" stroke-width="2" stroke="#0b0b0b"/></g><g fill="#000">${dots}</g></svg>`;
+  $('hud').prepend(el); // under all the rest of the HUD (the money, the stars and the map stay readable)
+  return el;
+})();
+let WPN_scopeOn = false;
+function WPN_scopeTick() {
+  const on = WPN_scoped();
+  if (on === WPN_scopeOn) return;
+  WPN_scopeOn = on;
+  WPN_SCOPE.hidden = !on;
+  document.body.classList.toggle('scoped', on);
+  if (WPN.mesh) WPN.mesh.visible = !on;
+  if (on) sfx('draw');
 }

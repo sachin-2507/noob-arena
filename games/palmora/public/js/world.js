@@ -628,7 +628,7 @@ function building(x0, z0, x1, z1, h, style, col, o) {
   gbAt(style, x0, z0).box(x0, y, z0, x1, g0 + h, z1, c, us, vs, {
     vOff: 0, // floors line up with the top of the shop front (or the ground)
     topGB: o.pitched ? null : gbAt('roof', x0, z0),
-    topCol: col3(0xbfbfbf),
+    topCol: W_roofCol(x0, z0),
     top: !o.pitched,
   });
   const top = g0 + h;
@@ -678,6 +678,16 @@ function building(x0, z0, x1, z1, h, style, col, o) {
     rg.box(x0, top, z1 - t, x1, top + 0.8, z1, pc, 4, 4);
     rg.box(x0, top, z0, x0 + t, top + 0.8, z1, pc, 4, 4);
     rg.box(x1 - t, top, z0, x1, top + 0.8, z1, pc, 4, 4);
+    // the aluminium coping capping the parapet, a hair proud of it either side: the thin light line real
+    // roofs have along their edge
+    const cg = gbAt('trim', x0, z0),
+      cc = col3(0xc9ccce),
+      e = 0.03,
+      y2 = top + 0.85;
+    cg.box(x0 - e, top + 0.8, z0 - e, x1 + e, y2, z0 + t + e, cc, 4, 4);
+    cg.box(x0 - e, top + 0.8, z1 - t - e, x1 + e, y2, z1 + e, cc, 4, 4);
+    cg.box(x0 - e, top + 0.8, z0 + t + e, x0 + t + e, y2, z1 - t - e, cc, 4, 4);
+    cg.box(x1 - t - e, top + 0.8, z0 + t + e, x1 + e, y2, z1 - t - e, cc, 4, 4);
     W_rooftop(x0, z0, x1, z1, top, h, style, o);
   }
   return top;
@@ -3370,6 +3380,10 @@ const W_hash = (x, z) => {
   const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
   return s - Math.floor(s);
 };
+/* flat roofs as they really are, not all one grey: the white "cool roof" membrane on many (as Florida's codes
+   encourage), light grey and older darker grey on others, warm gravel ballast on a few */
+const W_ROOF_COLS = [0xffffff, 0xffffff, 0xf2f2ee, 0xc4c5c3, 0xbfbfbf, 0x8e9092, 0xc9b28c, 0xa89a82];
+const W_roofCol = (x, z) => col3(W_ROOF_COLS[Math.floor(W_hash(x * 0.37, z * 0.41) * W_ROOF_COLS.length)]);
 /* the house siding texture leaves its ground-floor middle column (4 m into each 8 m repeat, counted from
    where the wall's texture starts) without a window: the front door goes there */
 const W_doorX = (x0, x1, front) => (front < 0 ? x1 - 4 : x0 + 4);

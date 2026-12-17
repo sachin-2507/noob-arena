@@ -1600,6 +1600,24 @@ function animPerson(P, dt, mode, spd) {
     set(AR.elbow, run ? -1.3 : -0.25);
     set(P.spine, run ? 0.18 : 0.03);
     bodyY = Math.abs(Math.sin(P.ph)) * (run ? 0.08 : 0.03);
+  } else if (mode === 'swim' && spd < 0.9) {
+    // treading water, as people really do: upright, the water at the collarbones and the head and neck
+    // out, legs kicking slowly in turn and the hands sculling to and fro just under the surface (the crawl
+    // pose was used even when still, so you floated face-down with one arm stuck up in the air)
+    P.ph += dt * 3.2;
+    const s = Math.sin(P.ph),
+      c = Math.cos(P.ph);
+    set(L.g, -0.45 + s * 0.35);
+    set(R.g, -0.45 - s * 0.35);
+    set(L.knee, 0.85 + c * 0.3);
+    set(R.knee, 0.85 - c * 0.3);
+    set(AL.g, -0.55 + s * 0.35, 0.95);
+    set(AR.g, -0.55 - s * 0.35, -0.95);
+    set(AL.elbow, -0.7);
+    set(AR.elbow, -0.7);
+    set(P.spine, 0.06);
+    bodyTilt = 0.12;
+    bodyY = -0.85 + c * 0.03;
   } else if (mode === 'swim') {
     P.ph += dt * 5;
     const s = Math.sin(P.ph);
@@ -1609,6 +1627,8 @@ function animPerson(P, dt, mode, spd) {
     set(R.knee, 0.3);
     AL.g.rotation.x = -Math.PI + ((P.ph % (Math.PI * 2)) - Math.PI);
     AR.g.rotation.x = -Math.PI + (((P.ph + Math.PI) % (Math.PI * 2)) - Math.PI);
+    AL.g.rotation.z -= AL.g.rotation.z * k; // in from treading water's sculling
+    AR.g.rotation.z -= AR.g.rotation.z * k;
     set(AL.elbow, -0.3);
     set(AR.elbow, -0.3);
     set(P.spine, 0);
@@ -1692,7 +1712,10 @@ function animPerson(P, dt, mode, spd) {
   } else P.eyes.scale.y = 1;
   P.body.rotation.x += (bodyTilt - P.body.rotation.x) * k;
   P.body.position.y += (bodyY - P.body.position.y) * k;
-  if (bodyTilt > 0) P.body.position.z = 0.6;
+  // lying forward in the water (the crawl): the body tips over round the feet, so slide it back to keep the
+  // hips over where you are (it was pushed 0.6 m further forward, the head 2 m ahead: a tiny swimmer far
+  // off from the camera)
+  if (bodyTilt > 0.6) P.body.position.z = -0.85;
   else P.body.position.z += (0 - P.body.position.z) * k;
 }
 

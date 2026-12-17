@@ -431,6 +431,8 @@ const VH_UV = {
   spoke: VH_R(0, 128, 128, 256),
   tread: VH_R(128, 128, 256, 256),
   grille: VH_R(258, 2, 382, 62),
+  police: VH_R(258, 66, 510, 126),
+  badge: VH_R(448, 2, 508, 62),
   full: [0, 0, 1, 1],
 };
 function VH_drawWheel(g, cx, cy, R, wire) {
@@ -516,6 +518,31 @@ const VH_ATLAS = canvasTex(VH_TW, VH_TH, (g) => {
   g.strokeStyle = '#a9afb6';
   g.lineWidth = 3;
   g.strokeRect(259, 3, 122, 58);
+  // police door lettering and the round badge, on a clear ground: their decal material drops the clear pixels
+  g.clearRect(256, 64, 256, 64);
+  g.fillStyle = '#1d2f6f';
+  g.font = 'bold 64px Arial, Helvetica, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('POLICE', 384, 99, 246);
+  g.clearRect(446, 0, 66, 64);
+  const disc = (r, c) => {
+    g.fillStyle = c;
+    g.beginPath();
+    g.arc(478, 32, r, 0, Math.PI * 2);
+    g.fill();
+  };
+  disc(29, '#b8922e');
+  disc(26, '#e0bd57');
+  disc(20, '#1d2f6f');
+  g.fillStyle = '#e8c766';
+  g.beginPath();
+  for (let k = 0; k < 10; k++) {
+    const a = -Math.PI / 2 + (k * Math.PI) / 5,
+      r = k % 2 ? 6.5 : 15;
+    g.lineTo(478 + Math.cos(a) * r, 32 + Math.sin(a) * r);
+  }
+  g.fill();
 });
 // soft broken foam for boat wakes
 const VH_FOAM = canvasTex(64, 64, (g, w, h) => {
@@ -549,6 +576,16 @@ const VH_MAT = {
     vertexColors: true,
     roughness: 0.55,
     metalness: 0.2,
+  }),
+  // lettering on police doors: only the letters are drawn (police cars alone use it)
+  decal: new THREE.MeshStandardMaterial({
+    map: VH_ATLAS,
+    vertexColors: true,
+    alphaTest: 0.5,
+    roughness: 0.35,
+    metalness: 0.1,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
   }),
   cabin: new THREE.MeshStandardMaterial({ color: 0x2a2a2d, roughness: 0.95 }),
   side: new THREE.MeshStandardMaterial({
@@ -1180,8 +1217,40 @@ function VH_carGeo(d) {
       VH_box(B, BLACK, 0.008, H * 0.62, 0.012, sx * (xE + 0.003), sill + H * 0.34, -L * 0.02);
     }
   }
-  if (d.police)
-    for (const sx of [-1, 1]) VH_box(B, 0x15171a, 0.012, H * 0.2, L * 0.42, sx * (xE + 0.004), H * 0.4, 0);
+  /* a police cruiser, after a Crown Victoria Police Interceptor: thin navy and red pinstripes down the sides
+     (in place of a plain black band), a steel push bar on the nose and a spotlight on the driver's windscreen
+     pillar; the lettering and badge go in a decal mesh of their own */
+  let decal = null;
+  if (d.police) {
+    const NAVY = 0x1d2f6f,
+      ys = sill + 0.13;
+    for (const sx of [-1, 1]) {
+      VH_box(B, NAVY, 0.006, 0.035, L * 0.84, sx * (xE + 0.004), ys, 0);
+      VH_box(B, 0xb3202a, 0.006, 0.014, L * 0.84, sx * (xE + 0.004), ys - 0.032, 0);
+    }
+    const zP = zF + 0.13,
+      yT = lampY + 0.03;
+    for (const sx of [-1, 1]) {
+      VH_box(B, BLACK, 0.06, yT - sill + 0.1, 0.06, sx * 0.3, (yT + sill - 0.1) / 2, zP);
+      VH_box(B, BLACK, 0.05, 0.05, 0.16, sx * 0.3, sill + 0.05, zP - 0.09);
+      VH_box(B, 0x2a2b2e, 0.065, 0.16, 0.03, sx * 0.3, yT - 0.12, zP + 0.04);
+    }
+    VH_box(B, BLACK, 0.68, 0.05, 0.05, 0, yT, zP);
+    VH_box(B, BLACK, 0.68, 0.05, 0.05, 0, sill + 0.12, zP);
+    const zm = Math.max(...holes[0].map((q) => q[0])) - 0.02,
+      xs = xE * (1 - tumble * 0.2) + 0.05;
+    VH_box(B, DARK, 0.06, 0.03, 0.03, xs - 0.03, belt + 0.2, zm);
+    VH_cyl(B, CHROME, 0.055, 0.065, 0.13, xs + 0.03, belt + 0.2, zm + 0.02, Math.PI / 2, 0, 0, 10);
+    VH_cyl(B, 0xe8ecef, 0.056, 0.056, 0.006, xs + 0.03, belt + 0.2, zm + 0.087, Math.PI / 2, 0, 0, 10);
+    const DC = VH_geo(),
+      yd = (sill + belt) / 2 + 0.03;
+    for (const sx of [-1, 1]) {
+      const f = sx > 0 ? 0 : 1;
+      VH_box(DC, 0xffffff, 0.004, 0.28, 1.18, sx * (xE + 0.006), yd, zB - 0.12, 0, 0, 0, VH_UV.police, f);
+      VH_box(DC, 0xffffff, 0.004, 0.2, 0.2, sx * (xE + 0.006), yd, zB + 0.75, 0, 0, 0, VH_UV.badge, f);
+    }
+    decal = VH_build(DC);
+  }
   const trim = VH_build(B);
 
   // lamps (swap materials for night and braking) and their glows
@@ -1212,6 +1281,7 @@ function VH_carGeo(d) {
     glowF: VH_build(GF),
     glowR: VH_build(GR),
     drv: VH_build(DB),
+    decal,
     roof: roof + bev,
     seat,
   });
@@ -1244,6 +1314,7 @@ function buildCar(v) {
   v.bodyGeo = G.body;
   v.glassMesh = VH_mesh(v.vis, G.glass, [VH_MAT.side, VH_MAT.shield]);
   VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
+  if (G.decal) VH_mesh(v.vis, G.decal, VH_MAT.decal);
   VH_lampSet(
     v,
     VH_mesh(v.vis, G.head, VH_MAT.headOff),

@@ -539,6 +539,10 @@ function showCP(D, o) {
   }
 }
 function spawnMissionVeh(D, key, id, spot, o) {
+  // nothing left standing in its spot (a car kept from a try you quit in, a parked car): it would sit inside
+  // the new one, and you could get into the wrong car
+  for (const e of VEHICLES.slice())
+    if (e !== PL.veh && !e.owned && !e.driver && d2(e.pos.x, e.pos.z, spot.x, spot.z) < 5 * 5) e.remove();
   const v = new Vehicle(id, spot.x, spot.z, spot.h || 0, Object.assign({ mission: true }, o || {}));
   if (spot.y) {
     v.pos.y = spot.y;
@@ -1014,7 +1018,8 @@ const MISSIONS = [
     spot: () => MS_beside(PLACE.garage),
     reward: 5000,
     setup(D) {
-      spawnMissionVeh(D, 'veh', 'stallion', { x: CITY.x1 + 18, z: 80, h: 0 }, { color: 0xd62f3f });
+      // on the sand beside the boardwalk, 'right by the sand' (it stood alone 12 m out on the beach)
+      spawnMissionVeh(D, 'veh', 'stallion', { x: CITY.x1 + 9.5, z: 80, h: 0 }, { color: 0xd62f3f });
     },
     fail: (D) => MS_lost(D.veh, 'The Stallion'),
     steps: [

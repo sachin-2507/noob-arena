@@ -284,9 +284,12 @@ function goDown(kind, why) {
   STATE = 'dead';
   deadKind = kind;
   deadT = 0;
+  // out of the car first: a mission car you go down in is towed away with the mission (it stayed where you
+  // were busted, and trying again put the new one on top of it: you could take the wrong car and the mission
+  // waited for you forever)
+  if (PL.veh) exitVehicle(false);
   if (MS.cur) failMission(kind === 'BUSTED' ? 'You got busted' : 'You were knocked out');
   if (TAXI.on) stopTaxi();
-  if (PL.veh) exitVehicle(false);
   PL.knock = 99;
   const el = $('dead');
   el.querySelector('h2').textContent = kind;

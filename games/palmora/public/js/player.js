@@ -501,8 +501,7 @@ function onExplosion(v) {
 }
 
 /* ---------------- per-frame update ---------------- */
-let stepT = 0,
-  hornT = 0;
+let hornT = 0;
 function updatePlayer(dt, t) {
   if (PL.state === 'dead') return;
   const sens = SET.sens * 0.0032;
@@ -1001,11 +1000,7 @@ function footUpdate(dt, t) {
   PLR_canopyUpdate(dt);
   // footsteps and swim strokes
   if (PL.ground && !water && spd > 0.5) {
-    stepT -= dt * spd;
-    if (stepT < 0) {
-      stepT = 1.6;
-      sfx('step');
-    }
+    if (P.stepHit) sfx('step'); // as each heel comes down
   } else if (water && spd > 0.6) {
     PL.swimT -= dt;
     if (PL.swimT < 0) {

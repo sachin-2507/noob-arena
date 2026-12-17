@@ -1572,6 +1572,117 @@ function buildHat(add, hat, col) {
 }
 
 /* animation: mode is idle, walk, run, swim, drive, ride, air, sit, lie; spd is ground speed */
+/* walking and running, after real gait data. One stride is two steps; u runs 0..1 through it from this
+   leg's heel strike. thW/thR: the thigh's swing (in units of the stride's amplitude, + is forward); knW/knR:
+   the knee's bend (radians). A walk keeps the foot down for 60% of the stride: it lands nearly straight, gives
+   a little as it takes the weight, and bends most (about 60 degrees) just after toe-off. A run is on the ground
+   for under half, lands with the knee already bent, sinks into it, and folds the heel up high behind */
+function GAIT_curve(K) {
+  // periodic cubic Hermite through the keys (the last key is the first one a stride later)
+  const n = K.length - 1,
+    m = K.map((_, i) => {
+      const a = i === 0 ? [K[n - 1][0] - 1, K[n - 1][1]] : K[i - 1],
+        b = i === n ? [K[1][0] + 1, K[1][1]] : K[i + 1];
+      return (b[1] - a[1]) / (b[0] - a[0]);
+    });
+  return (u) => {
+    u -= Math.floor(u);
+    let i = 1;
+    while (i < n && u > K[i][0]) i++;
+    const a = K[i - 1],
+      b = K[i],
+      h = b[0] - a[0],
+      t = (u - a[0]) / h,
+      t2 = t * t,
+      t3 = t2 * t;
+    return (
+      (2 * t3 - 3 * t2 + 1) * a[1] +
+      (t3 - 2 * t2 + t) * h * m[i - 1] +
+      (3 * t2 - 2 * t3) * b[1] +
+      (t3 - t2) * h * m[i]
+    );
+  };
+}
+const GAIT = {
+  thW: GAIT_curve([
+    [0, 1],
+    [0.3, 0],
+    [0.6, -1],
+    [0.74, 0.12],
+    [0.88, 1.08],
+    [1, 1],
+  ]),
+  knW: GAIT_curve([
+    [0, 0.07],
+    [0.12, 0.3],
+    [0.35, 0.09],
+    [0.6, 0.62],
+    [0.72, 1.05],
+    [0.86, 0.45],
+    [0.96, 0.07],
+    [1, 0.07],
+  ]),
+  thR: GAIT_curve([
+    [0, 0.9],
+    [0.19, -0.05],
+    [0.38, -1],
+    [0.5, -0.65],
+    [0.64, 0.45],
+    [0.8, 1.45],
+    [0.93, 1.1],
+    [1, 0.9],
+  ]),
+  knR: GAIT_curve([
+    [0, 0.35],
+    [0.15, 0.72],
+    [0.38, 0.4],
+    [0.55, 1.35],
+    [0.68, 1.85],
+    [0.84, 1.05],
+    [0.95, 0.45],
+    [1, 0.35],
+  ]),
+};
+// one stride's settings, shared by the helpers below (set for each person as they are animated)
+const GAIT_S = { j: 0, kr: 1, TO: 0.6, z0: 0, Dl: 0, A: 0, b: 0 };
+// the shoe's sole, in the shin's frame: an ellipse that rocks from heel to toe
+const GAIT_SOLE = { cy: -RIG.shin - 0.068, cz: 0.03, ay: 0.02, az: 0.115 };
+function GAIT_kn(u) {
+  return Math.max(0.02, lerp(GAIT.knW(u), GAIT.knR(u) * GAIT_S.kr, GAIT_S.j));
+}
+// the thigh angle (forward +) that puts the ankle zA ahead of the hip, with the knee bent kn
+function GAIT_ik(zA, kn) {
+  const x = RIG.thigh + RIG.shin * Math.cos(kn),
+    y = RIG.shin * Math.sin(kn);
+  return Math.atan2(y, x) + Math.asin(clamp(zA / Math.hypot(x, y), -0.98, 0.98));
+}
+// the thigh through the stride: while the foot is down, solved so the ankle moves back at the body's speed
+// (less the roll from heel to toe) and the shoe stays where it landed; in the air, the keyed swing,
+// stretched to meet the planted part at toe-off and at heel strike
+function GAIT_th(u) {
+  const S = GAIT_S;
+  if (u < S.TO) return GAIT_ik(S.z0 - (S.Dl * u) / S.TO, GAIT_kn(u));
+  return S.b + S.A * lerp(GAIT.thW(u), GAIT.thR(u), S.j);
+}
+// how far below the hip the lowest point of the sole is, for a thigh swung th forward and a knee bent kn
+function GAIT_reach(th, kn) {
+  const F = GAIT_SOLE,
+    cb = Math.cos(kn - th),
+    sb = Math.sin(kn - th);
+  return RIG.thigh * Math.cos(th) - (F.cy * cb - F.cz * sb) + Math.sqrt((F.ay * cb) ** 2 + (F.az * sb) ** 2);
+}
+const GAIT_STAND = GAIT_reach(0, 0);
+// a leg's sideways lean that sets its foot down at x (the feet land near the midline), against the sway sx
+// of the body and the tilt ob of the pelvis
+function GAIT_fz(x, hx, sx, ob) {
+  return Math.asin(clamp((x - hx - sx) / RIG.hipY, -0.3, 0.3)) - ob;
+}
+// the elbow: walking, nearly straight and bending as the arm comes forward; running, near a right angle,
+// closing in front and opening behind
+function GAIT_elbow(f, j, sp) {
+  return -lerp(0.28 + 0.32 * Math.max(0, f), lerp(1.5, 1.45, sp) + lerp(0.12, 0.35, sp) * f, j);
+}
+
 function animPerson(P, dt, mode, spd) {
   const L = P.legL,
     R = P.legR,
@@ -1584,22 +1695,87 @@ function animPerson(P, dt, mode, spd) {
   };
   let bodyTilt = 0,
     bodyY = 0;
+  let ky = k,
+    gait = false;
+  P.stepHit = false;
   if (mode === 'walk' || mode === 'run') {
-    const run = mode === 'run';
-    P.ph += dt * spd * (run ? 1.35 : 2.0);
-    const s = Math.sin(P.ph),
-      c = Math.cos(P.ph);
-    const A = run ? 0.9 : 0.5;
-    set(L.g, -s * A);
-    set(R.g, s * A);
-    set(L.knee, Math.max(0, c) * (run ? 1.5 : 0.7) + 0.05);
-    set(R.knee, Math.max(0, -c) * (run ? 1.5 : 0.7) + 0.05);
-    set(AL.g, s * A * 0.9, 0.1);
-    set(AR.g, -s * A * 0.9, -0.1);
-    set(AL.elbow, run ? -1.3 : -0.25);
-    set(AR.elbow, run ? -1.3 : -0.25);
-    set(P.spine, run ? 0.18 : 0.03);
-    bodyY = Math.abs(Math.sin(P.ph)) * (run ? 0.08 : 0.03);
+    // stride and cadence follow speed as they do in people: a walk takes longer and quicker steps as it speeds
+    // up, turns into a jog past about 2.5 m/s and into a sprint above 5. The leg swing is worked out from
+    // how far the body travels while a foot is down, so the planted foot stays put instead of sliding
+    gait = true;
+    const S = GAIT_S,
+      v = Math.max(0.3, spd),
+      j = mode === 'run' ? 1 : sstep(2.3, 3.8, v),
+      sp = sstep(5, 8, v),
+      cad = lerp(1.08 * (1 + 0.6 * Math.min(v, 2.4)), 2.5 + 0.2 * v, j), // steps a second
+      TO = lerp(0.6, lerp(0.36, 0.28, sp), j); // the part of a stride a foot is down
+    S.j = j;
+    S.kr = lerp(0.9, 1.15, sp);
+    S.TO = TO;
+    // how far the ankle travels back under the hip while the foot is down, in the body's own size
+    S.Dl = Math.max(0.05, (2 * TO * v) / cad / (P.root.scale.y || 1) - lerp(0.18, 0.1, j));
+    S.z0 = 0.5 * S.Dl + lerp(0.03, -0.02, j);
+    const thTO = GAIT_ik(S.z0 - S.Dl, GAIT_kn(TO)),
+      thHS = GAIT_ik(S.z0, GAIT_kn(0)),
+      c0 = lerp(GAIT.thW(0), GAIT.thR(0), j),
+      cT = lerp(GAIT.thW(TO), GAIT.thR(TO), j);
+    S.A = (thHS - thTO) / (c0 - cT);
+    S.b = thHS - S.A * c0;
+    const u0 = P.ph / (Math.PI * 2);
+    P.ph = (P.ph + dt * Math.PI * cad) % (Math.PI * 2);
+    const uL = P.ph / (Math.PI * 2),
+      uR = (uL + 0.5) % 1;
+    P.stepHit = Math.floor(u0 * 2) !== Math.floor(uL * 2); // a heel has just come down
+    P.gw = (P.gw || 0) + (1 - (P.gw || 0)) * Math.min(1, dt * 8);
+    const kg = lerp(k, 1 - Math.exp(-40 * dt), P.gw); // follow the stride closely once under way
+    ky = kg;
+    const knL = GAIT_kn(uL),
+      knR = GAIT_kn(uR),
+      thL = GAIT_th(uL),
+      thR = GAIT_th(uR);
+    // the hips: the pelvis turns with the swinging leg and the shoulders turn against it; the body sways over
+    // the foot it stands on, the free side of the pelvis dips, and the feet land close to the midline
+    const c2 = Math.cos(Math.PI * 2 * uL),
+      cs = Math.cos(Math.PI * 2 * (uL - TO / 2)),
+      rot = lerp(0.06, 0.1, j) * c2,
+      sx = lerp(0.022, 0.01, j) * cs,
+      ob = lerp(0.045, 0.03, j) * cs,
+      w = lerp(0.05, 0.025, j);
+    L.g.rotation.x += (-thL - L.g.rotation.x) * kg;
+    R.g.rotation.x += (-thR - R.g.rotation.x) * kg;
+    L.g.rotation.z += (GAIT_fz(w, L.g.position.x, sx, ob) - L.g.rotation.z) * kg;
+    R.g.rotation.z += (GAIT_fz(-w, R.g.position.x, sx, ob) - R.g.rotation.z) * kg;
+    L.knee.rotation.x += (knL - L.knee.rotation.x) * kg;
+    R.knee.rotation.x += (knR - R.knee.rotation.x) * kg;
+    P.hips.rotation.y += (-rot - P.hips.rotation.y) * kg;
+    P.hips.rotation.z += (ob - P.hips.rotation.z) * kg;
+    P.spine.rotation.y += (rot * lerp(1.7, 2.2, j) - P.spine.rotation.y) * kg;
+    P.spine.rotation.z += (-ob - P.spine.rotation.z) * kg;
+    P.body.position.x += (sx - P.body.position.x) * kg;
+    // arms swing against the legs, a little more back than forward
+    const aA = lerp(0.1 + 0.11 * Math.min(v, 2.4), lerp(0.5, 0.85, sp), j),
+      aB = lerp(0.07, 0.04, j),
+      fL = Math.cos(Math.PI * 2 * (uL - 0.5));
+    AL.g.rotation.x += (aB - aA * fL - AL.g.rotation.x) * kg;
+    AR.g.rotation.x += (aB + aA * fL - AR.g.rotation.x) * kg;
+    set(AL.g, AL.g.rotation.x, lerp(0.1, 0.14, j));
+    set(AR.g, AR.g.rotation.x, -lerp(0.1, 0.14, j));
+    AL.elbow.rotation.x += (GAIT_elbow(fL, j, sp) - AL.elbow.rotation.x) * kg;
+    AR.elbow.rotation.x += (GAIT_elbow(-fL, j, sp) - AR.elbow.rotation.x) * kg;
+    set(P.spine, lerp(0.04 + 0.01 * v, lerp(0.12, 0.2, sp), j));
+    // height: the foot that is down holds the hips up, on the lowest point of its sole (so a walk rises over
+    // the planted leg and is lowest with both feet down, as a real one is); a run leaves the ground between steps
+    const inL = uL < TO,
+      inR = uR < TO;
+    if (inL || inR)
+      bodyY = Math.max(inL ? GAIT_reach(thL, knL) : 0, inR ? GAIT_reach(thR, knR) : 0) - GAIT_STAND;
+    else {
+      const f = uL < 0.5 ? (uL - TO) / (0.5 - TO) : (uR - TO) / (0.5 - TO);
+      bodyY =
+        lerp(GAIT_reach(thTO, GAIT_kn(TO)), GAIT_reach(thHS, GAIT_kn(0)), f) -
+        GAIT_STAND +
+        4 * f * (1 - f) * lerp(0.03, 0.05, sp);
+    }
   } else if (mode === 'swim' && spd < 0.9) {
     // treading water, as people really do: upright, the water at the collarbones and the head and neck
     // out, legs kicking slowly in turn and the hands sculling to and fro just under the surface (the crawl
@@ -1697,9 +1873,18 @@ function animPerson(P, dt, mode, spd) {
   }
   // only the bike and lying poses spread the legs sideways: every other pose brings them back
   // together, or they stay splayed after a ride or a fall
-  if (mode !== 'ride' && mode !== 'lie') {
+  if (mode !== 'ride' && mode !== 'lie' && !gait) {
     L.g.rotation.z -= L.g.rotation.z * k;
     R.g.rotation.z -= R.g.rotation.z * k;
+  }
+  if (!gait) {
+    // the walk's hip turn, sway and shoulder twist settle out in every other pose
+    P.gw = 0;
+    P.hips.rotation.y -= P.hips.rotation.y * k;
+    P.hips.rotation.z -= P.hips.rotation.z * k;
+    P.spine.rotation.y -= P.spine.rotation.y * k;
+    P.spine.rotation.z -= P.spine.rotation.z * k;
+    P.body.position.x -= P.body.position.x * k;
   }
   // skirts flare with the legs, eyes blink now and then (and stay shut when knocked out)
   const swing = Math.max(Math.abs(L.g.rotation.x), Math.abs(R.g.rotation.x));
@@ -1711,7 +1896,7 @@ function animPerson(P, dt, mode, spd) {
     if (P.blinkT < -0.12) ((P.blinkT = 1.5 + Math.random() * 3.5), (P.eyes.scale.y = 1));
   } else P.eyes.scale.y = 1;
   P.body.rotation.x += (bodyTilt - P.body.rotation.x) * k;
-  P.body.position.y += (bodyY - P.body.position.y) * k;
+  P.body.position.y += (bodyY - P.body.position.y) * ky;
   // lying forward in the water (the crawl): the body tips over round the feet, so slide it back to keep the
   // hips over where you are (it was pushed 0.6 m further forward, the head 2 m ahead: a tiny swimmer far
   // off from the camera)

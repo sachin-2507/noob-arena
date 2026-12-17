@@ -145,6 +145,16 @@ function UI_blipSprite(type, px) {
 
 /* ---------------- map image, drawn once ---------------- */
 const MAPB = { x0: -880, z0: -1120, size: 2240, px: 1400 };
+// district names, as the big map labels them and the street label over the minimap names them
+const UI_AREAS = {
+  downtown: 'Downtown',
+  midtown: 'Midtown',
+  suburb: 'Palm Heights',
+  beach: 'Ocean Beach',
+  industrial: 'Portside',
+  park: 'City Park',
+  airport: 'Airport',
+};
 const MAP_IMG = document.createElement('canvas');
 function drawMapImage() {
   MAP_IMG.width = MAP_IMG.height = MAPB.px;
@@ -244,11 +254,12 @@ function drawMapImage() {
     g.strokeText(t, X(x), Z(z));
     g.fillText(t, X(x), Z(z));
   };
-  label('DOWNTOWN', 0, -420);
-  label('PALM HEIGHTS', -560, -200);
-  label('OCEAN BEACH', 690, -500);
-  label('AIRPORT', -490, 700);
-  label('PORTSIDE', 360, 780);
+  const A = (k) => UI_AREAS[k].toUpperCase();
+  label(A('downtown'), 0, -420);
+  label(A('suburb'), -560, -200);
+  label(A('beach'), 690, -500);
+  label(A('airport'), -490, 700);
+  label(A('industrial'), 360, 780);
   label('SANDBAR ISLAND', ISLAND.x, ISLAND.z - ISLAND.r - 14);
 }
 const mm = $('mm'),
@@ -529,6 +540,38 @@ function UI_routeJump(q) {
       : `Every stunt jump is done! Route set to the nearest one.`,
   );
 }
+/* street names written along the roads, as a map app does once you zoom in far enough for them to fit in the
+   road: between the crossings, every block or every other one (avenues and streets taking turns) */
+function UI_streetLabels(g, P, s, dpr, W, H) {
+  const rw = 2 * HW * s,
+    seg = SPC * s,
+    fs = clamp(rw * 0.62, 9 * dpr, 13 * dpr);
+  g.font = `600 ${fs}px system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = 3 * dpr;
+  g.strokeStyle = 'rgba(38,41,45,0.9)';
+  g.fillStyle = '#eef0f2';
+  const step = Math.ceil((g.measureText('Hibiscus Ave').width * 2.5) / seg);
+  const lab = (t, x, z, up) => {
+    const [px, py] = P(x, z);
+    if (px < -seg || py < -seg || px > W + seg || py > H + seg) return;
+    if (g.measureText(t).width > seg - rw - 8 * dpr) return; // it would run into the crossings
+    g.save();
+    g.translate(px, py);
+    if (up) g.rotate(-Math.PI / 2); // reading upwards, as maps letter north-south roads
+    g.strokeText(t, 0, 0);
+    g.fillText(t, 0, 0);
+    g.restore();
+  };
+  for (let i = 0; i < NX; i++)
+    for (let j = 0; j < NZ - 1; j++)
+      if ((i + j) % step === 0 && segV(i, j)) lab(W_AVENUES[i], RX[i], (RZ[j] + RZ[j + 1]) / 2, true);
+  for (let j = 0; j < NZ; j++)
+    for (let i = 0; i < NX - 1; i++)
+      if ((i + j + 1) % step === 0 && segH(i, j)) lab(W_STREETS[j], (RX[i] + RX[i + 1]) / 2, RZ[j], false);
+}
 function drawBigMap() {
   const c = $('bmc'),
     dpr = Math.min(2, devicePixelRatio || 1);
@@ -549,6 +592,7 @@ function drawBigMap() {
   if (WAYPOINT) UI_drawRoute(g, me(), s / dpr, PL.veh);
   g.restore();
   const P = (x, z) => [W / 2 + (x - BM.cx) * s, H / 2 + (z - BM.cz) * s];
+  if (2 * HW * s >= 12 * dpr) UI_streetLabels(g, P, s, dpr, W, H);
   const bp = Math.round(26 * dpr);
   const names = BM.zoom >= 1.5;
   g.textAlign = 'center';
@@ -757,15 +801,6 @@ function onMoney(n, why) {
 })();
 /* which street (x, z) is on, or beside: the nearer of the avenue and the street of the grid square it is in.
    '' outside the city; null in the middle of a crossing (keep showing the last one) */
-const UI_AREAS = {
-  downtown: 'Downtown',
-  midtown: 'Midtown',
-  suburb: 'Palm Heights',
-  beach: 'Beachfront',
-  industrial: 'Dockside',
-  park: 'City Park',
-  airport: 'Airport',
-};
 function UI_streetAt(x, z) {
   if (!inCity(x, z)) return '';
   const i = roadI(x),

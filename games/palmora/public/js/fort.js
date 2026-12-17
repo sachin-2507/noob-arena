@@ -84,7 +84,7 @@ function FORT_early() {
   for (let x = -470; x < -430; x += 34) LAMPS.push({ x, z: -893.4, r: Math.PI, y: 0 });
   // the motor pool: olive trucks nose out under the shelter
   for (let z = -986; z <= -922; z += 8)
-    PARKED.push({ x: -446, z, h: -Math.PI / 2, kind: 'car', model: 'hauler', color: 0x4b5320 });
+    PARKED.push({ x: -446, z, h: -Math.PI / 2, kind: 'car', model: 'armytruck', color: 0x4b5320 });
   for (const p of FT.pads) HELIPADS.push({ x: p.x, z: p.z, y: 0.03 });
   // the names: on the wall at the gate, the hangar, the tower, the headquarters, the motor pool (the city's
   // signs are put up before buildFort runs)

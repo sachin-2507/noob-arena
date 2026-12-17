@@ -844,3 +844,207 @@ function HELI_tick(v, dt) {
   if (--R.n <= 0) R.reload = HELI_RK_RELOAD;
   WPN.sinceShot = 0;
 }
+
+/* ---------------- the army truck: a six-wheel-drive cargo truck for Fort Palmora's motor pool ----------------
+   After the real thing's proportions: about 7 m long and 2.45 m wide, a bonnet out front with a flat slatted
+   grille, a square cab with a split flat windscreen, big lugged tyres on steel disc wheels (one axle at the
+   front, a tandem at the back), drop-side cargo bed under a canvas cover on hoops with the back flap rolled
+   up, a spare wheel behind the cab, a fuel tank under the door and an exhaust stack. Flat olive drab */
+// flat: for the far version baked into the body, whose material has no tread texture (dark rubber all round)
+function TRUCK_wheelGeo(r, w, flat) {
+  const key = 'twh' + r + '|' + w + (flat ? 'f' : '');
+  if (GEO_CACHE[key]) return GEO_CACHE[key];
+  const g = new THREE.CylinderGeometry(r, r, w, 20, 1).toNonIndexed();
+  const B = VH_geo(),
+    p = g.attributes.position,
+    n = g.attributes.normal,
+    u = g.attributes.uv,
+    torso = g.groups[0];
+  for (let i = 0; i < p.count; i++) {
+    // axis along x; the tread wraps round (darkened for a lugged off-road tyre), the sidewalls plain rubber
+    B.pos.push(-p.getY(i), p.getX(i), p.getZ(i));
+    B.nor.push(-n.getY(i), n.getX(i), n.getZ(i));
+    const tread = i < torso.start + torso.count,
+      R = tread ? VH_UV.tread : VH_UV.white;
+    B.uv.push(R[0] + u.getX(i) * (R[2] - R[0]), R[1] + u.getY(i) * (R[3] - R[1]));
+    const c = tread && !flat ? 0.55 : 0.12;
+    B.col.push(c, c, c * 0.97);
+  }
+  g.dispose();
+  // a steel disc wheel: the rim, the disc with its hand holes, the hub and its nuts (both faces alike)
+  for (const s of [-1, 1]) {
+    VH_cyl(B, TANK_C.od2, r * 0.6, r * 0.6, 0.02, s * (w / 2 + 0.005), 0, 0, 0, 0, Math.PI / 2, 16);
+    VH_tor(B, TANK_C.od, r * 0.6, 0.025, s * (w / 2 + 0.01), 0, 0, 0, Math.PI / 2);
+    VH_cyl(B, TANK_C.steel, r * 0.2, r * 0.24, 0.08, s * (w / 2 + 0.04), 0, 0, 0, 0, Math.PI / 2, 10);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      VH_box(
+        B,
+        TANK_C.steel,
+        0.04,
+        0.035,
+        0.035,
+        s * (w / 2 + 0.03),
+        Math.sin(a) * r * 0.3,
+        Math.cos(a) * r * 0.3,
+      );
+      if (k % 2 === 0)
+        VH_cyl(
+          B,
+          0x15160f,
+          0.045,
+          0.045,
+          0.025,
+          s * (w / 2 + 0.012),
+          Math.sin(a + 0.4) * r * 0.45,
+          Math.cos(a + 0.4) * r * 0.45,
+          0,
+          0,
+          Math.PI / 2,
+          8,
+        );
+    }
+  }
+  return (GEO_CACHE[key] = VH_build(B));
+}
+const TRUCK_R = 0.56,
+  TRUCK_AX = [2.3, -1.3, -2.7], // axles: the front one, then the rear tandem
+  TRUCK_TRACK = 1.0;
+function TRUCK_build() {
+  if (TANK_GEO.truck) return TANK_GEO.truck;
+  const C = TANK_C,
+    PI = Math.PI,
+    CANVAS = 0x5e5f44,
+    B = VH_geo(),
+    GL = VH_geo();
+  // the chassis rails, the bumper and the tow pintle
+  for (const sx of [-1, 1]) VH_box(B, C.steel, 0.14, 0.24, 6.9, sx * 0.48, 0.95, -0.1);
+  VH_box(B, C.steel, 2.4, 0.22, 0.16, 0, 1.0, 3.42);
+  for (const sx of [-1, 1]) VH_tor(B, C.steel, 0.09, 0.03, sx * 0.62, 0.95, 3.52, 0, PI / 2);
+  VH_box(B, C.steel, 0.4, 0.2, 0.16, 0, 0.98, -3.5);
+  // the bonnet and grille, the front wings over the wheels and the step under the door
+  VH_box(B, C.od, 1.9, 0.78, 1.55, 0, 1.47, 2.55);
+  VH_box(B, C.od3, 1.92, 0.04, 1.5, 0, 1.87, 2.55);
+  VH_box(B, 0x23241f, 1.5, 0.66, 0.05, 0, 1.42, 3.34);
+  for (let k = 0; k < 9; k++) VH_box(B, C.od2, 0.05, 0.66, 0.06, -0.64 + k * 0.16, 1.42, 3.36);
+  for (const sx of [-1, 1]) {
+    VH_box(B, C.od, 0.42, 0.06, 1.5, sx * 1.12, 1.4, 2.35);
+    VH_box(B, C.od, 0.42, 0.42, 0.06, sx * 1.12, 1.2, 3.08);
+    VH_box(B, C.steel, 0.45, 0.05, 0.3, sx * 1.15, 0.72, 1.15);
+    // headlamps in their bowls on the wings, the blackout lamp and the indicator
+    VH_cyl(B, C.od2, 0.15, 0.15, 0.16, sx * 0.82, 1.62, 3.3, PI / 2, 0, 0, 12);
+    VH_box(B, 0xd88a2a, 0.1, 0.07, 0.04, sx * 1.12, 1.5, 3.12);
+  }
+  // the cab: walls, the roof with its hatch, the split windscreen, door windows, mirrors on arms
+  VH_box(B, C.od, 2.3, 1.62, 1.3, 0, 1.86, 1.1);
+  VH_box(B, C.od3, 2.34, 0.08, 1.36, 0, 2.7, 1.1);
+  VH_box(B, C.od2, 0.6, 0.06, 0.6, -0.35, 2.76, 1.0);
+  VH_box(B, C.od2, 2.32, 0.08, 0.06, 0, 2.58, 1.76);
+  VH_box(B, C.od2, 0.08, 0.58, 0.06, 0, 2.27, 1.76);
+  for (const sx of [-1, 1]) {
+    VH_box(GL, 0xffffff, 0.98, 0.56, 0.02, sx * 0.55, 2.27, 1.77);
+    VH_box(GL, 0xffffff, 0.02, 0.5, 0.72, sx * 1.16, 2.25, 1.15);
+    VH_box(B, C.od2, 0.03, 0.04, 0.2, sx * 1.16, 1.9, 0.75);
+    VH_tube(B, C.steel, 0.02, [sx * 1.15, 2.35, 1.6], [sx * 1.45, 2.4, 1.65]);
+    VH_box(B, 0x1c1d1a, 0.06, 0.34, 0.2, sx * 1.47, 2.3, 1.65);
+  }
+  // behind the cab: the spare wheel on its carrier, the exhaust stack, the fuel tank under the right door
+  VH_cyl(B, C.steel, 0.06, 0.06, 1.95, 0.95, 2.05, 0.38, 0, 0, 0, 8);
+  VH_cyl(B, 0x1c1c1a, 0.08, 0.08, 0.12, 0.95, 3.06, 0.38, 0, 0, 0, 8);
+  VH_cyl(B, C.od2, 0.26, 0.26, 0.8, -1.0, 0.92, 0.9, PI / 2, 0, 0, 12);
+  // the cargo bed: floor, drop sides and tailboard with their hinges, mudguards over the tandem
+  VH_box(B, C.od2, 2.44, 0.12, 3.85, 0, 1.3, -1.55);
+  for (const sx of [-1, 1]) {
+    VH_box(B, C.od, 0.06, 0.55, 3.85, sx * 1.2, 1.62, -1.55);
+    for (const z of [-0.3, -1.55, -2.8]) VH_box(B, C.od2, 0.08, 0.5, 0.06, sx * 1.22, 1.62, z);
+    VH_box(B, C.od2, 0.5, 0.05, 2.1, sx * 1.05, 1.24, -2.0);
+  }
+  VH_box(B, C.od, 2.44, 0.55, 0.06, 0, 1.62, -3.45);
+  VH_box(B, C.od, 2.44, 0.55, 0.06, 0, 1.62, 0.33);
+  // the canvas cover over its hoops: straight sides and a rounded top, the back flap rolled up showing the dark
+  // inside, the rope lashings along the bottom
+  VH_box(B, CANVAS, 2.42, 0.85, 3.8, 0, 2.31, -1.55);
+  const top = new THREE.CylinderGeometry(1.21, 1.21, 3.8, 14, 1, false, -PI / 2, PI)
+    .rotateX(PI / 2)
+    .scale(1, 0.42, 1);
+  top.translate(0, 2.73, -1.55);
+  VH_add(B, top, CANVAS);
+  top.dispose();
+  VH_box(B, 0x16160f, 2.2, 1.0, 0.02, 0, 2.3, -3.46);
+  VH_cyl(B, 0x55563c, 0.12, 0.12, 2.3, 0, 2.86, -3.47, 0, 0, PI / 2, 10);
+  for (const sx of [-1, 1])
+    for (let k = 0; k < 7; k++) VH_box(B, 0x8b7d5a, 0.02, 0.12, 0.03, sx * 1.215, 1.95, 0.1 - k * 0.55);
+  for (const z of [0.2, -1.0, -2.2, -3.3]) VH_box(B, 0x4e4f38, 2.44, 0.02, 0.05, 0, 2.735, z);
+  // tail lamps and the white serial on the bonnet side
+  for (const sx of [-1, 1]) {
+    VH_box(B, 0x1d1f22, 0.24, 0.14, 0.05, sx * 0.95, 1.1, -3.5);
+    VH_box(B, 0xd9d6c8, 0.005, 0.12, 0.6, sx * 0.96, 1.6, 2.6);
+  }
+  TANK_dust(B, 1.2, 0.5);
+  // lamps (night and braking), as the cars have them
+  const HB = VH_geo(),
+    TB = VH_geo(),
+    GF = VH_geo(),
+    GR = VH_geo();
+  for (const sx of [-1, 1]) {
+    VH_cyl(HB, 0xffffff, 0.12, 0.12, 0.02, sx * 0.82, 1.62, 3.385, PI / 2, 0, 0, 12);
+    VH_box(TB, 0xffffff, 0.16, 0.1, 0.04, sx * 0.95, 1.1, -3.53);
+    VH_quad(GF, 1, 0.6, 0.5, sx * 0.82, 1.62, 3.42, 'f');
+    VH_quad(GR, 1, 0.7, 0.55, sx * 0.95, 1.1, -3.57, 'b');
+  }
+  VH_quad(GF, 0.22, 4.6, 12, 0, 0.06, 3.5 + 6, 'u');
+  const body = VH_build(B);
+  // far away: the wheels baked into the body, so a parked truck is one draw (as the cars do)
+  const far = VH_geo();
+  far.pos.push(...B.pos);
+  far.nor.push(...B.nor);
+  far.uv.push(...B.uv);
+  far.col.push(...B.col);
+  const wg = TRUCK_wheelGeo(TRUCK_R, 0.42, true);
+  for (const z of TRUCK_AX)
+    for (const sx of [-1, 1]) {
+      const p = wg.attributes.position.array;
+      for (let i = 0; i < p.length; i += 3)
+        far.pos.push(p[i] + sx * TRUCK_TRACK, p[i + 1] + TRUCK_R, p[i + 2] + z);
+      far.nor.push(...wg.attributes.normal.array);
+      far.uv.push(...wg.attributes.uv.array);
+      far.col.push(...wg.attributes.color.array);
+    }
+  return (TANK_GEO.truck = {
+    body,
+    far: VH_build(far),
+    glass: VH_build(GL),
+    head: VH_build(HB),
+    tail: VH_build(TB),
+    glowF: VH_build(GF),
+    glowR: VH_build(GR),
+  });
+}
+function buildTruck(v) {
+  const G = TRUCK_build();
+  v.trimMesh = VH_mesh(v.vis, G.body, TANK_MAT, true);
+  v.trimGeo = [G.body, G.far];
+  VH_mesh(v.vis, G.glass, VH_MAT.side);
+  VH_lampSet(
+    v,
+    VH_mesh(v.vis, G.head, VH_MAT.headOff),
+    VH_mesh(v.vis, G.tail, VH_MAT.tailOff),
+    VH_mesh(v.vis, G.glowF, VH_MAT.glowF),
+    VH_mesh(v.vis, G.glowR, VH_MAT.glowR),
+  );
+  // the wheels on their own group, as a car's, so they turn, steer (the front pair) and roll
+  v.wg = new THREE.Group();
+  v.root.add(v.wg);
+  const wg = TRUCK_wheelGeo(TRUCK_R, 0.42);
+  for (const z of TRUCK_AX)
+    for (const sx of [-1, 1]) {
+      const piv = new THREE.Group();
+      piv.position.set(sx * TRUCK_TRACK, TRUCK_R, z);
+      v.wg.add(piv);
+      v.wheels.push(VH_mesh(piv, wg, VH_MAT.trim, false));
+      if (z > 0) v.steerPivots.push(piv);
+    }
+  v.seat = { x: 0.5, y: 1.22, z: 1.0 };
+  v.radius = 1.25;
+  v.half = 2.25;
+}

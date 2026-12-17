@@ -245,6 +245,23 @@ const VDEFS = {
     top: 55,
     color: 0x4a5236,
   },
+  // the army's cargo truck: six wheels, a canvas-covered bed, heavy and slow off the line
+  armytruck: {
+    name: 'Army truck',
+    kind: 'car',
+    truck: true,
+    army: true,
+    len: 7.0,
+    wid: 2.45,
+    hgt: 3.0,
+    wr: 0.56,
+    accel: 6.5,
+    top: 27,
+    brake: 11,
+    grip: 6.8,
+    steer: 0.5,
+    color: 0x535a35,
+  },
   // the army's main battle tank: on tracks (it turns on the spot), slow, very heavy and armoured, with a turret
   // that follows your aim. Not for sale: it waits in the hangar at Fort Palmora
   tank: {
@@ -2317,6 +2334,7 @@ class Vehicle {
     this.wg = null;
     this.pizza = !!o.pizza; // Tony's scooter carries a delivery box
     if (this.def.tank) buildTank(this);
+    else if (this.def.truck) buildTruck(this);
     else
       ({ car: buildCar, bike: buildBike, boat: buildBoat, plane: buildPlane, heli: buildHeli })[this.kind](
         this,
@@ -2613,9 +2631,11 @@ const VH_mass = (v) =>
           ? 1.2
           : v.def.tank
             ? 9
-            : v.def.body === 'van' || v.def.body === 'pickup' || v.def.body === 'suv'
-              ? 1.45
-              : 1;
+            : v.def.truck
+              ? 2.6
+              : v.def.body === 'van' || v.def.body === 'pickup' || v.def.body === 'suv'
+                ? 1.45
+                : 1;
 function vehWalls(v, dt) {
   // two circles (front, back) against buildings, props and the sea wall for boats
   let worst = 0;
@@ -3561,7 +3581,7 @@ function updateParked(fx, fz) {
 }
 // build every car model ahead of time, a little at a time, so a model's first appearance does not stutter
 (function () {
-  const ids = Object.keys(VDEFS).filter((k) => VDEFS[k].kind === 'car' && !VDEFS[k].tank);
+  const ids = Object.keys(VDEFS).filter((k) => VDEFS[k].kind === 'car' && !VDEFS[k].tank && !VDEFS[k].truck);
   let i = 0;
   const step = () => {
     if (i >= ids.length) return;

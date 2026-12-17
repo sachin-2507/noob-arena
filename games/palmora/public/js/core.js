@@ -17,6 +17,14 @@ const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const rand = (a, b) => a + Math.random() * (b - a);
 const randi = (a, b) => Math.floor(rand(a, b + 1));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+// a pick weighted by w (by Math.random, never the world's seeded one)
+function wpickR(a, w) {
+  let t = 0;
+  for (const x of w) t += x;
+  let r = Math.random() * t;
+  for (let i = 0; i < a.length; i++) if ((r -= w[i]) < 0) return a[i];
+  return a[a.length - 1];
+}
 const sstep = (a, b, x) => {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);

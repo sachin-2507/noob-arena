@@ -104,14 +104,6 @@ function defaultLook(fem) {
     eyeCol: EYE_COLS[0],
   };
 }
-// a weighted pick by Math.random (never the world's seeded one)
-function wpickR(a, w) {
-  let t = 0;
-  for (const x of w) t += x;
-  let r = Math.random() * t;
-  for (let i = 0; i < a.length; i++) if ((r -= w[i]) < 0) return a[i];
-  return a[a.length - 1];
-}
 // the clothes colours townspeople wear (the shop's CLOTH_COLS stay for the player): neutrals, then the muted
 // colours real clothes come in, then what goes with each kind of trousers and shoes
 const PED_NEUTRALS = [

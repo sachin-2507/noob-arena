@@ -294,11 +294,9 @@ const TOWN_PAINTS = [
   [0xd8681d, 0.5], // orange
   [0x4a2f6b, 0.4], // purple
 ];
-const VH_townPaint = () =>
-  wpickR(
-    TOWN_PAINTS.map((p) => p[0]),
-    TOWN_PAINTS.map((p) => p[1]),
-  );
+const TOWN_PAINT_C = TOWN_PAINTS.map((p) => p[0]),
+  TOWN_PAINT_W = TOWN_PAINTS.map((p) => p[1]);
+const VH_townPaint = () => wpickR(TOWN_PAINT_C, TOWN_PAINT_W);
 
 /* ---------------- models ---------------- */
 // side profiles [along the car -0.5..0.5, height 0..1], rear bottom first, front bottom last

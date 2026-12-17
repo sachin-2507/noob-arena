@@ -1885,7 +1885,10 @@ function toggleTaxi() {
 function stopTaxi(msg) {
   TAXI.on = false;
   if (TAXI.mark) MS_dispose(TAXI.mark);
-  if (TAXI.ped) (PED_GROUP.remove(TAXI.ped.root), disposePerson(TAXI.ped));
+  // a passenger on board gets out (you left the cab, or ended the job mid-ride); one still waiting goes
+  if (TAXI.ped && TAXI.car && TAXI.ped.root.parent === TAXI.car.vis) MS_taxiAlight(TAXI.car, null);
+  else if (TAXI.ped)
+    (TAXI.ped.root.parent && TAXI.ped.root.parent.remove(TAXI.ped.root), disposePerson(TAXI.ped));
   TAXI.ped = TAXI.mark = null;
   if (!MS.cur) {
     WAYPOINT = null;
@@ -1907,6 +1910,27 @@ function newFare() {
   PED_GROUP.add(TAXI.ped.root);
   WAYPOINT = { x: p.x, z: p.z };
   MS_obj('Taxi: pick up the passenger');
+}
+// the passenger gets out of the back on the side nearest where they are going (the kerb), and walks off there
+const MS_taxiBox = new THREE.Box3();
+function MS_taxiAlight(v, to) {
+  const P = TAXI.ped;
+  TAXI.ped = null;
+  if (!P) return;
+  if (P.root.parent) P.root.parent.remove(P.root);
+  if (P.hid) for (const o of P.hid) o.visible = true;
+  P.hid = null;
+  const lx = Math.cos(v.h),
+    lz = -Math.sin(v.h),
+    side = to && (to.x - v.pos.x) * lx + (to.z - v.pos.z) * lz > 0 ? 1 : -1;
+  const x = v.pos.x + lx * side * 1.6 - Math.sin(v.h) * 0.9,
+    z = v.pos.z + lz * side * 1.6 - Math.cos(v.h) * 0.9;
+  P.root.scale.setScalar(1);
+  P.root.position.set(x, groundAt(x, z, v.pos.y + 1), z);
+  PED_GROUP.add(P.root);
+  if (TAXI.out) (PED_GROUP.remove(TAXI.out.P.root), disposePerson(TAXI.out.P));
+  const away = to || { x: x + lx * side * 6, z: z + lz * side * 6 };
+  TAXI.out = { P, t: 0, x: away.x + rand(-3, 3), z: away.z + rand(-3, 3) };
 }
 // the last passenger walks off down the pavement, then goes home
 function MS_taxiOut(dt) {
@@ -1970,9 +1994,27 @@ function updateTaxi(dt, t) {
       animPerson(TAXI.ped, dt, 'walk', 2.6);
     }
     if (d <= 0.5 || TAXI.bt > 5) {
+      // into the back seat on the kerb side for the ride (they used to vanish at the door, and a stranger got
+      // out at the other end). Ahead of where the roof falls away to the rear window, or the head shows through
       PED_GROUP.remove(r);
-      disposePerson(TAXI.ped);
-      TAXI.ped = null;
+      r.position.set(-v.seat.x, v.seat.y, v.seat.z - 0.68);
+      r.rotation.set(0, 0, 0);
+      r.scale.setScalar(0.93);
+      for (let k = 0; k < 4; k++) animPerson(TAXI.ped, 0.5, 'sit', 0);
+      // below the window line the doors hide them anyway: legs, hips and the hands in their lap stay out of the
+      // draw while they ride (a person is 24 parts; 10 are left)
+      r.updateMatrixWorld(true);
+      TAXI.ped.hid = [];
+      r.traverse((o) => {
+        if (!o.isMesh || !o.visible) return;
+        MS_taxiBox.setFromObject(o);
+        if ((MS_taxiBox.max.y - r.position.y) / 0.93 < 0.75) {
+          o.visible = false;
+          TAXI.ped.hid.push(o);
+        }
+      });
+      v.vis.add(r);
+      TAXI.car = v;
       sfx('door');
       const dd = sidewalkSpot(v.pos.x, v.pos.z, 300, 900);
       const dist = Math.hypot(dd.x - v.pos.x, dd.z - v.pos.z);
@@ -2011,12 +2053,9 @@ function updateTaxi(dt, t) {
         tip ? pick(['Wow, that was fast! Keep the change.', 'Perfect, thanks!']) : 'Finally. Bye.',
         2.5,
       );
-      // they get out and walk off
-      if (TAXI.out) (PED_GROUP.remove(TAXI.out.P.root), disposePerson(TAXI.out.P));
-      const P = makePerson(randomLook());
-      P.root.position.set(v.pos.x + Math.cos(v.h) * 1.6, CURB, v.pos.z - Math.sin(v.h) * 1.6);
-      PED_GROUP.add(P.root);
-      TAXI.out = { P, t: 0, x: TAXI.dest.x + rand(-4, 4), z: TAXI.dest.z + rand(-4, 4) };
+      // they get out on the kerb side and walk off
+      sfx('door');
+      MS_taxiAlight(v, TAXI.dest);
       MS_timer(null);
       newFare();
     }

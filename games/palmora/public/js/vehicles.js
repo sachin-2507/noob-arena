@@ -2881,6 +2881,7 @@ class Vehicle {
     VH_dropRider(this);
     if (this.pass) GC_pass(this); // (a crew car's passenger: fort.js)
     VH_undent(this);
+    VH_holesFree(this);
   }
   damage(n) {
     if (this.dead || n <= 0) return;
@@ -2947,6 +2948,155 @@ function VH_dent(v, lx, lz, nx, nz, amt) {
   m.geometry.attributes.position.needsUpdate = true;
   VH_smooth(m.geometry, 0.75);
   if (v.dentSum > 0.3 && v.glassMesh) v.glassMesh.material = VH_GLASS_CRACK;
+}
+/* bullet holes, as they really look. In a car's panel: a small dark hole punched through the steel, its lip pushed
+   in, and round it a bright ragged ring of bare metal where the paint has flaked off. In a window: the toughened
+   glass crazes into a white star of cracks round a small hole. A vehicle that has been shot gets one small mesh of
+   them (the oldest overwritten after VH_HOLE_N), riding with its body; a respray, a repair or a blast clears them */
+const VH_HOLE_N = 24;
+const VH_HOLE_MAT = new THREE.MeshStandardMaterial({
+  map: canvasTex(128, 64, (g) => {
+    let sd = 7;
+    const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    // the panel: the flaked paint's ragged edge, bare steel inside it, the hole's dark pushed-in lip, the hole
+    g.beginPath();
+    for (let i = 0; i <= 18; i++) {
+      const a = (i / 18) * Math.PI * 2,
+        r = 10 + rnd() * 6;
+      g[i ? 'lineTo' : 'moveTo'](32 + Math.cos(a) * r, 32 + Math.sin(a) * r);
+    }
+    const st = g.createRadialGradient(32, 32, 4, 32, 32, 15);
+    st.addColorStop(0, '#9a9ea3');
+    st.addColorStop(1, '#c9cdd1');
+    g.fillStyle = st;
+    g.fill();
+    g.fillStyle = '#3c3e42';
+    g.beginPath();
+    g.arc(32, 32, 7.5, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#060606';
+    g.beginPath();
+    g.arc(32, 32, 5, 0, Math.PI * 2);
+    g.fill();
+    // the window: crushed white glass round the hole, cracks running out from it and rings of cracks across them
+    g.strokeStyle = 'rgba(245,248,250,0.85)';
+    g.lineWidth = 1;
+    for (let i = 0; i < 11; i++) {
+      let a = (i / 11) * Math.PI * 2 + rnd() * 0.4,
+        x = 96,
+        y = 32;
+      const len = 16 + rnd() * 14;
+      g.beginPath();
+      g.moveTo(x, y);
+      for (let k = 1; k <= 3; k++) {
+        a += (rnd() - 0.5) * 0.35;
+        x = 96 + (Math.cos(a) * (len * k)) / 3;
+        y = 32 + (Math.sin(a) * (len * k)) / 3;
+        g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+    for (const r of [9, 16]) {
+      g.beginPath();
+      g.arc(96, 32, r, rnd() * 6, rnd() * 6 + 3.6);
+      g.stroke();
+    }
+    const cr = g.createRadialGradient(96, 32, 1, 96, 32, 6);
+    cr.addColorStop(0, 'rgba(40,44,48,1)');
+    cr.addColorStop(0.45, 'rgba(235,240,244,0.95)');
+    cr.addColorStop(1, 'rgba(235,240,244,0)');
+    g.fillStyle = cr;
+    g.beginPath();
+    g.arc(96, 32, 6, 0, Math.PI * 2);
+    g.fill();
+  }),
+  transparent: true,
+  depthWrite: false,
+  roughness: 0.45,
+  metalness: 0.35,
+  polygonOffset: true,
+  polygonOffsetFactor: -4,
+  polygonOffsetUnits: -4,
+});
+const VH_holeRC = new THREE.Raycaster(),
+  VH_holeO = new THREE.Vector3(),
+  VH_holeD = new THREE.Vector3(),
+  VH_holeL = new THREE.Vector3(),
+  VH_holeA = new THREE.Vector3(),
+  VH_holeB = new THREE.Vector3();
+// a shot that hit v's box at (hx, hy, hz) going along d: find where it really meets the body or the glass
+function VH_bulletHole(v, hx, hy, hz, d, small) {
+  if (v.dead || v.def.tank || !v.bodyMesh || !v.vis.visible) return;
+  VH_holeO.set(hx - d.x, hy - d.y, hz - d.z); // (from just outside the box, so the first surface is the outside)
+  VH_holeRC.set(VH_holeO, VH_holeD.copy(d).normalize());
+  VH_holeRC.far = v.def.len + v.def.wid + 1;
+  v.vis.updateMatrixWorld(true);
+  const tg = v.glassMesh ? [v.bodyMesh, v.glassMesh] : [v.bodyMesh];
+  const hit = VH_holeRC.intersectObjects(tg, false)[0];
+  if (!hit || !hit.face) return;
+  const glass = hit.object === v.glassMesh;
+  // into the body's own space (its meshes sit in v.vis untransformed)
+  const p = v.vis.worldToLocal(VH_holeL.copy(hit.point));
+  const n = hit.face.normal.clone();
+  const dl = v.vis.worldToLocal(VH_holeA.copy(hit.point).add(VH_holeD)).sub(p);
+  if (n.dot(dl) > 0) n.negate();
+  const t = VH_holeB.set(0, 1, 0);
+  if (Math.abs(n.y) > 0.9) t.set(1, 0, 0);
+  t.cross(n).normalize();
+  const b = new THREE.Vector3().crossVectors(n, t);
+  const a = Math.random() * 6.283,
+    ca = Math.cos(a),
+    sa = Math.sin(a),
+    hs = glass ? rand(0.12, 0.17) : small ? 0.035 : 0.05;
+  const tx = (t.x * ca + b.x * sa) * hs,
+    ty = (t.y * ca + b.y * sa) * hs,
+    tz = (t.z * ca + b.z * sa) * hs,
+    bx = (b.x * ca - t.x * sa) * hs,
+    by = (b.y * ca - t.y * sa) * hs,
+    bz = (b.z * ca - t.z * sa) * hs;
+  let H = v.holes;
+  if (!H) {
+    const g = new THREE.BufferGeometry(),
+      N = VH_HOLE_N,
+      idx = new Uint16Array(N * 6);
+    for (let i = 0; i < N; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 12), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N * 12), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(N * 8), 2));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, v.def.hgt / 2, 0), v.def.len * 0.6 + 1);
+    const m = new THREE.Mesh(g, VH_HOLE_MAT);
+    m.renderOrder = 2; // (over the windows, which are see-through too)
+    m.visible = v.lodNear !== false;
+    v.vis.add(m);
+    H = v.holes = { m, g, n: 0 };
+  }
+  const i = H.n % VH_HOLE_N,
+    P = H.g.attributes.position,
+    Nm = H.g.attributes.normal,
+    U = H.g.attributes.uv;
+  const ox = p.x + n.x * 0.006,
+    oy = p.y + n.y * 0.006,
+    oz = p.z + n.z * 0.006;
+  P.setXYZ(i * 4, ox - tx - bx, oy - ty - by, oz - tz - bz);
+  P.setXYZ(i * 4 + 1, ox + tx - bx, oy + ty - by, oz + tz - bz);
+  P.setXYZ(i * 4 + 2, ox + tx + bx, oy + ty + by, oz + tz + bz);
+  P.setXYZ(i * 4 + 3, ox - tx + bx, oy - ty + by, oz - tz + bz);
+  const u0 = glass ? 0.5 : 0;
+  for (let k = 0; k < 4; k++) Nm.setXYZ(i * 4 + k, n.x, n.y, n.z);
+  U.setXY(i * 4, u0, 0);
+  U.setXY(i * 4 + 1, u0 + 0.5, 0);
+  U.setXY(i * 4 + 2, u0 + 0.5, 1);
+  U.setXY(i * 4 + 3, u0, 1);
+  P.needsUpdate = Nm.needsUpdate = U.needsUpdate = true;
+  H.n++;
+  H.g.setDrawRange(0, Math.min(H.n, VH_HOLE_N) * 6);
+}
+function VH_holesFree(v) {
+  if (!v.holes) return;
+  v.vis.remove(v.holes.m);
+  v.holes.g.dispose();
+  v.holes = null;
 }
 function VH_undent(v) {
   if (!v.ownGeo) return;
@@ -3105,6 +3255,7 @@ function VH_frame() {
     if (v.strobe) v.strobe.visible = blink && !v.dead && (!!v.driver || !v.ground);
     if (v.kind === 'bike' || (v.kind === 'boat' && v.def.police) || v.def.fireTruck) VH_rider(v);
     if (v.ownGeo && v.health >= 100) VH_undent(v);
+    if (v.holes && v.health >= 100) VH_holesFree(v); // (a respray or a repair)
     // neon under the body: on with the engine, faint by day and bright at night
     if (v.neon) {
       v.neon.visible = !!v.driver && !v.dead;
@@ -4099,6 +4250,7 @@ function blowUp(v, quiet) {
   // char the vehicle, but not whoever is still sitting in it
   const people = typeof PL !== 'undefined' && PL.P && PL.P.root.parent === v.vis ? [PL.P.root] : [];
   for (const p of people) v.vis.remove(p);
+  VH_holesFree(v);
   // the glass is gone (its openings show the burnt black cab); the vertex-coloured fittings keep their light and
   // dark so the rims and chrome rust while the rubber and plastic char; the rest is the burnt body
   const glassy = (mt) =>
@@ -4296,6 +4448,7 @@ function VH_lod(fx, fz) {
       v.trimMesh.geometry = on ? v.trimGeo[0] : v.trimGeo[1];
       v.wg.visible = on;
     }
+    if (v.holes) v.holes.m.visible = on;
   }
 }
 function updateParked(fx, fz) {

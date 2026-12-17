@@ -1000,6 +1000,7 @@ function WPN_impact(H, d) {
     sfx('hitflesh', Math.hypot(H.x - PL.x, H.z - PL.z));
   } else if (H.kind === 'veh') {
     const v = H.obj;
+    VH_bulletHole(v, H.x, H.y, H.z, WPN_d, !!d.pellets); // (before the damage, which may blow it up)
     v.damage(d.vdmg);
     VH_shotTyre(v, H.x, H.y, H.z);
     CAR_alarm(v);

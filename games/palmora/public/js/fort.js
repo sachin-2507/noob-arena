@@ -2261,7 +2261,8 @@ function GC_spawn(s, me) {
   const c = spawnTrafficCar(me.x, me.z, { id: pick(GC_CARS), min: 100, max: 210, mode: 'crew' });
   if (!c) return;
   const seed = c.uid * 3.7 + 11;
-  if (c.paint) c.paint.color.setHex(W_hash(seed, 1) < 0.5 ? 0x0e5c57 : 0x14211f);
+  c.color = W_hash(seed, 1) < 0.5 ? 0x0e5c57 : 0x14211f;
+  if (c.paint) c.paint.color.setHex(c.color);
   c.driverLook = GANG_look(seed);
   VH_dropRider(c); // (sat in it already as an ordinary driver)
   const A = c.ai;

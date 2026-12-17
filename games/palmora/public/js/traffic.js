@@ -2149,6 +2149,7 @@ function RB_update(dt, P) {
 }
 // a tyre bursts: a bang, bits of rubber, and the wheel squats flat on the road
 function VH_burst(v, k) {
+  if (v.mods && v.mods.bpt) return; // run-flat tyres from the garage (places.js MOD)
   v.flat = v.flat || [];
   if (v.flat[k]) return;
   v.flat[k] = true;

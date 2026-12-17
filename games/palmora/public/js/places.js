@@ -3743,7 +3743,18 @@ function tabsFor(t) {
     ];
   if (t === 'boats') return [['boats', 'Boats']];
   if (t === 'planes') return [['air', 'Aircraft']];
-  if (t === 'spray') return [['spray', 'Paint colour']];
+  if (t === 'spray')
+    return PL.veh && PL.veh.kind === 'car'
+      ? [
+          ['spray', 'Paint'],
+          ['perf', 'Performance'],
+          ['armr', 'Protection'],
+          ['neon', 'Neon'],
+        ]
+      : [
+          ['spray', 'Paint'],
+          ['perf', 'Performance'],
+        ];
   return [['food', 'Menu']];
 }
 const COL_KEY = { top: 'topCol', bottom: 'botCol', shoes: 'shoeCol', hat: 'hatCol' };
@@ -3775,6 +3786,11 @@ function openShop(p) {
 }
 function closeShop(bought) {
   if (!bought && SHOP.before) applyLook(SHOP.before);
+  // a colour or a neon only tried, not paid for, comes off again (Done after picking one kept it for free)
+  if (!bought && SHOP.p && SHOP.p.type === 'spray' && PL.veh) {
+    if (PL.veh.paint && PL.veh.color !== undefined) PL.veh.paint.color.setHex(PL.veh.color);
+    VH_neon(PL.veh, (PL.veh.mods && PL.veh.mods.neon) || 0);
+  }
   if (SHOP.preview) {
     SHOP.preview.root.parent && SHOP.preview.root.parent.remove(SHOP.preview.root);
     SHOP.preview = null;
@@ -3875,6 +3891,7 @@ function shopItems(t, tabKey) {
     return SHOP_AIR.map((id) => ({ key: id, name: VDEFS[id].name, price: VDEFS[id].price, veh: true }));
   if (tabKey === 'spray')
     return PAINTS.map((c, i) => ({ key: c, name: 'Colour ' + (i + 1), price: 0, swatch: c }));
+  if (MOD_ITEMS[tabKey]) return MOD_ITEMS[tabKey];
   const list = t === 'mart' || t === 'gas' ? MART_ITEMS : FOOD[t] || [];
   return list.map((it, i) => ({ key: i, name: it.name, price: it.price, item: it }));
 }
@@ -3901,7 +3918,14 @@ function renderShop() {
   if (p.type === 'spray') {
     const v = PL.veh;
     const cost = 80 + Math.round((100 - v.health) * 3) + (WANTED.level ? 150 : 0);
-    h += `<p class="sub">Fix every dent and pick a new colour. ${WANTED.level ? 'A fresh coat also makes the police lose your description.' : ''}</p>`;
+    h += `<p class="sub">${
+      tabKey === 'spray'
+        ? `Fix every dent and pick a new colour. ${WANTED.level ? 'A fresh coat also makes the police lose your description.' : ''}`
+        : MOD_SUB[tabKey] +
+          (v.garageUid
+            ? ' It stays on this car.'
+            : ' (Buy the car to keep it: on one you took, it goes when the car does.)')
+    }</p>`;
     SHOP.sprayCost = cost;
   }
   if (tabs.length > 1)
@@ -3914,19 +3938,25 @@ function renderShop() {
       (p.type === 'spray' && PL.veh && PL.veh.color === it.key);
     const sel = SHOP.sel !== null && SHOP.sel.key === it.key;
     const owned = it.cat && it.cat !== 'hairCol' && isOwned(it.cat, it.key);
-    const tag = cur
-      ? 'Wearing'
-      : it.gun && S.guns.includes(it.key)
-        ? 'Owned'
-        : it.armour && S.armour >= 100
-          ? 'Worn'
-          : it.veh && S.garage.some((g) => g.id === it.key)
-            ? 'Owned'
-            : owned && p.type !== 'barber'
+    const tag = it.mod
+      ? MOD_have(PL.veh, it)
+        ? 'Fitted'
+        : it.price
+          ? money(it.price)
+          : ''
+      : cur
+        ? 'Wearing'
+        : it.gun && S.guns.includes(it.key)
+          ? 'Owned'
+          : it.armour && S.armour >= 100
+            ? 'Worn'
+            : it.veh && S.garage.some((g) => g.id === it.key)
               ? 'Owned'
-              : it.price
-                ? money(it.price)
-                : '';
+              : owned && p.type !== 'barber'
+                ? 'Owned'
+                : it.price
+                  ? money(it.price)
+                  : '';
     h += `<button class="item${sel ? ' on' : ''}" data-k="${esc(it.key)}">${it.swatch !== undefined ? `<i class="sw" style="background:#${it.swatch.toString(16).padStart(6, '0')}"></i>` : ''}<span>${esc(it.name)}${it.veh || it.sub ? `<small>${esc(it.veh ? vehStats(it.key) : it.sub)}</small>` : ''}</span><b>${esc(tag)}</b></button>`;
   }
   h += '</div>';
@@ -3941,7 +3971,9 @@ function renderShop() {
   const short = total > 0 && total > S.money;
   const label =
     total === null
-      ? 'Pick something'
+      ? SHOP.sel && SHOP.sel.mod
+        ? 'Already fitted'
+        : 'Pick something'
       : short
         ? 'Need ' + money(total - S.money) + ' more'
         : total > 0
@@ -4017,11 +4049,15 @@ function previewSel(tabKey, it) {
     }
     SHOP.preview = v;
     SHOP.camera = PLC_shopCam() || SHOP.camera;
-  } else if (p.type === 'spray' && PL.veh) PL.veh.paint.color.setHex(it.key);
+  } else if (it.mod === 'neon' && PL.veh) VH_neon(PL.veh, it.lvl);
+  else if (p.type === 'spray' && PL.veh) PL.veh.paint.color.setHex(it.key);
 }
 function shopTotal() {
   const p = SHOP.p;
-  if (p.type === 'spray') return SHOP.sprayCost;
+  if (p.type === 'spray') {
+    if (SHOP.sel && SHOP.sel.mod) return MOD_have(PL.veh, SHOP.sel) ? null : SHOP.sel.price;
+    return tabsFor(p.type)[SHOP.tab][0] === 'spray' ? SHOP.sprayCost : null;
+  }
   if (p.type === 'wardrobe') return 0;
   const B = SHOP.before,
     L = S.look;
@@ -4059,6 +4095,7 @@ function buySel() {
     sfx('fail');
     return;
   }
+  if (p.type === 'spray' && SHOP.sel && SHOP.sel.mod) return MOD_buy(SHOP.sel, total);
   if (p.type === 'spray') {
     spend(total);
     const v = PL.veh;
@@ -4198,6 +4235,7 @@ function deliverVehicle(g, place) {
   for (const v of VEHICLES) if (v.garageUid === g.uid) v.remove();
   const v = new Vehicle(g.id, spot.x, spot.z, spot.h || 0, { owned: true, color: g.color });
   v.garageUid = g.uid;
+  if (g.mods) VH_applyMods(v, g.mods);
   if (spot.y) v.pos.y = spot.y;
   v.root.position.copy(v.pos);
   return v;
@@ -4207,4 +4245,129 @@ function nearestRoadSpot(x, z) {
   const to = NODES[n.nb[0]];
   const e = laneEnds(n, to, 5.2);
   return { x: lerp(e.sx, e.ex, 0.3), z: lerp(e.sz, e.ez, 0.3), h: Math.atan2(e.dx, e.dz) };
+}
+
+/* ---- the garage's other work: engine and brakes, armour plating and tyres that do not go flat, neon under the
+   body. Fitted to the car you drove in (and kept with it in your garage when it is one of yours) ---- */
+const MOD_NEON = [
+  ['Off', 0],
+  ['Teal', 0x19f5e0],
+  ['Pink', 0xff3fb4],
+  ['Blue', 0x3a7bff],
+  ['Green', 0x3dff6e],
+  ['Purple', 0xa64dff],
+  ['Red', 0xff2a2a],
+  ['White', 0xeaf2ff],
+];
+const MOD_ITEMS = {
+  perf: [
+    {
+      key: 'eng1',
+      mod: 'eng',
+      lvl: 1,
+      price: 1500,
+      name: 'Engine: street tune',
+      sub: '+12% acceleration, +5% top speed',
+    },
+    {
+      key: 'eng2',
+      mod: 'eng',
+      lvl: 2,
+      price: 4000,
+      name: 'Engine: sport tune',
+      sub: '+24% acceleration, +10% top speed',
+    },
+    {
+      key: 'eng3',
+      mod: 'eng',
+      lvl: 3,
+      price: 9000,
+      name: 'Engine: race tune',
+      sub: '+36% acceleration, +15% top speed',
+    },
+    {
+      key: 'brk1',
+      mod: 'brk',
+      lvl: 1,
+      price: 900,
+      name: 'Brakes: sport',
+      sub: 'Stops in about four fifths of the distance',
+    },
+    {
+      key: 'brk2',
+      mod: 'brk',
+      lvl: 2,
+      price: 2400,
+      name: 'Brakes: race',
+      sub: 'Stops in about two thirds of the distance',
+    },
+  ],
+  armr: [
+    {
+      key: 'arm1',
+      mod: 'arm',
+      lvl: 1,
+      price: 2000,
+      name: 'Armour plating: light',
+      sub: 'Takes 20% less damage',
+    },
+    {
+      key: 'arm2',
+      mod: 'arm',
+      lvl: 2,
+      price: 5000,
+      name: 'Armour plating: medium',
+      sub: 'Takes 40% less damage',
+    },
+    {
+      key: 'arm3',
+      mod: 'arm',
+      lvl: 3,
+      price: 10000,
+      name: 'Armour plating: heavy',
+      sub: 'Takes 60% less damage',
+    },
+    {
+      key: 'bpt',
+      mod: 'bpt',
+      lvl: 1,
+      price: 3500,
+      name: 'Bulletproof tyres',
+      sub: 'Run-flat: bullets, blades and spike strips do not stop it',
+    },
+  ],
+  neon: MOD_NEON.map(([n, c]) => ({
+    key: 'neon' + c,
+    mod: 'neon',
+    lvl: c,
+    price: c ? 750 : 0,
+    name: n === 'Off' ? 'No neon' : n + ' neon',
+    swatch: c || undefined,
+  })),
+};
+const MOD_SUB = {
+  perf: 'Engine and brake work, done while you wait.',
+  armr: 'Steel in the doors and run-flat tyres.',
+  neon: 'Lights under the body that wash the road in colour, brightest at night.',
+};
+// fitted already (this level, or a better one; for neon, this colour)
+function MOD_have(v, it) {
+  const m = (v && v.mods) || {};
+  return it.mod === 'neon' ? (m.neon || 0) === it.lvl : (m[it.mod] || 0) >= it.lvl;
+}
+function MOD_buy(it, total) {
+  const v = PL.veh;
+  spend(total);
+  const m = Object.assign({}, v.mods || {});
+  m[it.mod] = it.lvl;
+  VH_applyMods(v, m);
+  const g = S.garage.find((x) => x.uid === v.garageUid);
+  if (g) {
+    g.mods = m;
+    writeSave();
+  }
+  if (total) sfx('cash');
+  else sfx('click');
+  toast(it.mod === 'neon' ? (it.lvl ? it.name + ' fitted.' : 'Neon taken off.') : it.name + ' fitted.', 2200);
+  renderShop();
 }

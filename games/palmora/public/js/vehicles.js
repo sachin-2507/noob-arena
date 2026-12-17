@@ -2754,6 +2754,7 @@ class Vehicle {
     if (this.paint) this.paint.dispose();
     if (this.rotorDisc) this.rotorDisc.material.dispose();
     if (this.blur) this.blur.material.dispose();
+    if (this.neon) this.neon.material.dispose();
     VH_dropRider(this);
     if (this.pass) GC_pass(this); // (a crew car's passenger: fort.js)
     VH_undent(this);
@@ -2761,6 +2762,7 @@ class Vehicle {
   damage(n) {
     if (this.dead || n <= 0) return;
     if (this.def.tank) n *= 0.12; // armour: bullets and knocks barely mark it, shells and bombs do
+    if (this.mods && this.mods.arm) n *= 1 - 0.2 * this.mods.arm; // plating from the garage (places.js MOD)
     // never below zero: at zero the engine catches fire and burns down to the explosion
     this.health = Math.max(0, this.health - n);
     if (this.health <= 0 && !this.burn) this.burn = 4;
@@ -2975,8 +2977,80 @@ function VH_frame() {
     if (v.strobe) v.strobe.visible = blink && !v.dead && (!!v.driver || !v.ground);
     if (v.kind === 'bike' || (v.kind === 'boat' && v.def.police) || v.def.fireTruck) VH_rider(v);
     if (v.ownGeo && v.health >= 100) VH_undent(v);
+    // neon under the body: on with the engine, faint by day and bright at night
+    if (v.neon) {
+      v.neon.visible = !!v.driver && !v.dead;
+      v.neon.material.opacity = 0.25 + 0.75 * night;
+    }
   }
   VH_wakeUpdate(dt);
+}
+// the garage's work on a car (places.js MOD): its own copy of the specs, tuned, and the neon
+function VH_applyMods(v, m) {
+  const base = VDEFS[v.id];
+  v.mods = m || null;
+  if (!m) v.def = base;
+  else {
+    const e = m.eng || 0,
+      b = m.brk || 0;
+    v.def = Object.assign({}, base, {
+      accel: base.accel * (1 + 0.12 * e),
+      top: base.top * (1 + 0.05 * e),
+      brake: base.brake !== undefined ? base.brake * (1 + 0.25 * b) : base.brake,
+    });
+  }
+  VH_neon(v, (m && m.neon) || 0);
+}
+// a soft-edged pool of light the shape of the car, on the road under it
+const VH_NEON_TEX = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d'),
+    img = x.createImageData(64, 64);
+  for (let j = 0; j < 64; j++)
+    for (let i = 0; i < 64; i++) {
+      // distance outside a rounded box in the middle, faded over the edge
+      const dx = Math.max(0, Math.abs(i - 31.5) - 14),
+        dy = Math.max(0, Math.abs(j - 31.5) - 16),
+        dd = Math.hypot(dx, dy) / 16,
+        a = Math.max(0, 1 - dd) ** 2 * (dx || dy ? 1 : 0.85);
+      const k = (j * 64 + i) * 4;
+      img.data[k] = img.data[k + 1] = img.data[k + 2] = 255;
+      img.data[k + 3] = Math.round(a * 255);
+    }
+  x.putImageData(img, 0, 0);
+  return new THREE.CanvasTexture(c);
+})();
+const VH_NEON_GEO = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+function VH_neon(v, col) {
+  if (!col) {
+    if (v.neon) {
+      v.vis.remove(v.neon);
+      v.neon.material.dispose();
+      v.neon = null;
+    }
+    return;
+  }
+  if (!v.neon) {
+    v.neon = new THREE.Mesh(
+      VH_NEON_GEO,
+      new THREE.MeshBasicMaterial({
+        map: VH_NEON_TEX,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        toneMapped: false, // (a lamp's own colour, not dimmed with the scene)
+      }),
+    );
+    // well out past the sills, as a real kit's glow spreads a metre or more over the road
+    v.neon.scale.set((v.def.wid || 1.9) + 2.8, 1, (v.def.len || 4.4) + 2.2);
+    v.neon.position.y = 0.04;
+    v.neon.renderOrder = 2;
+    v.vis.add(v.neon);
+  }
+  v.neon.material.color.setHex(col);
 }
 
 /* ---------------- handling ---------------- */

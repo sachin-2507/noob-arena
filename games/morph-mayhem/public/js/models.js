@@ -586,6 +586,10 @@ const MODEL = {
 };
 
 /* ---------- Scrapbots: painted, dented metal robots ---------- */
+// shared by every bot: glow() makes a new material per call, so each spawn added two more materials (a few
+// hundred over a long session) and kept the tips from sharing state with each other
+const BOT_ANTENNA_M = glow('#ffd23a', 2),
+  BOT_ZAP_M = glow('#4cf2ff', 2.6);
 function makeBot(type) {
   const root = group(),
     body = group(root, 0, 0.75, 0);
@@ -614,7 +618,7 @@ function makeBot(type) {
   eyeBall.castShadow = false;
   part(EYE_RING, steel, 0.1, 0.1, 0.1, 0, -0.03, 0.28, head).castShadow = false; // lens bezel
   part(CYL, dark, 0.015, 0.3, 0.015, 0.13, 0.3, -0.05, head);
-  part(SPHERE, glow('#ffd23a', 2), 0.04, 0.04, 0.04, 0.13, 0.46, -0.05, head).castShadow = false;
+  part(SPHERE, BOT_ANTENNA_M, 0.04, 0.04, 0.04, 0.13, 0.46, -0.05, head).castShadow = false;
   const arms = [];
   for (const sd of [-1, 1]) {
     const a = limb2(body, sd * 0.44 * slim, 0.55, 0, 0.06, 0.28, 0.055, 0.28, steel, paint, 'elbow');
@@ -622,7 +626,7 @@ function makeBot(type) {
     part(SPHERE, dark, 0.07, 0.07, 0.07, 0, 0.27, 0, a.elbow);
     if (type === 'zapper' && sd === 1) {
       part(CYL, dark, 0.09, 0.3, 0.09, 0, -0.08, 0, a.end).castShadow = true;
-      part(SPHERE, glow('#4cf2ff', 2.6), 0.07, 0.07, 0.07, 0, -0.24, 0, a.end).castShadow = false;
+      part(SPHERE, BOT_ZAP_M, 0.07, 0.07, 0.07, 0, -0.24, 0, a.end).castShadow = false;
     } else {
       part(BOX, steel, 0.16, 0.08, 0.14, 0, 0, 0, a.end);
       part(BOX, steel, 0.04, 0.14, 0.05, -0.05, -0.1, 0.03, a.end);

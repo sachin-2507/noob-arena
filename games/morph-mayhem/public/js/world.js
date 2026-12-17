@@ -658,7 +658,34 @@ car(-26, -24, 0, '#ff5d73');
 car(25, 26, Math.PI / 2, '#4aa8ff');
 car(27, -19, 0.1, '#ffcf3a');
 {
-  const bench = pbr('#9a6a42', { rough: 0.8 });
+  // a park bench, as in a real square (it was two boards on two blocks): wooden slats with gaps between
+  // them on the seat and on a backrest that leans back, on cast-iron ends: a front leg, a rear leg that
+  // carries on up as the back post, a seat rail and a curved-off armrest, plus a middle support. Shapes are
+  // built once and shared by every bench, and they batch with the rest of the plaza
+  const wood = [],
+    iron = [];
+  for (const z of [-0.27, -0.09, 0.09, 0.27])
+    wood.push(new THREE.BoxGeometry(3, 0.05, 0.15).translate(0, 0.6, z));
+  for (const y of [0.84, 1.0, 1.16])
+    wood.push(
+      new THREE.BoxGeometry(3, 0.12, 0.04)
+        .rotateX(-0.2) // leaning back
+        .translate(0, y, -0.36 - (y - 0.6) * 0.2),
+    );
+  for (const x of [-1.3, 0, 1.3]) {
+    iron.push(new THREE.BoxGeometry(0.07, 0.06, 0.74).translate(x, 0.55, 0)); // seat rail
+    iron.push(new THREE.BoxGeometry(0.07, 1.32, 0.07).rotateX(-0.2).translate(x, 0.64, -0.39)); // rear leg into the back post
+    if (!x) continue;
+    iron.push(new THREE.BoxGeometry(0.07, 0.55, 0.07).translate(x, 0.27, 0.3)); // front leg
+    iron.push(new THREE.BoxGeometry(0.08, 0.3, 0.06).translate(x, 0.75, 0.3)); // arm post
+    iron.push(new THREE.BoxGeometry(0.09, 0.05, 0.66).translate(x, 0.9, 0.02)); // armrest
+    iron.push(new THREE.BoxGeometry(0.2, 0.03, 0.12).translate(x, 0.015, 0.3)); // feet
+    iron.push(new THREE.BoxGeometry(0.2, 0.03, 0.12).translate(x, 0.015, -0.26));
+  }
+  const woodG = mergeBufferGeos(wood),
+    ironG = mergeBufferGeos(iron);
+  const bench = pbr('#9a6a42', { rough: 0.8 }),
+    castIron = pbr('#2e2a33', { rough: 0.45, metal: 0.7 });
   for (const [x, z, r] of [
     [-6, -20, 0],
     [6, 20, 0],
@@ -667,10 +694,8 @@ car(27, -19, 0.1, '#ffcf3a');
   ]) {
     const b = group(scene, x, 0, z);
     b.rotation.y = r;
-    part(BOX, bench, 3, 0.15, 0.8, 0, 0.6, 0, b);
-    part(BOX, bench, 3, 0.7, 0.12, 0, 1, -0.38, b);
-    part(BOX, pbr('#2e2a33', { rough: 0.45, metal: 0.7 }), 0.12, 0.6, 0.7, -1.3, 0.3, 0, b);
-    part(BOX, pbr('#2e2a33', { rough: 0.45, metal: 0.7 }), 0.12, 0.6, 0.7, 1.3, 0.3, 0, b);
+    part(woodG, bench, 1, 1, 1, 0, 0, 0, b);
+    part(ironG, castIron, 1, 1, 1, 0, 0, 0, b);
   }
 }
 

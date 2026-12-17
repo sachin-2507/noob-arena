@@ -264,7 +264,7 @@ function BUS_findStop(v) {
     const rx = s.x - v.pos.x,
       rz = s.z - v.pos.z,
       al = rx * f + rz * c;
-    if (al < 16 || al > 50 || s === v.bus.last) continue;
+    if (al < 16 || al > 50 || v.bus.past.includes(s)) continue; // (not one it has just stopped at or passed up)
     const lat = -rx * c + rz * f;
     if (lat < 2 || lat > 9.5) continue;
     // it faces the road, back towards the bus's kerb side
@@ -290,7 +290,7 @@ function BUS_update(dt) {
       const v = BUS_spawn(me) || spawnTrafficCar(me.x, me.z, { id: 'bus', min: 110, max: 280 });
       if (v) {
         v.ai.cruise = rand(9.5, 11);
-        v.bus = { st: 'drive', s: null, t: 0, last: null, base: v.ai.cruise, scan: rand(0, 0.4) };
+        v.bus = { st: 'drive', s: null, t: 0, past: [], base: v.ai.cruise, scan: rand(0, 0.4) };
       }
     }
   }
@@ -328,7 +328,8 @@ function BUS_update(dt) {
       if (s && !s.bus && (BUS_waiting(s).length || Math.random() < 0.45)) {
         B.st = 'approach';
         B.s = s;
-      } else if (s) B.last = s;
+        B.at = 0;
+      } else if (s) BUS_past(B, s);
       continue;
     }
     const s = B.s,
@@ -337,7 +338,8 @@ function BUS_update(dt) {
       al = (s.x - v.pos.x) * f + (s.z - v.pos.z) * c,
       d = al - 2.4; // the shelter just behind the front door
     if (B.st === 'approach') {
-      if (d < -4) {
+      // past it, a car left standing in the bay, or held up short of it a long while: on to the next one
+      if (d < -4 || (B.at += dt) > 30 || (d > 1 && BUS_bayBlocked(v, d))) {
         BUS_leave(v);
         continue;
       }
@@ -369,11 +371,30 @@ function BUS_update(dt) {
   // those who got on
   for (let i = PEDS.length - 1; i >= 0; i--) if (PEDS[i].busGone) removePed(i);
 }
+// something standing in the bay ahead: a parked car, or yours (not traffic, which moves on)
+function BUS_bayBlocked(v, d) {
+  const f = Math.sin(v.h),
+    c = Math.cos(v.h);
+  for (const o of VEHICLES) {
+    if (o === v || o.driver === 'ai' || o.speed > 0.5) continue;
+    const dx = o.pos.x - v.pos.x,
+      dz = o.pos.z - v.pos.z,
+      al = dx * f + dz * c;
+    if (al > 2 && al < d + 6 && Math.abs(dx * c - dz * f) < 2.6) return true;
+  }
+  return false;
+}
+// the last few stops a bus has stopped at or passed up, so it doesn't go back for one it was held up short of
+function BUS_past(B, s) {
+  if (!s) return;
+  B.past.push(s);
+  if (B.past.length > 3) B.past.shift();
+}
 function BUS_leave(v) {
   const B = v.bus,
     ai = v.ai;
   if (B.s) B.s.bus = null;
-  B.last = B.s;
+  BUS_past(B, B.s);
   B.s = null;
   B.st = 'drive';
   B.scan = 1;

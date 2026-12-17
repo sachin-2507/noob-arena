@@ -22,6 +22,57 @@ const DOG_NECK = [0, 0.6, 0.31],
   DOG_LO = 0.25;
 
 /* ---- the parts, each in its own frame from its joint ---- */
+// a smooth body along z: rings [z, centre y, half width, height above the centre, depth below it], closed at the
+// ends; smooth normals, and a colour running from full on the back to a paler belly
+function DOG_loft(B, rings, seg = 18) {
+  const P = [],
+    C = [],
+    I = [];
+  for (const [z, cy, rx, up, dn] of rings)
+    for (let k = 0; k < seg; k++) {
+      const a = (k / seg) * Math.PI * 2,
+        sn = Math.sin(a);
+      P.push(Math.cos(a) * rx, cy + sn * (sn > 0 ? up : dn), z);
+      C.push(sn > 0 ? 1 : 1 - 0.16 * -sn);
+    }
+  const R = rings.length;
+  for (let r = 0; r < R - 1; r++)
+    for (let k = 0; k < seg; k++) {
+      const a = r * seg + k,
+        b = r * seg + ((k + 1) % seg),
+        c = a + seg,
+        d = b + seg;
+      I.push(a, c, b, b, c, d);
+    }
+  // the end caps
+  for (const [r, z] of [
+    [0, rings[0]],
+    [R - 1, rings[R - 1]],
+  ]) {
+    const ci = P.length / 3;
+    P.push(0, z[1], z[0]);
+    C.push(0.95);
+    for (let k = 0; k < seg; k++) {
+      const a = r * seg + k,
+        b = r * seg + ((k + 1) % seg);
+      if (r === 0) I.push(ci, a, b);
+      else I.push(ci, b, a);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setIndex(I);
+  g.computeVertexNormals();
+  const p = g.attributes.position,
+    n = g.attributes.normal;
+  for (const i of I) {
+    B.pos.push(p.getX(i), p.getY(i), p.getZ(i));
+    B.nor.push(n.getX(i), n.getY(i), n.getZ(i));
+    B.uv.push(VH_UV.white[0], VH_UV.white[1]);
+    B.col.push(C[i], C[i], C[i]);
+  }
+  g.dispose();
+}
 function DOG_geos() {
   const T = VH_geo(),
     H = VH_geo(),
@@ -32,15 +83,26 @@ function DOG_geos() {
     SHADE = 0xd9d9d9,
     DARK = 0x161412;
   // the body: deep chest, a tuck-up at the waist, the hindquarters; the neck up to the head; a red collar
-  VH_ell(T, COAT, 0.145, 0.165, 0.2, 0, 0.5, 0.15, 0, 0, 0, 12);
-  VH_ell(T, COAT, 0.13, 0.13, 0.17, 0, 0.5, -0.04, 0, 0, 0, 10);
-  VH_ell(T, COAT, 0.14, 0.15, 0.17, 0, 0.51, -0.21, 0, 0, 0, 12);
-  VH_ell(T, SHADE, 0.11, 0.07, 0.16, 0, 0.4, 0.12, 0, 0, 0, 8); // the darker underside of the chest
-  VH_cyl(T, COAT, 0.07, 0.085, 0.2, 0, 0.6, 0.27, -0.75, 0, 0, 10);
+  // the body as one smooth lofted skin, not blobs pushed together: a level topline from withers to croup, the
+  // chest deep and the belly tucked up behind the ribs, the croup rounding off over the thighs; lighter
+  // underneath, as a dog's coat is
+  DOG_loft(T, [
+    [0.375, 0.53, 0.03, 0.03, 0.035],
+    [0.34, 0.525, 0.085, 0.09, 0.115],
+    [0.26, 0.53, 0.122, 0.112, 0.168],
+    [0.13, 0.535, 0.138, 0.115, 0.165],
+    [0.0, 0.54, 0.132, 0.11, 0.13],
+    [-0.1, 0.545, 0.118, 0.105, 0.088],
+    [-0.2, 0.545, 0.13, 0.11, 0.1],
+    [-0.29, 0.54, 0.126, 0.105, 0.112],
+    [-0.35, 0.53, 0.092, 0.082, 0.1],
+    [-0.385, 0.52, 0.03, 0.03, 0.04],
+  ]);
+  VH_cyl(T, COAT, 0.072, 0.09, 0.22, 0, 0.6, 0.27, -0.75, 0, 0, 14);
   VH_cyl(T, 0xb01818, 0.083, 0.083, 0.035, 0, 0.6, 0.29, -0.75, 0, 0, 12);
   // the head from the top of the neck: the skull, the muzzle, the black nose, the eyes and the floppy ears
-  VH_ell(H, COAT, 0.075, 0.075, 0.09, 0, 0.045, 0.06, 0, 0, 0, 10);
-  VH_ell(H, COAT, 0.05, 0.045, 0.085, 0, 0.012, 0.16, 0.1, 0, 0, 8);
+  VH_ell(H, COAT, 0.075, 0.075, 0.09, 0, 0.045, 0.06, 0, 0, 0, 16);
+  VH_ell(H, COAT, 0.05, 0.045, 0.085, 0, 0.012, 0.16, 0.1, 0, 0, 14);
   VH_ell(H, DARK, 0.022, 0.018, 0.016, 0, 0.03, 0.238, 0, 0, 0, 6);
   VH_box(H, DARK, 0.06, 0.006, 0.07, 0, -0.016, 0.17, 0.1, 0, 0); // the mouth line
   for (const s of [-1, 1]) {
@@ -53,6 +115,7 @@ function DOG_geos() {
   // down to the paw
   VH_cyl(U, COAT, 0.032, 0.056, DOG_UP + 0.04, 0, -DOG_UP / 2, 0, 0, 0, 0, 8);
   VH_cyl(W, COAT, 0.02, 0.03, DOG_LO, 0, -DOG_LO / 2, 0, 0, 0, 0, 7);
+  VH_ell(W, COAT, 0.033, 0.036, 0.034, 0, 0, 0, 0, 0, 0, 10); // the joint, rounded where the two parts meet
   VH_ell(W, SHADE, 0.038, 0.026, 0.05, 0, -DOG_LO + 0.02, 0.02, 0, 0, 0, 7);
   return { torso: VH_build(T), head: VH_build(H), tail: VH_build(L), up: VH_build(U), lo: VH_build(W) };
 }

@@ -228,11 +228,15 @@ const BRD_M = new THREE.Matrix4(),
   BRD_S = new THREE.Vector3(1, 1, 1),
   BRD_SL = new THREE.Vector3(-1, 1, 1);
 function BRD_update(dt) {
-  if (!BRD.built) {
-    BRD.pig = Array.from({ length: BRD_PIG_N() }, () => ({ on: false }));
-    BRD.gull = Array.from({ length: BRD_GULL_N() }, () => ({ on: false }));
-    BRD_build();
-  }
+  if (
+    !BRD.built &&
+    !LAZY_run(() => {
+      BRD.pig = Array.from({ length: BRD_PIG_N() }, () => ({ on: false }));
+      BRD.gull = Array.from({ length: BRD_GULL_N() }, () => ({ on: false }));
+      BRD_build();
+    })
+  )
+    return;
   const me = playerXYZ(),
     day = S.time > 6.3 && S.time < 19.6,
     calm = WEATHER.wet < 0.6 && !PL.indoor;

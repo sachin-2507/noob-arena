@@ -240,7 +240,7 @@ const DOG_M = new THREE.Matrix4(),
   DOG_Y = new THREE.Vector3(0, 1, 0);
 function DOG_update(dt) {
   if (STATE !== 'play') return;
-  if (!DOG.built) DOG_build();
+  if (!DOG.built && !LAZY_run(DOG_build)) return;
   const me = playerXYZ(),
     day = S.time > 6.5 && S.time < 21.5;
   if ((DOG.next -= dt) <= 0) {
@@ -703,7 +703,7 @@ function RSC_newDog() {
 function RSC_update(dt, me, n) {
   const d = Math.hypot(me.x - RSC.px, me.z - RSC.pz);
   if (d > 230) return n;
-  if (!RSC.built) RSC_build();
+  if (!RSC.built && !LAZY_run(RSC_build)) return n;
   if (RSC.pen.length < 2 && d > 45) RSC_newDog(); // (a new arrival, while you're away)
   const near = PL.state === 'foot' && !PL.indoor && d < 7;
   for (const g of RSC.pen) {

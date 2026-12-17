@@ -552,7 +552,10 @@ function BCH_update(dt) {
   if (BCH.built) BCH_seaTick();
   if ((BCH.t -= dt) > 0) return;
   BCH.t = 1;
-  if (!BCH.built) BCH_build();
+  if (!BCH.built && !LAZY_run(BCH_build)) {
+    BCH.t = 0; // (another system built itself this frame: next frame)
+    return;
+  }
   const me = playerXYZ(),
     out = S.time > 8 && S.time < 19 && WEATHER.rain < 0.15 && !PL.indoor;
   const meshes = [BCH.lounge, BCH.loungeK, BCH.flat, BCH.flatK],

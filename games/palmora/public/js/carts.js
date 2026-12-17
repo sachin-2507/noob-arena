@@ -244,7 +244,7 @@ function VEND_at(c, lx, lz) {
 
 function VEND_update(dt) {
   if (STATE !== 'play') return;
-  if (!VEND.built) VEND_build();
+  if (!VEND.built && !LAZY_run(VEND_build)) return;
   const me = playerXYZ(),
     day = S.time > 8 && S.time < 21;
   if ((VEND.next -= dt) > 0) return;

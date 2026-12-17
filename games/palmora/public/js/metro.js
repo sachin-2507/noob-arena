@@ -357,7 +357,7 @@ const MET_M = new THREE.Matrix4(),
   MET_F = { x: 0, z: 0, arc: 0 },
   MET_B = { x: 0, z: 0, arc: 0 };
 function MET_update(dt) {
-  if (!MET.built) MET_build();
+  if (!MET.built && !LAZY_run(MET_build)) return;
   const T = MET.train,
     N = MET.pts.length;
   if (T.dwell > 0) {

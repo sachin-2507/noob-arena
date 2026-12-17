@@ -12,6 +12,17 @@ THREE.ColorManagement.legacyMode = false;
 const V3 = THREE.Vector3;
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+/* the one-time builds of the systems that make themselves the first time they are needed (the Skyline, the birds,
+   the dogs and the rescue stand, the food carts, the beach): no more than one a frame. They all fell on the first
+   frame of play, 74 ms of building at once on a fast computer and several times that on a phone. fn runs if no
+   other has in the last 12 ms (one frame), and it says whether it did */
+const LAZY = { t: -1e9 };
+function LAZY_run(fn) {
+  if (performance.now() - LAZY.t < 12) return false;
+  fn();
+  LAZY.t = performance.now();
+  return true;
+}
 const lerp = (a, b, t) => a + (b - a) * t;
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const rand = (a, b) => a + Math.random() * (b - a);

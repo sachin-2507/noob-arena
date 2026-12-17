@@ -2655,17 +2655,20 @@ function buildProps() {
   tops.castShadow = true;
   WORLD.add(tops, sticks);
   // leafy trees
-  const tg = new THREE.CylinderGeometry(0.16, 0.28, 3.4, 6);
-  tg.translate(0, 1.7, 0);
-  const cg = W_canopyGeo();
+  const TG = W_treeGeo();
   const ttr = new THREE.InstancedMesh(
-      tg,
-      new THREE.MeshStandardMaterial({ map: TX.bark, roughness: 1 }),
+      TG.trunk,
+      new THREE.MeshStandardMaterial({ map: TX.bark, color: 0x9c9284, roughness: 1 }),
       TREES.length,
     ),
     tcan = new THREE.InstancedMesh(
-      cg,
-      new THREE.MeshStandardMaterial({ map: TX.leaves, color: 0xffffff, roughness: 0.95 }),
+      TG.crown,
+      new THREE.MeshStandardMaterial({
+        map: TX.leaves,
+        color: 0xffffff,
+        vertexColors: true,
+        roughness: 0.95,
+      }),
       TREES.length,
     );
   const tc = new THREE.Color();
@@ -2683,7 +2686,9 @@ function buildProps() {
     ttr.setMatrixAt(k, m4);
     tcan.setMatrixAt(k, m4);
     tcan.setColorAt(k, tc);
-    addCol({ cx: t.x, cz: t.z, r: 0.3, y1: gy + 3, noTop: true, noCam: true });
+    // up to the top of the crown: it stopped at 3 m, so a helicopter (or a car off a jump) went
+    // straight through the leaves
+    addCol({ cx: t.x, cz: t.z, r: 0.3, y1: gy + 6.6 * sc.y, noTop: true, noCam: true });
   });
   ttr.count = tcan.count = nt;
   ttr.castShadow = tcan.castShadow = true;
@@ -2991,6 +2996,7 @@ function mergeGeos(list) {
   const p = new Float32Array(nv * 3),
     n = new Float32Array(nv * 3),
     u = new Float32Array(nv * 2),
+    cl = list.every((g) => g.attributes.color) ? new Float32Array(nv * 3) : null, // vertex colours, if all have them
     idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
   let ov = 0,
     oi = 0;
@@ -3011,6 +3017,12 @@ function mergeGeos(list) {
         u[(ov + k) * 2] = U.getX(k);
         u[(ov + k) * 2 + 1] = U.getY(k);
       }
+      if (cl) {
+        const C = g.attributes.color;
+        cl[i] = C.getX(k);
+        cl[i + 1] = C.getY(k);
+        cl[i + 2] = C.getZ(k);
+      }
     }
     if (g.index) {
       const I = g.index;
@@ -3026,6 +3038,7 @@ function mergeGeos(list) {
   g.setAttribute('position', new THREE.BufferAttribute(p, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(u, 2));
+  if (cl) g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   return g;
 }
@@ -3262,30 +3275,88 @@ function W_faceUp(g, o, U, V, u1, v1, col) {
   }
   g.face(o, U, V, 0, 0, u1, v1, col);
 }
-/* leafy canopy: four lumpy blobs with smooth normals */
-function W_canopyGeo() {
-  const blobs = [
-    [2.0, 0, 4.6, 0],
-    [1.5, 1.2, 4.0, 0.5],
-    [1.45, -1.0, 4.1, -0.6],
-    [1.4, 0.1, 5.5, 0.6],
-  ];
-  // Low graphics (phones): the next-simpler shape, 80 triangles a tree instead of 320 (the canopies were
-  // the biggest triangle cost on Low, ~1,400 trees)
-  const detail = SET.quality === 'low' ? 0 : 1;
-  const geos = blobs.map(([r, x, y, z], bi) => {
-    const g = new THREE.IcosahedronGeometry(r, detail);
-    const p = g.attributes.position;
+/* a street tree as real ones grow (it was a straight pole holding up a ball): the trunk flares at the foot,
+   tapers and forks at about 2.3 m into three limbs and a leader; the crown is a cluster of leafy masses round
+   the ends of the limbs, gaps between them showing the wood, flatter underneath, lit on its top and outside
+   and shaded underneath and in the middle (vertex colours, times each tree's own tint) */
+function W_treeGeo() {
+  const q = SET.quality,
+    wood = [],
+    Y = new V3(0, 1, 0),
+    qq = new THREE.Quaternion();
+  const limb = (x0, y0, z0, x1, y1, z1, r0, r1, sides) => {
+    const d = new V3(x1 - x0, y1 - y0, z1 - z0),
+      len = d.length();
+    const g = new THREE.CylinderGeometry(r1, r0, len, sides, 1, true).translate(0, len / 2, 0);
+    g.applyQuaternion(qq.setFromUnitVectors(Y, d.normalize()));
+    wood.push(g.translate(x0, y0, z0));
+  };
+  const ts = q === 'low' ? 5 : 7, // sides: trunk, limbs
+    ls = q === 'low' ? 4 : 5;
+  limb(0, -0.05, 0, 0.02, 0.4, 0, 0.32, 0.22, ts); // the flare where the roots spread
+  limb(0.02, 0.4, 0, 0.07, 2.35, 0.02, 0.22, 0.16, ts);
+  const ends = [];
+  for (const [a, L, deg] of [
+    [0.3, 2.15, 50],
+    [2.45, 1.9, 44],
+    [4.3, 2.05, 56],
+  ]) {
+    const t = (deg * Math.PI) / 180,
+      ex = 0.07 + Math.cos(a) * Math.sin(t) * L,
+      ey = 2.3 + Math.cos(t) * L,
+      ez = 0.02 + Math.sin(a) * Math.sin(t) * L;
+    limb(0.07, 2.25, 0.02, ex, ey, ez, 0.13, 0.05, ls);
+    ends.push([ex, ey, ez, a]);
+  }
+  limb(0.07, 2.25, 0.02, -0.05, 5.0, 0.06, 0.12, 0.04, ls); // the leader, up the middle
+  // the leafy masses: the top, one over each limb's end, and three filling between the limbs lower down
+  const masses = [[-0.05, 5.6, 0.05, 1.55]];
+  for (const [x, y, z, a] of ends)
+    masses.push([x + Math.cos(a) * 0.25, y + 0.45, z + Math.sin(a) * 0.25, 1.36]);
+  for (const [a, rr, y, r] of [
+    [1.4, 1.5, 4.2, 1.1],
+    [3.4, 1.35, 4.45, 1.16],
+    [5.35, 1.55, 4.1, 1.04],
+  ])
+    masses.push([Math.cos(a) * rr, y, Math.sin(a) * rr, r]);
+  // Low graphics (phones): the simplest shapes, 140 triangles a crown (the canopies were the biggest
+  // triangle cost on Low, ~1,400 trees); Balanced rounds only the big masses
+  const geos = masses.map(([x, y, z, r], bi) => {
+    const g = new THREE.IcosahedronGeometry(r, q === 'low' || (q === 'medium' && bi > 3) ? 0 : 1),
+      p = g.attributes.position,
+      n = g.attributes.normal,
+      col = new Float32Array(p.count * 3);
     for (let k = 0; k < p.count; k++) {
       const vx = p.getX(k),
         vy = p.getY(k),
-        vz = p.getZ(k);
-      const f = 1 + 0.13 * Math.sin(vx * 3.1 + bi) * Math.cos(vz * 2.7 - vy * 1.3);
-      p.setXYZ(k, vx * f, vy * f * 0.85, vz * f);
+        vz = p.getZ(k),
+        l = Math.hypot(vx, vy, vz);
+      n.setXYZ(k, vx / l, vy / l, vz / l); // smooth, even on the simplest shape
+      // lumpy: clumps of leaves, two sizes
+      const f =
+        1 +
+        0.13 * Math.sin(vx * 3.3 + bi * 1.7) * Math.cos(vz * 2.9 - vy * 1.4 + bi) +
+        0.09 * Math.sin(vx * 7.1 - vz * 5.3 + bi * 2.3) * Math.sin(vy * 6.7 + vx * 2.1);
+      const wx = x + vx * f,
+        wy = y + vy * f * (vy < 0 ? 0.62 : 0.88),
+        wz = z + vz * f;
+      p.setXYZ(k, wx, wy, wz);
+      // light: higher up, and facing out of the crown
+      const cx = wx,
+        cy = wy - 4.6,
+        cz = wz,
+        cl = Math.hypot(cx, cy, cz) || 1,
+        out = Math.max(0, (vx * cx + vy * cy + vz * cz) / (l * cl)),
+        up = Math.min(1, Math.max(0, (wy - 3.1) / 3.6)),
+        kk = 0.42 + 0.36 * up + 0.34 * out;
+      col[k * 3] = kk;
+      col[k * 3 + 1] = kk;
+      col[k * 3 + 2] = kk * 0.92;
     }
-    return g.translate(x, y, z);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
   });
-  return mergeGeos(geos);
+  return { trunk: mergeGeos(wood), crown: mergeGeos(geos) };
 }
 
 /* ---------------- the cargo port on the south shore, below the industrial district ---------------- */

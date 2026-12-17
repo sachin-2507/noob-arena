@@ -913,25 +913,31 @@ TX.hedge = canvasTex(128, 128, (g, w, h) => {
     g.fill();
   }
 });
-TX.leaves = canvasTex(128, 128, (g, w, h) => {
-  // tree canopy: light and dark leaf clusters (grey-green so the per-tree tint shows)
-  g.fillStyle = '#b9c4ad';
+// tree leaves, grey-green so each tree's tint shows: dark hollows between the clumps, then leaves in shade,
+// then the sunlit leaves on the outside of the clumps over them, each a small pointed oval
+TX.leaves = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#8e9a7c';
   g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 1800; i++) {
-    const v = Math.random();
-    g.fillStyle = v < 0.5 ? 'rgba(40,60,30,0.28)' : 'rgba(225,238,205,0.2)';
-    g.beginPath();
-    g.ellipse(
-      Math.random() * w,
-      Math.random() * h,
-      2 + Math.random() * 3,
-      1 + Math.random() * 1.5,
-      Math.random() * 3,
-      0,
-      Math.PI * 2,
-    );
-    g.fill();
-  }
+  const leaf = (n, a0, a1, cols) => {
+    for (let i = 0; i < n; i++) {
+      const x = Math.random() * w,
+        y = Math.random() * h,
+        r = a0 + Math.random() * (a1 - a0),
+        t = Math.random() * Math.PI;
+      g.fillStyle = cols[(Math.random() * cols.length) | 0];
+      for (const [ox, oy] of [
+        [0, 0],
+        [x < r * 2 ? w : x > w - r * 2 ? -w : 0, y < r * 2 ? h : y > h - r * 2 ? -h : 0],
+      ]) {
+        g.beginPath();
+        g.ellipse(x + ox, y + oy, r, r * 0.48, t, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  };
+  leaf(160, 6, 11, ['rgba(38,48,30,0.55)', 'rgba(52,62,40,0.5)']);
+  leaf(1500, 2.5, 4.5, ['#66724f', '#5b6847', '#727e5a']);
+  leaf(1700, 2.5, 4.5, ['#a3b08c', '#b5c29c', '#c6d2ad', '#98a682', '#d4ddb8']);
 });
 
 /* ---- shop signs: one atlas of made-up shop names, 2 columns x 8 rows of 8:1 boards ---- */
@@ -982,12 +988,39 @@ TX.rail = canvasTex(64, 32, (g, w, h) => {
   for (let x = 2; x < w; x += 6) g.fillRect(x, 0, 2, h);
 });
 /* ---- tree bark ---- */
+// tree bark: grey-brown with long furrows running up the trunk and paler ridges between them, a few
+// patches of grey lichen
 TX.bark = canvasTex(64, 128, (g, w, h) => {
-  g.fillStyle = '#7a6650';
+  g.fillStyle = '#6b6153';
   g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 90; i++) {
-    g.fillStyle = `rgba(${Math.random() < 0.5 ? '40,30,20' : '170,150,120'},${0.15 + Math.random() * 0.25})`;
-    g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 8 + Math.random() * 24);
+  for (let i = 0; i < 26; i++) {
+    let x = Math.random() * w;
+    const y0 = Math.random() * h,
+      len = 20 + Math.random() * 60;
+    g.strokeStyle = `rgba(30,24,18,${0.35 + Math.random() * 0.3})`;
+    g.lineWidth = 1 + Math.random() * 1.5;
+    g.beginPath();
+    g.moveTo(x, y0);
+    for (let y = y0; y < y0 + len; y += 6) g.lineTo((x += (Math.random() - 0.5) * 2.2), y);
+    g.stroke();
+  }
+  for (let i = 0; i < 60; i++) {
+    g.fillStyle = `rgba(165,155,138,${0.12 + Math.random() * 0.2})`;
+    g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 6 + Math.random() * 16);
+  }
+  for (let i = 0; i < 10; i++) {
+    g.fillStyle = 'rgba(150,160,140,0.22)';
+    g.beginPath();
+    g.ellipse(
+      Math.random() * w,
+      Math.random() * h,
+      2 + Math.random() * 4,
+      3 + Math.random() * 6,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    g.fill();
   }
 });
 /* ---- palm trunk: stacked rings of old frond bases ---- */

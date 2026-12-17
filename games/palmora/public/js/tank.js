@@ -1220,8 +1220,20 @@ function JET_build() {
     .translate(0, JET_Y + 0.5, 3.25);
   VH_add(GL, can, LIGHT);
   can.dispose();
-  VH_box(A, 0x1b1c1e, 0.74, 0.2, 2.6, 0, JET_Y + 0.52, 3.2);
-  VH_box(A, 0x2a2b2e, 0.36, 0.5, 0.2, 0, JET_Y + 0.82, 2.35);
+  VH_ell(A, 0x1b1c1e, 0.4, 0.1, 1.45, 0, JET_Y + 0.58, 3.15, 0, 0, 0, 16);
+  VH_box(A, 0x2a2b2e, 0.3, 0.4, 0.16, 0, JET_Y + 0.84, 2.38);
+  VH_box(A, 0x3a3c40, 0.24, 0.1, 0.17, 0, JET_Y + 0.96, 2.39);
+  // seen through the clear canopy: the sills either side, the bow behind the seat, the instrument panel's
+  // hood ahead of the pilot with the head-up display's glass standing on it
+  for (const sx of [-1, 1]) VH_box(A, 0x2a2c30, 0.05, 0.05, 3.3, sx * 0.47, JET_Y + 0.55, 3.2);
+  const bow = new THREE.TorusGeometry(1, 0.05, 5, 14, Math.PI)
+    .scale(0.37, 0.46, 1)
+    .translate(0, JET_Y + 0.5, 2.05);
+  VH_add(A, bow, 0x2a2c30);
+  bow.dispose();
+  VH_ell(A, 0x16171a, 0.27, 0.08, 0.22, 0, JET_Y + 0.64, 4.02, 0, 0, 0, 12);
+  VH_box(A, 0x0c0d0e, 0.36, 0.1, 0.02, 0, JET_Y + 0.62, 3.82, -0.2);
+  VH_box(GL, 0xffffff, 0.15, 0.13, 0.008, 0, JET_Y + 0.79, 3.98, -0.35);
   VH_box(PB, DARK, 0.62, 0.04, 1.1, 0, JET_Y + 0.62, 5.0, -0.18); // the anti-glare panel ahead of it
   // the intake under the cockpit, a rounded box with its lower lip thrust forward and a dark mouth, standing off
   // the belly on a splitter plate; it runs back into the fuselage under the wing
@@ -1335,6 +1347,98 @@ function JET_build() {
   TANK_GEO.jet = { paint: VH_build(PB), trim: VH_build(A), glass: VH_build(GL), flame, core };
   return TANK_GEO.jet;
 }
+/* ---- the cockpit seen from outside: a clear canopy with a faint gold tint (the real thing is coated against
+   radar), and the pilot in it: a flight helmet, its tinted visor down and the visor's housing on the brow, an
+   olive oxygen mask with its hose, over a sage flight suit and harness. The helmet goes on your own head while
+   you fly the jet ---- */
+const JET_GLASS = new THREE.MeshStandardMaterial({
+  color: 0xb3a98f,
+  transparent: true,
+  opacity: 0.24,
+  roughness: 0.04,
+  metalness: 0.55,
+  depthWrite: false,
+});
+const JET_GEAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.12 });
+// the helmet about the head's centre (the eyes a hair below it, +z forward)
+function JET_helmetAdd(B, M) {
+  const sph = (pS, pL, tS, tL, sx, sy, sz, y, z, hex) => {
+    const g = new THREE.SphereGeometry(1, 20, 12, pS, pL, tS, tL).scale(sx, sy, sz).translate(0, y, z);
+    if (M) g.applyMatrix4(M);
+    VH_add(B, g, hex);
+    g.dispose();
+  };
+  const PI = Math.PI,
+    SHELL = 0xc4c8cb;
+  // the shell: a full dome down to the brow, then on round the sides and back to below the ears
+  sph(0, 2 * PI, 0, PI * 0.45, 0.174, 0.172, 0.19, 0.02, -0.012, SHELL);
+  sph(PI * 0.5 + 0.95, 2 * PI - 1.9, PI * 0.45, PI * 0.25, 0.174, 0.172, 0.19, 0.02, -0.012, SHELL);
+  // the visor's housing on the brow, the visor down over the eyes
+  sph(PI * 0.5 - 1.05, 2.1, PI * 0.3, PI * 0.13, 0.186, 0.184, 0.2, 0.02, -0.012, 0x9a9fa4);
+  sph(PI * 0.5 - 0.98, 1.96, PI * 0.43, PI * 0.17, 0.184, 0.182, 0.2, 0.02, -0.012, 0x2a2316);
+  // the mask over the nose and mouth, its valve, and the hose dropping to the chest
+  const P = (x, y, z) => {
+    const p = new THREE.Vector3(x, y, z);
+    return M ? p.applyMatrix4(M) : p;
+  };
+  const ell = (sx, sy, sz, x, y, z, hex, rx) => {
+    const g = new THREE.SphereGeometry(1, 12, 8).scale(sx, sy, sz);
+    if (rx) g.rotateX(rx);
+    g.translate(x, y, z);
+    if (M) g.applyMatrix4(M);
+    VH_add(B, g, hex);
+    g.dispose();
+  };
+  ell(0.068, 0.07, 0.07, 0, -0.07, 0.115, 0x464a3c, 0.3);
+  ell(0.026, 0.026, 0.03, 0, -0.1, 0.18, 0x2c2e28);
+  const a = P(0, -0.12, 0.18),
+    b = P(0.035, -0.24, 0.15);
+  VH_tube(B, 0x3a3d33, 0.018, [a.x, a.y, a.z], [b.x, b.y, b.z]);
+  // the mask's straps up to the helmet either side
+  for (const s of [-1, 1]) ell(0.012, 0.03, 0.03, s * 0.115, -0.03, 0.07, 0x2c2e28);
+}
+function JET_helmetGeo() {
+  if (!TANK_GEO.helmet) {
+    const B = VH_geo();
+    JET_helmetAdd(B);
+    TANK_GEO.helmet = VH_build(B);
+  }
+  return TANK_GEO.helmet;
+}
+// the seated pilot from the waist up, in the jet's own space
+function JET_pilotGeo() {
+  if (TANK_GEO.pilot) return TANK_GEO.pilot;
+  const B = VH_geo(),
+    SUIT = 0x6b6f55,
+    HARN = 0x34362c,
+    y0 = JET_Y,
+    z0 = 2.88;
+  VH_ell(B, SUIT, 0.2, 0.3, 0.14, 0, y0 + 0.5, z0, 0, 0, 0, 14);
+  VH_ell(B, SUIT, 0.24, 0.11, 0.13, 0, y0 + 0.72, z0 - 0.01, 0, 0, 0, 14);
+  for (const s of [-1, 1]) {
+    VH_ell(B, SUIT, 0.065, 0.17, 0.07, s * 0.24, y0 + 0.58, z0 + 0.04, 0.35, 0, s * 0.1);
+    VH_box(B, HARN, 0.05, 0.34, 0.03, s * 0.085, y0 + 0.6, z0 + 0.13, -0.12);
+  }
+  VH_cyl(B, SUIT, 0.06, 0.07, 0.12, 0, y0 + 0.83, z0);
+  JET_helmetAdd(
+    B,
+    new THREE.Matrix4().makeTranslation(0, y0 + 0.975, z0 + 0.01).scale(new THREE.Vector3(0.93, 0.93, 0.93)),
+  );
+  TANK_GEO.pilot = VH_build(B);
+  return TANK_GEO.pilot;
+}
+// your own helmet: on while you fly the jet
+let JET_myHelmet = null;
+function JET_gear(P) {
+  const on = PL.state === 'vehicle' && !!PL.veh && !!PL.veh.def.jet;
+  if (on && !JET_myHelmet) {
+    JET_myHelmet = new THREE.Mesh(JET_helmetGeo(), JET_GEAR_MAT);
+    JET_myHelmet.castShadow = true;
+  }
+  if (!JET_myHelmet) return;
+  if (on && JET_myHelmet.parent !== P.headC) P.headC.add(JET_myHelmet);
+  JET_myHelmet.visible = on;
+}
 // the plume a soft orange (blended normally: added on a bright sky it went to a white spike), the core hot
 const JET_FLAME = new THREE.MeshBasicMaterial({
   color: 0xff8a36,
@@ -1357,7 +1461,10 @@ function buildJet(v) {
   v.paint = paint;
   VH_mesh(v.vis, G.paint, paint, true);
   VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
-  VH_mesh(v.vis, G.glass, VH_MAT.shield);
+  VH_mesh(v.vis, G.glass, JET_GLASS);
+  // an air force pilot in the seat, shown when one is flying it
+  v.pilot = VH_mesh(v.vis, JET_pilotGeo(), JET_GEAR_MAT);
+  v.pilot.visible = false;
   v.ab = new THREE.Mesh(G.flame, JET_FLAME);
   v.ab.add(new THREE.Mesh(G.core, JET_CORE));
   v.ab.position.set(0, JET_Y, -7.9);
@@ -1381,6 +1488,7 @@ function buildJet(v) {
 }
 // the afterburner lights at full power, flickering and stretching out as the throttle goes to the stop
 function JET_tick(v, dt) {
+  v.pilot.visible = v.driver === 'ai' && !v.dead;
   const on = !v.dead && (v.thr || 0) > 0.88;
   v.ab.visible = on;
   if (on) {

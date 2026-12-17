@@ -594,6 +594,7 @@ function driveControls(dt, t) {
     0,
   );
   if (typeof DBY_pose === 'function') DBY_pose(PL.P); // a drive-by: the gun out of the window
+  JET_gear(PL.P);
   // sliding in from the door: an arc from where we stood into the seat
   if (PL.seatT < 1) {
     PL.seatT = Math.min(1, PL.seatT + dt / 0.38);
@@ -1039,6 +1040,7 @@ function footUpdate(dt, t) {
     PLR_pose(P, Math.sin(t * 1.3) * 0.05 - (IN.my || 0) * 0.08, PL.lean * 0.6, 1.5);
   } else PLR_pose(P, PL.pitchLean, PL.lean, 0.9);
   WPN_pose(P);
+  JET_gear(P);
   // stepping out of a vehicle: glide from the seat to the kerb
   if (PL.exitT < 1) {
     const k = sstep(0, 1, PL.exitT),

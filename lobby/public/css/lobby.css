@@ -621,7 +621,11 @@ body.scrolled .top {
   height: 46px;
   margin: -18px 0 14px; /* room under it for the podium's side */
   border-radius: 50%;
+  /* the glossy top catches the balloons above it: soft pink, yellow and blue reflections under each */
   background:
+    radial-gradient(ellipse 13% 34% at 31% 44%, #ff4f8b66, transparent 75%),
+    radial-gradient(ellipse 15% 34% at 50% 40%, #ffd23f5c, transparent 75%),
+    radial-gradient(ellipse 13% 34% at 69% 44%, #1d9bf066, transparent 75%),
     radial-gradient(ellipse 60% 55% at 50% 42%, #d9ccff, transparent 70%),
     radial-gradient(ellipse at 50% 45%, #a685ff, #7440f0 62%, #5a2ad0);
   box-shadow:

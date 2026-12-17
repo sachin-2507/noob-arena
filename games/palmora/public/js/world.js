@@ -3367,14 +3367,6 @@ function W_roofEdges(x0, z0, x1, z1, top, rh, ov) {
     Z0 = z0 - ov,
     Z1 = z1 + ov,
     zc = (z0 + z1) / 2;
-  // a face turned to look along (nx, ny, nz)
-  const face = (o, U, V, nx, ny, nz) => {
-    const cx = U[1] * V[2] - U[2] * V[1],
-      cy = U[2] * V[0] - U[0] * V[2],
-      cz = U[0] * V[1] - U[1] * V[0];
-    if (cx * nx + cy * ny + cz * nz < 0) tr.face(o, V, U, 0, 0, 1, 1, fw);
-    else tr.face(o, U, V, 0, 0, 1, 1, fw);
-  };
   for (const s of [-1, 1]) {
     const ze = s < 0 ? Z0 : Z1,
       zw = s < 0 ? z0 : z1;
@@ -3401,9 +3393,9 @@ function W_roofEdges(x0, z0, x1, z1, top, rh, ov) {
       [X0, x0, -1],
       [x1, X1, 1],
     ]) {
-      face([xa, top, ze], [xb - xa, 0, 0], [0, rh, zc - ze], 0, -1, 0);
+      W_faceTo(tr, [xa, top, ze], [xb - xa, 0, 0], [0, rh, zc - ze], 0, -1, 0, 1, 1, fw);
       const xr = e < 0 ? X0 : X1;
-      face([xr, top - 0.2, ze], [0, rh, zc - ze], [0, 0.2, 0], e, 0, 0);
+      W_faceTo(tr, [xr, top - 0.2, ze], [0, rh, zc - ze], [0, 0.2, 0], e, 0, 0, 1, 1, fw);
     }
   }
 }
@@ -3503,18 +3495,14 @@ function W_curbTop(x0, z0, x1, z1, skip) {
   if (!skip.w) g.face([x0, y, z0 + w], [0, 0, D], [w, 0, 0], 0, 0, D / 4, 0.3, cc);
   if (!skip.e) g.face([x1 - w, y, z0 + w], [0, 0, D], [w, 0, 0], 0, 0, D / 4, 0.3, cc);
 }
-/* a quad that always faces up (or outwards and up) whatever order the edges come in */
-function W_faceUp(g, o, U, V, u1, v1, col) {
-  if (U[2] * V[0] - U[0] * V[2] < 0) {
-    const t = U;
-    U = V;
-    V = t;
-    const tu = u1;
-    u1 = v1;
-    v1 = tu;
-  }
-  g.face(o, U, V, 0, 0, u1, v1, col);
+/* a quad turned to face along (nx, ny, nz) whatever order its edges come in (u, v swap with them) */
+function W_faceTo(g, o, U, V, nx, ny, nz, u1, v1, col) {
+  const d =
+    (U[1] * V[2] - U[2] * V[1]) * nx + (U[2] * V[0] - U[0] * V[2]) * ny + (U[0] * V[1] - U[1] * V[0]) * nz;
+  if (d < 0) g.face(o, V, U, 0, 0, v1, u1, col);
+  else g.face(o, U, V, 0, 0, u1, v1, col);
 }
+const W_faceUp = (g, o, U, V, u1, v1, col) => W_faceTo(g, o, U, V, 0, 1, 0, u1, v1, col);
 /* a street tree as real ones grow (it was a straight pole holding up a ball): the trunk flares at the foot,
    tapers and forks at about 2.3 m into three limbs and a leader; the crown is a cluster of leafy masses round
    the ends of the limbs, gaps between them showing the wood, flatter underneath, lit on its top and outside

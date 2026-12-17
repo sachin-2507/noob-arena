@@ -70,11 +70,17 @@ const fxPos = new Float32Array(FX_N * 3),
 fxGeo.setAttribute('position', new THREE.BufferAttribute(fxPos, 3).setUsage(THREE.DynamicDrawUsage));
 fxGeo.setAttribute('color', new THREE.BufferAttribute(fxCol, 3).setUsage(THREE.DynamicDrawUsage));
 fxGeo.setAttribute('fxS', new THREE.BufferAttribute(FX_SA, 4).setUsage(THREE.DynamicDrawUsage));
-const FX_PT_MAX = (() => {
-  const gl = renderer.getContext();
-  const r = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE);
-  return r && r[1] ? r[1] : 64;
-})();
+// the GPU's largest point size, asked for on first use: asked at load it was the first question to the GPU,
+// which waits for it to finish starting up (~85 ms of a desktop's load; the city builds meanwhile instead)
+let FX_ptMax = 0;
+function FX_pointMax() {
+  if (!FX_ptMax) {
+    const gl = renderer.getContext(),
+      r = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE);
+    FX_ptMax = r && r[1] ? r[1] : 64;
+  }
+  return FX_ptMax;
+}
 const fxMat = new THREE.ShaderMaterial({
   uniforms: {
     map: { value: FX_ATLAS },
@@ -338,7 +344,7 @@ function updateFX(dt) {
   FXP.visible = alive > 0;
   const H = renderer.domElement.height || innerHeight;
   fxMat.uniforms.scale.value = camera.projectionMatrix.elements[5] * H * 0.5;
-  fxMat.uniforms.maxPx.value = Math.min(FX_PT_MAX, H * 0.45);
+  fxMat.uniforms.maxPx.value = Math.min(FX_pointMax(), H * 0.45);
   fxMat.uniforms.fogNear.value = scene.fog ? scene.fog.near : 100;
   fxMat.uniforms.fogFar.value = scene.fog ? scene.fog.far : 1000;
   FX_updateMarks(dt);

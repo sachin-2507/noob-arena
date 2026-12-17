@@ -2414,15 +2414,12 @@ function buildPlane(v) {
 }
 
 /* ---- the helicopter ---- */
-function buildHeli(v) {
+// a helicopter's geometry is the same for every one of its model, so it is built once and shared (it took
+// about 10 ms on every spawn, and the copies were never freed)
+function HELI_geo(v) {
+  const key = 'heli|' + v.id;
+  if (GEO_CACHE[key]) return GEO_CACHE[key];
   const army = !!v.def.army;
-  // military paint is flat (it is made not to shine), civil paint glossy
-  const paint = new THREE.MeshStandardMaterial({
-    color: v.color,
-    roughness: army ? 0.82 : 0.3,
-    metalness: army ? 0.1 : 0.4,
-  });
-  v.paint = paint;
   const PB = VH_geo(),
     B = VH_geo(),
     GL = VH_geo();
@@ -2508,57 +2505,42 @@ function buildHeli(v) {
     VH_add(GL, g, 0xffffff);
     g.dispose();
   }
-  VH_mesh(v.vis, VH_build(PB), paint, true);
-  VH_mesh(v.vis, VH_build(B), VH_MAT.trim, true);
-  VH_mesh(v.vis, VH_build(GL), VH_MAT.airGlass);
+  const G = {
+    paint: VH_build(PB),
+    trim: VH_build(B),
+    glass: VH_build(GL),
+    crew: null,
+    police: null,
+    army: null,
+  };
   // a police or army machine flown by its own crew shows them: pilot and observer in helmets
   if (army || v.def.police) {
     const cb = VH_geo();
     for (const sx of [1, -1])
       VH_pilotAdd(cb, sx * 0.35, 0.87, 0.95, army ? 0x5d6248 : 0x222a38, army ? 0x4f5640 : 0xdfe2e5);
-    v.pilot = VH_mesh(v.vis, VH_build(cb), VH_MAT.gear);
-    v.pilot.visible = false;
+    G.crew = VH_build(cb);
   }
   // main rotor: four drooping blades and a disc that appears as they blur
-  v.rotor = new THREE.Group();
-  v.rotor.position.set(0, 3.42, 0.5);
   const rb = VH_geo();
   for (let k = 0; k < 4; k++) {
     const a = (k * Math.PI) / 2;
     VH_box(rb, 0x1e1f22, 4.7, 0.045, 0.3, Math.cos(a) * 2.45, -0.06, -Math.sin(a) * 2.45, 0, a, -0.025);
   }
   VH_cyl(rb, 0x8d9298, 0.22, 0.22, 0.16, 0, 0, 0, 0, 0, 0, 10);
-  v.rotorBlades = VH_mesh(v.rotor, VH_build(rb), VH_MAT.trim, true);
-  v.rotorDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(4.9, 36).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({
-      color: 0x18191b,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
-  );
-  v.rotorDisc.position.y = -0.08;
-  v.rotor.add(v.rotorDisc);
-  v.vis.add(v.rotor);
-  v.tailRotor = new THREE.Group();
-  v.tailRotor.position.set(0.2, 2.2, -5.75);
+  G.blades = VH_build(rb);
+  G.disc = new THREE.CircleGeometry(4.9, 36).rotateX(-Math.PI / 2);
   const tb = VH_geo();
   VH_box(tb, 0x1e1f22, 0.04, 1.6, 0.14, 0, 0, 0);
   VH_box(tb, 0x1e1f22, 0.04, 0.14, 1.6, 0, 0, 0);
-  VH_mesh(v.tailRotor, VH_build(tb), VH_MAT.trim, true);
-  v.vis.add(v.tailRotor);
+  G.tail = VH_build(tb);
   const nb = VH_geo();
   VH_quad(nb, { r: 1, g: 0.08, b: 0.05 }, 1, 1, 0.9, 2.05, -4.7, 's');
   VH_quad(nb, { r: 0.05, g: 1, b: 0.3 }, 1, 1, -0.9, 2.05, -4.7, 's');
-  v.navGlow = VH_mesh(v.vis, VH_build(nb), VH_MAT.glowNav);
-  v.navGlow.visible = false;
+  G.nav = VH_build(nb);
   const sb = VH_geo();
   VH_quad(sb, { r: 1, g: 0.1, b: 0.05 }, 1.2, 1.2, 0, 0.75, 0.5, 'u');
   VH_quad(sb, { r: 1, g: 0.1, b: 0.05 }, 1.2, 1.2, 0, 3.0, -0.5, 'u');
-  v.strobe = VH_mesh(v.vis, VH_build(sb), VH_MAT.glowNav);
-  v.strobe.visible = false;
+  G.strobe = VH_build(sb);
   if (v.def.police) {
     // the air unit: a white band along the cabin and tail boom, and a searchlight under the nose
     const pb = VH_geo();
@@ -2570,7 +2552,7 @@ function buildHeli(v) {
     VH_box(pb, 0xf2f2ee, 0.075, 0.5, 0.44, 0, 2.3, -4.7); // on the fin
     VH_cyl(pb, 0x2a2c30, 0.13, 0.16, 0.26, 0, 0.66, 1.75, 0.5, 0, 0, 10);
     VH_cyl(pb, 0xfff8e0, 0.12, 0.12, 0.02, 0, 0.54, 1.81, 0.5, 0, 0, 10);
-    VH_mesh(v.vis, VH_build(pb), VH_MAT.trim, true);
+    G.police = VH_build(pb);
   }
   if (army) {
     // stub wings behind the cabin, each with a seven-tube rocket pod under it; a chin turret with its gun; the
@@ -2590,8 +2572,53 @@ function buildHeli(v) {
     VH_cyl(ab, BLK, 0.035, 0.035, 0.85, 0, 0.66, 2.62, Math.PI / 2, 0, 0, 6);
     VH_cyl(ab, BLK, 0.13, 0.15, 0.3, 0, 3.3, -1.1, 0, 0, 0, 10);
     for (const sx of [-1, 1]) VH_box(ab, 0x15161a, 0.01, 0.18, 0.9, sx * 0.22, 2.1, -3.5);
-    VH_mesh(v.vis, VH_build(ab), VH_MAT.trim, true);
+    G.army = VH_build(ab);
   }
+  return (GEO_CACHE[key] = G);
+}
+function buildHeli(v) {
+  const army = !!v.def.army;
+  // military paint is flat (it is made not to shine), civil paint glossy
+  const paint = new THREE.MeshStandardMaterial({
+    color: v.color,
+    roughness: army ? 0.82 : 0.3,
+    metalness: army ? 0.1 : 0.4,
+  });
+  v.paint = paint;
+  const G = HELI_geo(v);
+  VH_mesh(v.vis, G.paint, paint, true);
+  VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
+  VH_mesh(v.vis, G.glass, VH_MAT.airGlass);
+  if (G.crew) {
+    v.pilot = VH_mesh(v.vis, G.crew, VH_MAT.gear);
+    v.pilot.visible = false;
+  }
+  v.rotor = new THREE.Group();
+  v.rotor.position.set(0, 3.42, 0.5);
+  v.rotorBlades = VH_mesh(v.rotor, G.blades, VH_MAT.trim, true);
+  v.rotorDisc = new THREE.Mesh(
+    G.disc,
+    new THREE.MeshBasicMaterial({
+      color: 0x18191b,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  v.rotorDisc.position.y = -0.08;
+  v.rotor.add(v.rotorDisc);
+  v.vis.add(v.rotor);
+  v.tailRotor = new THREE.Group();
+  v.tailRotor.position.set(0.2, 2.2, -5.75);
+  VH_mesh(v.tailRotor, G.tail, VH_MAT.trim, true);
+  v.vis.add(v.tailRotor);
+  v.navGlow = VH_mesh(v.vis, G.nav, VH_MAT.glowNav);
+  v.navGlow.visible = false;
+  v.strobe = VH_mesh(v.vis, G.strobe, VH_MAT.glowNav);
+  v.strobe.visible = false;
+  if (G.police) VH_mesh(v.vis, G.police, VH_MAT.trim, true);
+  if (G.army) VH_mesh(v.vis, G.army, VH_MAT.trim, true);
   v.seat = { x: 0.35, y: 1.0, z: 0.9 };
   v.radius = 1.4;
   v.half = 2.2;
@@ -2688,6 +2715,7 @@ class Vehicle {
     if (i >= 0) VEHICLES.splice(i, 1);
     VEH_GROUP.remove(this.root);
     if (this.paint) this.paint.dispose();
+    if (this.rotorDisc) this.rotorDisc.material.dispose();
     VH_dropRider(this);
     VH_undent(this);
   }
@@ -4042,22 +4070,27 @@ function updateParked(fx, fz) {
   const ids = Object.keys(VDEFS).filter(
     (k) => VDEFS[k].kind === 'car' && !VDEFS[k].tank && !VDEFS[k].truck && !VDEFS[k].fireTruck,
   );
+  // then the ones built their own way (in tank.js): the fire engine and its wheels, the army's truck, tank and
+  // jet; and every helicopter (the police one arrives in a chase, and its first build was a hitch)
+  const more = [
+    () => (
+      FT_build(),
+      TRUCK_wheelGeo(FT_R, 0.34, false, FT_WHEEL),
+      TRUCK_wheelGeo(FT_R, 0.48, false, FT_WHEEL)
+    ),
+    () => (TRUCK_build(), TRUCK_wheelGeo(TRUCK_R, 0.42)),
+    () => TANK_build(),
+    () => JET_build(),
+    ...Object.keys(VDEFS)
+      .filter((k) => VDEFS[k].kind === 'heli')
+      .map((k) => () => HELI_geo({ id: k, def: VDEFS[k] })),
+  ];
   let i = 0;
   const step = () => {
-    // last the fire engine's (built its own way, in tank.js), then its wheels
-    if (i >= ids.length) {
-      if (i++ === ids.length && typeof FT_build === 'function')
-        setTimeout(
-          () => (
-            FT_build(),
-            TRUCK_wheelGeo(FT_R, 0.34, false, FT_WHEEL),
-            TRUCK_wheelGeo(FT_R, 0.48, false, FT_WHEEL)
-          ),
-          40,
-        );
-      return;
-    }
-    VH_carGeo(VDEFS[ids[i++]]);
+    if (i < ids.length) VH_carGeo(VDEFS[ids[i]]);
+    else if (i - ids.length < more.length) more[i - ids.length]();
+    else return;
+    i++;
     setTimeout(step, 40);
   };
   setTimeout(step, 300);

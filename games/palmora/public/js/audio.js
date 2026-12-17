@@ -358,6 +358,105 @@ function burst(type, freq, dur, vol, when, out, q, f1) {
   s.start(t, Math.random() * 1.5);
   s.stop(t + dur + 0.05);
 }
+// a person's voice, synthesised: a buzzing source like the vocal folds, shaped by the throat and mouth's
+// resonances (the formants of an open 'ah', raised in a scream), its pitch leaping up and wavering, with the
+// fast rough flutter (60 to 90 Hz) that makes a scream read as one, and a little breath through it.
+// kind: 'scream' (fear: long and high), 'yelp' (pain: short and falling), 'gasp' (a breathy shock).
+// fem: a woman's voice (higher, and her formants a little higher); pm: this person's own pitch
+const VOX = { last: 0, live: 0 };
+function sfxVoice(kind, fem, dist, pm) {
+  if (!AC || !UI_BUS.sfx || AC.state !== 'running') return;
+  const fall = dist === undefined ? 1 : clamp(1 - dist / 90, 0, 1) ** 1.5;
+  if (fall < 0.03) return;
+  const now = AC.currentTime;
+  // no wall of screaming: a few voices at once, spaced out
+  if (VOX.live >= 3 || now - VOX.last < (kind === 'scream' ? 0.3 : 0.12)) return;
+  VOX.last = now;
+  VOX.live++;
+  const t = now + 0.01 + Math.random() * 0.05,
+    scream = kind === 'scream',
+    gasp = kind === 'gasp',
+    dur = scream ? rand(0.7, 1.15) : gasp ? rand(0.2, 0.3) : rand(0.22, 0.36),
+    fp = (fem ? 640 : 380) * (pm || 1) * (scream ? 1 : gasp ? 0.7 : 0.82);
+  const o = AC.createOscillator(),
+    f = o.frequency;
+  o.type = 'sawtooth';
+  if (scream) {
+    f.setValueAtTime(fp * 0.7, t);
+    f.exponentialRampToValueAtTime(fp, t + 0.09);
+    f.linearRampToValueAtTime(fp * rand(0.95, 1.07), t + dur * 0.7);
+    f.exponentialRampToValueAtTime(fp * 0.66, t + dur);
+  } else {
+    f.setValueAtTime(fp * (gasp ? 0.9 : 1.12), t);
+    f.exponentialRampToValueAtTime(fp * (gasp ? 1.1 : 0.6), t + dur);
+  }
+  const vib = AC.createOscillator(),
+    vg = AC.createGain();
+  vib.frequency.value = rand(5, 7.5);
+  vg.gain.value = fp * 0.035;
+  vib.connect(vg).connect(f);
+  // the roughness: the voice's loudness fluttering fast
+  const ro = AC.createOscillator(),
+    rg = AC.createGain(),
+    am = AC.createGain(),
+    depth = scream ? 0.38 : 0.2;
+  ro.frequency.value = rand(60, 90);
+  rg.gain.value = depth;
+  am.gain.value = 1 - depth;
+  ro.connect(rg).connect(am.gain);
+  o.connect(am);
+  const env = AC.createGain(),
+    lp = AC.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 2600 + 7400 * fall; // far off, only the body of it carries
+  env.connect(lp).connect(UI_BUS.sfx);
+  const k = fem ? 1.14 : 1,
+    F = scream
+      ? [
+          [980, 7, 1],
+          [1620, 9, 0.55],
+          [2950, 12, 0.32],
+          [3900, 14, 0.18],
+        ]
+      : [
+          [760, 6, 1],
+          [1260, 8, 0.5],
+          [2650, 11, 0.26],
+          [3550, 14, 0.12],
+        ];
+  for (const [fr, q, g] of F) {
+    const b = AC.createBiquadFilter(),
+      bg = AC.createGain();
+    b.type = 'bandpass';
+    b.frequency.value = fr * k;
+    b.Q.value = q;
+    bg.gain.value = g * (gasp ? 0.35 : 1);
+    am.connect(b).connect(bg).connect(env);
+  }
+  // breath
+  const n = AC.createBufferSource(),
+    nb = AC.createBiquadFilter(),
+    ng = AC.createGain();
+  n.buffer = NOISE;
+  nb.type = 'bandpass';
+  nb.frequency.value = 2300 * k;
+  nb.Q.value = 1.1;
+  ng.gain.value = gasp ? 0.55 : 0.07;
+  n.connect(nb).connect(ng).connect(env);
+  const peak = (scream ? 0.65 : gasp ? 0.33 : 0.65) * fall; // (under a gunshot, about a car alarm's level)
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.exponentialRampToValueAtTime(peak, t + (gasp ? 0.03 : 0.045));
+  env.gain.linearRampToValueAtTime(peak * 0.8, t + dur - 0.1);
+  env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const end = t + dur + 0.05;
+  for (const x of [o, vib, ro]) {
+    x.start(t);
+    x.stop(end);
+  }
+  n.start(t, Math.random() * 1.5);
+  n.stop(end);
+  o.onended = () => VOX.live--;
+}
 // what the player is standing on, for footsteps
 function UI_surface() {
   if (PL.indoor) return 'wood';

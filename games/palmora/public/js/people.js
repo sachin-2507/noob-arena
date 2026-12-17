@@ -2557,6 +2557,8 @@ function TR_scare(p, v, tca) {
     p.vz = ux * side * 5.5;
     p.state = 'dodge';
   } else p.state = Math.random() < 0.55 ? 'flee' : 'cower';
+  if (Math.random() < (p.state === 'dodge' ? 0.5 : 0.25))
+    PED_voice(p, p.state === 'dodge' ? 'gasp' : 'scream');
   p.t = 0;
 }
 function TR_pedDanger(p, threats) {
@@ -2589,6 +2591,7 @@ function TR_pedHazards() {
       if (d2(p.x, p.z, v.pos.x, v.pos.z) < 26 * 26) {
         p.thx = v.pos.x;
         p.thz = v.pos.z;
+        if (Math.random() < 0.2) PED_voice(p, 'scream');
         p.state = 'flee';
         p.t = 0;
       }
@@ -3256,8 +3259,18 @@ function TR_pedIdle(p) {
     p.actT = rand(2, 5);
   }
 }
+// a person crying out: in fear, in pain or in shock (an officer, a soldier or a gang member does not scream in
+// fear). Each has their own pitch, a woman's higher; how far it carries is from wherever you are
+function PED_voice(p, kind) {
+  if (typeof sfxVoice !== 'function' || !p.P || p.hush) return;
+  if (kind === 'scream' && (p.cop || p.soldier || p.gang)) return;
+  if (p.pm === undefined) p.pm = rand(0.86, 1.16);
+  const me = PL.veh ? PL.veh.pos : PL;
+  sfxVoice(kind, !!(p.P.look && p.P.look.body === 'f'), Math.hypot(p.x - me.x, p.z - me.z), p.pm);
+}
 function knockPed(p, vx, vz, power) {
   if (p.state === 'knocked') return false;
+  if (Math.random() < 0.75) PED_voice(p, 'yelp');
   if (p.pw === undefined) TR_pedInit(p);
   p.state = p.ls = 'knocked';
   p.t = 0;

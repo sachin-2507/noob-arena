@@ -957,7 +957,8 @@ function WPN_impact(H, d) {
       p.dead = true;
       p.spin = 0;
     } else {
-      // hit but standing: a stagger, then running for it (an officer keeps coming)
+      // hit but standing: a cry, a stagger, then running for it (an officer keeps coming)
+      PED_voice(p, 'yelp');
       if (!p.cop) {
         p.thx = PL.x;
         p.thz = PL.z;
@@ -1008,6 +1009,7 @@ function WPN_impact(H, d) {
 // gunfire empties the street; hitting someone, or shooting where the police can hear, is a crime
 // quiet: set off by the army or the police, not you (people still run, but it is no crime of yours)
 function WPN_alarm(p, hx, hz, quiet) {
+  let cries = 2; // the first couple to see it scream
   for (const q of PEDS) {
     if (q.cop || q.state === 'knocked' || q.state === 'flee' || q.state === 'getup' || q.state === 'dodge')
       continue;
@@ -1017,6 +1019,10 @@ function WPN_alarm(p, hx, hz, quiet) {
     q.thz = PL.z;
     q.state = dd < 12 * 12 && Math.random() < 0.5 ? 'cower' : 'flee';
     q.t = 0;
+    if (cries > 0 && !q.gang && !q.soldier && Math.random() < 0.6) {
+      cries--;
+      PED_voice(q, 'scream');
+    }
   }
   if (quiet) return;
   if (p) WPN_crime(p.cop ? (p.dead ? 4 : 3) : p.dead ? 2 : 1, p.cop ? 'Shot an officer' : 'Shot someone');
@@ -1474,7 +1480,8 @@ function FIRE_update(dt) {
     for (const p of PEDS) {
       if (p.dead || d2(p.x, p.z, f.x, f.z) > R2 || Math.abs((p.y || 0) - f.y) > 1.5) continue;
       if (!(p.burnT > 0)) {
-        // set alight: they run from it
+        // set alight: they scream and run from it
+        PED_voice(p, 'scream');
         p.thx = f.x;
         p.thz = f.z;
         if (p.state !== 'knocked' && !p.soldier) {
@@ -1897,6 +1904,9 @@ function MEL_stab(p, dx, dz, l) {
       behind && p.state !== 'flee' && p.state !== 'fight' && p.state !== 'alert' && p.state !== 'chase';
   const tough = p.cop || p.soldier;
   p.hp = (p.hp === undefined ? 100 : p.hp) - (unaware ? 999 : tough ? 36 : 55);
+  if (unaware)
+    p.hush = true; // (not a sound out of them)
+  else PED_voice(p, 'yelp');
   sfx('hitflesh', l);
   sfx('swing', l);
   FX_burst('hit', p.x - (dx / l) * 0.15, (p.y || 0) + 1.25, p.z - (dz / l) * 0.15, 0.7, 6);

@@ -606,74 +606,107 @@ export function animateRunner(rig, t, state) {
 }
 
 export function createChaser() {
+  // a police quadcopter, as real ones fly (it was a box with two ducted fans): a rounded two-tone shell, four
+  // arms in an X with a motor, a two-blade propeller and a guard ring at each end, landing skids, red and
+  // blue strobes under the arms and a gimbal camera hanging under the nose. It leans its nose down into the
+  // chase the way a quadcopter flies forward. Built about the body's centre, nose toward -z
   const g = new THREE.Group();
-  const hullM = mat(0x1f263d, { metalness: 0.72, roughness: 0.32 });
-  const trimM = mat(0x465370, { metalness: 0.8, roughness: 0.25 });
-
-  // Armored interceptor drone fuselage
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.36, 0.96), hullM);
-  hull.position.y = 1.5;
-  hull.castShadow = true;
-  g.add(hull);
-
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.24, 0.3), trimM);
-  nose.position.set(0, 1.46, -0.56);
-  g.add(nose);
-
-  // Twin outrigger rotor arms + spinning ducted rotors
-  function makeRotor(side) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.14), trimM);
-    arm.position.set(side * 0.65, 1.56, 0);
-    g.add(arm);
-
-    const shroud = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 8, 18), hullM);
-    shroud.rotation.x = Math.PI * 0.5;
-    shroud.position.set(side * 0.88, 1.58, 0);
-    g.add(shroud);
-
-    const spinner = new THREE.Group();
-    spinner.position.set(side * 0.88, 1.6, 0);
-    const bladeA = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.02, 0.07), shared.steelBrightM);
-    const bladeB = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 0.54), shared.steelBrightM);
-    const blurDisc = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.29, 0.29, 0.01, 14),
-      new THREE.MeshBasicMaterial({ color: 0xaad8ff, transparent: true, opacity: 0.24, depthWrite: false }),
+  const hullM = mat(0x1f263d, { metalness: 0.45, roughness: 0.35 });
+  const shellM = mat(0xe9edf2, { metalness: 0.2, roughness: 0.3 });
+  const trimM = mat(0x2b3242, { metalness: 0.8, roughness: 0.25 });
+  const f = new THREE.Group();
+  f.position.y = 1.5;
+  f.rotation.x = -0.1;
+  g.add(f);
+  const add = (geo, m, x, y, z) => {
+    const o = new THREE.Mesh(geo, m);
+    o.position.set(x, y, z);
+    f.add(o);
+    return o;
+  };
+  add(new THREE.SphereGeometry(0.42, 18, 10).scale(1, 0.4, 1.25), hullM, 0, 0, 0).castShadow = true;
+  add(
+    new THREE.SphereGeometry(0.36, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.85, 0.42, 1.1),
+    shellM,
+    0,
+    0.04,
+    0.03,
+  );
+  // the arms, motors, propellers and guards
+  const armG = new THREE.CylinderGeometry(0.032, 0.04, 0.78, 8).rotateZ(Math.PI / 2).translate(0.39, 0, 0);
+  const motorG = new THREE.CylinderGeometry(0.07, 0.085, 0.11, 12);
+  const guardG = new THREE.TorusGeometry(0.34, 0.014, 6, 24).rotateX(Math.PI / 2);
+  const bladeG = new THREE.BoxGeometry(0.62, 0.012, 0.055).rotateX(0.18);
+  const hubG = new THREE.CylinderGeometry(0.03, 0.03, 0.04, 8);
+  const blurM = new THREE.MeshBasicMaterial({
+    color: 0xaad8ff,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+  });
+  const blurG = new THREE.CylinderGeometry(0.31, 0.31, 0.006, 18);
+  const rotors = [];
+  const ledG = new THREE.BoxGeometry(0.06, 0.03, 0.06);
+  const redGeos = [],
+    blueGeos = [];
+  for (const [sx, sz] of [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ]) {
+    const a = Math.atan2(-sz, sx),
+      mx = sx * 0.55,
+      mz = sz * 0.55;
+    add(armG, trimM, 0, 0.02, 0).rotation.y = a;
+    add(motorG, trimM, mx, 0.07, mz);
+    add(guardG, hullM, mx, 0.12, mz);
+    const spin = new THREE.Group();
+    spin.position.set(mx, 0.15, mz);
+    spin.add(
+      new THREE.Mesh(bladeG, shared.steelBrightM),
+      new THREE.Mesh(hubG, trimM),
+      new THREE.Mesh(blurG, blurM),
     );
-    spinner.add(bladeA, bladeB, blurDisc);
-    g.add(spinner);
-    return spinner;
+    f.add(spin);
+    rotors.push({ spin, dir: sx * sz });
+    // strobes under the front arms: red on the left, blue on the right
+    (sx < 0 ? redGeos : blueGeos).push(ledG.clone().translate(mx * 0.7, -0.03, mz * 0.7));
   }
-
-  const rotorL = makeRotor(-1);
-  const rotorR = makeRotor(1);
-
-  // Police strobe lightbar
-  const barBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.07, 0.22), shared.steelDarkM);
-  barBase.position.set(0, 1.71, 0.05);
-  g.add(barBase);
-
-  const red = new THREE.Mesh(
-    new THREE.BoxGeometry(0.32, 0.12, 0.24),
+  const red = add(
+    mergeParts(redGeos),
     mat(0xff2952, { emissive: 0xff2952, emissiveIntensity: 1.6 }),
+    0,
+    0,
+    0,
   );
-  red.position.set(-0.22, 1.77, 0.05);
-  const blue = new THREE.Mesh(
-    new THREE.BoxGeometry(0.32, 0.12, 0.24),
+  const blue = add(
+    mergeParts(blueGeos),
     mat(0x00d9ff, { emissive: 0x00d9ff, emissiveIntensity: 1.6 }),
+    0,
+    0,
+    0,
   );
-  blue.position.set(0.22, 1.77, 0.05);
-  g.add(red, blue);
-
+  // landing skids: two rails on angled struts
+  for (const sx of [-1, 1]) {
+    add(new THREE.CylinderGeometry(0.018, 0.018, 0.7, 6).rotateX(Math.PI / 2), trimM, sx * 0.3, -0.36, 0);
+    for (const sz of [-0.2, 0.2])
+      add(new THREE.CylinderGeometry(0.015, 0.015, 0.32, 6), trimM, sx * 0.25, -0.22, sz).rotation.z =
+        sx * 0.35;
+  }
+  // gimbal: a yoke under the nose holding the camera ball (the eye below is its lens)
+  add(new THREE.BoxGeometry(0.05, 0.1, 0.05), trimM, 0, -0.17, -0.38);
+  add(new THREE.SphereGeometry(0.1, 12, 10), hullM, 0, -0.24, -0.4);
   // Sensor camera eye + sweeping spotlight cone
   const eye = new THREE.Mesh(
-    new THREE.SphereGeometry(0.14, 10, 10),
+    new THREE.CylinderGeometry(0.05, 0.05, 0.04, 12).rotateX(Math.PI / 2),
     mat(0xfff0a0, { emissive: 0xffd23f, emissiveIntensity: 1.4 }),
   );
-  eye.position.set(0, 1.44, -0.7);
-  g.add(eye);
+  eye.position.set(0, -0.24, -0.5);
+  f.add(eye);
 
   const spotlight = new THREE.Group();
-  spotlight.position.set(0, 1.4, -0.7);
+  spotlight.position.set(0, 1.28, -0.48); // from the gimbal camera
   const spotCone = new THREE.Mesh(
     new THREE.ConeGeometry(1.5, 5.8, 16, 1, true),
     new THREE.MeshBasicMaterial({
@@ -690,7 +723,7 @@ export function createChaser() {
   spotlight.add(spotCone);
   g.add(spotlight);
 
-  return { group: g, red, blue, rotorL, rotorR, spotlight };
+  return { group: g, red, blue, rotors, spotlight };
 }
 
 const texMatCache = new WeakMap();

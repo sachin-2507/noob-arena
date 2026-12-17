@@ -894,8 +894,8 @@ export function createWorld(container, runnerStyle, boardStyle) {
       chaser.group.position.x += (player.x - chaser.group.position.x) * Math.min(1, dt * 7);
       chaser.group.position.y = player.y * 0.45 + Math.sin(t * 6) * 0.16;
       chaser.group.position.z += (chaseDist - chaser.group.position.z) * Math.min(1, dt * 5);
-      chaser.rotorL.rotation.y = t * 38;
-      chaser.rotorR.rotation.y = -t * 38;
+      // diagonal pairs of a quadcopter's props turn opposite ways
+      for (const r of chaser.rotors) r.spin.rotation.y = t * 38 * r.dir;
       chaser.spotlight.rotation.y = Math.sin(t * 3.2) * 0.35;
       const siren = Math.sin(t * 20) > 0;
       chaser.red.material.emissiveIntensity = siren ? 2.2 : 0.18;
@@ -1049,5 +1049,7 @@ export function createWorld(container, runnerStyle, boardStyle) {
     setBoardColors,
     clearEntities,
     isFlipped: () => Math.abs(camRoll) > Math.PI * 0.5,
+    // for ?debug tools only (main.js exposes it as RR.world)
+    debug: { renderer, scene, camera, chaser },
   };
 }

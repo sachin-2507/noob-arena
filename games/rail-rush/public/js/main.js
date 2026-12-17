@@ -74,6 +74,7 @@ if (new URLSearchParams(location.search).has('debug'))
     get phase() {
       return phase;
     },
+    world: world.debug,
   };
 
 function makeInitialState() {

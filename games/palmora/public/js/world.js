@@ -2499,39 +2499,78 @@ function buildProps() {
     );
   }
   const trunkG = mergeGeos([trunkCyl, ...nuts]);
+  // the crown, as on a real coconut palm: fronds set round it at the golden angle, the young ones standing up
+  // in the middle and the older ones arching out and drooping lower and lower, a dead one hanging under them.
+  // On every frond the leaflets hang down either side of the midrib in a V
   const frondG = (() => {
-    const geos = [];
-    for (let k = 0; k < 9; k++) {
-      const pg = new THREE.PlaneGeometry(1.4, 4.2, 1, 4);
-      const pp = pg.attributes.position;
-      for (let v = 0; v < pp.count; v++) {
-        const t = (pp.getY(v) + 2.1) / 4.2;
-        pp.setZ(v, -t * t * 1.8);
-        pp.setY(v, t * 4.2);
+    const low = SET.quality === 'low',
+      med = SET.quality === 'medium',
+      rows = low ? 4 : med ? 5 : 6,
+      pos = [],
+      uv = [],
+      col = [],
+      idx = [];
+    const frond = (az, e, droop, L, wMax, fold, dead, tint) => {
+      const ca = Math.cos(az),
+        sa = Math.sin(az),
+        base = pos.length / 3;
+      let r = 0.12,
+        y = 0,
+        th = e;
+      for (let i = 0; i <= rows; i++) {
+        const t = i / rows;
+        if (i) {
+          th = e - droop * t ** 1.4;
+          r += (Math.cos(th) * L) / rows;
+          y += (Math.sin(th) * L) / rows;
+        }
+        const W = FROND_W(t) * 1.04,
+          hw = wMax * W,
+          f = fold + 0.3 * t, // the leaflets hang lower toward the tip
+          nx = -Math.sin(th),
+          ny = Math.cos(th); // the frond's 'up' in its own plane
+        for (const s of [-1, 0, 1]) {
+          const out = s * hw * Math.cos(f),
+            dn = s ? hw * Math.sin(f) : 0,
+            lx = r - nx * dn;
+          pos.push(lx * ca - out * sa, y - ny * dn, lx * sa + out * ca);
+          uv.push((dead ? 0.5 : 0) + 0.25 + s * 0.25 * W, t);
+          col.push(tint[0], tint[1], tint[2]);
+        }
+        if (i) {
+          const a = base + (i - 1) * 3;
+          idx.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, a + 1, a + 4, a + 2, a + 2, a + 4, a + 5);
+        }
       }
-      pg.rotateX(-Math.PI / 2 + 0.5);
-      pg.rotateY((k / 9) * Math.PI * 2);
-      geos.push(pg);
+    };
+    const n = low ? 11 : med ? 15 : 18; // 176, 300 or 432 triangles (the old flat crown was 88)
+    for (let k = 0; k < n; k++) {
+      const age = k / (n - 1); // 0: the youngest, in the middle of the crown
+      frond(
+        k * 2.39996,
+        1.2 - age * 1.4,
+        0.3 + age * 1.15,
+        3.1 + Math.min(1, age * 2.5) * 1.3 + Math.sin(k * 7.1) * 0.2,
+        0.8 + age * 0.1,
+        0.42 + age * 0.3,
+        false,
+        [1.04 - age * 0.06, 1.08 - age * 0.14, 0.9 - age * 0.22], // the old ones yellower
+      );
     }
-    // the young fronds in the middle of a real crown stand up before they open out and droop
-    for (let k = 0; k < 4; k++) {
-      const pg = new THREE.PlaneGeometry(1.0, 2.8, 1, 2);
-      const pp = pg.attributes.position;
-      for (let v = 0; v < pp.count; v++) {
-        const t = (pp.getY(v) + 1.4) / 2.8;
-        pp.setZ(v, -t * t * 0.6);
-        pp.setY(v, t * 2.8);
-      }
-      pg.rotateX(-Math.PI / 2 + 1.12);
-      pg.rotateY((k / 4) * Math.PI * 2 + 0.35);
-      geos.push(pg);
-    }
-    return mergeGeos(geos);
+    if (!low) frond(0.7, -1.05, 0.35, 2.7, 0.42, 0.95, true, [1, 1, 1]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
   })();
   TX.palmBark.repeat.set(2, 5);
   const trunkM = new THREE.MeshStandardMaterial({ map: TX.palmBark, color: 0xb8a58a, roughness: 1 });
   const frondM = new THREE.MeshStandardMaterial({
     map: TX.frond,
+    vertexColors: true,
     alphaTest: 0.3, // low enough that the fronds survive mip-mapping at a distance
     side: THREE.DoubleSide,
     roughness: 0.8,

@@ -2953,8 +2953,9 @@ const _q = new THREE.Quaternion(),
 function updatePlane(v, dt) {
   const d = v.def,
     C = v.ctl;
-  if (!v.dead) v.thr = clamp(v.thr + (C.up - C.down) * 0.45 * dt, 0, 1);
-  else v.thr = 0;
+  if (v.dead) v.thr = 0;
+  else if (v.driver) v.thr = clamp(v.thr + (C.up - C.down) * 0.45 * dt, 0, 1);
+  else v.thr = Math.max(0, v.thr - dt * 0.6); // nobody at the controls: the engine winds down
   _f.set(0, 0, 1).applyQuaternion(v.q);
   _u.set(0, 1, 0).applyQuaternion(v.q);
   _r.set(-1, 0, 0).applyQuaternion(v.q);
@@ -3067,9 +3068,13 @@ function updatePlane(v, dt) {
 const UPV = new V3(0, 1, 0);
 function updateHeli(v, dt) {
   const C = v.ctl;
-  v.thr = clamp((v.thr || 0) + ((v.dead ? 0 : 1) - (v.thr || 0)) * dt * 0.5, 0, 1);
+  // the engine runs only with a pilot aboard: it spools up when you get in and winds down when you leave (it
+  // used to start by itself, so a delivered or parked helicopter sat on its pad at full power throwing up dust,
+  // and one you jumped out of hovered on with nobody in it). Without a pilot it comes down hard
+  const on = !v.dead && !!v.driver;
+  v.thr = clamp((v.thr || 0) + ((on ? 1 : 0) - (v.thr || 0)) * dt * (on ? 0.5 : 0.3), 0, 1);
   const pow = v.thr;
-  const wantVy = (C.up - C.down) * 9 * pow - (1 - pow) * 6;
+  const wantVy = (C.up - C.down) * 9 * pow - (1 - pow) * (on ? 6 : 16);
   v.vy += (wantVy - v.vy) * Math.min(1, dt * 1.8);
   // tilt the rotor to move
   const tp = C.thr - C.brk;
@@ -3133,8 +3138,9 @@ function updateHeli(v, dt) {
       1,
     );
   }
-  v.rotor.rotation.y += (4 + pow * 28) * dt;
-  v.tailRotor.rotation.x += (6 + pow * 40) * dt;
+  // the blades coast down to a stop with the engine
+  v.rotor.rotation.y += pow * 32 * dt;
+  v.tailRotor.rotation.x += pow * 46 * dt;
   if (v.rotorDisc) v.rotorDisc.material.opacity = clamp((pow - 0.3) * 0.32, 0, 0.2);
   v.rpm = pow * (0.6 + Math.abs(C.up - C.down) * 0.4);
   if (v.ground && v.vy < 1) v.pitchV *= Math.exp(-6 * dt);

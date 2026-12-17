@@ -732,26 +732,57 @@ TX.pool = canvasTex(64, 64, (g, w, h) => {
   g.fillStyle = gr;
   g.fillRect(0, 0, w, h);
 });
-TX.frond = canvasTex(64, 256, (g, w, h) => {
+// a coconut palm frond's outline along its length t (0 at the crown, 1 at the tip): a bare stalk, then
+// leaflets lengthening to their longest a third of the way out and shortening again to the tip. The
+// texture paints leaflets to this outline, and world.js shapes each frond to it
+function FROND_W(t) {
+  return (
+    (0.12 + 0.88 * Math.min(1, Math.max(0, t - 0.1) / 0.28)) *
+    (1 - 0.72 * Math.max(0, (t - 0.42) / 0.58) ** 1.2)
+  );
+}
+// two fronds side by side: a living one (left half) and a dead, dried one (right half). The top of the
+// image is the frond's tip. As on the real thing, every leaflet is long and narrow, tapers to a point and
+// runs forward from the midrib toward the tip; a few are torn off or short, more on the dead frond
+TX.frond = canvasTex(256, 512, (g, w, h) => {
   g.clearRect(0, 0, w, h);
-  g.strokeStyle = '#3c6e2a';
-  g.lineWidth = 3;
-  g.beginPath();
-  g.moveTo(w / 2, 0);
-  g.lineTo(w / 2, h);
-  g.stroke();
-  for (let y = 6; y < h - 4; y += 5) {
-    const len = (w / 2 - 2) * Math.sin((y / h) * Math.PI) + 4;
-    g.strokeStyle = Math.random() < 0.5 ? '#4f8a35' : '#5f9c3e';
-    g.lineWidth = 3;
+  const half = w / 2;
+  for (const dead of [0, 1]) {
+    const cx = dead * half + half / 2,
+      reach = half / 2 - 3,
+      cols = dead
+        ? ['#8a6a3c', '#7d5d33', '#9b7b4a', '#6e5230', '#a88a58']
+        : ['#3f7a26', '#4c8a2e', '#5a9934', '#477f2b', '#66a23a', '#71a843'];
+    for (let y = h - 4; y > 1; y -= 3) {
+      const t = 1 - y / h;
+      if (t < 0.1) continue; // the bare stalk
+      for (const s of [-1, 1]) {
+        if (Math.random() < (dead ? 0.2 : 0.04)) continue;
+        const len =
+            reach *
+            FROND_W(t) *
+            (Math.random() < (dead ? 0.3 : 0.08) ? 0.45 + Math.random() * 0.4 : 0.9 + Math.random() * 0.1),
+          rise = len * (0.5 + 0.15 * t),
+          th = 2.2 * Math.min(1, len / 20);
+        g.fillStyle = cols[(Math.random() * cols.length) | 0];
+        g.beginPath();
+        g.moveTo(cx, y + th);
+        g.quadraticCurveTo(cx + s * len * 0.45, y - rise * 0.3 + th, cx + s * len, y - rise);
+        g.quadraticCurveTo(cx + s * len * 0.45, y - rise * 0.3 - th, cx, y - th);
+        g.fill();
+      }
+    }
+    // the midrib: yellow-green (or straw) and thick at the stalk, thin at the tip
+    g.fillStyle = dead ? '#6b5230' : '#9a9a42';
     g.beginPath();
-    g.moveTo(w / 2, y);
-    g.lineTo(w / 2 - len, y + 10);
-    g.moveTo(w / 2, y);
-    g.lineTo(w / 2 + len, y + 10);
-    g.stroke();
+    g.moveTo(cx - 3.6, h);
+    g.lineTo(cx - 0.7, 0);
+    g.lineTo(cx + 0.7, 0);
+    g.lineTo(cx + 3.6, h);
+    g.fill();
   }
 });
+TX.frond.wrapS = TX.frond.wrapT = THREE.ClampToEdgeWrapping;
 
 /* billboards: made-up brands only */
 function adTex(i) {

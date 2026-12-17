@@ -1568,6 +1568,8 @@ function renderPhone() {
   }
 }
 function savePos() {
+  // aboard the Skyline: where it is taking you, at the foot of that station's stair
+  if (MET.ride) return { x: MET.ride.to.foot.x, z: MET.ride.to.foot.z, h: MET.ride.to.h + Math.PI };
   if (PL.indoor)
     return { x: PL.indoor.place.door.x, z: PL.indoor.place.door.z, h: PL.indoor.place.face || 0 };
   const q = PL.veh ? PL.veh.pos : PL;

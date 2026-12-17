@@ -424,14 +424,20 @@ function MET_update(dt) {
 }
 // the way up to the platform: a ride to the other station, the screen dark for the trip
 function MET_actions(list) {
+  // aboard: the one thing to do is skip the rest of the trip (ahead of anything the train passes over)
+  if (MET.ride) {
+    if (!MET.ride.leaving)
+      list.push({ label: `Skip to ${MET.ride.to.name}`, run: () => MET_off(true), pri: 9 });
+    return;
+  }
   if (!MET.built || PL.state !== 'foot' || PL.indoor || WANTED.level > 0) return;
   for (const [k, st] of MET.stations.entries()) {
     if (d2(PL.x, PL.z, st.foot.x, st.foot.z) > 3.2 * 3.2) continue;
     const to = MET.stations[(k + 1) % MET.stations.length];
-    list.push({ label: `Ride the Skyline to ${to.name} · ${money(3)}`, run: () => MET_ride(to), pri: 4 });
+    list.push({ label: `Ride the Skyline to ${to.name} · ${money(3)}`, run: () => MET_ride(k, to), pri: 4 });
   }
 }
-function MET_ride(to) {
+function MET_ride(k, to) {
   if (S.money < 3) {
     toast('Not enough cash for a ticket.');
     sfx('fail');
@@ -439,10 +445,87 @@ function MET_ride(to) {
   }
   fadeThen(() => {
     spend(3);
-    // the trip: half way round the loop at the train's pace (stops and corners and all), on the game's clock
-    // as everything else is (the cab's ride is reckoned the same way)
-    S.time += ((MET.pts.length / 2 / 9) * 24) / DAY_SECONDS;
-    placePlayer(to.foot.x, to.foot.z, to.h + Math.PI);
-    toast(`${to.name}. Mind the gap.`, 2200);
+    MET_board(k, to);
   });
+}
+/* riding it: aboard at one station and round the loop to the other, the train watched from outside (the mouse
+   swings the view round it, the camera key pulls it in or out); E skips the rest of the trip. You go round with
+   the front car, so the city about it (its traffic, its people, the map) goes with you */
+function MET_board(k, to) {
+  const T = MET.train,
+    st = MET.stations[k];
+  // the train pulls in as you come up onto the platform (brought round in the dark of the fade), doors open
+  T.s = st.i + 0.5;
+  T.v = 0;
+  T.dwell = 6;
+  T.at = k;
+  MET.ride = { to, toK: MET.stations.indexOf(to), t: 0, arr: 0, leaving: false, gun: WPN.cur };
+  if (WPN.cur) WPN_select(null, true);
+  PL.P.root.visible = false;
+  MET_at(T.s, MET_F);
+  MET_at(T.s - 4, MET_B);
+  CAM.yaw = Math.atan2(MET_F.x - MET_B.x, MET_F.z - MET_B.z);
+  CAM.pitch = 0.3;
+  MET_rideTick(0);
+  sfx('door');
+  toast(`Aboard for ${to.name}. Doors closing.`, 2400);
+}
+function MET_rideTick(dt) {
+  const R = MET.ride,
+    T = MET.train;
+  R.t += dt;
+  MET_at(T.s + MET_CAR / 2 + MET_GAP / 2, MET_F);
+  PL.x = MET_F.x;
+  PL.z = MET_F.z;
+  PL.y = MET.y + 1.3;
+  PL.vx = PL.vz = PL.vy = 0;
+  // no guns out on the train (one picked meanwhile is put away, and handed back at the other end)
+  if (WPN.cur) {
+    R.gun = WPN.cur;
+    WPN_select(null, true);
+  }
+  // in at the other station: the doors open and you are off, down the stairs
+  if (!R.leaving && T.at === R.toK && T.dwell > 0 && R.t > 8 && (R.arr += dt) > 1.2) MET_off(false);
+}
+function MET_off(skip) {
+  const R = MET.ride;
+  if (!R || R.leaving) return;
+  R.leaving = true;
+  fadeThen(() => {
+    // skipped: the rest of the trip goes by on the game's clock, at the train's pace
+    if (skip) {
+      const N = MET.pts.length;
+      S.time += ((((((R.to.i - MET.train.s) % N) + N) % N) / 9) * 24) / DAY_SECONDS;
+    }
+    MET.ride = null;
+    PL.P.root.visible = true;
+    placePlayer(R.to.foot.x, R.to.foot.z, R.to.h + Math.PI);
+    if (R.gun && S.guns.includes(R.gun)) WPN_select(R.gun, true);
+    toast(`${R.to.name}. Mind the gap.`, 2200);
+  });
+}
+// the view while you ride: from behind and above the train, well back; it swings round after it on the
+// corners unless you have just looked round with the mouse
+function MET_rideCam(dt) {
+  const T = MET.train;
+  MET_at(T.s + 4, MET_F);
+  MET_at(T.s - 4, MET_B);
+  const h = Math.atan2(MET_F.x - MET_B.x, MET_F.z - MET_B.z);
+  if (performance.now() - IN.lastLook > 1500) {
+    CAM.yaw += wrapA(h - CAM.yaw) * Math.min(1, dt * 1.2);
+    CAM.pitch += (0.3 - CAM.pitch) * Math.min(1, dt * 0.8);
+  }
+  MET_at(T.s, MET_F);
+  const D = 24 * [1, 1.5, 0.7, 0.7][CAM.mode],
+    p = clamp(CAM.pitch, 0.05, 1.1),
+    fx = Math.sin(CAM.yaw),
+    fz = Math.cos(CAM.yaw),
+    tx = MET_F.x,
+    ty = MET.y + 3,
+    tz = MET_F.z;
+  const cx = tx - fx * D * Math.cos(p),
+    cz = tz - fz * D * Math.cos(p),
+    cy = Math.max(ty + D * Math.sin(p) + 1.5, groundAt(cx, cz, ty) + 1.5);
+  camera.position.set(cx, cy, cz);
+  camera.lookAt(tx, ty, tz);
 }

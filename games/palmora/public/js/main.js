@@ -688,7 +688,7 @@ function playTick(rdt) {
     acts.length = 0;
     placeActions(acts);
     missionActions(acts, dt, T);
-    if (PL.state === 'foot' && !PL.indoor && !PL.para) {
+    if (PL.state === 'foot' && !PL.indoor && !PL.para && !MET.ride) {
       const v = nearestVehicle(3.2);
       if (v)
         acts.push({

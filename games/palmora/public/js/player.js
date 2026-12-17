@@ -565,6 +565,8 @@ function updatePlayer(dt, t) {
     saveSettings();
     toast(SET.radio ? '📻 ' + STATIONS[SET.radio].name : '📻 Radio off', 1800);
   }
+  // aboard the Skyline: carried round with the train (metro.js)
+  if (MET.ride) return MET_rideTick(dt);
   if (PL.state === 'vehicle') driveControls(dt, t);
   else footUpdate(dt, t);
   // health comes back slowly up to 60 when you are not getting hurt
@@ -1183,6 +1185,7 @@ function PLR_setNear(n) {
   return true;
 }
 function updateCamera(dt) {
+  if (MET.ride && STATE === 'play') return MET_rideCam(dt);
   const v = PL.veh;
   const dead = STATE === 'dead';
   // (the view holds where you look while a drive-by gun is out of the window)

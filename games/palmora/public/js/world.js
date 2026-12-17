@@ -3785,10 +3785,29 @@ function W_details() {
         if (W_occFree(sx, sz, 3)) {
           W_FURN.shelter.push({ x: sx, z: sz, h });
           W_occAdd(sx, sz, 2.6);
-          // its back wall blocks people and cars a little
-          const bx = sx - Math.sin(h) * 0.6,
-            bz = sz - Math.cos(h) * 0.6;
-          addCol({ cx: bx, cz: bz, r: 0.2, y1: CURB + 2.5, noTop: true, noCam: true, lamp: true });
+          // its glass back and end, the advert box and the flag pole block people (one post in the middle did,
+          // so you walked through most of the back wall); a fast car still smashes through
+          const ch = Math.cos(h),
+            shh = Math.sin(h);
+          for (const [x, z, r] of [
+            [-1.5, -0.66, 0.3],
+            [-0.5, -0.66, 0.3],
+            [0.5, -0.66, 0.3],
+            [1.5, -0.66, 0.3],
+            [-1.86, -0.15, 0.3],
+            [-1.86, 0.35, 0.3],
+            [1.86, 0.35, 0.3],
+            [2.3, 0.6, 0.1],
+          ])
+            addCol({
+              cx: sx + x * ch + z * shh,
+              cz: sz - x * shh + z * ch,
+              r,
+              y1: CURB + 2.5,
+              noTop: true,
+              noCam: true,
+              lamp: true,
+            });
         }
       }
       for (let t = 12; t < L - 12; t += 7) {
@@ -3889,30 +3908,56 @@ function W_details() {
   );
   const shrubG = new THREE.IcosahedronGeometry(0.62, 1).scale(1.15, 0.75, 0.85).translate(0, 0.82, 0);
   inst(shrubG, 'hedge', F.planter, (b) => at(b.x, CURB, b.z, b.h + wr(-0.3, 0.3)));
-  // bus shelter: frame and roof, glass back and ends, an advert panel and a stop sign; open to the road (+z)
+  // bus shelter, after a city street one: an aluminium frame with a fascia round the roof, the back and one end
+  // glazed in framed panes with a grey band at eye height (so people see the glass), a perforated steel bench
+  // with an armrest in the middle, a lit advert box closing the other end, and the bus-stop flag on its pole
+  // with the route plate and a timetable case. Open to the road (+z). The frame and bench are baked into the
+  // city's buckets and every printed face shares one atlas, so it costs no more draws than the plain one did
+  const B = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z),
+    lowQ = SET.quality === 'low';
   const shFrame = mergeGeos([
-    new THREE.BoxGeometry(3.8, 0.08, 1.5).translate(0, 2.45, 0),
-    new THREE.BoxGeometry(0.07, 2.45, 0.07).translate(-1.85, 1.22, -0.65),
-    new THREE.BoxGeometry(0.07, 2.45, 0.07).translate(1.85, 1.22, -0.65),
-    new THREE.BoxGeometry(0.07, 2.45, 0.07).translate(-1.85, 1.22, 0.65),
-    new THREE.BoxGeometry(0.07, 2.45, 0.07).translate(1.85, 1.22, 0.65),
-    new THREE.BoxGeometry(2.6, 0.05, 0.36).translate(0, 0.46, -0.45),
-    new THREE.CylinderGeometry(0.04, 0.04, 2.9, 6).translate(2.25, 1.45, 0.55),
-    new THREE.CylinderGeometry(0.26, 0.26, 0.04, 14).rotateX(Math.PI / 2).translate(2.25, 2.75, 0.55),
+    B(3.92, 0.06, 1.62, 0, 2.47, 0.02), // roof
+    B(3.92, 0.16, 0.05, 0, 2.42, 0.82), // fascia, front and back
+    B(3.92, 0.16, 0.05, 0, 2.42, -0.78),
+    B(0.05, 0.16, 1.62, -1.94, 2.42, 0.02), // and the ends
+    B(0.05, 0.16, 1.62, 1.94, 2.42, 0.02),
+    ...[-1.86, 1.86].flatMap((x) => [B(0.08, 2.4, 0.08, x, 1.2, -0.66), B(0.08, 2.4, 0.08, x, 1.2, 0.62)]),
+    B(3.64, 0.05, 0.05, 0, 2.2, -0.66), // the back's glazing frame: top and bottom rails, two mullions
+    B(3.64, 0.05, 0.05, 0, 0.18, -0.66),
+    ...(lowQ ? [] : [B(0.045, 2.0, 0.05, -0.62, 1.19, -0.66), B(0.045, 2.0, 0.05, 0.62, 1.19, -0.66)]),
+    B(0.05, 0.05, 1.22, -1.86, 2.2, -0.02), // the glazed end's rails
+    B(0.05, 0.05, 1.22, -1.86, 0.18, -0.02),
+    ...(lowQ ? [] : [B(3.64, 0.05, 0.012, 0, 1.45, -0.645), B(0.012, 0.05, 1.22, -1.845, 1.45, -0.02)]), // the eye-level band
+    B(0.14, 1.92, 1.3, 1.86, 1.22, -0.02), // the advert box
+    // the flag pole, with the route plate and the round flag standing on its top, and the timetable case
+    // clamped to its side
+    new THREE.CylinderGeometry(0.035, 0.04, 2.21, 8).translate(2.3, 1.105, 0.6),
+    B(0.03, 0.18, 0.4, 2.3, 2.3, 0.6),
+    new THREE.CylinderGeometry(0.26, 0.26, 0.035, 18).rotateZ(Math.PI / 2).translate(2.3, 2.66, 0.6),
+    B(0.07, 0.5, 0.34, 2.3, 1.55, 0.33),
+    B(0.03, 0.04, 0.1, 2.3, 1.72, 0.52), // its clamps
+    B(0.03, 0.04, 0.1, 2.3, 1.38, 0.52),
   ]);
-  inst(shFrame, 'trim', F.shelter, (b) => at(b.x, CURB, b.z, b.h), true, col3(0x5d6870));
+  inst(shFrame, 'trim', F.shelter, (b) => at(b.x, CURB, b.z, b.h), true, col3(0x8d969c));
+  const shBench = mergeGeos([
+    B(2.2, 0.035, 0.38, 0, 0.47, -0.44),
+    B(2.2, 0.06, 0.03, 0, 0.455, -0.25), // the rolled front edge
+    ...[-0.95, 0.95].map((x) => B(0.05, 0.45, 0.32, x, 0.235, -0.48)),
+    B(0.05, 0.2, 0.3, 0, 0.58, -0.45), // the armrest in the middle
+  ]);
+  inst(shBench, 'trim', F.shelter, (b) => at(b.x, CURB, b.z, b.h), true, col3(0x40474d));
   const shGlass = mergeGeos([
-    new THREE.PlaneGeometry(3.7, 1.9).translate(0, 1.3, -0.66),
-    new THREE.PlaneGeometry(1.2, 1.9).rotateY(Math.PI / 2).translate(-1.86, 1.3, -0.05),
+    new THREE.PlaneGeometry(3.64, 1.98).translate(0, 1.19, -0.66),
+    new THREE.PlaneGeometry(1.22, 1.98).rotateY(Math.PI / 2).translate(-1.86, 1.19, -0.02),
   ]);
   inst(
     shGlass,
     new THREE.MeshStandardMaterial({
-      color: 0xcfe3ea,
+      color: 0xbfd8d6,
       transparent: true,
-      opacity: 0.28,
-      roughness: 0.05,
-      metalness: 0.2,
+      opacity: 0.34,
+      roughness: 0.04,
+      metalness: 0.3,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
@@ -3920,12 +3965,36 @@ function W_details() {
     (b) => at(b.x, CURB, b.z, b.h),
     false,
   );
-  const adM = new THREE.MeshStandardMaterial({ map: adTex(1), emissive: 0xffffff, roughness: 0.4 });
+  // the printed faces, each mapped to its part of the atlas (canvas pixels, y down)
+  const atlas = (g, r) => {
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++)
+      uv.setXY(i, (r[0] + uv.getX(i) * (r[2] - r[0])) / 512, 1 - (r[3] - uv.getY(i) * (r[3] - r[1])) / 512);
+    return g;
+  };
+  // a two-sided print on a thin part: one face each way along x, o out from its middle
+  const both = (g, x, o, y, z) => [
+    g
+      .clone()
+      .rotateY(Math.PI / 2)
+      .translate(x + o, y, z),
+    g.rotateY(-Math.PI / 2).translate(x - o, y, z),
+  ];
+  const adM = new THREE.MeshStandardMaterial({ map: shelterTex(), emissive: 0xffffff, roughness: 0.35 });
   adM.emissiveMap = adM.map;
   adM.emissiveIntensity = 0.05;
   NIGHT.signs.push(adM);
   inst(
-    new THREE.PlaneGeometry(1.3, 0.65).rotateY(Math.PI / 2).translate(1.87, 1.55, -0.05),
+    mergeGeos([
+      ...[1.86 + 0.071, 1.86 - 0.071].map((x, i) =>
+        atlas(new THREE.PlaneGeometry(1.16, 1.7), SHELTER_UV.ad)
+          .rotateY(i ? -Math.PI / 2 : Math.PI / 2)
+          .translate(x, 1.22, -0.02),
+      ),
+      ...both(atlas(new THREE.CircleGeometry(0.245, 20), SHELTER_UV.flag), 2.3, 0.019, 2.66, 0.6),
+      ...both(atlas(new THREE.PlaneGeometry(0.38, 0.12), SHELTER_UV.route), 2.3, 0.016, 2.3, 0.6),
+      ...both(atlas(new THREE.PlaneGeometry(0.3, 0.46), SHELTER_UV.times), 2.3, 0.036, 1.55, 0.33),
+    ]),
     adM,
     F.shelter,
     (b) => at(b.x, CURB, b.z, b.h),

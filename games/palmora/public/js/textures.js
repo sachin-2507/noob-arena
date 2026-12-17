@@ -807,6 +807,165 @@ function adTex(i) {
     g.fillText(a[1], w / 2, h / 2 + 56);
   });
 }
+/* the bus shelter's print, one atlas for every printed face so they share one draw: a portrait advert for the
+   lightbox (left, 336x512), the round bus-stop flag (top right), the route plate under it and the timetable
+   in its case (as real shelters carry them, after a street photo) */
+const SHELTER_UV = {
+  ad: [0, 0, 336, 512],
+  flag: [352, 0, 512, 160],
+  route: [352, 172, 512, 222],
+  times: [352, 236, 512, 500],
+};
+function shelterTex() {
+  return canvasTex(512, 512, (g) => {
+    g.fillStyle = '#2a2f33';
+    g.fillRect(0, 0, 512, 512);
+    // the advert: a cold drink on a sunny poster
+    const [ax, ay, aw, ah] = [0, 0, 336, 512];
+    const bg = g.createLinearGradient(0, ay, 0, ah);
+    bg.addColorStop(0, '#ffcf3a');
+    bg.addColorStop(0.55, '#ff8a2a');
+    bg.addColorStop(1, '#e8344a');
+    g.fillStyle = bg;
+    g.fillRect(ax, ay, aw, ah);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; // the sun behind it, with rays
+    g.beginPath();
+    g.arc(168, 190, 118, 0, Math.PI * 2);
+    g.fill();
+    g.save();
+    g.translate(168, 190);
+    g.fillStyle = 'rgba(255,255,255,0.16)';
+    for (let i = 0; i < 16; i++) {
+      g.rotate(Math.PI / 8);
+      g.beginPath();
+      g.moveTo(-10, 120);
+      g.lineTo(10, 120);
+      g.lineTo(0, 300);
+      g.fill();
+    }
+    g.restore();
+    // the bottle: a glass contour bottle, dark cola inside, a red label, a cap and a highlight down one side
+    const bottle = () => {
+      g.beginPath();
+      g.moveTo(152, 78);
+      g.lineTo(184, 78);
+      g.bezierCurveTo(186, 120, 214, 150, 214, 200);
+      g.bezierCurveTo(214, 236, 200, 252, 204, 282);
+      g.bezierCurveTo(208, 314, 222, 330, 222, 372);
+      g.lineTo(222, 404);
+      g.quadraticCurveTo(222, 416, 210, 416);
+      g.lineTo(126, 416);
+      g.quadraticCurveTo(114, 416, 114, 404);
+      g.lineTo(114, 372);
+      g.bezierCurveTo(114, 330, 128, 314, 132, 282);
+      g.bezierCurveTo(136, 252, 122, 236, 122, 200);
+      g.bezierCurveTo(122, 150, 150, 120, 152, 78);
+      g.closePath();
+    };
+    g.save();
+    g.shadowColor = 'rgba(80,10,10,0.45)';
+    g.shadowBlur = 18;
+    g.shadowOffsetX = 8;
+    bottle();
+    g.fillStyle = '#3a1a10';
+    g.fill();
+    g.restore();
+    g.save();
+    bottle();
+    g.clip();
+    const cola = g.createLinearGradient(114, 0, 222, 0);
+    cola.addColorStop(0, '#2b0f08');
+    cola.addColorStop(0.3, '#6b2a12');
+    cola.addColorStop(0.55, '#3a160b');
+    cola.addColorStop(1, '#1d0a05');
+    g.fillStyle = cola;
+    g.fillRect(110, 120, 120, 300);
+    g.fillStyle = 'rgba(220,240,255,0.35)'; // empty neck
+    g.fillRect(110, 70, 120, 60);
+    g.fillStyle = '#e3263c'; // label
+    g.fillRect(110, 262, 120, 52);
+    g.fillStyle = '#fff';
+    g.font = 'italic 900 22px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.fillText('Sunny', 168, 296);
+    g.fillStyle = 'rgba(255,255,255,0.55)'; // highlight
+    g.fillRect(132, 84, 7, 324);
+    g.fillStyle = 'rgba(255,255,255,0.22)';
+    g.fillRect(196, 150, 5, 250);
+    for (let i = 0; i < 70; i++) {
+      // condensation
+      g.fillStyle = `rgba(255,255,255,${0.25 + Math.random() * 0.4})`;
+      g.beginPath();
+      g.arc(116 + Math.random() * 104, 130 + Math.random() * 280, 1 + Math.random() * 2.2, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+    g.fillStyle = '#c8ccd0'; // cap
+    g.fillRect(148, 66, 40, 14);
+    g.fillStyle = '#9aa0a6';
+    for (let x = 150; x < 188; x += 5) g.fillRect(x, 66, 2, 14);
+    // headline and brand bar
+    g.textAlign = 'center';
+    g.fillStyle = '#fff';
+    g.font = '900 46px system-ui, sans-serif';
+    g.fillText('SUNNY COLA', 168, 50);
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    g.fillRect(0, 440, aw, 72);
+    g.fillStyle = '#fff';
+    g.font = '800 26px system-ui, sans-serif';
+    g.fillText('Taste the sunshine', 168, 474);
+    g.font = '600 15px system-ui, sans-serif';
+    g.fillText('Ice cold at Corner Mart', 168, 498);
+    // the bus-stop flag: a white disc in a green ring, a bus pictogram and BUS STOP
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.arc(432, 80, 74, 0, Math.PI * 2);
+    g.fill();
+    g.lineWidth = 12;
+    g.strokeStyle = '#1f8a4c';
+    g.stroke();
+    g.fillStyle = '#1f8a4c';
+    g.beginPath(); // the bus's body (rounded by hand: older phones have no roundRect)
+    g.moveTo(402, 44);
+    g.arcTo(472, 44, 472, 98, 10);
+    g.arcTo(472, 98, 392, 98, 10);
+    g.arcTo(392, 98, 392, 44, 10);
+    g.arcTo(392, 44, 472, 44, 10);
+    g.closePath();
+    g.fill();
+    g.fillStyle = '#fff';
+    g.fillRect(400, 52, 28, 20);
+    g.fillRect(436, 52, 28, 20);
+    g.fillStyle = '#1f8a4c';
+    g.beginPath();
+    g.arc(406, 100, 8, 0, Math.PI * 2);
+    g.arc(458, 100, 8, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#123';
+    g.font = '900 21px system-ui, sans-serif';
+    g.fillText('BUS STOP', 432, 132);
+    // the route plate
+    g.fillStyle = '#123a5c';
+    g.fillRect(352, 172, 160, 50);
+    g.fillStyle = '#fff';
+    g.font = '900 28px system-ui, sans-serif';
+    g.fillText('7  12  24', 432, 207);
+    // the timetable: a header and rows of times behind glass
+    g.fillStyle = '#f4f4f0';
+    g.fillRect(352, 236, 160, 264);
+    g.fillStyle = '#1f8a4c';
+    g.fillRect(352, 236, 160, 34);
+    g.fillStyle = '#fff';
+    g.font = '800 17px system-ui, sans-serif';
+    g.fillText('TIMETABLE', 432, 259);
+    g.fillStyle = '#6b7075';
+    for (let r = 0; r < 14; r++) {
+      const y = 282 + r * 15;
+      g.fillRect(360, y, 26, 6);
+      for (let c = 0; c < 4; c++) g.fillRect(396 + c * 28, y, 20, 6);
+    }
+  });
+}
 function signTex(text, bg, fg) {
   return canvasTex(512, 128, (g, w, h) => {
     g.fillStyle = bg;

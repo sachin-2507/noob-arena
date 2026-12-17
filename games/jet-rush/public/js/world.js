@@ -1501,10 +1501,40 @@ transformed.y += sin(uT * 4.3 + fph - position.x * 1.7) * 0.07 * fk;`,
           tint(new THREE.ConeGeometry(r * 0.72, h * 0.4, sides).translate(0, y + h * 0.33, 0), '#f1f5fa'),
         ]),
       ]);
-    const hi = pine(8, [
-      [2.8, 4.2, 4.2],
-      [2.2, 3.6, 6.3],
-      [1.5, 3, 8.2],
+    // near: a spruce as real ones stand in snow (it was three smooth cones): four tiers whose rims are jagged
+    // (every other corner drawn in) and droop at the branch tips, each with snow lying on top
+    // a tier as a plain fan (one triangle a side: three's cone spends two, one of them empty at the tip),
+    // with the rim jagged, every other corner drawn in, and the branch tips hanging down
+    const tier = (r, h, n, closed) => {
+      const pos = [],
+        rim = [];
+      for (let i = 0; i <= n; i++) {
+        const a = (i / n) * Math.PI * 2,
+          rr = i % 2 ? r * 0.68 : r;
+        rim.push([Math.sin(a) * rr, -h / 2 - (i % 2 ? 0 : h * 0.14), Math.cos(a) * rr]);
+      }
+      for (let i = 0; i < n; i++) {
+        pos.push(0, h / 2, 0, ...rim[i], ...rim[i + 1]);
+        if (closed) pos.push(0, -h / 2, 0, ...rim[i + 1], ...rim[i]);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      return g;
+    };
+    // ~118 triangles (800 of them stand near the road, fewer than the three smooth cones they replace):
+    // 12 sides, and only the lowest tier has a closed underside, as each one above is hidden by the next
+    const hi = mergeGeos([
+      tint(new THREE.CylinderGeometry(0.2, 0.32, 3, 5, 1, true).translate(0, 1.5, 0), '#4a3626'),
+      ...[
+        [2.9, 3.4, 3.6],
+        [2.3, 3.0, 5.4],
+        [1.7, 2.7, 7.0],
+        [1.05, 2.4, 8.5],
+      ].flatMap(([r, h, y], k) => [
+        tint(tier(r, h, 12, k === 0).translate(0, y, 0), k % 2 ? '#2a4a33' : '#22402c'),
+        tint(tier(r * 0.78, h * 0.5, 12, false).translate(0, y + h * 0.27, 0), '#eef3f9'),
+      ]),
     ]);
     const lo = pine(5, [
       [2.7, 5.5, 4.8],

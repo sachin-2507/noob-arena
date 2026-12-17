@@ -864,12 +864,79 @@ function buildFort() {
     box('trim', x0 - 4.2, 4.75, -838.6, x0 - 3.95, 6.3, -831.4, 0xe9e4d6); // the name's board on the canopy
     box('trim', x0 - 0.05, 0.32, -836.6, x0 + 0.02, 3.2, -833.4, 0x3b2a1e);
     addCol({ x0: x0 - 4.2, x1: x0, z0: -840.4, z1: -829.6, y0: 4.1, y1: 4.75, noCam: true });
+    /* as a real headquarters' front is: the steps up to the portico as treads, each column on a plinth under a
+       capital, glass double doors in a bronze frame (push bars, the transom over them), a lamp on the wall
+       either side, and a concrete walk out to the road; round the flagpole a planted bed in a low kerb */
+    for (const [dx, h] of [
+      [0.36, 0.21],
+      [0.72, 0.1],
+    ])
+      box('trim', x0 - 4 - dx, 0, -840, x0 - 4 - dx + 0.36, h, -830, 0xcfc9b8);
+    for (const z of [-839.4, -836.2, -833.8, -830.6]) {
+      box('trim', x0 - 3.72, 0.32, z - 0.32, x0 - 3.08, 0.6, z + 0.32, 0xe4dfd2);
+      box('trim', x0 - 3.7, 3.9, z - 0.3, x0 - 3.1, 4.2, z + 0.3, 0xe4dfd2);
+    }
+    // (the slab and the columns had no colliders: feet sank 32 cm into the porch, and you walked through the
+    // columns) — the porch and its treads now stand you on them, a step at a time, and the columns are solid
+    addCol({ x0: x0 - 4, x1: x0, z0: -840, z1: -830, y1: 0.32, noCam: true });
+    addCol({ x0: x0 - 4.36, x1: x0 - 4, z0: -840, z1: -830, y1: 0.21, noCam: true });
+    addCol({ x0: x0 - 4.72, x1: x0 - 4.36, z0: -840, z1: -830, y1: 0.1, noCam: true });
+    for (const z of [-839.4, -836.2, -833.8, -830.6])
+      addCol({ cx: x0 - 3.4, cz: z, r: 0.3, y0: 0.3, y1: 4.2, noCam: true });
+    const BZ = 0x5b4a36;
+    box('trim', x0 - 0.06, 0.32, -836.6, x0 + 0.03, 3.2, -833.4, BZ);
+    for (const [za, zb] of [
+      [-836.45, -835.06],
+      [-834.94, -833.55],
+    ]) {
+      box('trim', x0 - 0.08, 0.45, za, x0 - 0.05, 2.55, zb, 0x24343e); // the glass
+      box('trim', x0 - 0.14, 1.1, za + 0.25, x0 - 0.08, 1.16, zb - 0.25, 0xc9ccd2); // its push bar
+    }
+    box('trim', x0 - 0.08, 2.65, -836.45, x0 - 0.05, 3.1, -833.55, 0x24343e); // the transom
+    for (const z of [-837.4, -832.6]) {
+      box('trim', x0 - 0.18, 2.4, z - 0.12, x0, 2.75, z + 0.12, 0x2b2d30);
+      box('trim', x0 - 0.2, 2.45, z - 0.09, x0 - 0.18, 2.68, z + 0.09, 0xf3e6c4);
+    }
+    box('trim', FORT.gx + 4.5, 0, -837, x0 - 4.72, 0.05, -833, 0xbdb8ac, 4, 4);
     // the flagpole on the lawn before it, the flag on a moving mesh
     const px = x0 - 9,
       pz = -846;
     bar(px, 0, pz, px, 12, pz, 0.07, col3(0xf2f2f0));
     bake(new THREE.SphereGeometry(1, 8, 6), 'trim', px, 12.1, pz, 0, 0.13, 0.13, 0.13, col3(0xd9b04a));
     box('trim', px - 0.7, 0, pz - 0.7, px + 0.7, 0.3, pz + 0.7, 0xcfc9b8);
+    bake(new THREE.CylinderGeometry(2.6, 2.6, 0.06, 24), 'trim', px, 0.03, pz, 0, 1, 1, 1, col3(0x6b4f35)); // the bed's earth
+    bake(
+      new THREE.TorusGeometry(2.6, 0.1, 4, 28),
+      'trim',
+      px,
+      0.1,
+      pz,
+      0,
+      1,
+      1,
+      1,
+      col3(0xc8c2b2),
+      Math.PI / 2,
+    );
+    const bush = new THREE.IcosahedronGeometry(1, 1);
+    for (let k = 0; k < 9; k++) {
+      const a2 = (k / 9) * Math.PI * 2,
+        r = 1.75 + W_hash(k, px) * 0.3,
+        sz = 0.32 + W_hash(px, k) * 0.12;
+      bake(
+        bush,
+        'trim',
+        px + Math.cos(a2) * r,
+        sz * 0.7,
+        pz + Math.sin(a2) * r,
+        a2,
+        sz,
+        sz * 0.8,
+        sz,
+        W_hash(k, 3) < 0.3 ? col3(0xc2384a) : col3(0x3f6b2f),
+      );
+    }
+    bush.dispose();
     addCol({ cx: px, cz: pz, r: 0.3, y1: 12 });
     const fg2 = new THREE.PlaneGeometry(2.7, 1.8, 12, 6).translate(1.35, 0, 0);
     const flag = new THREE.Mesh(

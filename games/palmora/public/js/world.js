@@ -1684,10 +1684,12 @@ function W_gasStation() {
   tr.box(wx0, G + 3.9, wz1 - 0.3, wx1, G + 4.6, wz1 + 0.02, blue);
   tr.box(wx0, G + 3.9, wz0 - 0.02, wx1, G + 4.6, wz0 + 0.3, blue);
   addCol({ x0: wx0, x1: wx1, z0: wz0, z1: wz1, y0: G + 3.9, y1: G + 5.0 });
+  // the two gantries the brushes hang from (the brushes themselves turn: places.js CW)
   for (const z of [wz0 + 7, wz0 + 12]) {
-    for (const x of [wx0 + 0.9, wx1 - 0.9])
-      tr.box(x - 0.35, G + 0.3, z - 0.35, x + 0.35, G + 2.6, z + 0.35, col3(0x7b5cd6));
     tr.box(wx0 + 0.4, G + 3.2, z - 0.2, wx1 - 0.4, G + 3.5, z + 0.2, col3(0x9aa3ab));
+    // the spray arch's pipes down the walls
+    for (const x of [wx0 + 0.45, wx1 - 0.55])
+      tr.box(x, G + 0.3, z - 2.6, x + 0.1, G + 3.2, z - 2.5, col3(0x9aa3ab));
   }
   SIGNS.push({
     x: (wx0 + wx1) / 2,

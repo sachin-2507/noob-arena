@@ -988,7 +988,14 @@ function updateAudio(dt, st) {
     0.2,
   );
   // the fire engine's water cannon: a roaring hiss while it sprays
-  SND.hose.g.gain.setTargetAtTime(!paused && typeof FT_spray !== 'undefined' && FT_spray ? 0.12 : 0, t, 0.06);
+  SND.hose.g.gain.setTargetAtTime(
+    !paused &&
+      ((typeof FT_spray !== 'undefined' && FT_spray) || (typeof CW !== 'undefined' && CW.on && CW.t > 0.4))
+      ? 0.12
+      : 0,
+    t,
+    0.06,
+  );
   const met = !paused && STATE === 'play' && typeof MET !== 'undefined' ? MET.sndK : 0;
   SND.train.g.gain.setTargetAtTime(met * 0.55, t, 0.3);
   SND.trainHi.g.gain.setTargetAtTime(met * (0.012 + 0.045 * (MET.sndArc || 0)), t, 0.3);

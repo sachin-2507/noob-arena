@@ -1888,6 +1888,7 @@ function missionActions(list, dt, t) {
   // a cab to your waypoint, waved down from the kerb; the Skyline from the foot of a station's stair
   CAB_actions(list);
   MET_actions(list);
+  CW_actions(list);
 }
 
 /* ---------------- taxi job ---------------- */

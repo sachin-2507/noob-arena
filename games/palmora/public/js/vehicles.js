@@ -1801,6 +1801,62 @@ function VH_lampSet(v, head, tail, glowF, glowR) {
   if (glowF) glowF.visible = false;
   if (glowR) glowR.visible = false;
 }
+/* dirt on a car's paint: road grime thrown up by the wheels, thick on the sills, the wheel arches, the bumpers
+   and the bottom of the doors, running up the body in streaks and thinning out to a film of dust higher up,
+   with dust settled on the bonnet, roof and boot lid. It is worked out on the paint itself (heights in metres
+   off the road, in the car's own frame), the colour going to a grey-brown, the gloss and the clear coat going
+   dull under it. One function for every car, so they share one shader; each car's own amount (v.dirt, 0 to
+   1) is its own uniform */
+function VH_dirtOBC(sh) {
+  sh.uniforms.uDirt = this.userData.dirtU;
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vDirtP;\nvarying vec3 vDirtN;')
+    .replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nvDirtP = position;\nvDirtN = objectNormal;',
+    );
+  sh.fragmentShader = sh.fragmentShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+uniform float uDirt;
+varying vec3 vDirtP;
+varying vec3 vDirtN;
+float dirtH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float dirtN(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(dirtH(i), dirtH(i + vec2(1.0, 0.0)), f.x), mix(dirtH(i + vec2(0.0, 1.0)), dirtH(i + vec2(1.0, 1.0)), f.x), f.y);
+}`,
+    )
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+float dirtM = 0.0;
+if (uDirt > 0.001) {
+  float h = vDirtP.y;
+  float st = dirtN(vec2((vDirtP.z + vDirtP.x) * 4.0, h * 0.8));
+  float bl = dirtN(vec2(vDirtP.z * 1.6 + 7.0, vDirtP.x * 1.6 + h * 2.0));
+  float edge = 0.52 + 0.32 * st + 0.1 * bl;
+  float lo = 1.0 - smoothstep(edge - 0.16, edge + 0.08, h);
+  float top = smoothstep(0.55, 0.95, normalize(vDirtN).y);
+  dirtM = clamp(uDirt * (0.05 + 0.12 * bl + lo * (0.72 + 0.28 * bl) + top * 0.35 * (0.4 + 0.6 * bl)), 0.0, 0.92);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.24, 0.17) * (0.75 + 0.45 * bl), dirtM);
+}`,
+    )
+    .replace(
+      '#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.9, dirtM);',
+    )
+    .replace(
+      '#include <metalnessmap_fragment>',
+      '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - 0.85 * dirtM;',
+    )
+    .replace(
+      '#include <lights_physical_fragment>',
+      '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1.0 - dirtM;\n#endif',
+    );
+}
 function buildCar(v) {
   const d = v.def,
     L = d.len,
@@ -1820,6 +1876,11 @@ function buildCar(v) {
       })
     : new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.26, metalness: 0.15 });
   v.paint = paint;
+  // how dirty: about half the cars on the road are fresh from a wash, the rest have not seen one for a while
+  // (and a few are filthy). An owned car's own dirt comes back from the garage (places.js deliverVehicle)
+  v.dirt = Math.random() < 0.5 ? Math.random() * 0.12 : Math.random() ** 1.5 * 0.75;
+  paint.userData.dirtU = { value: v.dirt };
+  paint.onBeforeCompile = VH_dirtOBC;
   v.bodyMesh = VH_mesh(v.vis, G.body, [paint, VH_MAT.cabin], true);
   v.bodyGeo = G.body;
   v.glassMesh = VH_mesh(v.vis, G.glass, [VH_MAT.side, VH_MAT.shield]);
@@ -2957,6 +3018,11 @@ function VH_frame() {
   const dark = night > 0.3 || WEATHER.wet > 0.6;
   const blink = now % 1300 < 90;
   for (const v of VEHICLES) {
+    // each car's dirt to its paint (the car you drive picks it up as it goes: places.js CW_update)
+    const du = v.paint && v.paint.userData.dirtU;
+    if (du) {
+      du.value = v.dirt;
+    }
     const L = v.lamps;
     if (L && !v.dead) {
       const C = v.ctl;

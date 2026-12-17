@@ -393,6 +393,11 @@ function exitVehicle(eject) {
   if (!v) return;
   v.driver = null;
   PL.lastVeh = v;
+  // an owned car keeps its dirt in the garage
+  if (v.garageUid && v.dirt !== undefined) {
+    const g = S.garage.find((x) => x.uid === v.garageUid);
+    if (g) g.dirt = Math.round(v.dirt * 100) / 100;
+  }
   for (const k in v.ctl) v.ctl[k] = 0;
   PL.P.root.getWorldPosition(PLR_exitFrom);
   v.vis.remove(PL.P.root);

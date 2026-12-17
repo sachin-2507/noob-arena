@@ -4105,8 +4105,13 @@ function buySel() {
     VH_fixTyres(v);
     if (typeof VH_undent === 'function' && v.ownGeo) VH_undent(v);
     v.color = v.paint.color.getHex();
+    // a respray starts with a wash, so the car comes out clean
+    if (v.dirt !== undefined) v.dirt = 0;
     const g = S.garage.find((x) => x.uid === v.garageUid);
-    if (g) g.color = v.color;
+    if (g) {
+      g.color = v.color;
+      if (v.dirt !== undefined) g.dirt = 0;
+    }
     if (WANTED.level) {
       clearWanted();
       if (typeof onWanted === 'function') onWanted(0);
@@ -4236,6 +4241,7 @@ function deliverVehicle(g, place) {
   const v = new Vehicle(g.id, spot.x, spot.z, spot.h || 0, { owned: true, color: g.color });
   v.garageUid = g.uid;
   if (g.mods) VH_applyMods(v, g.mods);
+  if (g.dirt !== undefined && v.paint && v.paint.userData.dirtU) v.dirt = g.dirt;
   if (spot.y) v.pos.y = spot.y;
   v.root.position.copy(v.pos);
   return v;
@@ -4370,4 +4376,180 @@ function MOD_buy(it, total) {
   else sfx('click');
   toast(it.mod === 'neon' ? (it.lvl ? it.name + ' fitted.' : 'Neon taken off.') : it.name + ' fitted.', 2200);
   renderShop();
+}
+
+/* ---- the car wash at Palm Petrol: a drive-through tunnel. Drive into the bay and pay, and the conveyor takes the
+   car through: the spray arch soaks it, the side brushes swing in to scrub the doors and the top brush rides
+   over the bonnet, roof and boot; then the rinse, and out of the far end clean ---- */
+const CW = { on: false, v: null, dir: -1, t: 0, mesh: null, spin: 0, side: [0, 0, 0, 0], top: [0, 0], fx: 0 };
+const CW_PRICE = 15,
+  CW_SPEED = 2;
+function CW_rect() {
+  const r = blockRect(GAS_BLOCK.i, GAS_BLOCK.j),
+    X1 = r.x1 - SWK,
+    Z0 = r.z0 + SWK;
+  return { x0: X1 - 11, x1: X1 - 3, z0: Z0 + 3, z1: Z0 + 23, cx: X1 - 7, G: CURB, bz: [Z0 + 10, Z0 + 15] };
+}
+// a brush: a steel shaft with soft cloth strips, sixteen to a ring and a ring every 30 cm, in blues and violet,
+// of a few lengths, so it turns as a shaggy drum; a motor on the end
+function CW_geo(len) {
+  const B = VH_geo(),
+    n = Math.round(len / 0.3),
+    cols = [0x3f8fe0, 0x7b5cd6, 0x5aa6ff];
+  VH_cyl(B, 0xdfe3e6, 0.07, 0.07, len + 0.2, 0, 0, 0, 0, 0, 0, 8);
+  VH_box(B, 0x4a5056, 0.34, 0.22, 0.34, 0, len / 2 + 0.2, 0);
+  for (let t = 0; t < n; t++)
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2 + t * 0.7,
+        L = 0.4 + (0.08 * ((k * 7 + t * 3) % 5)) / 4;
+      VH_box(
+        B,
+        cols[(k + t) % 3],
+        0.035,
+        0.27,
+        L,
+        Math.sin(a) * (0.08 + L / 2),
+        -len / 2 + 0.15 + t * 0.3,
+        Math.cos(a) * (0.08 + L / 2),
+        0,
+        a,
+        0,
+      );
+    }
+  return VH_build(B);
+}
+function CW_build() {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  CW.mesh = new THREE.InstancedMesh(CW_geo(2.4), mat, 4);
+  CW.meshT = new THREE.InstancedMesh(CW_geo(6), mat, 2);
+  for (const m of [CW.mesh, CW.meshT]) {
+    m.frustumCulled = false;
+    m.castShadow = Q().shadows;
+    scene.add(m);
+  }
+  const R = CW_rect();
+  CW.side = [R.x0 + 0.9, R.x1 - 0.9, R.x0 + 0.9, R.x1 - 0.9];
+  CW.top = [R.G + 2.65, R.G + 2.65];
+}
+const CW_M = new THREE.Matrix4(),
+  CW_Q = new THREE.Quaternion(),
+  CW_E = new THREE.Euler(),
+  CW_P = new THREE.Vector3(),
+  CW_S = new THREE.Vector3();
+function CW_update(dt) {
+  // the car you drive picks up dirt as it goes: slowly on the road, fast off it, faster in the wet
+  const pv = PL.veh;
+  if (pv && pv.dirt !== undefined && !CW.on && pv.ground && !pv.dead && pv.speed > 1)
+    pv.dirt = Math.min(
+      1,
+      pv.dirt +
+        pv.speed * dt * (onRoad(pv.pos.x, pv.pos.z) ? 1 / 12000 : 1 / 4000) * (WEATHER.wet > 0.3 ? 2.2 : 1),
+    );
+  const R = CW_rect(),
+    me = playerXYZ();
+  const near = d2(me.x, me.z, R.cx, (R.z0 + R.z1) / 2) < 160 * 160 && !PL.indoor;
+  if (!CW.mesh) {
+    if (!near) return;
+    CW_build();
+  }
+  CW.mesh.visible = CW.meshT.visible = near;
+  if (!near && !CW.on) return;
+  // the wash running: the car on the conveyor, out of your hands
+  const v = CW.v;
+  if (CW.on) {
+    if (PL.veh !== v || v.dead || STATE !== 'play') return CW_end(false);
+    CW.t += dt;
+    const zEnd = CW.dir < 0 ? R.z0 - v.def.len / 2 - 0.6 : R.z1 + v.def.len / 2 + 0.6;
+    if (CW.t > 1.2) CW.z += CW.dir * CW_SPEED * dt;
+    v.pos.z = CW.z;
+    v.pos.x += (R.cx - v.pos.x) * Math.min(1, dt * 3);
+    v.h += wrapA((CW.dir < 0 ? Math.PI : 0) - v.h) * Math.min(1, dt * 3);
+    v.vel.set(0, 0, 0);
+    if (v.angVel !== undefined) v.angVel = 0;
+    for (const k in v.ctl) v.ctl[k] = 0;
+    v.root.position.copy(v.pos);
+    v.root.rotation.set(0, v.h, 0);
+    // under the brushes the dirt comes off
+    const scrub = R.bz.some((z) => Math.abs(v.pos.z - z) < v.def.len / 2 + 0.3);
+    if (scrub) v.dirt = Math.max(0, v.dirt - dt * 0.16);
+    // the spray arches and the brushes throw water
+    if ((CW.fx -= dt) <= 0) {
+      CW.fx = 0.05;
+      for (const z of R.bz) {
+        const az = z - 2.55;
+        if (Math.abs(v.pos.z - az) < v.def.len / 2 + 1.5)
+          for (const sx of [-1, 1])
+            emit('spray', R.cx + sx * 3.3, R.G + 1 + Math.random() * 1.8, az, -sx * 5, 0.5, 0, 1);
+        if (Math.abs(v.pos.z - z) < v.def.len / 2 + 0.3)
+          emit('mist', R.cx + rand(-1.5, 1.5), R.G + rand(0.4, 2), z + rand(-0.5, 0.5), 0, 0.3, 0, 1);
+      }
+    }
+    if (CW.dir * (v.pos.z - zEnd) > 0) CW_end(true);
+  }
+  // the brushes: still until a car comes through; then they turn, the side ones swing in to the car's sides and
+  // the top one comes down onto it
+  if (CW.on) CW.spin += dt * 9;
+  const k = Math.min(1, dt * 4);
+  R.bz.forEach((z, i) => {
+    const on = CW.on && Math.abs(v.pos.z - z) < v.def.len / 2 + 0.35;
+    for (const s of [0, 1]) {
+      const j = i * 2 + s,
+        rest = s ? R.x1 - 0.9 : R.x0 + 0.9,
+        want = on ? v.pos.x + (s ? 1 : -1) * (v.def.wid / 2 + 0.42) : rest;
+      CW.side[j] += (want - CW.side[j]) * k;
+      CW_M.compose(
+        CW_P.set(CW.side[j], R.G + 1.5, z),
+        CW_Q.setFromEuler(CW_E.set(0, (s ? -1 : 1) * CW.spin, 0)),
+        CW_S.set(1, 1, 1),
+      );
+      CW.mesh.setMatrixAt(j, CW_M);
+    }
+    const wantY = on ? R.G + v.def.hgt + 0.38 : R.G + 2.65;
+    CW.top[i] += (wantY - CW.top[i]) * k;
+    CW_M.compose(
+      CW_P.set(R.cx, CW.top[i], z),
+      CW_Q.setFromEuler(CW_E.set(0, CW.spin, Math.PI / 2, 'ZYX')),
+      CW_S.set(1, 1, 1),
+    );
+    CW.meshT.setMatrixAt(i, CW_M);
+  });
+  CW.mesh.instanceMatrix.needsUpdate = CW.meshT.instanceMatrix.needsUpdate = true;
+}
+function CW_end(done) {
+  const v = CW.v;
+  CW.on = false;
+  CW.v = null;
+  if (!v) return;
+  if (done) {
+    v.dirt = 0;
+    const g = S.garage.find((x) => x.uid === v.garageUid);
+    if (g) g.dirt = 0;
+    toast('Squeaky clean.', 2000);
+  }
+}
+// the bay's mouth: a car lined up with it, slow, with room under the roof
+function CW_actions(list) {
+  const v = PL.veh;
+  if (CW.on || !v || v.kind !== 'car' || v.dead || WANTED.level > 0 || v.def.hgt > 3.2) return;
+  const R = CW_rect();
+  if (v.pos.x < R.x0 + 0.6 || v.pos.x > R.x1 - 0.6 || v.pos.z < R.z0 - 3 || v.pos.z > R.z1 + 4) return;
+  if (v.speed > 4 || Math.abs(Math.cos(v.h)) < 0.85) return;
+  list.push({ label: `Car wash · ${money(CW_PRICE)}`, run: CW_start, pri: 6 });
+}
+function CW_start() {
+  const v = PL.veh;
+  if (!v) return;
+  if (!spend(CW_PRICE)) {
+    toast('Not enough cash for the wash.');
+    sfx('fail');
+    return;
+  }
+  sfx('cash');
+  // through the way the car faces, from wherever it is in the bay
+  CW.dir = Math.cos(v.h) < 0 ? -1 : 1;
+  CW.v = v;
+  CW.on = true;
+  CW.t = 0;
+  CW.z = v.pos.z;
+  toast('Hands off the wheel: the conveyor takes it from here.', 2600);
 }

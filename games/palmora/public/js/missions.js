@@ -1674,6 +1674,7 @@ function startMission(m) {
   if (PARA.on) stopPara();
   if (FDJ.on) stopFDJ();
   if (VIG.on) stopVIG();
+  if (BUSJ.on) BUSJ_stop();
   MS.cur = m;
   MS.i = -1;
   MS.D = {};
@@ -1790,7 +1791,7 @@ function updateMission(dt, t) {
   }
   MS_updateActors(dt);
   if (!MS.cur) {
-    if (!TAXI.on) MS_timer(null);
+    if (!TAXI.on && !BUSJ.on) MS_timer(null);
     return;
   }
   const m = MS.cur,
@@ -1890,6 +1891,7 @@ function missionActions(list, dt, t) {
   MET_actions(list);
   CW_actions(list);
   DOG_actions(list);
+  BUSJ_actions(list);
 }
 
 /* ---------------- taxi job ---------------- */

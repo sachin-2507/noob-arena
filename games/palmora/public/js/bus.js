@@ -307,7 +307,11 @@ function BUS_update(dt) {
   for (const v of VEHICLES) {
     if (!v.def.bus) continue;
     // the doors, opening and closing
-    const want = v.bus && v.bus.st === 'dwell' && v.bus.t < v.bus.dwell - 0.6 && v.bus.t > 0.8 ? 1 : 0;
+    const want =
+      (v.bus && v.bus.st === 'dwell' && v.bus.t < v.bus.dwell - 0.6 && v.bus.t > 0.8) ||
+      (BUSJ.on && BUSJ.car === v && BUSJ.stage === 'dwell' && BUSJ.t > 0.5)
+        ? 1
+        : 0;
     v.busDoor += clamp(want - v.busDoor, -dt * 1.6, dt * 1.6);
     const ang = 1.45 * (v.busDoor * v.busDoor * (3 - 2 * v.busDoor));
     for (const m of v.busDoors) m.rotation.y = m.userData.sg * ang;
@@ -487,29 +491,8 @@ function BUS_newWaiters(me) {
       d = Math.hypot(s.x - me.x, s.z - me.z);
     if (BUS_waiting(s).length) continue;
     if (d < 75 && TR_inView(s.x, s.z, 0.3)) continue;
-    const b = BUS_block(s.x, s.z);
-    if (!b) continue;
-    const n = randi(1, 3),
-      ch = Math.cos(s.h),
-      shh = Math.sin(s.h);
-    // under the roof in front of the bench, or just beside the shelter (the kerb is a step in front of it)
-    const spots = [-1.15, 0.05, 1.2, 2.75, -2.75].sort(() => Math.random() - 0.5);
-    for (let q = 0; q < n; q++) {
-      const lx = spots[q] + rand(-0.15, 0.15),
-        lz = Math.abs(lx) > 2 ? rand(-0.4, 0.3) : rand(0.1, 0.35),
-        x = s.x + lx * ch + lz * shh,
-        z = s.z - lx * shh + lz * ch;
-      const p = TR_newPed(makePerson(randomLook()), x, z, b, {});
-      Object.assign(p, {
-        state: 'busq',
-        busq: s,
-        qx: x,
-        qz: z,
-        qh: s.h + rand(-0.7, 0.7),
-        qT: rand(90, 180),
-      });
-      p.h = p.qh;
-    }
+    if (!BUS_block(s.x, s.z)) continue;
+    BUS_waitersAt(s, randi(1, 3));
     return;
   }
 }
@@ -563,7 +546,11 @@ function BUS_think(p, dt) {
   o.mode = 'idle';
   o.faceH = null;
   o.pose = null;
-  if (v && v.bus && v.bus.st === 'dwell' && v.busDoor > 0.6) {
+  if (
+    v &&
+    v.busDoor > 0.6 &&
+    ((v.bus && v.bus.st === 'dwell') || (BUSJ.on && BUSJ.car === v && BUSJ.stage === 'dwell'))
+  ) {
     // out from under the shelter to the kerb first (its glass ends are in the way), then along to the door
     const ch = Math.cos(s.h),
       shh = Math.sin(s.h),
@@ -572,7 +559,7 @@ function BUS_think(p, dt) {
       lx = dx * ch - dz * shh,
       lz = dx * shh + dz * ch;
     const d =
-      lz < 0.95 && Math.abs(lx) < 2.6
+      lz < 0.95 && Math.abs(lx) < 3.4 // (under the roof, or beside it, where the end panel and the pole are)
         ? { x: s.x + lx * ch + 1.15 * shh, z: s.z - lx * shh + 1.15 * ch }
         : BUS_side(v, BUS_DOORS[0], 1.55);
     o.tx = d.x;
@@ -580,7 +567,10 @@ function BUS_think(p, dt) {
     o.spd = 1.35;
     o.mode = 'walk';
     const door = BUS_side(v, BUS_DOORS[0], 1.55);
-    if (Math.hypot(door.x - p.x, door.z - p.z) < 0.8) p.busGone = true;
+    if (Math.hypot(door.x - p.x, door.z - p.z) < 0.8 && !p.busGone) {
+      p.busGone = true;
+      if (BUSJ.on && BUSJ.car === v) BUSJ.on1++;
+    }
   } else {
     o.faceH = p.qh;
     if (Math.hypot(p.qx - p.x, p.qz - p.z) > 0.4) {
@@ -596,4 +586,168 @@ function BUS_think(p, dt) {
     }
   }
   return o;
+}
+
+/* ---------------- the bus route job ----------------
+   In a city bus: "Start bus route". Drive to the next stop (a marker in the bay by a shelter, and the GPS), pull
+   in and stop: the doors open, whoever is waiting gets on and pays a fare, someone or other gets off, the doors
+   shut and you're given the next stop. Each leg has a time to beat for a punctuality bonus. Out of the bus (or the
+   bus wrecked) and the route ends */
+const BUSJ = {
+  on: false,
+  car: null,
+  stop: null,
+  stage: '',
+  t: 0,
+  tl: 0,
+  mark: null,
+  riders: 0,
+  fares: 0,
+  n: 0,
+  past: [],
+};
+const BUSJ_FARE = 12;
+function BUSJ_actions(list) {
+  if (PL.veh && PL.veh.def.bus && !PL.veh.dead)
+    list.push({ label: BUSJ.on ? 'Stop bus route' : 'Start bus route', run: BUSJ_toggle, pri: 4 });
+}
+function BUSJ_toggle() {
+  if (BUSJ.on) return BUSJ_stop();
+  if (MS.cur) return toast('Finish what you are doing first.');
+  if (TAXI.on) stopTaxi();
+  if (PARA.on) stopPara();
+  if (FDJ.on) stopFDJ();
+  if (VIG.on) stopVIG();
+  Object.assign(BUSJ, { on: true, car: PL.veh, riders: randi(2, 6), fares: 0, n: 0, past: [] });
+  if (!BUSJ_next()) return BUSJ_stop('No stops on this route from here.');
+  toast('Bus route started. Pull in at each stop: people get on and pay their fare.', 3600);
+}
+function BUSJ_stop(msg) {
+  if (!BUSJ.on) return;
+  BUSJ.on = false;
+  if (BUSJ.mark) MS_dispose(BUSJ.mark);
+  if (BUSJ.stop && BUSJ.stop.bus === BUSJ.car) BUSJ.stop.bus = null;
+  BUSJ.mark = BUSJ.stop = null;
+  if (!MS.cur) {
+    WAYPOINT = null;
+    MS_obj('');
+    MS_timer(null);
+  }
+  if (BUSJ.n) S.stats.jobs++;
+  toast(msg || `Bus route ended · ${BUSJ.n} stops, ${money(BUSJ.fares)} in fares.`, 3200);
+}
+// the bay a bus pulls into at shelter s: on the road at the kerb, in front of it
+function BUSJ_bay(s) {
+  return { x: s.x + Math.sin(s.h) * 2.6, z: s.z + Math.cos(s.h) * 2.6 };
+}
+function BUSJ_next() {
+  const v = BUSJ.car,
+    hx = Math.sin(v.h),
+    hz = Math.cos(v.h);
+  // a stop a few blocks on, ahead of you if there is one
+  let best = null,
+    bs = -Infinity;
+  for (const s of W_FURN.shelter) {
+    if (BUSJ.past.includes(s) || s.bus) continue;
+    const dx = s.x - v.pos.x,
+      dz = s.z - v.pos.z,
+      d = Math.hypot(dx, dz);
+    if (d < 140 || d > 460) continue;
+    const sc = ((dx * hx + dz * hz) / d) * 120 - Math.abs(d - 260) * 0.3 + Math.random() * 60;
+    if (sc > bs) {
+      bs = sc;
+      best = s;
+    }
+  }
+  if (!best) return false;
+  const b = BUSJ_bay(best),
+    d = Math.hypot(b.x - v.pos.x, b.z - v.pos.z);
+  BUSJ.stop = best;
+  BUSJ.stage = 'drive';
+  BUSJ.tl = d / 7.5 + 30;
+  BUSJ.wait = false;
+  if (BUSJ.mark) MS_dispose(BUSJ.mark);
+  BUSJ.mark = makeMarker(0x2fb3a6, 3.2, 2);
+  BUSJ.mark.position.set(b.x, groundAt(b.x, b.z), b.z);
+  WAYPOINT = { x: b.x, z: b.z };
+  MS_obj(`Bus route: next stop ${UI_streetAt(best.x, best.z) || 'ahead'} · pull in at the marker`);
+  return true;
+}
+function BUSJ_update(dt) {
+  if (!BUSJ.on) return;
+  const v = BUSJ.car;
+  if (!v || v.dead || PL.veh !== v)
+    return BUSJ_stop(v && v.dead ? 'Bus route ended: the bus is wrecked.' : null);
+  const s = BUSJ.stop,
+    b = BUSJ_bay(s),
+    me = playerXYZ();
+  if (BUSJ.stage === 'drive') {
+    BUSJ.tl -= dt;
+    MS_timer(Math.max(0, BUSJ.tl));
+    // waiting at the stop by the time you get there, set out of sight
+    if (!BUSJ.wait && Math.hypot(s.x - me.x, s.z - me.z) < 110) {
+      BUSJ.wait = true;
+      if (!BUS_waiting(s).length && (!TR_inView(s.x, s.z, 0.3) || Math.hypot(s.x - me.x, s.z - me.z) > 70))
+        BUS_waitersAt(s, randi(1, 4));
+    }
+    // in the bay, the front door by the shelter, and stopped
+    const door = BUS_side(v, BUS_DOORS[0], 0),
+      dd = Math.hypot(door.x - b.x, door.z - b.z);
+    if (dd < 5.5 && Math.abs(v.speed) < 0.8) {
+      BUSJ.stage = 'dwell';
+      BUSJ.t = 0;
+      BUSJ.on1 = 0;
+      s.bus = v;
+      // the bonus for being on time
+      BUSJ.bonus = BUSJ.tl > 0 ? 10 : 0;
+      MS_timer(null);
+      // someone getting off
+      const off = Math.min(BUSJ.riders, randi(0, 2));
+      for (let k = 0; k < off; k++) BUS_alight(v, k);
+      BUSJ.riders -= off;
+      MS_obj('Bus route: hold on while they get on');
+      sfx('door');
+    } else if (dd < 14 && Math.abs(v.speed) < 0.8 && (BUSJ.near = (BUSJ.near || 0) + dt) > 2.5)
+      MS_obj('Bus route: pull up closer, the front door by the shelter');
+    else if (dd >= 14) BUSJ.near = 0;
+  } else if (BUSJ.stage === 'dwell') {
+    BUSJ.t += dt;
+    const left = BUS_waiting(s).length;
+    // drove off: whoever is still waiting stays behind
+    const door = BUS_side(v, BUS_DOORS[0], 0);
+    if (Math.hypot(door.x - b.x, door.z - b.z) > 7 || (BUSJ.t > 3.5 && !left) || BUSJ.t > 20) {
+      s.bus = null;
+      const pay = BUSJ.on1 * BUSJ_FARE + (BUSJ.on1 ? BUSJ.bonus : 0);
+      BUSJ.fares += pay;
+      BUSJ.riders += BUSJ.on1;
+      BUSJ.n++;
+      if (pay) earn(pay, 'Bus fares');
+      toast(
+        BUSJ.on1
+          ? `${BUSJ.on1} on board · ${money(pay)}${BUSJ.bonus ? ' (on time)' : ''}`
+          : 'Nobody waiting at this one.',
+        1800,
+      );
+      BUSJ.past.push(s);
+      if (BUSJ.past.length > 4) BUSJ.past.shift();
+      if (!BUSJ_next()) return BUSJ_stop();
+    }
+  }
+}
+// people at shelter s, waiting for the bus (under the roof in front of the bench, or just beside it)
+function BUS_waitersAt(s, n) {
+  const b = BUS_block(s.x, s.z);
+  if (!b) return;
+  const ch = Math.cos(s.h),
+    shh = Math.sin(s.h);
+  const spots = [-1.15, 0.05, 1.2, 2.75, -2.75].sort(() => Math.random() - 0.5);
+  for (let q = 0; q < n; q++) {
+    const lx = spots[q] + rand(-0.15, 0.15),
+      lz = Math.abs(lx) > 2 ? rand(-0.4, 0.3) : rand(0.1, 0.35),
+      x = s.x + lx * ch + lz * shh,
+      z = s.z - lx * shh + lz * ch;
+    const p = TR_newPed(makePerson(randomLook()), x, z, b, {});
+    Object.assign(p, { state: 'busq', busq: s, qx: x, qz: z, qh: s.h + rand(-0.7, 0.7), qT: rand(90, 180) });
+    p.h = p.qh;
+  }
 }

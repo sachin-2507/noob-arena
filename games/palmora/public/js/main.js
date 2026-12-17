@@ -655,6 +655,7 @@ function playTick(rdt) {
     updateTaxi(dt, T);
     updatePara(dt, T);
     updateFDJ(dt, T);
+    BUSJ_update(dt);
     updateVIG(dt, T);
     updateCAB(dt);
     MET_update(dt);

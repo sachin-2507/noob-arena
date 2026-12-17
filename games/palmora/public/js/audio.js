@@ -849,6 +849,19 @@ function sfx(name, dist) {
       burst('lowpass', 220, 3.5, 0.5 * fall, t + rand(0, 0.4), UI_BUS.ambLP, 0, 60);
       burst('lowpass', 700, 0.6, 0.25 * fall, t, UI_BUS.ambLP);
       break;
+    case 'flap':
+      // a flock of pigeons going up: a clatter of wing claps, quickly fading as they get away
+      for (let i = 0; i < 10; i++)
+        burst(
+          'bandpass',
+          rand(600, 1300),
+          0.03,
+          0.1 * fall * (1 - i / 13),
+          t + i * rand(0.045, 0.07),
+          UI_BUS.ambLP,
+          1.2,
+        );
+      break;
     case 'gull':
       tone('sawtooth', 1500, 1050, 0.25, 0.035 * fall, 0, UI_BUS.ambLP);
       tone('sawtooth', 1450, 1000, 0.3, 0.035 * fall, t + 0.32, UI_BUS.ambLP);

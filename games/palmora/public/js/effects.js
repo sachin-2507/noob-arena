@@ -598,6 +598,7 @@ let FX_ringT = 0,
 let boomT = 0;
 // k: the size, 1 for a car going up; a grenade is about half of that, mostly flash, dust and grit
 function explode(x, y, z, k = 1) {
+  BRD_scare(x, z, 90);
   const gy = groundAt(x, z, y + 1);
   const g = Math.abs(gy - y) < 3 ? gy : y;
   const n = (c) => Math.max(2, Math.round(c * k)),

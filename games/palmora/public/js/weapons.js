@@ -1009,6 +1009,8 @@ function WPN_impact(H, d) {
 // gunfire empties the street; hitting someone, or shooting where the police can hear, is a crime
 // quiet: set off by the army or the police, not you (people still run, but it is no crime of yours)
 function WPN_alarm(p, hx, hz, quiet) {
+  // the birds hear it first (birds.js)
+  BRD_scare(hx, hz, quiet ? 25 : 70);
   let cries = 2; // the first couple to see it scream
   for (const q of PEDS) {
     if (q.cop || q.state === 'knocked' || q.state === 'flee' || q.state === 'getup' || q.state === 'dodge')

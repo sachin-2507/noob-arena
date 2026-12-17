@@ -866,14 +866,18 @@ function updateHUD(dt) {
     U = UI_H.street || (UI_H.street = { name: '', pend: '', t: 0, show: 0 });
   if (nm !== null) {
     if (nm !== U.pend) ((U.pend = nm), (U.t = 0));
-    else if (nm !== U.name && (U.t += dt) > 0.6) {
+    else if (nm !== U.name && ((U.t += dt) > 0.6 || !nm)) {
       U.name = nm;
+      const el = $('UI_street');
       if (nm) {
-        const el = $('UI_street');
         el.firstChild.textContent = nm;
         el.lastChild.textContent = UI_areaAt(sp.x, sp.z);
         el.classList.add('on');
         U.show = 4.5;
+      } else if (U.show > 0) {
+        // gone indoors (or up in the air, or out of town) while it was showing: put it away now
+        el.classList.remove('on');
+        U.show = 0;
       }
     }
   }

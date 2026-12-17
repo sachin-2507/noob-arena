@@ -303,7 +303,9 @@ function groundAt(x, z, y) {
   }
   if (y !== undefined) {
     for (const c of colsNear(x, z, x, z)) {
-      if (c.noTop || y < c.y1 - 0.7 || c.y1 <= h) continue;
+      // (under a raised slab, such as a carport's roof, its top is not your ground: the camera tucked in
+      // under it stays there)
+      if (c.noTop || y < c.y1 - 0.7 || y < c.y0 || c.y1 <= h) continue;
       if (c.r ? d2(x, z, c.cx, c.cz) <= c.r * c.r : x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1)
         h = c.y1;
     }
@@ -1274,6 +1276,7 @@ function suburbLot(p) {
       [dx0 - 0.4, dx0 + 3.6],
     ];
     W_mailbox(dx0 - 0.2, front < 0 ? p[1] : p[3], front);
+    if (W_hash(cx * 1.1, cz * 0.7) < 0.5) W_carport(cx - w / 2, cz - d / 2, cx + w / 2, dx0 + 3.45, cz);
     let x = p[0] + 0.6;
     for (const [g0, g1] of gaps.concat([[p[2] - 0.6, p[2] - 0.6]])) {
       if (g0 - x > 1) {
@@ -3417,6 +3420,34 @@ function W_roofEdges(x0, z0, x1, z1, top, rh, ov) {
 /* the front of a suburban house (it had no door at all): a panelled door in a white casing with its knob and
    porch lamp, a concrete stoop, on most a columned portico with a little pediment, and on about half a brick
    chimney up the west gable */
+/* an attached carport over the inner end of the driveway, as so many warm-climate suburbs have: a flat
+   aluminium roof sheet hung from a ledger on the house wall (xw) and carried along the driveway's outer edge
+   (xo) by a deep beam that is also the gutter, on three slim posts. White, or dark bronze at some houses, from
+   the spot's hash (the world's random sequence is unchanged). It goes into the house's own trim bucket, so it
+   costs no draw call; its roof keeps the camera underneath when you walk or drive in, and anything taller than
+   about 2.5 m (a bus, an aircraft) cannot pass under it */
+function W_carport(bx, bz, xw, xo, zc) {
+  const tr = gbAt('trim', bx, bz),
+    bronze = W_hash(xo * 0.9, zc * 1.3) < 0.3,
+    pc = col3(bronze ? 0x4a3f35 : 0xf4f2ec),
+    rc = col3(bronze ? 0x5d544b : 0xe2e1dc),
+    za = zc - 3.2,
+    zb = zc + 3.2,
+    yb = CURB + 2.5, // the underside of the beam: the clearance
+    yr = CURB + 2.74; // the top of the roof
+  for (const z of [za + 0.12, zc, zb - 0.12]) {
+    tr.box(xo - 0.17, CURB, z - 0.05, xo - 0.07, yb, z + 0.05, pc, 4, 4, { top: false });
+    addCol({ x0: xo - 0.17, x1: xo - 0.07, z0: z - 0.05, z1: z + 0.05, y1: yb, noCam: true });
+  }
+  tr.box(xo - 0.22, yb, za, xo, yr, zb, pc, 4, 4, { bottom: true }); // beam and gutter
+  tr.box(xw, yr - 0.06, za, xo - 0.22, yr, zb, rc, 4, 4, { bottom: true }); // the roof sheet
+  tr.box(xw, yr - 0.24, za, xw + 0.06, yr - 0.06, zb, pc, 4, 4, { top: false }); // the ledger
+  if (SET.quality !== 'low')
+    // rafters under the sheet, wall to beam
+    for (let z = za + 1.07; z < zb - 0.5; z += 1.07)
+      tr.box(xw + 0.06, yr - 0.16, z - 0.025, xo - 0.22, yr - 0.06, z + 0.025, pc, 4, 4, { top: false });
+  addCol({ x0: xw, x1: xo, z0: za, z1: zb, y0: yb, y1: yr });
+}
 /* a kerbside mailbox as US suburbs have them, at the lot's front edge zf beside the driveway, its door to the
    street (o: -1 north, 1 south): a standard box (47 x 16 cm, 22 cm high to the top of its arch) on a 4x4 post with
    its floor 1.05 m up, the red flag on the side, raised at some houses. Colours from the spot's hash, so the

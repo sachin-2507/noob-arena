@@ -114,6 +114,9 @@ function DOG_geos() {
   // the legs: the upper part from the shoulder or hip down to the knee (the elbow or hock), the lower part on
   // down to the paw
   VH_cyl(U, COAT, 0.032, 0.056, DOG_UP + 0.04, 0, -DOG_UP / 2, 0, 0, 0, 0, 8);
+  // its lower end rounded over the joint, the elbow or the stifle (a flat cut end showed, most of all on a sitting
+  // dog's thigh seen from the front)
+  VH_ell(U, COAT, 0.04, 0.034, 0.04, 0, -DOG_UP - 0.014, 0, 0, 0, 0, 10);
   VH_cyl(W, COAT, 0.02, 0.03, DOG_LO, 0, -DOG_LO / 2, 0, 0, 0, 0, 7);
   VH_ell(W, COAT, 0.033, 0.036, 0.034, 0, 0, 0, 0, 0, 0, 10); // the joint, rounded where the two parts meet
   VH_ell(W, SHADE, 0.038, 0.026, 0.05, 0, -DOG_LO + 0.02, 0.02, 0, 0, 0, 7);
@@ -225,6 +228,10 @@ function DOG_hand(p, side) {
 const DOG_M = new THREE.Matrix4(),
   DOG_A = new THREE.Matrix4(),
   DOG_B = new THREE.Matrix4(),
+  DOG_C = new THREE.Matrix4(),
+  // the hind thigh is the dog's big muscle: the same leg part as the forearm, a third again as thick, and
+  // deeper front to back than across
+  DOG_HAUNCH = new THREE.Matrix4().makeScale(1.32, 1, 1.45),
   DOG_Q = new THREE.Quaternion(),
   DOG_E = new THREE.Euler(),
   DOG_P = new THREE.Vector3(),
@@ -397,16 +404,20 @@ function DOG_pose(g, n, dt, happy, alert) {
       swing = Math.sin(a) * amp,
       lift = Math.max(0, Math.cos(a)) * amp,
       fore = k < 2;
-    // sitting: the forelegs stay upright, the thighs lie forward along the ground and the hocks back under
-    const upX = fore ? -swing - pitch : (-swing - 0.18) * (1 - sit) + (DOG.lite ? -0.56 : -0.6) * sit;
-    DOG_A.compose(DOG_P.set(hx, hy, hz), DOG_Q.setFromEuler(DOG_E.set(upX, 0, 0, 'XYZ')), DOG_S);
+    // sitting, as a real dog sits: the forelegs upright; the hips low, the thigh rising forward from them to a
+    // stifle beside the belly, turned a little out, and the shin from there down and back to the paw on the
+    // ground just behind the forefeet (before, the thighs lay flat forward with the shins folded under them:
+    // two logs on the ground). The one-piece leg on Low lies forward
+    const upX = fore ? -swing - pitch : (-swing - 0.18) * (1 - sit) + (DOG.lite ? -0.56 : -1.32) * sit,
+      splay = fore || DOG.lite ? 0 : Math.sign(hx) * 0.06 * sit;
+    DOG_A.compose(DOG_P.set(hx, hy, hz), DOG_Q.setFromEuler(DOG_E.set(upX, 0, splay, 'XYZ')), DOG_S);
     DOG_B.multiplyMatrices(DOG_M, DOG_A);
-    DOG.up.setMatrixAt(n * 4 + k, DOG_B);
+    DOG.up.setMatrixAt(n * 4 + k, fore || DOG.lite ? DOG_B : DOG_C.multiplyMatrices(DOG_B, DOG_HAUNCH));
     DOG.up.setColorAt(n * 4 + k, g.coat);
     if (DOG.lite) return;
     // the fore knee (the wrist) folds back as the foot lifts; behind, the thigh angles forward and the leg below
     // the stifle back to the hock (the dog's Z-shaped hind leg), folding further as the foot comes up
-    const loX = fore ? lift * 1.3 : (0.36 + lift * 0.7) * (1 - sit) + 2.8 * sit;
+    const loX = fore ? lift * 1.3 : (0.36 + lift * 0.7) * (1 - sit) + 2.47 * sit;
     DOG_A.compose(DOG_P.set(0, -DOG_UP, 0), DOG_Q.setFromEuler(DOG_E.set(loX, 0, 0)), DOG_S);
     DOG.lo.setMatrixAt(n * 4 + k, DOG_B.multiply(DOG_A));
     DOG.lo.setColorAt(n * 4 + k, g.coat);

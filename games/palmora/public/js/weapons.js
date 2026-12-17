@@ -86,6 +86,28 @@ const WPN_DEFS = {
     snd: 'rifle',
     long: true,
   },
+  // a shoulder-fired launcher: one rocket in the tube, reloaded by hand; the rocket flies (tank.js, TANK_rocket)
+  // and blows up whatever it meets, a helicopter in the air included
+  launcher: {
+    name: 'Rocket launcher',
+    ammoName: 'Rockets',
+    blurb: 'Shoulder-fired · one rocket at a time · stops a car, a truck or a helicopter',
+    price: 12000,
+    launcher: true,
+    mag: 1,
+    dmg: 0,
+    rate: 0.8,
+    spread: 0.004,
+    range: 400,
+    reload: 2.2,
+    box: 2,
+    boxPrice: 1200,
+    max: 10,
+    kick: 0.05,
+    vdmg: 0,
+    snd: 'rocket',
+    long: true,
+  },
   grenade: {
     name: 'Grenades',
     ammoName: 'Grenades',
@@ -201,6 +223,29 @@ function WPN_model(id) {
     B(0.012, 0.012, 0.01, 0, 0.068, 0, steel);
     B(0.008, 0.074, 0.014, 0.031, 0.022, 0, steel, 0); // the lever (spoon)
     B(0.004, 0.022, 0.022, -0.017, 0.067, 0, 0xb0b3b5); // the pull ring
+  } else if (id === 'launcher') {
+    const olive = 0x4b5233,
+      dark = 0x23251d,
+      khaki = 0x7d7652;
+    // the launch tube along the shoulder, most of it ahead of the grip, with the flared venturi behind
+    B(0.1, 0.1, 1.0, 0, 0.115, 0.1, olive);
+    B(0.12, 0.12, 0.06, 0, 0.115, -0.42, dark);
+    B(0.135, 0.135, 0.03, 0, 0.115, -0.46, dark);
+    B(0.112, 0.112, 0.04, 0, 0.115, 0.58, dark); // muzzle ring
+    // the rocket's nose out of the front, tapering to its fuse
+    B(0.085, 0.085, 0.08, 0, 0.115, 0.64, khaki);
+    B(0.066, 0.066, 0.07, 0, 0.115, 0.715, khaki);
+    B(0.044, 0.044, 0.06, 0, 0.115, 0.78, khaki);
+    B(0.018, 0.018, 0.04, 0, 0.115, 0.83, 0x3a3d40);
+    // carry bands, the pistol grip and its trigger, the front grip, the shoulder rest, the sight on the left
+    B(0.106, 0.106, 0.02, 0, 0.115, 0.3, dark);
+    B(0.106, 0.106, 0.02, 0, 0.115, -0.2, dark);
+    B(0.032, 0.1, 0.045, 0, 0.02, 0, dark, 0.25);
+    B(0.006, 0.02, 0.008, 0, 0.05, 0.04, 0x0c0c0d);
+    B(0.03, 0.09, 0.04, 0, 0.03, 0.28, dark, -0.1);
+    B(0.11, 0.03, 0.16, 0, 0.055, -0.12, dark);
+    B(0.03, 0.05, 0.09, -0.07, 0.15, 0.08, 0x3a3d40);
+    B(0.03, 0.03, 0.004, -0.07, 0.155, 0.126, 0x3a5a7a); // its lens
   } else if (id === 'rifle') {
     const black = 0x202124,
       grey = 0x2a2c2f,
@@ -229,6 +274,7 @@ const WPN_MUZZLE = {
   smg: [0.066, 0.31],
   shotgun: [0.078, 0.7],
   rifle: [0.078, 0.74],
+  launcher: [0.115, 0.62],
   grenade: [0, 0],
 };
 // the gun's mesh (placed each frame by WPN_pose)
@@ -591,6 +637,7 @@ function WPN_fire() {
   WPN.sinceShot = 0;
   WPN.kick = 1;
   const mz = WPN_muzzle(WPN_m);
+  if (d.launcher) return WPN_launch(d, mz);
   // where the shot goes: the camera's aim, or the target's chest. The spread opens up when moving, firing
   // from the hip and over a long burst
   const moving = Math.hypot(PL.vx, PL.vz) > 1;
@@ -673,6 +720,57 @@ function WPN_fire() {
   WPN_alarm(hitP, hx, hz);
   WPN_hud(true);
   if (WPN.mag[id] <= 0 && WPN_ammo(id) > 0) setTimeout(WPN_reload, 180);
+}
+// the launcher: the rocket leaves the tube for where the crosshair is (or the person auto-aim has picked), with a
+// back-blast of smoke and grit out of the rear of the tube
+function WPN_launch(d, mz) {
+  const tg = WPN_valid(WPN.target) ? WPN.target : null;
+  if (tg) WPN_v.set(tg.x, tg.y + 1.1, tg.z);
+  else {
+    WPN_o.copy(camera.position);
+    camera.getWorldDirection(WPN_aim);
+    const t0 =
+      Math.max(
+        0,
+        (PL.x - WPN_o.x) * WPN_aim.x + (PL.y + 1.3 - WPN_o.y) * WPN_aim.y + (PL.z - WPN_o.z) * WPN_aim.z,
+      ) + 0.35;
+    const H = WPN_cast(WPN_o, WPN_aim, t0, d.range);
+    WPN_v.set(H.x, H.y, H.z);
+  }
+  WPN_d.copy(WPN_v).sub(mz).normalize();
+  // the seeker locks on to an aircraft in the air close to the line of the shot
+  let lock = null,
+    best = 0.22;
+  for (const o of VEHICLES) {
+    if (o.dead || o.ground || (o.kind !== 'heli' && o.kind !== 'plane')) continue;
+    WPN_o.set(o.pos.x, o.pos.y + 1.5, o.pos.z).sub(mz);
+    const dist = WPN_o.length(),
+      a = WPN_d.angleTo(WPN_o);
+    if (dist < 320 && a < best) ((best = a), (lock = o));
+  }
+  TANK_rocket(mz, WPN_d, 45, null, null, lock);
+  const bx = mz.x - WPN_d.x * 1.3,
+    by = mz.y - WPN_d.y * 1.3,
+    bz = mz.z - WPN_d.z * 1.3;
+  FX_spawn(FX_KIND.flash, mz.x, mz.y, mz.z, 0, 0, 0).s = 1.2;
+  FX_spawn(FX_KIND.mflash, bx, by, bz, 0, 0, 0).s = 2.6;
+  for (let i = 0; i < (MOBILE ? 5 : 9); i++)
+    FX_spawn(
+      FX_KIND.smoke,
+      bx,
+      by,
+      bz,
+      -WPN_d.x * rand(3, 8) + rand(-1.2, 1.2),
+      rand(0, 1.2),
+      -WPN_d.z * rand(3, 8) + rand(-1.2, 1.2),
+    );
+  sfx('rocket', 0);
+  CAM.shake = Math.min(1, CAM.shake + 0.25);
+  CAM.pitch -= d.kick;
+  WPN.rec += d.kick;
+  WPN_alarm(null, mz.x, mz.z);
+  WPN_hud(true);
+  if (WPN.mag[WPN.cur] <= 0 && WPN_ammo(WPN.cur) > 0) setTimeout(WPN_reload, 300);
 }
 function WPN_impact(H, d) {
   if (H.kind === 'ped') {

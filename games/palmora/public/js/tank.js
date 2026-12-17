@@ -619,6 +619,30 @@ function TANK_fire(v) {
   WPN.sinceShot = 0; // soldiers and passers-by hear it
   WPN_alarm(null, x, z);
 }
+// a rocket leaving (P) along (D) at sp0 m/s, plus what it is fired from is doing (base: a velocity, or null);
+// the motor then takes it up to speed (TANK_shells). From the army helicopter's pods, or a launcher on foot
+function TANK_rocket(P, D, sp0, v, base, lock) {
+  let s = TANK_SH.find((o) => !o.on);
+  if (!s) {
+    const m = new THREE.Mesh(TANK_SH_GEO, TANK_SH_MAT);
+    m.frustumCulled = false;
+    m.renderOrder = 4;
+    scene.add(m);
+    s = { m, p: new V3(), vel: new V3(), on: false, t: 0, v: null, kind: 'rocket', trail: 0 };
+    TANK_SH.push(s);
+  }
+  s.kind = 'rocket';
+  s.on = true;
+  s.t = 0;
+  s.trail = 0;
+  s.v = v;
+  s.lock = lock || null; // an aircraft its seeker has locked on to (the launcher's), steered for in flight
+  s.p.copy(P);
+  s.vel.copy(D).multiplyScalar(sp0);
+  if (base) s.vel.add(base);
+  s.m.visible = true;
+  return s;
+}
 function TANK_shells(dt) {
   for (const s of TANK_SH) {
     if (!s.on) continue;
@@ -629,6 +653,22 @@ function TANK_shells(dt) {
       const sp0 = s.vel.length();
       if (s.t < 1.5) s.vel.multiplyScalar(Math.min(HELI_RK_TOP, sp0 + 240 * dt) / sp0);
       s.vel.y -= 1.5 * dt;
+      // the seeker: turns it (gently, so a hard-turning helicopter can still slip it) for where the aircraft
+      // will be when it gets there
+      const L = s.lock;
+      if (L && !L.dead && VEHICLES.includes(L) && s.t > 0.15) {
+        const sp = s.vel.length(),
+          tgo = Math.min(2, s.p.distanceTo(L.pos) / sp);
+        TANK_V2.set(L.pos.x + L.vel.x * tgo, L.pos.y + 1.5 + (L.vy || 0) * tgo, L.pos.z + L.vel.z * tgo)
+          .sub(s.p)
+          .normalize();
+        TANK_D.copy(s.vel).divideScalar(sp);
+        const ang = TANK_D.angleTo(TANK_V2);
+        if (ang > 1e-4) {
+          const k = Math.min(1, (1.1 * dt) / ang);
+          s.vel.copy(TANK_D.lerp(TANK_V2, k).normalize().multiplyScalar(sp));
+        }
+      }
       // the motor's flare at the tail, and a white trail of smoke hanging behind it
       if (s.t < 1.5) FX_spawn(FX_KIND.mflash, s.p.x, s.p.y, s.p.z, 0, 0, 0).s = 4.5;
       if ((s.trail -= dt) <= 0) {
@@ -642,6 +682,29 @@ function TANK_shells(dt) {
     // what it meets this frame (the tank that fired it is left out: it is the player's)
     WPN_cast(s.p, TANK_D, 0, step);
     const H = WPN_HIT;
+    // a rocket's proximity fuse: one passing within a few metres of an aircraft in the air goes off beside it (a
+    // direct hit on a moving helicopter at a hundred metres and more is down to luck)
+    if (rocket)
+      for (const o of VEHICLES) {
+        if (o === s.v || o === PL.veh || o.dead || o.ground || (o.kind !== 'heli' && o.kind !== 'plane'))
+          continue;
+        const cx = o.pos.x - s.p.x,
+          cy = o.pos.y + 1.5 - s.p.y,
+          cz = o.pos.z - s.p.z,
+          t = clamp(cx * TANK_D.x + cy * TANK_D.y + cz * TANK_D.z, 0, H.kind ? H.t : step),
+          ex = cx - TANK_D.x * t,
+          ey = cy - TANK_D.y * t,
+          ez = cz - TANK_D.z * t;
+        if (ex * ex + ey * ey + ez * ez < 6 * 6) {
+          H.kind = 'veh';
+          H.obj = o;
+          H.t = t;
+          H.x = s.p.x + TANK_D.x * t;
+          H.y = s.p.y + TANK_D.y * t;
+          H.z = s.p.z + TANK_D.z * t;
+          break;
+        }
+      }
     const water = isWater(s.p.x, s.p.z) && s.p.y + TANK_D.y * step < WATER_Y;
     if (H.kind || water || s.t > (rocket ? 4 : 2.6)) {
       s.on = false;
@@ -835,24 +898,7 @@ function HELI_tick(v, dt) {
   R.cool = 0.2;
   R.side = -R.side;
   HELI_aimLine(v, TANK_V, TANK_D, R.side);
-  let s = TANK_SH.find((o) => !o.on);
-  if (!s) {
-    const m = new THREE.Mesh(TANK_SH_GEO, TANK_SH_MAT);
-    m.frustumCulled = false;
-    m.renderOrder = 4;
-    scene.add(m);
-    s = { m, p: new V3(), vel: new V3(), on: false, t: 0, v: null, kind: 'rocket', trail: 0 };
-    TANK_SH.push(s);
-  }
-  s.kind = 'rocket';
-  s.on = true;
-  s.t = 0;
-  s.trail = 0;
-  s.v = v;
-  s.p.copy(TANK_V);
-  s.vel.copy(TANK_D).multiplyScalar(70).add(v.vel);
-  s.vel.y += v.vy || 0;
-  s.m.visible = true;
+  TANK_rocket(TANK_V, TANK_D, 70, v, v.vel).vel.y += v.vy || 0;
   FX_spawn(FX_KIND.mflash, TANK_V.x, TANK_V.y, TANK_V.z, 0, 0, 0).s = 2.4;
   for (let i = 0; i < 3; i++)
     FX_spawn(

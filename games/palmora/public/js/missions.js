@@ -1062,14 +1062,7 @@ const MISSIONS = [
         v.mission = false;
         v.parked = true;
         // the client collects it once you have walked away, so it is not a free car to take back
-        const iv = setInterval(() => {
-          if (!VEHICLES.includes(v)) return clearInterval(iv);
-          const q = me();
-          if (PL.veh !== v && d2(q.x, q.z, v.pos.x, v.pos.z) > 70 * 70) {
-            clearInterval(iv);
-            v.remove();
-          }
-        }, 2000);
+        MS_collect.push(v);
       }
     },
   },
@@ -1561,7 +1554,23 @@ function endMission() {
   MS.cur = null;
   refreshGivers();
 }
+// cars someone comes for once you are out of sight (Rico's client's Stallion); checked in the game loop, where
+// a timer of its own ran before
+const MS_collect = [];
+function MS_collectTick() {
+  if (!MS_collect.length) return;
+  const q = me();
+  for (let i = MS_collect.length - 1; i >= 0; i--) {
+    const v = MS_collect[i];
+    if (!VEHICLES.includes(v)) MS_collect.splice(i, 1);
+    else if (PL.veh !== v && d2(q.x, q.z, v.pos.x, v.pos.z) > 70 * 70) {
+      MS_collect.splice(i, 1);
+      v.remove();
+    }
+  }
+}
 function updateMission(dt, t) {
+  MS_collectTick();
   for (const m of MS.markers) {
     animMarker(m, t);
     if (m.userData.follow) m.position.copy(m.userData.follow.pos);

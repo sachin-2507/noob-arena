@@ -2411,19 +2411,32 @@ function buildProps() {
   // traffic lights: one post per corner with a lamp per approach
   // as a real signal head: three lenses stacked red over amber over green, each under a hood that shades it
   // from the sun, facing the traffic it serves (local +z); only the lit lens glows (the bulb moves to it)
+  /* on a mast arm, as at most real city crossings: the head stood on top of a 5 m post at the kerb; now the
+     post is taller and a tapering arm reaches out over the road (local +x), braced near the post, with the
+     head hung from it over the middle of the lanes it serves, on a black backplate that frames it */
   const TL_LENS = { r: 0.4, y: 0, g: -0.4 };
+  const AL = TL_HX + 0.5;
   const hood = new THREE.CylinderGeometry(0.17, 0.17, 0.24, 4, 1, true, -Math.PI / 2, Math.PI)
     .rotateX(-Math.PI / 2) // the half arc over the top of the lens
     .translate(0, 0, 0.29);
   const hoodIn = hood.clone().scale(-1, 1, 1); // the inside of the hood, wound the other way
   hoodIn.computeVertexNormals();
   const headParts = [
-    new THREE.CylinderGeometry(0.1, 0.12, 5, 6).translate(0, 2.5, 0),
-    new THREE.BoxGeometry(0.45, 1.3, 0.35).translate(0, 4.6, 0),
+    new THREE.CylinderGeometry(0.1, 0.15, 6.8, 6).translate(0, 3.4, 0),
+    new THREE.CylinderGeometry(0.055, 0.1, AL, 5, 1, true).rotateZ(-Math.PI / 2).translate(AL / 2, 6.55, 0),
+    new THREE.BoxGeometry(Math.hypot(1.6, 0.9), 0.05, 0.05)
+      .rotateZ(Math.atan2(0.9, 1.6))
+      .translate(0.8, 6.05, 0),
+    new THREE.BoxGeometry(0.06, 0.26, 0.06).translate(TL_HX, TL_HY + 0.77, 0),
+    new THREE.BoxGeometry(0.45, 1.3, 0.35).translate(TL_HX, TL_HY, 0),
+    new THREE.BoxGeometry(0.8, 1.62, 0.025).translate(TL_HX, TL_HY, -0.19),
   ];
   for (const ly of Object.values(TL_LENS)) {
-    headParts.push(new THREE.CircleGeometry(0.14, 8).translate(0, 4.6 + ly, 0.178)); // the dark, unlit lens
-    headParts.push(hood.clone().translate(0, 4.6 + ly, 0), hoodIn.clone().translate(0, 4.6 + ly, 0));
+    headParts.push(new THREE.CircleGeometry(0.14, 8).translate(TL_HX, TL_HY + ly, 0.178)); // the dark, unlit lens
+    headParts.push(
+      hood.clone().translate(TL_HX, TL_HY + ly, 0),
+      hoodIn.clone().translate(TL_HX, TL_HY + ly, 0),
+    );
   }
   const tlPole = new THREE.InstancedMesh(mergeGeos(headParts), mat(0x2b2f33), LIGHTS_TL.length * 4);
   const bulbG = new THREE.IcosahedronGeometry(0.15, 0).scale(1, 1, 0.45); // 20 triangles: a thousand of these are drawn every frame
@@ -2453,11 +2466,20 @@ function buildProps() {
       sc.set(1, 1, 1);
       m4.compose(ps, q, sc);
       tlPole.setMatrixAt(k, m4);
-      const l = { node: n, ns, k, x: x + fx * 0.19, z: z + fz * 0.19, q: q.clone(), s: '' };
+      // the head hangs at the end of the arm (local +x), its lenses 0.19 in front
+      const l = {
+        node: n,
+        ns,
+        k,
+        x: x + TL_HX * fz + fx * 0.19,
+        z: z - TL_HX * fx + fz * 0.19,
+        q: q.clone(),
+        s: '',
+      };
       TL.list.push(l);
       tlBulbAt(l, 'g');
       l.s = ''; // so the first update colours every bulb
-      addCol({ cx: x, cz: z, r: 0.15, y1: 5, noTop: true, noCam: true });
+      addCol({ cx: x, cz: z, r: 0.15, y1: 6.8, noTop: true, noCam: true });
       k++;
     }
   }
@@ -2624,6 +2646,9 @@ function W_cullFar() {
     m.visible = d < f;
   }
 }
+// the signal head on its mast arm: over the middle of the two lanes it serves, its middle lens 5.75 m up
+const TL_HX = HW + 0.8 + 3.5,
+  TL_HY = 5.75;
 const TL_Y = { r: 0.4, y: 0, g: -0.4 },
   TL_M4 = new THREE.Matrix4(),
   TL_P = new V3(),
@@ -2631,7 +2656,7 @@ const TL_Y = { r: 0.4, y: 0, g: -0.4 },
 // move a light's glowing bulb onto the lens of its state (red on top, amber in the middle, green below)
 function tlBulbAt(l, s) {
   l.s = s;
-  TL_P.set(l.x, CURB + 4.6 + TL_Y[s], l.z);
+  TL_P.set(l.x, CURB + TL_HY + TL_Y[s], l.z);
   TL_M4.compose(TL_P, l.q, TL_S);
   TL.bulbs.setMatrixAt(l.k, TL_M4);
 }

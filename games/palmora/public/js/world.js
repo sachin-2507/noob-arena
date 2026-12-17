@@ -3,8 +3,7 @@
    (downtown, midtown, suburb, beach, industrial, park, airport) that decides what is built there. */
 'use strict';
 
-const RW = 14,
-  HW = 7,
+const HW = 7,
   SWK = 4,
   SPC = 90,
   CURB = 0.15,

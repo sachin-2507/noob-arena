@@ -44,9 +44,6 @@ function seeded(a) {
 }
 const GRAV = 19.6;
 const MOBILE = matchMedia('(pointer:coarse)').matches;
-const IOS =
-  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 /* ================= settings (kept between visits) ================= */
 // qPicked: the player chose a quality in Settings (automatic step-downs never override that choice)

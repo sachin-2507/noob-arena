@@ -408,8 +408,6 @@ const VMAT = {
   white: new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.4 }),
 };
 const GEO_CACHE = {};
-const WHEEL_G = new THREE.CylinderGeometry(1, 1, 1, 18).rotateZ(Math.PI / 2);
-const RIM_G = new THREE.CylinderGeometry(0.62, 0.62, 1.04, 10).rotateZ(Math.PI / 2);
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 function part(parent, geo, m, x, y, z, sx, sy, sz) {
   const o = new THREE.Mesh(geo, m);
@@ -914,6 +912,63 @@ function VH_wheelGeo(r, w, wire) {
 
 /* ---- cars ---- */
 const VH_TWO_WINDOWS = { sedan: 1, hatch: 1, suv: 1 };
+/* The glasshouse of a hatchback or an SUV ends inside the body at the back, so their tails were solid paint up
+   to the roof. A real one (a 1980s Golf, say) has a big screen filling the top of the tailgate, a thick pillar
+   either side of it and the lamps at the corners below. This lays that screen on the tail's slope, just proud
+   of the paint, before the glass is tapered with the body; returns its frame for the wiper. */
+const VH_REAR_SCREEN = { hatch: 1, suv: 1 };
+function VH_rearScreen(g, P, L, W, H, belt, bev) {
+  let j = 0;
+  while (j < P.length - 2 && P[j + 1][1] * H < belt + 0.2) j++;
+  const a = P[j],
+    b = P[j + 1];
+  const du = (b[0] - a[0]) * L,
+    dv = (b[1] - a[1]) * H,
+    len = Math.hypot(du, dv);
+  const nz = -dv / len,
+    ny = du / len,
+    off = bev + 0.006;
+  const at = (x, v) => {
+    const u = (a[0] + ((b[0] - a[0]) * (v / H - a[1])) / (b[1] - a[1])) * L;
+    return [x, v + ny * off, u + nz * off];
+  };
+  const vb = Math.max(belt, a[1] * H) + 0.03,
+    vt = b[1] * H - 0.05,
+    hw = W / 2 - bev - 0.1,
+    c = 0.06;
+  const ring = [
+    at(-hw + c, vb),
+    at(hw - c, vb),
+    at(hw, vb + c),
+    at(hw, vt - c),
+    at(hw - c, vt),
+    at(-hw + c, vt),
+    at(-hw, vt - c),
+    at(-hw, vb + c),
+  ];
+  const C = at(0, (vb + vt) / 2);
+  const pos = Array.from(g.attributes.position.array),
+    uv = Array.from(g.attributes.uv.array),
+    n0 = pos.length / 3;
+  for (let i = 0; i < ring.length; i++) {
+    let p = ring[i],
+      q = ring[(i + 1) % ring.length];
+    // wound to face out of the tail
+    const cx = (p[1] - C[1]) * (q[2] - C[2]) - (p[2] - C[2]) * (q[1] - C[1]),
+      cy = (p[2] - C[2]) * (q[0] - C[0]) - (p[0] - C[0]) * (q[2] - C[2]),
+      cz = (p[0] - C[0]) * (q[1] - C[1]) - (p[1] - C[1]) * (q[0] - C[0]);
+    if (cy * ny + cz * nz < 0) [p, q] = [q, p];
+    pos.push(...C, ...p, ...q);
+    uv.push(0, 0, 0, 0, 0, 0);
+  }
+  const added = pos.length / 3 - n0;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const grp = g.groups.find((x) => x.materialIndex === 1);
+  if (grp && grp.start + grp.count === n0) grp.count += added;
+  else g.addGroup(n0, added, 1);
+  return { pivot: at(0, vb + 0.04), up: [0, dv / len, du / len], n: [0, ny, nz], tilt: Math.atan2(ny, -nz) };
+}
 function VH_carGeo(d) {
   const key = 'car' + d.body + d.len + '|' + d.wid + '|' + d.hgt + '|' + d.wr + (d.police ? 'p' : '');
   if (GEO_CACHE[key]) return GEO_CACHE[key];
@@ -967,6 +1022,7 @@ function VH_carGeo(d) {
     GW,
     bev,
   );
+  const rs = VH_REAR_SCREEN[d.body] ? VH_rearScreen(glass, P, L, W, H, belt, bev) : null;
   VH_taper(glass, L, sill, belt, roof, tumble);
   VH_smooth(glass, 0.75);
 
@@ -1018,6 +1074,21 @@ function VH_carGeo(d) {
   );
   // exhaust
   VH_cyl(B, CHROME, 0.04, 0.04, 0.22, -W * 0.28, sill + 0.02, -zF + 0.02, Math.PI / 2, 0, 0);
+  // the rear wiper parked across the bottom of the tailgate screen, on its round pivot
+  if (rs) {
+    const A = 0.3,
+      wl = Math.min(0.5, W * 0.3),
+      o = 0.012;
+    const at = (k, lift) => [
+      rs.pivot[0] + Math.cos(A) * k + rs.n[0] * lift,
+      rs.pivot[1] + rs.up[1] * Math.sin(A) * k + rs.n[1] * lift,
+      rs.pivot[2] + rs.up[2] * Math.sin(A) * k + rs.n[2] * lift,
+    ];
+    const m = at(wl / 2, o),
+      pv = at(0, o);
+    VH_box(B, BLACK, wl, 0.016, 0.012, m[0], m[1], m[2], rs.tilt, 0, A);
+    VH_cyl(B, BLACK, 0.022, 0.022, 0.02, pv[0], pv[1], pv[2], rs.tilt - Math.PI / 2, 0, 0, 10);
+  }
   // wheel wells: dark liners inside the arches
   arch.forEach((R, i) => VH_box(B, 0x0d0d0e, W - 0.62, R * 1.15, R * 1.85, 0, r + R * 0.35, i ? -wz : wz));
   // underbody shadow between the arches

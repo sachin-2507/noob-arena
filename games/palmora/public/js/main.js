@@ -658,7 +658,7 @@ function playTick(rdt) {
     const vis = acts.filter((a) => !a.hidden).sort((a, b) => b.pri - a.pri);
     // nothing to do while someone is talking to you: E skips their lines (the actions are still gathered,
     // as gathering them also runs the room you are in)
-    const best = MS_talking() ? null : vis[0] || null;
+    const best = MS_busy() ? null : vis[0] || null;
     setPrompt(best);
     if (best && IN.pressed.act && best.key !== 'enter') best.run();
   } else setPrompt(null);

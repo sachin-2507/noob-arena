@@ -179,7 +179,6 @@ void main() {
   side: THREE.BackSide,
   fog: true,
 });
-const GOLD = new THREE.MeshStandardMaterial({ color: 0xe6b84a, metalness: 1, roughness: 0.25 });
 const DARK = 0x1f1622;
 const GOLD_C = 0xf2c14e;
 const shadeHex = (hex, f) => new THREE.Color(hex).multiplyScalar(f).getHex();

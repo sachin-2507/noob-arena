@@ -545,18 +545,6 @@ TX.waterN = canvasTex(
   },
   { srgb: false },
 );
-TX.cloud = canvasTex(256, 128, (g, w, h) => {
-  for (let i = 0; i < 26; i++) {
-    const x = w * 0.15 + Math.random() * w * 0.7,
-      y = h * 0.35 + Math.random() * h * 0.35,
-      r = 18 + Math.random() * 34;
-    const gr = g.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, 'rgba(255,255,255,0.55)');
-    gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr;
-    g.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-});
 TX.glow = canvasTex(64, 64, (g, w, h) => {
   const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
   gr.addColorStop(0, 'rgba(255,255,255,1)');

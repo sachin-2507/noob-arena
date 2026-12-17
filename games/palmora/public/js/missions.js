@@ -308,11 +308,12 @@ const talk = (lines, cast) => ({
   },
   talk: true,
 });
-/** Someone is talking to you (a mission's dialogue): the key that skips a line must not also do whatever is
-    nearby. Pressing E to hear Rico out walked you into Beach Burger next to him mid-sentence. */
-function MS_talking() {
+/** Someone is talking to you (a mission's dialogue), or the mission is busy with you: nothing nearby is offered.
+    The key that skips a line walked you into Beach Burger next to Rico mid-sentence, and while Fresh Coat
+    fixed the Breeze for free it offered to sell you the same repair. */
+function MS_busy() {
   const st = MS.cur && MS.cur.steps && MS.cur.steps[MS.i];
-  return !!(st && st.talk);
+  return !!(st && (st.talk || st.busy));
 }
 // keeps you with the mission vehicle: while you are out of it the objective and marker point back to it
 function MS_guard(D, key, text) {
@@ -393,23 +394,6 @@ const getIn = (text, key) => ({
   },
 });
 const waitFor = (text, fn) => ({ text, start() {}, update: (dt, D) => fn(D) });
-const timerStep = (text, sec, fn) => ({
-  text,
-  start(D) {
-    D.tleft = sec;
-  },
-  update(dt, D) {
-    D.tleft -= dt;
-    if (fn) fn(dt, D);
-    return D.tleft <= 0;
-  },
-  timer: true,
-});
-const loseCops = (text) => ({
-  text: text || 'Lose the cops',
-  start() {},
-  update: () => WANTED.level === 0,
-});
 // 3-2-1-GO with the car held on the line
 function MS_countdown(key) {
   return {
@@ -888,6 +872,7 @@ const MISSIONS = [
       goTo('Drive into Fresh Coat Garage', () => PLACE.spray2.door, 7, { veh: 'veh' }),
       {
         text: 'Hold still while they work their magic',
+        busy: true,
         start(D) {
           D.w = 0;
           D.left = false;

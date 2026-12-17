@@ -393,15 +393,6 @@ function FX_patchStreets() {
 }
 FX_patchStreets();
 
-/* clouds are drawn by the sky shader; the old sprite list stays empty */
-const CLOUDS = [];
-const cloudMat = new THREE.SpriteMaterial({
-  map: TX.cloud,
-  transparent: true,
-  depthWrite: false,
-  fog: false,
-});
-
 /* ---------------- rain ----------------
    Streaks are thin camera-facing quads placed and moved entirely on the GPU: each drop has a fixed
    spot in a box that wraps around the camera, so no per-frame work on the CPU. */
@@ -691,8 +682,7 @@ const WEATHER = { kind: 'clear', wet: 0, cloud: 0.3, next: 6, target: 'clear', r
 let NIGHTF = 0;
 /* light colour for things that are not lit by three.js lights (particles, rain): read by effects.js */
 const FX_LIGHT = new THREE.Color(1, 1, 1);
-const fogDay = new THREE.Color(),
-  tmpC = new THREE.Color(),
+const tmpC = new THREE.Color(),
   grey = new THREE.Color(0x8c96a0);
 const FX_SD = new V3(),
   FX_LD = new V3(),

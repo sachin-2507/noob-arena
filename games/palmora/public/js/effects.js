@@ -157,6 +157,10 @@ const FX_KIND = {
   mist: { c: [0.93, 0.96, 1], s0: 0.8, s1: 3.4, a: 0.3, g: -0.1, drag: 2.5, life: 1.3, cell: 0, lit: 1 },
   // the fine spray a tyre throws up off a wet road: grey-white, low, gone in under a second
   wet: { c: [0.8, 0.83, 0.86], s0: 0.45, s1: 2.3, a: 0.26, g: -0.15, drag: 3, life: 0.85, cell: 0, lit: 1 },
+  // the little drops a shoe kicks up off a wet pavement
+  drop: { c: [0.95, 0.97, 1], s0: 0.1, s1: 0.05, a: 0.9, g: 9.8, drag: 0.4, life: 0.34, cell: 2, lit: 1 },
+  // and the faint bloom of spray right where the sole lands
+  splat: { c: [0.86, 0.89, 0.93], s0: 0.14, s1: 0.5, a: 0.24, g: 0, drag: 4, life: 0.4, cell: 0, lit: 1 },
   fire: {
     c: [1, 0.55, 0.15],
     s0: 1.3,
@@ -227,6 +231,36 @@ function emit(kind, x, y, z, vx, vy, vz, n) {
         rand(0.5, 2),
         rand(-2, 2),
       );
+}
+/* a heel coming down on wet ground: a few drops flicked up and forward round the foot, a few more when
+   running. P is the person (side from the stride phase), h their heading. FX_stepBudget caps the people
+   splashing in one frame so a crowd in the rain never crowds smoke or fire out of the pool */
+let FX_stepBudget = 0;
+function FX_footSplash(P, h, run) {
+  if (FX_stepBudget <= 0) return;
+  FX_stepBudget--;
+  const r = P.root.position,
+    side = P.ph < Math.PI ? 1 : -1, // the foot that has just landed
+    fx = Math.sin(h),
+    fz = Math.cos(h),
+    x = r.x + fx * 0.18 + fz * side * 0.1,
+    z = r.z + fz * 0.18 - fx * side * 0.1,
+    n = run ? 7 : 4,
+    v = run ? 1.6 : 1;
+  FX_spawn(FX_KIND.splat, x, r.y + 0.05, z, fx * v * 0.4, 0.15, fz * v * 0.4);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.283,
+      o = rand(0.3, 0.9) * v;
+    FX_spawn(
+      FX_KIND.drop,
+      x,
+      r.y + 0.03,
+      z,
+      Math.cos(a) * o + fx * v * 0.6,
+      rand(0.9, 1.7) * v,
+      Math.sin(a) * o + fz * v * 0.6,
+    );
+  }
 }
 /* throw n particles out in all directions (upper half when up is set), speed metres per second */
 function FX_burst(kind, x, y, z, speed, n, up, gy, wait) {

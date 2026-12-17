@@ -2451,7 +2451,8 @@ function updatePeds(dt, fx, fz, threats) {
   // fewer people out late at night, and they hurry in the rain
   const want = Math.round(Q().peds * TR_timeFactor());
   const wet = WEATHER.wet,
-    umbOn = WEATHER.rain > 0.25;
+    umbOn = WEATHER.rain > 0.25,
+    splash = wet > 0.45;
   if (PEDS.length < want && Math.random() < 0.3) spawnPed(fx, fz);
   if ((TR_hazT -= dt) <= 0) {
     TR_hazT = 0.5;
@@ -2824,6 +2825,8 @@ function updatePeds(dt, fx, fz, threats) {
       const adt = dd < 70 * 70 ? dt : dt * 2;
       if (pose || p.pw > 0) TR_pose(p, adt, mode, spd, pose);
       else animPerson(p.P, adt, mode, spd);
+      // close by in the wet, their steps splash too
+      if (splash && p.P.stepHit && dd < 22 * 22 && mode !== 'sit') FX_footSplash(p.P, p.h, spd > 4);
     }
   }
   if (umbOn || (TR_UMB && TR_UMB.count)) TR_umbrellas(fx, fz);

@@ -1000,7 +1000,10 @@ function footUpdate(dt, t) {
   PLR_canopyUpdate(dt);
   // footsteps and swim strokes
   if (PL.ground && !water && spd > 0.5) {
-    if (P.stepHit) sfx('step'); // as each heel comes down
+    if (P.stepHit) {
+      sfx('step'); // as each heel comes down
+      if (WEATHER.wet > 0.45 && !PL.indoor && !onPier(PL.x, PL.z)) FX_footSplash(P, PL.h, spd > 5.5);
+    }
   } else if (water && spd > 0.6) {
     PL.swimT -= dt;
     if (PL.swimT < 0) {

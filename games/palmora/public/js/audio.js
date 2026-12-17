@@ -362,8 +362,8 @@ function UI_surface() {
   if (PL.indoor) return 'wood';
   if (PL.swim || PL.y < WATER_Y + 0.2) return 'water';
   if (onPier(PL.x, PL.z)) return 'wood';
+  if (WEATHER.wet > 0.4) return 'wet'; // a wet pavement, road or beach all splash underfoot
   if (inCity(PL.x, PL.z)) return onRoad(PL.x, PL.z) ? 'road' : 'stone';
-  if (WEATHER.wet > 0.4) return 'wet';
   return 'sand';
 }
 function sfx(name, dist) {
@@ -503,6 +503,8 @@ function sfx(name, dist) {
         // heel then toe: a dull knock with a small scuff
         burst('lowpass', rand(220, 300), 0.05, 0.16 * v);
         burst('bandpass', rand(2500, 3500), 0.035, (s === 'wet' ? 0.06 : 0.03) * v, t + 0.03, 0, 1.5);
+        // on a wet surface the sole slaps the water film: a short, bright splash on top
+        if (s === 'wet') burst('bandpass', rand(1400, 1900), 0.08, 0.05 * v, t + 0.01, 0, 0.9, 700);
       }
       break;
     }

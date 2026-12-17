@@ -173,6 +173,7 @@ function DOG_adopt(me) {
       p.dog ||
       p.kind === 'jog' ||
       p.lead || // (of a pair, the one in front may have one: it walks out ahead of them both)
+      p.vend ||
       p.cop ||
       p.gang ||
       p.mug ||
@@ -477,7 +478,7 @@ function DOG_make(x, z, coat) {
 // a dog can stand here: on land, not inside a wall or a car
 function DOG_free(x, z) {
   if (!isLandXZ(x, z)) return false;
-  for (const c of colsNear(x, z, 1)) {
+  for (const c of colsNear(x - 0.6, z - 0.6, x + 0.6, z + 0.6)) {
     if ((c.y0 || 0) > groundAt(x, z) + 0.5 || c.y1 < groundAt(x, z) + 0.2) continue;
     if (
       c.cx !== undefined

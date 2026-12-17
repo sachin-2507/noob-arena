@@ -1519,8 +1519,8 @@ transformed.y += sin(uT * 4.3 + fph - position.x * 1.7) * 0.07 * fk;`,
   }
   if (theme.props === 'cactus') {
     const list = [];
-    scatter(320, 6, 300, 3, (x, z, r) =>
-      list.push({ x, z, r, s: R(0.7, 1.4), c: shade(0.25, 0.2, R(0.75, 0.95)) }),
+    scatter(320, 6, 300, 3, (x, z, r, k, d) =>
+      list.push({ x, z, r, d, s: R(0.7, 1.4), c: shade(0.25, 0.2, R(0.75, 0.95)) }),
     );
     const g = mergeGeos([
       new THREE.CylinderGeometry(0.45, 0.5, 6.5, 8).translate(0, 3.25, 0),
@@ -1530,7 +1530,45 @@ transformed.y += sin(uT * 4.3 + fph - position.x * 1.7) * 0.07 * fk;`,
       new THREE.CylinderGeometry(0.26, 0.26, 1.2, 8).rotateZ(Math.PI / 2).translate(-0.7, 3.6, 0),
       new THREE.CylinderGeometry(0.28, 0.28, 1.8, 8).translate(-1.25, 4.4, 0),
     ]);
-    placeInst(g, new THREE.MeshStandardMaterial({ color: 0x4f7a3a, roughness: 0.8 }), list);
+    // near ones are real saguaros: a pleated column (alternate corners pulled in, so it is ribbed top to
+    // bottom), a rounded ribbed crown, and arms that leave the trunk level and bend up at an elbow to
+    // their own rounded tips; far ones keep the cheap model above. ~460 triangles each
+    const ribbed = (geo, segs) => {
+      const P = geo.attributes.position;
+      for (let k = 0; k < P.count; k++)
+        if ((k % (segs + 1)) % 2) {
+          P.setX(k, P.getX(k) * 0.84);
+          P.setZ(k, P.getZ(k) * 0.84);
+        }
+      // faceted on purpose: each face of a pleat turns its own way to the sun, which is what shows the ribs
+      // (smooth normals would average back to a plain round column)
+      const f = geo.toNonIndexed();
+      f.computeVertexNormals();
+      return f;
+    };
+    const arm = (sd, y0, out, up, r) => {
+      const c = new THREE.CubicBezierCurve3(
+        new THREE.Vector3(0, y0, 0),
+        new THREE.Vector3(sd * out * 0.9, y0 - 0.15, 0),
+        new THREE.Vector3(sd * out, y0 + 0.1, 0),
+        new THREE.Vector3(sd * out, y0 + up, 0),
+      );
+      return [
+        new THREE.TubeGeometry(c, 8, r, 8, false),
+        new THREE.SphereGeometry(r, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(sd * out, y0 + up, 0),
+      ];
+    };
+    const saguaro = mergeGeos([
+      ribbed(new THREE.CylinderGeometry(0.44, 0.5, 6.5, 20, 1, true).translate(0, 3.25, 0), 20),
+      ribbed(new THREE.SphereGeometry(0.44, 20, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 6.5, 0), 20),
+      ...arm(1, 2.7, 1.35, 2.3, 0.29),
+      ...arm(-1, 3.5, 1.15, 1.7, 0.27),
+    ]);
+    for (const it of list) split(it, it.d);
+    // a real saguaro is a dull olive grey-green, not leaf green
+    const cm = new THREE.MeshStandardMaterial({ color: 0x5a6e45, roughness: 0.8 });
+    placeInst(saguaro, cm, near.splice(0));
+    placeInst(g, cm, far.splice(0), { far: true, shadow: false, cell: 800 });
     // dry scrub
     const scrub = [];
     scatter(380, 3, 260, 2, (x, z, r) =>

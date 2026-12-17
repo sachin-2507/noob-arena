@@ -1111,8 +1111,24 @@ function buildFort() {
       bar(x + dx, 0.3, z + dz, x - dx * 0.6, 4.2, z + dz * 0.6, 0.05, col3(0x9aa0a4));
     }
     box('trim', x - 2.2, 4.5, z - 2.2, x + 2.2, 4.9, z + 2.2, 0xbdb9ae);
+    /* the panels show, as a real radome's do: each face shaded flat (its normals were the sphere's, so it read
+       as one smooth ball). Under it the mounting ring; on top the lightning rod and the red obstruction lamp;
+       at its feet, the equipment shelter the radar is worked from (its door, its air conditioner, the cable
+       tray running up a leg) */
+    ico.computeVertexNormals(); // (non-indexed: a normal per face)
     bake(ico, 'trim', x, 8.3, z, 0, 1, 1, 1, col3(0xf1f1ec));
     ico.dispose();
+    bake(new THREE.CylinderGeometry(2.3, 2.3, 0.3, 20), 'trim', x, 5.05, z, 0, 1, 1, 1, col3(0x8f8f8a));
+    bar(x, 12.25, z, x, 13.6, z, 0.025, col3(0x8a8d90));
+    box('trim', x - 0.06, 13.6, z - 0.06, x + 0.06, 13.75, z + 0.06, 0xd0241c);
+    box('trim', x - 1.5, 0, z - 1.2, x + 1.5, 2.5, z + 1.2, 0xd8d4c8);
+    box('trim', x - 1.6, 2.5, z - 1.3, x + 1.6, 2.62, z + 1.3, 0x9a968c);
+    box('trim', x - 0.45, 0, z + 1.2, x + 0.45, 2.05, z + 1.24, 0x6d7378); // the door
+    box('trim', x + 0.25, 0.95, z + 1.24, x + 0.33, 1.0, z + 1.3, 0x2b2d30); // its handle
+    box('trim', x + 1.5, 1.2, z - 0.4, x + 1.95, 1.8, z + 0.4, 0xc9c8c2); // the air conditioner
+    for (let k = 0; k < 5; k++)
+      box('trim', x + 1.95, 1.27 + k * 0.1, z - 0.36, x + 1.96, 1.31 + k * 0.1, z + 0.36, 0x4a4c4f);
+    bar(x - 2.55, 0.1, z - 2.4, x - 1.6, 4.5, z - 1.5, 0.06, col3(0x6d7175));
     addCol({ cx: x, cz: z, r: 4, y0: 4.3, y1: 12.3 });
     addCol({ cx: x, cz: z, r: 2.8, y1: 4.9, noCam: true });
     bags(x, z + 10, 3.2, -1.2, 1.2, 5);

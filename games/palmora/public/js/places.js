@@ -1137,22 +1137,15 @@ function PLC_door(R, shop) {
   }
   k.box('carpet', 0, 0, z + 0.75, 1.6, 0.015, 0.9, 0x3d3a36, { tile: 1 });
 }
+// the soft pool of light a lamp throws on the floor (the additive 'glow'), over x0..x1, z0..z1
+function PLC_pool(k, x0, z0, x1, z1, c) {
+  k.quad('glow', [x0, 0.006, z0], [x1, 0.006, z0], [x1, 0.006, z1], [x0, 0.006, z1], { n: [0, 1, 0], c });
+}
 function PLC_downlight(R, x, z, pool) {
   const { k, H } = R;
   k.add(PLC_G.cyl, 'paint', x, H - 0.015, z, 0.3, 0.015, 0.3, { c: 0xf4f4f2 });
   k.add(PLC_G.cyl, 'emit', x, H - 0.022, z, 0.2, 0.01, 0.2, { c: 0xfff3dc });
-  if (pool !== false)
-    k.quad(
-      'glow',
-      [x - 1.2, 0.006, z - 1.2],
-      [x + 1.2, 0.006, z - 1.2],
-      [x + 1.2, 0.006, z + 1.2],
-      [x - 1.2, 0.006, z + 1.2],
-      {
-        n: [0, 1, 0],
-        c: 0x16120c,
-      },
-    );
+  if (pool !== false) PLC_pool(k, x - 1.2, z - 1.2, x + 1.2, z + 1.2, 0x16120c);
 }
 // downlights along a wall throw soft arches of light down it
 function PLC_wallWash(R, side, a0, a1, step, warm) {
@@ -1170,17 +1163,7 @@ function PLC_pendant(R, x, z, y, shadeC, bulbC) {
   k.add(PLC_G.cyl8, 'paint', x, y + 0.25, z, 0.015, H - y - 0.25, 0.015, { c: 0x222222 });
   k.add(PLC_G.cone, 'satin', x, y, z, 0.5, 0.28, 0.5, { c: shadeC === undefined ? 0x1f2326 : shadeC });
   k.add(PLC_G.sph, 'emit', x, y + 0.02, z, 0.13, 0.13, 0.13, { c: bulbC || 0xffe2b0 });
-  k.quad(
-    'glow',
-    [x - 1.4, 0.006, z - 1.4],
-    [x + 1.4, 0.006, z - 1.4],
-    [x + 1.4, 0.006, z + 1.4],
-    [x - 1.4, 0.006, z + 1.4],
-    {
-      n: [0, 1, 0],
-      c: 0x1c140a,
-    },
-  );
+  PLC_pool(k, x - 1.4, z - 1.4, x + 1.4, z + 1.4, 0x1c140a);
 }
 /* a ceiling fan, as nearly every home in a warm city has over its living room: a canopy at the ceiling, a
    downrod, the motor, five blades (a 52-inch fan, about 1.4 m across) on brackets, and a frosted light bowl
@@ -1205,15 +1188,7 @@ function PLC_fan(R, x, z, luxe) {
   g.position.set(x, R.H - 0.55, z);
   R.g.add(g);
   R.fan = g;
-  // the light it throws on the floor below
-  R.k.quad(
-    'glow',
-    [x - 1.4, 0.006, z - 1.4],
-    [x + 1.4, 0.006, z - 1.4],
-    [x + 1.4, 0.006, z + 1.4],
-    [x - 1.4, 0.006, z + 1.4],
-    { n: [0, 1, 0], c: 0x1c140a },
-  );
+  PLC_pool(R.k, x - 1.4, z - 1.4, x + 1.4, z + 1.4, 0x1c140a); // the light it throws on the floor below
 }
 /* the indoor unit of a split air conditioner high on a wall: a white casing with a lighter front panel, the
    dark slot of the louvre along the bottom with its blade, and a small green power light */
@@ -2085,10 +2060,7 @@ const PLC_BUILD = {
         },
       );
     }
-    k.quad('glow', [-2.2, 0.006, -3.8], [2.2, 0.006, -3.8], [2.2, 0.006, 0.6], [-2.2, 0.006, 0.6], {
-      n: [0, 1, 0],
-      c: 0x20180c,
-    });
+    PLC_pool(k, -2.2, -3.8, 2.2, 0.6, 0x20180c);
     PLC_armchair(R, -5.0, -3.1, Math.PI / 2 - 0.3, 0x5a1f2e);
     PLC_table(R, 'gold', -5.1, -1.95, 0.45, 0.45, 0.5, 0xc9a24a);
     PLC_plant(R, 5.3, -1.9, 0.8);
@@ -2456,14 +2428,7 @@ const PLC_BUILD = {
     fire.scale.set(0.7, 0.4, 1);
     R.g.add(fire);
     R.fire = fire.material;
-    k.quad(
-      'glow',
-      [-1.4, 0.006, oz - 2.2],
-      [1.4, 0.006, oz - 2.2],
-      [1.4, 0.006, oz - 0.6],
-      [-1.4, 0.006, oz - 0.6],
-      { n: [0, 1, 0], c: 0x2a1406 },
-    );
+    PLC_pool(k, -1.4, oz - 2.2, 1.4, oz - 0.6, 0x2a1406);
     for (let r = 0; r < 3; r++)
       for (let i = 0; i < 4 - r; i++)
         k.add(
@@ -2959,14 +2924,7 @@ function PLC_home(p) {
   k.add(PLC_G.cyl8, 'metal', lx, 0, lz, 0.03, 1.45, 0.03, { c: 0x2a2a2a });
   k.add(PLC_G.cone, 'satin', lx, 1.42, lz, 0.45, 0.3, 0.45, { c: 0xf3e9d6 });
   k.add(PLC_G.sph, 'emit', lx, 1.5, lz, 0.12, 0.12, 0.12, { c: 0xffd9a0 });
-  k.quad(
-    'glow',
-    [lx - 1.3, 0.006, lz - 1.3],
-    [lx + 1.3, 0.006, lz - 1.3],
-    [lx + 1.3, 0.006, lz + 1.3],
-    [lx - 1.3, 0.006, lz + 1.3],
-    { n: [0, 1, 0], c: 0x241a0c },
-  );
+  PLC_pool(k, lx - 1.3, lz - 1.3, lx + 1.3, lz + 1.3, 0x241a0c);
   PLC_solid(R, lx, lz, 0.32, 0.32, 1.7);
   // bedroom corner
   const bx = -hw + 2.6,

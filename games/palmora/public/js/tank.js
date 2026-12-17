@@ -855,6 +855,26 @@ function TANK_hud(v) {
     TANK_pipper(v, 1000);
     return;
   }
+  if (v.def.fireTruck) {
+    const M = v.mon,
+      w = Math.ceil(M.water * 100),
+      key = 'ft' + w;
+    if (key !== TANK_hudKey) {
+      TANK_hudKey = key;
+      el.hidden = false;
+      el.classList.toggle('empty', w <= 0);
+      el.innerHTML = `<span class="nm">Water cannon</span><span class="am"><b>${w}%</b></span>`;
+    }
+    // the crosshair where the jet falls
+    const xh = $('UI_xh');
+    if (!xh) return;
+    TANK_V.set(M.ix, M.iy, M.iz).project(camera);
+    xh.hidden = !M.hit || TANK_V.z >= 1;
+    if (xh.hidden) return;
+    xh.classList.remove('lock', 'hit');
+    xh.style.transform = `translate(${((TANK_V.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px,${((-TANK_V.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px)`;
+    return;
+  }
   const heli = v.kind === 'heli',
     R = heli ? HELI_rk(v) : null;
   const left = heli ? R.reload : v.tk.reload,
@@ -892,11 +912,18 @@ function TANK_update(dt) {
   TANK_shells(dt);
   const pv = PL.veh,
     v =
-      pv && STATE === 'play' && (pv.def.tank || pv.def.jet || (pv.def.army && pv.kind === 'heli'))
+      pv &&
+      STATE === 'play' &&
+      (pv.def.tank || pv.def.jet || pv.def.fireTruck || (pv.def.army && pv.kind === 'heli'))
         ? pv
         : null;
   if (v && v.kind === 'heli') HELI_tick(v, dt);
   else if (v && v.def.jet) JET_weapons(v, dt);
+  else if (v && v.def.fireTruck) FT_cannon(v, dt);
+  if (!v || !v.def.fireTruck) {
+    FT_spray = 0;
+    if (FT_ROPE) FT_ROPE.visible = false;
+  }
   FTR_update(dt);
   MW_update(dt);
   FLR_update(dt);
@@ -1355,6 +1382,22 @@ function FT_build() {
     VH_quad(GR, 1, 0.7, 0.6, sx * 1.0, 1.72, -4.37, 'b');
   }
   VH_quad(GF, 0.22, 4.8, 12, 0, 0.06, 4.5 + 6, 'u');
+  /* the deck gun (a monitor) on the pump house just behind the cab: a red pedestal and chrome swivel that turn
+     (MY, about its foot), then the elbow, a tapered chrome barrel and a brass smooth-bore tip with the tiller
+     handle behind, which pitch up and down (MP, about the trunnion) */
+  const MY = VH_geo(),
+    MP = VH_geo();
+  VH_box(B, ALU2, 0.5, 0.06, 0.5, -0.55, 2.89, 1.15);
+  VH_cyl(MY, RED, 0.11, 0.15, 0.24, 0, 0.12, 0, 0, 0, 0, 12);
+  VH_cyl(MY, CHROME, 0.16, 0.16, 0.05, 0, 0.26, 0, 0, 0, 0, 14);
+  VH_cyl(MY, RED, 0.075, 0.075, 0.18, 0, 0.37, 0, 0, 0, 0, 10);
+  VH_cyl(MY, CHROME, 0.055, 0.055, 0.3, 0, 0.48, 0, 0, 0, PI / 2, 8);
+  VH_cyl(MP, RED, 0.085, 0.085, 0.24, 0, 0, 0.04, PI / 2, 0, 0, 10);
+  VH_cyl(MP, CHROME, 0.05, 0.072, 0.56, 0, 0, 0.44, PI / 2, 0, 0, 10);
+  VH_cyl(MP, 0xc79b3c, 0.04, 0.052, 0.12, 0, 0, 0.78, PI / 2, 0, 0, 10);
+  VH_cyl(MP, CHROME, 0.075, 0.075, 0.03, 0, 0, 0.17, PI / 2, 0, 0, 12);
+  VH_tube(MP, BLK, 0.018, [0, 0.03, -0.08], [0, 0.16, -0.42]);
+  VH_tube(MP, BLK, 0.02, [-0.09, 0.16, -0.42], [0.09, 0.16, -0.42]);
   const body = VH_build(B);
   // far away: the wheels baked into the body, so a parked engine is one draw
   const far = VH_geo();
@@ -1380,6 +1423,8 @@ function FT_build() {
     tail: VH_build(TB),
     glowF: VH_build(GF),
     glowR: VH_build(GR),
+    monY: VH_build(MY),
+    monP: VH_build(MP),
   });
 }
 function buildFireTruck(v) {
@@ -1426,6 +1471,258 @@ function buildFireTruck(v) {
   v.seat = { x: 0.55, y: 1.42, z: 3.55 };
   v.radius = 1.27;
   v.half = 3.1;
+  // the deck gun: it swings round and up to wherever the driver aims (FT_cannon)
+  const my = VH_mesh(v.vis, G.monY, FT_MAT, true);
+  my.position.set(-0.55, 2.92, 1.15);
+  const mp = VH_mesh(my, G.monP, FT_MAT, true);
+  mp.position.set(0, 0.48, 0);
+  mp.rotation.x = -0.1;
+  v.mon = { y: my, p: mp, yaw: 0, pitch: -0.1, water: 1, ix: 0, iy: 0, iz: 0, hit: false };
+}
+
+/* ---- the fire engine's water cannon: hold fire and the deck gun swings onto where you aim, its jet arcing
+   up to 40 m. The jet puts out fires and burning cars it falls on, knocks people off their feet (an officer
+   hosed down is a crime) and shoves bikes and light cars. The tank holds about 25 s of water and refills
+   slowly while the gun is shut ---- */
+const FT_JET = 25, // m/s at the tip
+  FT_REACH = 40,
+  FT_TIP = 0.84; // the tip's distance along the barrel from the trunnion
+let FT_spray = 0,
+  FT_hint = false;
+const FT_P = new THREE.Vector3(),
+  FT_D = new THREE.Vector3(),
+  FT_LOW = [];
+/* the jet itself: a tube of water following the arc from the tip, thin and solid there, swelling, wavering and
+   fading as it breaks up towards where it lands. One mesh, rebuilt in place each frame while the gun sprays */
+const FT_RING = 20,
+  FT_SIDE = 8;
+let FT_ROPE = null;
+function FT_rope(ox, oy, oz, vx, vy, vz, fl) {
+  if (!FT_ROPE) {
+    const g = new THREE.BufferGeometry(),
+      n = FT_RING * FT_SIDE,
+      idx = [];
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    const col = new Float32Array(n * 4);
+    for (let r = 0; r < FT_RING; r++)
+      for (let k = 0; k < FT_SIDE; k++) {
+        const i = (r * FT_SIDE + k) * 4,
+          f = r / (FT_RING - 1);
+        col[i] = col[i + 1] = col[i + 2] = 1;
+        col[i + 3] = f < 0.55 ? 0.78 : 0.78 * (1 - (f - 0.55) / 0.45) ** 1.5;
+      }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    for (let r = 0; r < FT_RING - 1; r++)
+      for (let k = 0; k < FT_SIDE; k++) {
+        const a = r * FT_SIDE + k,
+          b = r * FT_SIDE + ((k + 1) % FT_SIDE),
+          c = a + FT_SIDE,
+          d = b + FT_SIDE;
+        idx.push(a, c, b, b, c, d);
+      }
+    g.setIndex(idx);
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+    FT_ROPE = new THREE.Mesh(
+      g,
+      new THREE.MeshStandardMaterial({
+        color: 0xe6f0fa,
+        vertexColors: true,
+        transparent: true,
+        roughness: 0.12,
+        metalness: 0,
+        depthWrite: false,
+      }),
+    );
+    FT_ROPE.frustumCulled = false;
+    FT_ROPE.renderOrder = 2;
+    scene.add(FT_ROPE);
+  }
+  const P = FT_ROPE.geometry.attributes.position.array,
+    N = FT_ROPE.geometry.attributes.normal.array;
+  // a side vector across the stream (level), and the up one square to it and the stream's heading
+  const hl = Math.hypot(vx, vz) || 1,
+    sx = vz / hl,
+    sz = -vx / hl;
+  for (let r = 0; r < FT_RING; r++) {
+    const f = r / (FT_RING - 1),
+      u = fl * f,
+      tx = vx,
+      ty = vy - 9.8 * u,
+      tz = vz,
+      tl = Math.hypot(tx, ty, tz);
+    // up = side x tangent
+    const ux = (sz * ty) / tl,
+      uy = (sx * tz - sz * tx) / tl,
+      uz = (-sx * ty) / tl;
+    const wob = f * f * 0.18,
+      cx = ox + vx * u + Math.sin(T * 23 + r * 1.7) * wob * sx,
+      cy = oy + vy * u - 4.9 * u * u + Math.sin(T * 19 + r * 2.3) * wob,
+      cz = oz + vz * u + Math.sin(T * 23 + r * 1.7) * wob * sz,
+      rad = 0.045 + 0.32 * f * f;
+    for (let k = 0; k < FT_SIDE; k++) {
+      const a = (k / FT_SIDE) * Math.PI * 2,
+        c = Math.cos(a),
+        s = Math.sin(a),
+        nx = sx * c + ux * s,
+        ny = uy * s,
+        nz = sz * c + uz * s,
+        i = (r * FT_SIDE + k) * 3;
+      P[i] = cx + nx * rad;
+      P[i + 1] = cy + ny * rad;
+      P[i + 2] = cz + nz * rad;
+      N[i] = nx;
+      N[i + 1] = ny;
+      N[i + 2] = nz;
+    }
+  }
+  FT_ROPE.geometry.attributes.position.needsUpdate = true;
+  FT_ROPE.geometry.attributes.normal.needsUpdate = true;
+}
+function FT_cannon(v, dt) {
+  const M = v.mon;
+  if (!M) return;
+  if (!FT_hint) {
+    FT_hint = true;
+    toast(
+      MOBILE
+        ? 'Fire engine: hold FIRE to spray the water cannon where you aim.'
+        : 'Fire engine: hold left click to spray the water cannon where you aim.',
+      5200,
+    );
+  }
+  // the aim: where the middle of the screen falls, brought in to the gun's reach
+  const A = TANK_aim(v);
+  M.p.updateWorldMatrix(true, false);
+  FT_P.setFromMatrixPosition(M.p.matrixWorld);
+  let dx = A.x - FT_P.x,
+    dz = A.z - FT_P.z,
+    dy = A.y - FT_P.y,
+    D = Math.hypot(dx, dz) || 0.01;
+  if (D > FT_REACH) {
+    dx *= FT_REACH / D;
+    dz *= FT_REACH / D;
+    D = FT_REACH;
+    dy = groundAt(FT_P.x + dx, FT_P.z + dz) - FT_P.y;
+  }
+  // the barrel's elevation for the jet to fall there: the lower of the two arcs (or 40 degrees out of reach)
+  const v2 = FT_JET * FT_JET,
+    disc = v2 * v2 - 9.8 * (9.8 * D * D + 2 * dy * v2);
+  const el = clamp(disc >= 0 ? Math.atan((v2 - Math.sqrt(disc)) / (9.8 * D)) : 0.7, -0.35, 0.95);
+  const yaw = wrapA(Math.atan2(dx, dz) - v.h);
+  const turn = dt * 2.2;
+  M.yaw += clamp(wrapA(yaw - M.yaw), -turn, turn);
+  M.pitch += clamp(-el - M.pitch, -turn, turn);
+  M.y.rotation.y = M.yaw;
+  M.p.rotation.x = M.pitch;
+  // the jet as the barrel points now: stepped along its arc until it meets the ground or a wall
+  M.p.updateWorldMatrix(true, false);
+  const E = M.p.matrixWorld.elements;
+  FT_D.set(E[8], E[9], E[10]).normalize();
+  let px = FT_P.x + FT_D.x * FT_TIP,
+    py = FT_P.y + FT_D.y * FT_TIP,
+    pz = FT_P.z + FT_D.z * FT_TIP;
+  const ox = px,
+    oy = py,
+    oz = pz,
+    vx = FT_D.x * FT_JET,
+    vz = FT_D.z * FT_JET;
+  let vy = FT_D.y * FT_JET,
+    T = 0;
+  FT_LOW.length = 0;
+  M.hit = false;
+  for (let i = 0; i < 18; i++) {
+    const h = 0.12,
+      nx = px + vx * h,
+      ny = py + vy * h - 4.9 * h * h,
+      nz = pz + vz * h,
+      gy = groundAt(nx, nz),
+      b = segBlock(px, py, pz, nx, Math.max(ny, gy), nz);
+    if (b < 1 || ny <= gy) {
+      const f = b < 1 ? b : clamp((py - groundAt(px, pz)) / Math.max(1e-3, py - ny), 0, 1);
+      px += (nx - px) * f;
+      py += (ny - py) * f;
+      pz += (nz - pz) * f;
+      T += h * f;
+      M.hit = true;
+      break;
+    }
+    px = nx;
+    py = ny;
+    pz = nz;
+    vy -= 9.8 * h;
+    T += h;
+    if (ny - gy < 2.2) FT_LOW.push(nx, nz);
+  }
+  M.ix = px;
+  M.iy = py;
+  M.iz = pz;
+  const padFire = PAD.s && PAD.s.b[5] > 0.5;
+  const fire =
+    (WPN.trig || touchHeld.fire || padFire) && !IN.blocked && !v.dead && STATE === 'play' && M.water > 0;
+  FT_spray = fire ? 1 : 0;
+  if (FT_ROPE) FT_ROPE.visible = !!fire;
+  if (!fire) {
+    M.water = Math.min(1, M.water + dt / 45);
+    return;
+  }
+  M.water = Math.max(0, M.water - dt / 25);
+  if (M.water <= 0) sfx('error');
+  FT_rope(ox, oy, oz, vx, FT_D.y * FT_JET, vz, T);
+  // drops shed along the arc and off its end, as a real stream frays
+  for (let q = MOBILE ? 3 : 1; q < 4; q++) {
+    const u = q === 3 ? 0 : rand(0, T);
+    FX_spawn(
+      FX_KIND.jet,
+      ox + vx * u + rand(-0.04, 0.04),
+      oy + FT_D.y * FT_JET * u - 4.9 * u * u,
+      oz + vz * u + rand(-0.04, 0.04),
+      vx,
+      FT_D.y * FT_JET - 9.8 * u,
+      vz,
+    );
+  }
+  if (!M.hit) return;
+  // where it lands: a splash and a haze of spray
+  if (Math.random() < dt * 20) emit('spray', px, py + 0.1, pz, -vx * 0.08, rand(2, 4), -vz * 0.08, 2);
+  if (Math.random() < dt * 4) emit('mist', px, py + 0.4, pz, 0, rand(0.5, 1.5), 0, 1);
+  const ux = vx / FT_JET,
+    uz = vz / FT_JET;
+  // fires: put out where it falls
+  for (const f of FIRES)
+    if (f.m.visible && f.t < f.life && d2(f.x, f.z, px, pz) < 3.2 * 3.2) {
+      FIRE_douse(f, dt * 9);
+      if (Math.random() < dt * 8)
+        emit('mist', f.x + rand(-1, 1), f.y + 0.6, f.z + rand(-1, 1), 0, rand(1, 2.5), 0, 1);
+    }
+  // people: knocked off their feet where it falls or where the low end of the arc sweeps through them
+  for (const p of PEDS) {
+    if (p.dead || p.medic || p.state === 'knocked' || (p.wetT || 0) > T) continue;
+    let near = d2(p.x, p.z, px, pz) < 1.6 * 1.6;
+    for (let k = 0; !near && k < FT_LOW.length; k += 2) near = d2(p.x, p.z, FT_LOW[k], FT_LOW[k + 1]) < 0.8;
+    if (!near) continue;
+    p.wetT = T + 1.2;
+    if (p.burnT > 0) p.burnT = 0;
+    const hp = p.hp === undefined ? 100 : p.hp;
+    knockPed(p, ux * 7, uz * 7, 3);
+    p.hp = hp - 3;
+    p.vy = 1.4;
+    if (p.cop) WPN_crime(1, 'Hosed down an officer');
+  }
+  // vehicles: a burning one is saved after a couple of seconds under it; bikes and cars are shoved along
+  for (const o of VEHICLES) {
+    if (o === v || o.dead || !o.vel || d2(o.pos.x, o.pos.z, px, pz) > 3 * 3) continue;
+    if (o.burn > 0 && (o.wet = (o.wet || 0) + dt) > 1.5) {
+      o.burn = 0;
+      o.wet = 0;
+      emit('mist', o.pos.x, o.pos.y + 1.2, o.pos.z, 0, 2, 0, 3);
+    }
+    if (o.kind === 'bike' || (o.kind === 'car' && !o.def.tank && !o.def.truck && !o.def.fireTruck)) {
+      const k = o.kind === 'bike' ? 4 : 1.6;
+      o.vel.x += ux * k * dt;
+      o.vel.z += uz * k * dt;
+    }
+  }
 }
 
 /* ---------------- the fighter jet: Fort Palmora's, at the west end of the cross road ----------------

@@ -1171,7 +1171,9 @@ function updateCamera(dt) {
   const dead = STATE === 'dead';
   // (the view holds where you look while a drive-by gun is out of the window)
   const looking =
-    performance.now() - IN.lastLook < 1500 || (v && typeof DBY !== 'undefined' && DBY.ok && DBY.raise > 0.3);
+    performance.now() - IN.lastLook < 1500 ||
+    (v && typeof DBY !== 'undefined' && DBY.ok && DBY.raise > 0.3) ||
+    (v && v.def.fireTruck && typeof FT_spray !== 'undefined' && FT_spray > 0);
   if (dead) {
     // knocked out: drift up and round slowly
     CAM.yaw += dt * 0.12;

@@ -2925,6 +2925,7 @@ function DBY_update(dt) {
     !!v &&
     (v.kind === 'car' || v.kind === 'bike') &&
     !v.def.tank &&
+    !v.def.fireTruck &&
     !v.dead &&
     PL.seatT >= 1 &&
     !PL.indoor;

@@ -2883,6 +2883,7 @@ function VH_frame() {
     dt = VH_last ? Math.min(0.05, (now - VH_last) / 1000) : 0.016;
   VH_last = now;
   VH_wetBudget = 3;
+  EM_frame();
   const night = NIGHTF;
   const dark = night > 0.3 || WEATHER.wet > 0.6;
   const blink = now % 1300 < 90;
@@ -3708,18 +3709,93 @@ function updateVehicle(v, dt, t) {
     const on = Math.floor(t * 6) % 2;
     v.lightbar[0].material = on ? VMAT.red : VMAT.off;
     v.lightbar[1].material = on ? VMAT.off : VMAT.blue;
-  }
+    EM_glow(v, on ? 'r' : 'b', v.lightbar[on ? 0 : 1].position);
+  } else if (v.lightbar && v.em) EM_glow(v, null);
   if (v.medLights) {
     const on = v.siren && !v.dead ? Math.floor(t * 5) % 2 : -1,
       fast = Math.floor(t * 11) % 2;
-    for (const L of v.medLights)
-      L.m.material =
-        on >= 0 && (L.ph === 2 ? fast === 1 : L.ph === on)
-          ? L.lit
-          : L.lit === VMAT.red
-            ? VMAT.lensR
-            : VMAT.lensW;
+    let lit = null,
+      n = 0;
+    EM_P.set(0, 0, 0);
+    for (const L of v.medLights) {
+      const is = on >= 0 && (L.ph === 2 ? fast === 1 : L.ph === on);
+      L.m.material = is ? L.lit : L.lit === VMAT.red ? VMAT.lensR : VMAT.lensW;
+      if (!is) continue;
+      if (lit !== 'r') lit = L.lit === VMAT.red ? 'r' : 'w';
+      EM_P.add(L.m.position);
+      n++;
+    }
+    if (lit || v.em) EM_glow(v, lit, n ? EM_P.divideScalar(n) : null);
   }
+}
+/* emergency lights after dark: the flashing lamps throw their colour round the vehicle, a wash of red, blue or
+   white over the road that swaps sides with the lit lamps, and a glare round them. Two quads a vehicle, only
+   while the siren is on near you at dusk or darker (EM_frame sets how strong, from the light and the wet) */
+const EM_GEO = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+  EM_P = new THREE.Vector3(),
+  EM_MAT = {};
+for (const [k, c] of [
+  ['r', 0xff2a18],
+  ['b', 0x2f62ff],
+  ['w', 0xfff2e2],
+]) {
+  EM_MAT[k] = new THREE.MeshBasicMaterial({
+    map: TX.pool,
+    color: c,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  // brighter than full: thrown light reads on a dark street only well over the base colour
+  EM_MAT[k].color.multiplyScalar(k === 'w' ? 1.4 : 2.6);
+  EM_MAT['h' + k] = new THREE.SpriteMaterial({
+    map: TX.glow,
+    color: c,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+}
+let EM_K = 0;
+function EM_frame() {
+  EM_K = clamp((NIGHTF - 0.12) / 0.45, 0, 1);
+  const wet = 1 + (WEATHER.wet || 0) * 0.6;
+  for (const k of ['r', 'b', 'w']) {
+    EM_MAT[k].opacity = (k === 'w' ? 0.45 : 0.75) * EM_K * wet;
+    EM_MAT['h' + k].opacity = EM_K;
+  }
+}
+function EM_glow(v, k, P) {
+  let G = v.em;
+  const show =
+    !!k &&
+    !!P &&
+    EM_K > 0 &&
+    !v.dead &&
+    d2(v.pos.x, v.pos.z, camera.position.x, camera.position.z) < 220 * 220;
+  if (!show) {
+    if (G) G.w.visible = G.h.visible = false;
+    return;
+  }
+  if (!G) {
+    G = v.em = { w: new THREE.Mesh(EM_GEO, EM_MAT.r), h: new THREE.Sprite(EM_MAT.hr) };
+    const s = v.def.fireTruck ? 17 : v.def.medic ? 14 : v.kind === 'boat' ? 10 : 12;
+    G.w.scale.set(s, 1, s * 1.2);
+    G.w.position.y = 0.09;
+    G.w.renderOrder = 1;
+    G.h.scale.setScalar(v.def.fireTruck ? 4.2 : 3.4);
+    v.root.add(G.w);
+    v.vis.add(G.h);
+  }
+  G.w.visible = G.h.visible = true;
+  G.w.material = EM_MAT[k];
+  G.h.material = EM_MAT['h' + k];
+  // the glare on the lit lamps, and the wash leaning out to their side
+  G.h.position.set(P.x, P.y + 0.12, P.z);
+  G.w.position.x = P.x * 3;
+  G.w.position.z = P.z * 0.5;
 }
 /* a puff of exhaust from the tailpipe (rear, a little off centre, like the chrome pipe the builder adds) */
 function VH_puff(v, n) {

@@ -1583,7 +1583,12 @@ function SOLD_think(p, dt) {
   if (p.state === 'alert') {
     if ((p.losT = (p.losT || 0) - dt) <= 0) {
       p.losT = rand(0.25, 0.4);
-      p.los = pd < 95 && segBlock(p.x, p.y + 1.5, p.z, me.x, me.y + (PL.veh ? 0.9 : 1.2), me.z) >= 1;
+      // (a smoke grenade's cloud hides you as well as a wall: they make for where they last saw you)
+      const my = me.y + (PL.veh ? 0.9 : 1.2);
+      p.los =
+        pd < 95 &&
+        segBlock(p.x, p.y + 1.5, p.z, me.x, my, me.z) >= 1 &&
+        !SMK_blocks(p.x, p.y + 1.5, p.z, me.x, my, me.z);
     }
     const far = !squad && Math.hypot(p.x - po.x, p.z - po.z) > 120,
       fx = p.fx || 0, // a squad spreads round you, each to their own side, instead of filing in one behind another
@@ -1716,7 +1721,7 @@ function SOLD_pose(p, dt) {
 
 /* ---------------- each frame ---------------- */
 function FORT_update(dt) {
-  if (STATE !== 'play') return;
+  if (STATE !== 'play') return TWR.snd && TWR_siren(0, null);
   FT.t += dt;
   const me = playerXYZ(),
     cx = (FORT.x0 + FORT.x1) / 2,
@@ -1751,6 +1756,7 @@ function FORT_update(dt) {
   }
   if (dBase < AA_R + 200) AA_update(dt, me);
   AA_shells(dt);
+  TWR_update(dt, me, dBase);
   // shots fired near a soldier
   if (FT.alert <= 0 && WPN.sinceShot < 0.2 && dBase < 60)
     for (const p of FT.soldiers)
@@ -1975,6 +1981,153 @@ const AA = { list: [], sh: [] },
   AA_V = new V3(),
   AA_P = new V3(),
   AA_R = 750; // its reach, m
+/* ---- the watchtowers' searchlights, and the base's alarm. At night each tower's lamp (a xenon searchlight: a
+   narrow white beam, some 5 degrees across) sweeps its own stretch of the grounds, slowly, to and fro; once the
+   base is up (FT.alert) the ones that can see you swing onto you and hold you there (a smoke cloud or a wall
+   between, and they lose you). And the alarm: a motor siren on the towers that winds up from a growl to a wail
+   rising and falling every six and a half seconds while the soldiers are after you, and runs down slowly when
+   it is over. (The beams on Medium and High only: three draws, at night, near the base) ---- */
+const TWR = { L: null, beam: null, pool: null, aim: null, see: null, seeT: null, t: 0, on: 0, snd: null };
+const TWR_O = new THREE.Object3D();
+// the lamps: where buildFort bakes their heads, on each cabin's inner corner at rail height
+function TWR_lamps() {
+  return [
+    [FT.X0 + 5, FT.fz - 5],
+    [FT.X1 - 5, FT.fz - 5],
+    [FT.X0 + 5, FT.Z0 + 5],
+    [FT.X1 - 5, FT.Z0 + 5],
+  ].map(([x, z]) => ({ x: x + (x < -600 ? 1.6 : -1.6), y: 8.45, z: z + (z < -900 ? 1.6 : -1.6) }));
+}
+function TWR_update(dt, me, dBase) {
+  TWR.t += dt;
+  if (!TWR.L) {
+    TWR.L = TWR_lamps();
+    TWR.aim = TWR.L.map((l) => new V3(l.x, 0, l.z));
+    TWR.see = [false, false, false, false];
+    TWR.seeT = [0, 0.08, 0.16, 0.24];
+  }
+  const alert = FT.alert > 0 && WANTED.level > 0;
+  TWR_siren(dt, me, alert);
+  const show = NIGHTF > 0.25 && !PL.indoor && dBase < 420 && Q().env;
+  if (!show) {
+    if (TWR.beam) TWR.beam.visible = TWR.pool.visible = false;
+    return;
+  }
+  if (!TWR.beam) {
+    const add = (o) =>
+      new THREE.MeshBasicMaterial(
+        Object.assign(
+          { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false },
+          o,
+        ),
+      );
+    TWR.beam = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.16, 2.3, 1, 16, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2),
+      add({ color: 0xf4f6ff, side: THREE.DoubleSide }),
+      4,
+    );
+    TWR.pool = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(6.5, 6.5).rotateX(-Math.PI / 2),
+      add({ color: 0xf2f4ff, map: NADE_DOT }),
+      4,
+    );
+    TWR.beam.frustumCulled = TWR.pool.frustumCulled = false;
+    TWR.beam.renderOrder = TWR.pool.renderOrder = 4;
+    scene.add(TWR.beam, TWR.pool);
+  }
+  const cx = (FORT.x0 + FORT.x1) / 2,
+    cz = (FORT.z0 + FORT.z1) / 2;
+  for (let i = 0; i < 4; i++) {
+    const l = TWR.L[i],
+      a = TWR.aim[i];
+    // can this tower see you? (a few times a second)
+    if ((TWR.seeT[i] -= dt) <= 0) {
+      TWR.seeT[i] = 0.3;
+      // (looked along from just outside the cabin's walls, which the lamp stands inside)
+      const pd = Math.hypot(me.x - l.x, me.z - l.z) || 1,
+        ox = l.x + ((me.x - l.x) / pd) * 2.8,
+        oz = l.z + ((me.z - l.z) / pd) * 2.8;
+      TWR.see[i] =
+        alert &&
+        pd < 160 &&
+        segBlock(ox, l.y, oz, me.x, me.y + 1, me.z) >= 1 &&
+        !SMK_blocks(ox, l.y, oz, me.x, me.y + 1, me.z);
+    }
+    let tx, tz, k;
+    if (TWR.see[i]) {
+      tx = me.x;
+      tz = me.z;
+      k = 2.6;
+    } else {
+      // the sweep: to and fro across its own quarter of the base, reaching nearer and further
+      const a0 = Math.atan2(cx - l.x, cz - l.z),
+        ang = a0 + 0.8 * Math.sin(TWR.t * 0.21 + i * 1.7),
+        r = 44 + 20 * Math.sin(TWR.t * 0.13 + i * 2.3);
+      tx = l.x + Math.sin(ang) * r;
+      tz = l.z + Math.cos(ang) * r;
+      k = 1.1;
+    }
+    a.x += (tx - a.x) * Math.min(1, dt * k);
+    a.z += (tz - a.z) * Math.min(1, dt * k);
+    a.y = groundAt(a.x, a.z, TWR.see[i] ? me.y + 1 : 40);
+    const len = Math.hypot(a.x - l.x, a.y - l.y, a.z - l.z);
+    TWR_O.position.set(l.x, l.y, l.z);
+    TWR_O.scale.set(1, 1, len);
+    TWR_O.lookAt(a);
+    TWR_O.updateMatrix();
+    TWR.beam.setMatrixAt(i, TWR_O.matrix);
+    // the pool of light where it lands, drawn out along the beam as a slanting beam's footprint is
+    const slant = clamp(Math.hypot(a.x - l.x, a.z - l.z) / Math.max(1, l.y - a.y), 0, 3);
+    TWR_O.position.set(a.x, a.y + 0.07, a.z);
+    TWR_O.rotation.set(0, Math.atan2(a.x - l.x, a.z - l.z), 0);
+    TWR_O.scale.set(1, 1, 1 + slant * 0.45);
+    TWR_O.updateMatrix();
+    TWR.pool.setMatrixAt(i, TWR_O.matrix);
+  }
+  TWR.beam.instanceMatrix.needsUpdate = TWR.pool.instanceMatrix.needsUpdate = true;
+  TWR.beam.material.opacity = 0.075 * NIGHTF;
+  TWR.pool.material.opacity = 0.42 * NIGHTF;
+  TWR.beam.visible = TWR.pool.visible = true;
+}
+// the motor siren: two rotors' notes a minor third apart through a horn, winding up (and down) as a real one does
+function TWR_siren(dt, me, alert) {
+  if (!me) {
+    if (TWR.snd) TWR.snd.out.gain.setTargetAtTime(0, AC.currentTime, 0.05);
+    return;
+  }
+  TWR.on += ((alert ? 1 : 0) - TWR.on) * Math.min(1, dt * (alert ? 0.45 : 0.22));
+  if (!AC || (!TWR.snd && TWR.on < 0.02)) return;
+  if (!TWR.snd) {
+    const out = AC.createGain();
+    out.gain.value = 0;
+    out.connect(UI_BUS.ambLP);
+    const lp = AC.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1900;
+    lp.connect(out);
+    const o1 = AC.createOscillator(),
+      o2 = AC.createOscillator(),
+      g2 = AC.createGain();
+    o1.type = 'sawtooth';
+    o2.type = 'square';
+    g2.gain.value = 0.45;
+    o1.connect(lp);
+    o2.connect(g2).connect(lp);
+    o1.start();
+    o2.start();
+    TWR.snd = { out, o1, o2 };
+  }
+  let d = 1e9;
+  for (const l of TWR.L) d = Math.min(d, Math.hypot(me.x - l.x, me.z - l.z));
+  const f = clamp(1 - d / 950, 0, 1),
+    on = TWR.on,
+    wail = 0.5 - 0.5 * Math.cos((TWR.t * Math.PI * 2) / 6.5),
+    hz = 120 + 330 * on + 250 * wail * on,
+    t = AC.currentTime;
+  TWR.snd.out.gain.setTargetAtTime(on < 0.02 ? 0 : 0.055 * f * f * Math.min(1, on * 1.5), t, 0.2);
+  TWR.snd.o1.frequency.setTargetAtTime(hz, t, 0.12);
+  TWR.snd.o2.frequency.setTargetAtTime(hz * 1.19, t, 0.12);
+}
 function AA_make(x, z) {
   const OL = 0x5d6345,
     OD = 0x4a4f37,
@@ -2397,7 +2550,11 @@ function GANG_think(p, dt) {
     COP_gun(p, true);
     if ((p.losT = (p.losT || 0) - dt) <= 0) {
       p.losT = rand(0.25, 0.4);
-      p.los = pd < 75 && segBlock(p.x, p.y + 1.45, p.z, me.x, me.y + (PL.veh ? 0.9 : 1.2), me.z) >= 1;
+      const my = me.y + (PL.veh ? 0.9 : 1.2);
+      p.los =
+        pd < 75 &&
+        segBlock(p.x, p.y + 1.45, p.z, me.x, my, me.z) >= 1 &&
+        !SMK_blocks(p.x, p.y + 1.45, p.z, me.x, my, me.z);
     }
     const home = Math.hypot(p.x - s.x, p.z - s.z);
     if (p.los) {
@@ -2979,7 +3136,8 @@ function GC_update(dt) {
       d < 95 &&
       PL.state !== 'dead' &&
       !PL.indoor &&
-      segBlock(v.pos.x, v.pos.y + 1.3, v.pos.z, me.x, me.y + 1.2, me.z) >= 1;
+      segBlock(v.pos.x, v.pos.y + 1.3, v.pos.z, me.x, me.y + 1.2, me.z) >= 1 &&
+      !SMK_blocks(v.pos.x, v.pos.y + 1.3, v.pos.z, me.x, me.y + 1.2, me.z);
   }
   if (A.seen) {
     A.lkx = me.x;

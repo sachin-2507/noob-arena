@@ -1397,6 +1397,7 @@ function WIT_report(x, z, why, victim) {
     const d = d2(q.x, q.z, x, z);
     if (d > bd || d < 9) continue;
     if (segBlock(q.x, (q.y || 0) + 1.6, q.z, x, PL.y + 1.2, z) < 1) continue;
+    if (SMK_blocks(q.x, (q.y || 0) + 1.6, q.z, x, PL.y + 1.2, z)) continue; // (nobody saw it through the smoke)
     best = q;
     bd = d;
   }

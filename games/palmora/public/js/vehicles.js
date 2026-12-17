@@ -637,16 +637,18 @@ const VH_MAT = {
     emissiveIntensity: 0.12,
     roughness: 0.2,
   }),
+  // pure red light: brighter or with any green in it, the tone mapping pushed the brake lamps to orange,
+  // the same as the indicators beside them
   tailOn: new THREE.MeshStandardMaterial({
-    color: 0x8a1010,
-    emissive: 0xff0a06,
-    emissiveIntensity: 0.75,
+    color: 0x7a0000,
+    emissive: 0xff0000,
+    emissiveIntensity: 0.5,
     roughness: 0.25,
   }),
   tailBrake: new THREE.MeshStandardMaterial({
-    color: 0xb01010,
-    emissive: 0xff0804,
-    emissiveIntensity: 1.7,
+    color: 0x8a0000,
+    emissive: 0xff0000,
+    emissiveIntensity: 0.9,
     roughness: 0.25,
   }),
   glowF: VH_glowMat(0xfff0d8, 0.9),
@@ -1464,6 +1466,17 @@ function VH_carGeo(d) {
     }
     decal = VH_build(DC);
   }
+  // the lamp clusters round the lit parts, after real ones: a dark bezel behind each lamp, the amber indicator
+  // and the white reversing lamp inboard of the red tail lamp (they stay dark: nobody is signalling or
+  // reversing), the front indicators under the headlamps, and red reflectors on the rear bumper
+  for (const sx of [-1, 1]) {
+    VH_box(B, 0x141517, W * 0.26, 0.15, 0.05, sx * W * 0.32, tailY, -zF + 0.02);
+    VH_box(B, 0xd8861a, W * 0.085, 0.058, 0.07, sx * W * 0.2455, tailY + 0.032, -zF + 0.025);
+    VH_box(B, 0xe4e6e8, W * 0.085, 0.058, 0.07, sx * W * 0.2455, tailY - 0.032, -zF + 0.025);
+    VH_box(B, 0x1d1f22, W * 0.22, 0.12, 0.05, sx * W * 0.32, lampY, zF - 0.02);
+    VH_box(B, 0xe0901c, W * 0.12, 0.035, 0.05, sx * W * 0.34, lampY - 0.085, zF - 0.02);
+    VH_box(B, 0x9a1010, W * 0.1, 0.03, 0.01, sx * W * 0.38, sill + 0.06, -zF - 0.045);
+  }
   const trim = VH_build(B);
 
   // lamps (swap materials for night and braking) and their glows
@@ -1473,7 +1486,7 @@ function VH_carGeo(d) {
     GR = VH_geo();
   for (const sx of [-1, 1]) {
     VH_box(HB, 0xffffff, W * 0.2, 0.1, 0.07, sx * W * 0.32, lampY, zF - 0.025);
-    VH_box(TB, 0xffffff, W * 0.24, 0.13, 0.07, sx * W * 0.32, tailY, -zF + 0.025);
+    VH_box(TB, 0xffffff, W * 0.149, 0.13, 0.07, sx * W * 0.3655, tailY, -zF + 0.025); // the red part, outboard
     VH_quad(GF, 1, 0.7, 0.5, sx * W * 0.32, lampY, zF + 0.03, 'f');
     VH_quad(GR, 1, 1.1, 0.8, sx * W * 0.32, tailY, -zF - 0.03, 'b');
   }

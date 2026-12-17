@@ -303,6 +303,27 @@ function drawMapImage() {
   }
   g.fillStyle = '#8a6440';
   for (const p of PIERS) g.fillRect(X(p.x0), Z(p.z0), (p.x1 - p.x0) * k + 1, (p.z1 - p.z0) * k + 1);
+  // the Dock Vipers' turf: Portside's warehouse blocks, hatched in their teal
+  const turf = [];
+  for (let i = 0; i < NX - 1; i++)
+    for (let j = 0; j < NZ - 1; j++) if (zone(i, j) === 'industrial') turf.push(blockRect(i, j));
+  if (turf.length) {
+    g.save();
+    g.beginPath();
+    for (const r of turf) g.rect(X(r.x0), Z(r.z0), (r.x1 - r.x0) * k, (r.z1 - r.z0) * k);
+    g.clip();
+    g.fillStyle = 'rgba(26,158,149,0.12)';
+    g.fillRect(0, 0, MAPB.px, MAPB.px);
+    g.strokeStyle = 'rgba(26,158,149,0.4)';
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let d = -MAPB.px; d < MAPB.px; d += 9) {
+      g.moveTo(d, 0);
+      g.lineTo(d + MAPB.px, MAPB.px);
+    }
+    g.stroke();
+    g.restore();
+  }
   g.font = `800 ${Math.round(MAPB.px / 72)}px system-ui, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -321,6 +342,9 @@ function drawMapImage() {
   label(A('industrial'), 360, 780);
   label('SANDBAR ISLAND', ISLAND.x, ISLAND.z - ISLAND.r - 14);
   label('FORT PALMORA', (FORT.x0 + FORT.x1) / 2, FORT.z0 - 16);
+  g.font = `800 ${Math.round(MAPB.px / 100)}px system-ui, sans-serif`;
+  g.fillStyle = 'rgba(150,245,235,0.9)';
+  label('DOCK VIPERS TURF', 360, 585);
 }
 const mm = $('mm'),
   mmg = mm.getContext('2d');

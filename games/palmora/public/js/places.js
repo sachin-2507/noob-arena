@@ -3327,6 +3327,7 @@ function PLC_daylight() {
 
 /* ---------------- going in and out ---------------- */
 function enterPlace(p) {
+  ROB.on = false; // (a hold-up cut short by quitting to the title does not carry on in here)
   const R = buildRoom(p);
   fadeThen(() => {
     for (const k in ROOMS) ROOMS[k].g.visible = ROOMS[k] === R;

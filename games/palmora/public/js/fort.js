@@ -988,11 +988,14 @@ function buildFort() {
       );
     for (const x of [x0 + 12, x1 - 12]) {
       box('trim', x - 2, 0, z1, x + 2, 0.25, z1 + 2.2, 0xcfc9b8);
+      addCol({ x0: x - 2, x1: x + 2, z0: z1, z1: z1 + 2.2, y1: 0.25, noCam: true }); // (you sank into it)
       box('trim', x - 2.2, 3.0, z1, x + 2.2, 3.2, z1 + 2.4, 0xb8ad8e, 4, 4, { bottom: true });
       box('trim', x - 0.8, 0.25, z1 - 0.02, x + 0.8, 2.5, z1 + 0.01, 0x5b4a35);
       // the canopy stands on two steel posts at its outer corners
-      for (const sx of [-1.95, 1.95])
+      for (const sx of [-1.95, 1.95]) {
         bar(x + sx, 0.25, z1 + 2.1, x + sx, 3.0, z1 + 2.1, 0.05, col3(0x6f6a5c));
+        addCol({ cx: x + sx, cz: z1 + 2.1, r: 0.1, y0: 0.2, y1: 3.0, noCam: true });
+      }
     }
     /* as real barracks are: through-the-wall air-conditioners under the windows (the facade's windows sit every
        4 m, from the west corner on the front and from the east on the back), sleeved in beige steel with a
@@ -1117,23 +1120,37 @@ function buildFort() {
       }
     tank.dispose();
     head.dispose();
+    /* (the wall had no colliders: you walked and drove straight through it, into a yard with no way in) it is
+       solid now, and opens to the road on the west, onto the lane between the two rows of tanks: a gateway
+       with its posts, the red-and-white bar raised, and a no-smoking board */
     for (const [ax, az, bx, bz] of [
       [-522, -997, -480, -997],
       [-522, -972, -480, -972],
-      [-522, -997, -522, -972],
+      [-522, -997, -522, -987.5],
+      [-522, -981.5, -522, -972],
       [-480, -997, -480, -972],
     ]) {
-      box(
-        'trim',
+      const b = [
         Math.min(ax, bx) - 0.2,
-        0,
         Math.min(az, bz) - 0.2,
         Math.max(ax, bx) + 0.2,
-        0.7,
         Math.max(az, bz) + 0.2,
-        0xc4c0b5,
-      );
+      ];
+      box('trim', b[0], 0, b[1], b[2], 0.7, b[3], 0xc4c0b5);
+      addCol({ x0: b[0], x1: b[2], z0: b[1], z1: b[3], y1: 0.7, noCam: true });
     }
+    for (const z of [-987.5, -981.5]) {
+      box('trim', -522.25, 0, z - 0.25, -521.75, 1.4, z + 0.25, 0xd8d4c8);
+      addCol({ x0: -522.25, x1: -521.75, z0: z - 0.25, z1: z + 0.25, y1: 1.4, noCam: true });
+    }
+    for (let k = 0; k < 6; k++) {
+      const y0 = 1.45 + k * 0.6;
+      bar(-522, y0, -987.3, -522, y0 + 0.6, -987.3, 0.05, col3(k % 2 ? 0xf2f2ee : 0xc4302b));
+    }
+    box('trim', -522.3, 1.4, -987.75, -521.7, 1.65, -987.25, 0x5f6468); // the bar's pivot
+    box('trim', -523.0, 0, -989.1, -522.9, 1.9, -988.9, 0x6d7378);
+    box('trim', -523.04, 1.3, -989.6, -522.96, 1.9, -988.4, 0xf2f2ee); // the no-smoking board
+    box('trim', -523.06, 1.48, -989.15, -523.04, 1.72, -988.85, 0xc4302b);
   }
 
   /* ---- the storage yard: rows of containers in olive, tan and grey, some two high ---- */
@@ -1403,10 +1420,11 @@ const SOLD_POSTS = [
     x: -530,
     z: -862,
     h: 0,
+    // (its south leg ran along z -990, through both fuel tanks: now it turns along the fuel point's north wall)
     beat: [
       [-530, -862],
-      [-530, -990],
-      [-470, -990],
+      [-530, -968],
+      [-470, -968],
       [-470, -866],
     ],
   },

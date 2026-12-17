@@ -4020,13 +4020,13 @@ function buySel() {
       WPN_select(id, true);
       toast(
         d.thrown
-          ? `${n} grenades bought. Aim to see where one will land, then throw.`
+          ? `${n} ${d.ammoName.toLowerCase()} bought. Aim to see where one will land, then throw.`
           : `${d.name} bought, with ${n} rounds. It is in your hand when you step outside.`,
         3500,
       );
     } else {
       WPN_addAmmo(id, d.box);
-      toast(`+${d.box} ${d.thrown ? 'grenades' : 'rounds'} (${WPN_ammo(id)} carried).`);
+      toast(`+${d.box} ${d.thrown ? d.ammoName.toLowerCase() : 'rounds'} (${WPN_ammo(id)} carried).`);
     }
     sfx('cash');
     PLC_say('guns', 'buy');

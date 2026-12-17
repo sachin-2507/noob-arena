@@ -148,6 +148,24 @@ const WPN_DEFS = {
     kick: 0,
     snd: 'pin',
   },
+  molotov: {
+    name: 'Molotovs',
+    ammoName: 'Molotovs',
+    blurb: 'A bottle of fuel with a lit rag in its neck · bursts into a pool of fire where it breaks',
+    price: 1500,
+    thrown: true,
+    fire: true,
+    mag: 1,
+    give: 3,
+    rate: 1.0,
+    range: 30,
+    reload: 0,
+    box: 3,
+    boxPrice: 1100,
+    max: 10,
+    kick: 0,
+    snd: 'lighter',
+  },
 };
 const WPN_LIST = Object.keys(WPN_DEFS); // the order switching goes through, after bare hands
 const WPN = {
@@ -246,6 +264,17 @@ function WPN_model(id) {
     B(0.012, 0.012, 0.01, 0, 0.068, 0, steel);
     B(0.008, 0.074, 0.014, 0.031, 0.022, 0, steel, 0); // the lever (spoon)
     B(0.004, 0.022, 0.022, -0.017, 0.067, 0, 0xb0b3b5); // the pull ring
+  } else if (id === 'molotov') {
+    const glass = 0x5f7536,
+      rag = 0xd8ccae;
+    // a green glass bottle, its paper label, the rag stuffed in the neck with a corner hanging down
+    B(0.066, 0.13, 0.066, 0, 0, 0, glass);
+    B(0.07, 0.05, 0.07, 0, -0.01, 0, 0xc8b37c); // label
+    B(0.054, 0.03, 0.054, 0, 0.078, 0, glass);
+    B(0.04, 0.02, 0.04, 0, 0.1, 0, glass);
+    B(0.026, 0.06, 0.026, 0, 0.138, 0, glass); // neck
+    B(0.032, 0.034, 0.032, 0, 0.18, 0, rag);
+    B(0.01, 0.07, 0.028, 0.02, 0.15, 0, rag, 0.15); // the hanging corner
   } else if (id === 'launcher') {
     const olive = 0x4b5233,
       dark = 0x23251d,
@@ -327,6 +356,7 @@ const WPN_MUZZLE = {
   sniper: [0.078, 0.87],
   launcher: [0.115, 0.62],
   grenade: [0, 0],
+  molotov: [0, 0],
 };
 // the gun's mesh (placed each frame by WPN_pose)
 function WPN_hold(id) {
@@ -919,18 +949,20 @@ const NADE_FUSE = 3.4, // seconds after it leaves the hand (3.5 s from the lever
   NADE_REACH = 8, // the blast's reach
   NADE_REL = 0.16; // seconds into the throw that it leaves the hand
 const NADES = [];
-let NADE_geo = null;
-function NADE_get() {
+const NADE_GEO = {};
+// kind: what is thrown ('grenade' or 'molotov')
+function NADE_get(kind) {
+  const geo = NADE_GEO[kind] || (NADE_GEO[kind] = WPN_model(kind).geometry);
   let g = NADES.find((n) => !n.on);
   if (!g) {
     if (NADES.length >= 6) return null;
-    if (!NADE_geo) NADE_geo = WPN_model('grenade').geometry;
-    const m = new THREE.Mesh(NADE_geo, WPN_MAT);
+    const m = new THREE.Mesh(geo, WPN_MAT);
     m.castShadow = true;
     scene.add(m);
     g = { m, on: false };
     NADES.push(g);
   }
+  g.m.geometry = geo;
   return g;
 }
 // the throw's velocity: a lob along the view (look up to throw further), or, with a target, the speed that
@@ -966,25 +998,30 @@ function NADE_from(out) {
 }
 function NADE_start() {
   if (WPN.throwT >= 0) return;
-  if (WPN_ammo('grenade') <= 0) {
+  const id = WPN.cur,
+    d = WPN_DEFS[id];
+  if (WPN_ammo(id) <= 0) {
     if (WPN.cool <= 0) {
       sfx('dry');
       WPN.cool = 0.5;
-      toast('No grenades left. The gun shop sells them.', 1500);
+      toast(`No ${d.ammoName.toLowerCase()} left. The gun shop sells them.`, 1500);
     }
     return;
   }
   WPN.throwT = 0;
-  WPN.cool = WPN_DEFS.grenade.rate;
+  WPN.throwId = id;
+  WPN.cool = d.rate;
   WPN.sinceShot = 0;
-  sfx('pin');
+  sfx(d.snd);
 }
 function NADE_release() {
-  if (WPN_ammo('grenade') <= 0) return;
-  const g = NADE_get();
+  const id = WPN.throwId || 'grenade';
+  if (WPN_ammo(id) <= 0) return;
+  const g = NADE_get(id);
   if (!g) return;
-  S.ammo.grenade = WPN_ammo('grenade') - 1;
-  WPN.mag.grenade = Math.min(1, S.ammo.grenade);
+  S.ammo[id] = WPN_ammo(id) - 1;
+  WPN.mag[id] = Math.min(1, S.ammo[id]);
+  g.kind = id;
   NADE_from(WPN_m);
   NADE_vel(WPN_v);
   Object.assign(g, {
@@ -995,7 +1032,7 @@ function NADE_release() {
     vx: WPN_v.x + PL.vx * 0.5,
     vy: WPN_v.y,
     vz: WPN_v.z + PL.vz * 0.5,
-    fuse: NADE_FUSE,
+    fuse: id === 'molotov' ? 99 : NADE_FUSE,
     wet: false,
     rest: false,
     touch: false,
@@ -1099,7 +1136,12 @@ function NADE_update(dt) {
       g.spin *= Math.exp(-dt * (g.y - groundAt(g.x, g.z, g.y + 0.3) < 0.1 ? 3 : 0.2));
     }
     g.m.position.set(g.x, g.y, g.z);
-    if (g.fuse <= 0) NADE_boom(g);
+    if (g.kind === 'molotov') {
+      // the rag burns on the way; it breaks on whatever it hits first (in the sea it just goes out)
+      if (Math.random() < 0.6) emit('fire', g.x, g.y + 0.2, g.z, 0, 0.6, 0, 1);
+      if (g.wet) g.on = g.m.visible = false;
+      else if (g.touch) FIRE_start(g);
+    } else if (g.fuse <= 0) NADE_boom(g);
   }
 }
 function NADE_boom(g) {
@@ -1196,6 +1238,178 @@ function NADE_blast(x, y, z, R, k, why, ai) {
   else if (killed) WPN_crime(3, 'Explosion: people killed');
   else if (hurtSome || policeNear(x, z, 90)) WPN_crime(2, 'Explosion');
   else WPN_crime(1, 'Explosion');
+}
+/* ---- fire: a Molotov bursts into a pool of burning fuel about three metres across that burns for nine
+   seconds and leaves a scorch on the ground. Anyone in it catches fire and runs, burning, until it goes out
+   or they drop; it burns you if you stand in it; a car parked over it catches fire. On water it goes out ---- */
+const FIRE_R = 3.1,
+  FIRE_LIFE = 9,
+  FIRES = [],
+  FIRE_V = new V3();
+// the scorch: soot, darkest in the middle, ragged and soft at the edge (drawn once)
+const FIRE_SCORCH_TEX = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d'),
+    g = x.createRadialGradient(64, 64, 4, 64, 64, 62);
+  g.addColorStop(0, 'rgba(14,11,9,0.95)');
+  g.addColorStop(0.55, 'rgba(14,11,9,0.8)');
+  g.addColorStop(1, 'rgba(14,11,9,0)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 128, 128);
+  // splashes of fuel thrown out past the pool, and lighter patches in it
+  for (let i = 0; i < 26; i++) {
+    const a = W_hash(i * 1.7, 3.1) * 6.283,
+      r = 30 + W_hash(i * 2.3, 7.7) * 28,
+      s = 3 + W_hash(i, 1.3) * 7;
+    x.fillStyle = `rgba(14,11,9,${(0.35 + W_hash(i, 9.1) * 0.4).toFixed(2)})`;
+    x.beginPath();
+    x.arc(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, s, 0, 6.283);
+    x.fill();
+  }
+  return new THREE.CanvasTexture(c);
+})();
+const FIRE_SCORCH_MAT = new THREE.MeshBasicMaterial({
+  map: FIRE_SCORCH_TEX,
+  transparent: true,
+  opacity: 0.6,
+  depthWrite: false,
+  polygonOffset: true,
+  polygonOffsetFactor: -2,
+});
+const FIRE_SCORCH_GEO = new THREE.PlaneGeometry(2.3, 2.3).rotateX(-Math.PI / 2);
+function FIRE_start(g) {
+  g.on = g.m.visible = false;
+  const x = g.x,
+    z = g.z,
+    y = groundAt(x, z, g.y + 0.3);
+  // the oldest goes if there are already four
+  let f = FIRES.find((q) => q.t >= q.life + 20);
+  if (!f && FIRES.length >= 4) f = FIRES.reduce((a, b) => (a.t > b.t ? a : b));
+  if (!f) {
+    const m = new THREE.Mesh(FIRE_SCORCH_GEO, FIRE_SCORCH_MAT.clone());
+    m.renderOrder = 1;
+    scene.add(m);
+    f = { m };
+    FIRES.push(f);
+  }
+  Object.assign(f, { x, y, z, t: 0, life: FIRE_LIFE * rand(0.9, 1.1), hurtT: 0, sndT: 0, r: 0 });
+  f.m.position.set(x, y + 0.03, z);
+  f.m.scale.setScalar(0.01);
+  f.m.material.opacity = 0.9;
+  f.m.rotation.y = Math.random() * 6.283;
+  f.m.visible = true;
+  // the bottle breaks and the fuel goes up with a whoomp
+  const dc = Math.hypot(x - camera.position.x, z - camera.position.z);
+  sfx('glass', dc);
+  sfx('ignite', dc);
+  for (let i = 0; i < 6; i++)
+    emit('fireball', x + rand(-1, 1), y + 0.6, z + rand(-1, 1), 0, rand(1.5, 3), 0, 1);
+  WPN_alarm(null, x, z);
+  WPN.sinceShot = 0;
+  WPN_crime(policeNear(x, z, 90) ? 2 : 1, 'Arson');
+}
+function FIRE_update(dt) {
+  const me = playerXYZ();
+  for (const f of FIRES) {
+    if (!f.m.visible) continue;
+    f.t += dt;
+    const live = f.t < f.life;
+    // the pool spreads out in the first second; the scorch stays twenty seconds after, then fades
+    f.r = FIRE_R * Math.min(1, 0.45 + f.t * 0.9) * (live ? 1 : 0);
+    f.m.scale.setScalar(FIRE_R * Math.min(1, 0.45 + f.t * 0.9) * 1.05);
+    if (!live) {
+      const k = (f.t - f.life) / 20;
+      f.m.material.opacity = 0.9 * (1 - k);
+      if (k >= 1) f.m.visible = false;
+      continue;
+    }
+    // flames over the pool (fewer as it dies down)
+    const fade = Math.min(1, (f.life - f.t) / 2.5),
+      n = Math.random() < (MOBILE ? 0.7 : 1) * fade ? (MOBILE ? 2 : 3) : 0;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.283,
+        rr = Math.sqrt(Math.random()) * f.r;
+      FX_spawn(
+        FX_KIND.fire,
+        f.x + Math.cos(a) * rr,
+        f.y + 0.15,
+        f.z + Math.sin(a) * rr,
+        0,
+        rand(1.5, 3),
+        0,
+      ).s = rand(1, 1.8);
+    }
+    if (Math.random() < dt * 3 * fade)
+      emit('black', f.x + rand(-1, 1), f.y + 2.2, f.z + rand(-1, 1), 0, 1.5, 0, 1);
+    if ((f.sndT -= dt) <= 0) {
+      f.sndT = rand(0.35, 0.6);
+      sfx('crackle', Math.hypot(f.x - camera.position.x, f.z - camera.position.z));
+    }
+    // a few times a second: who and what is in it
+    if ((f.hurtT -= dt) > 0) continue;
+    f.hurtT = 0.25;
+    const R2 = f.r * f.r;
+    for (const p of PEDS) {
+      if (p.dead || d2(p.x, p.z, f.x, f.z) > R2 || Math.abs((p.y || 0) - f.y) > 1.5) continue;
+      if (!(p.burnT > 0)) {
+        // set alight: they run from it
+        p.thx = f.x;
+        p.thz = f.z;
+        if (p.state !== 'knocked' && !p.soldier) {
+          p.state = 'flee';
+          p.t = 0;
+        }
+      }
+      p.burnT = 4.5;
+    }
+    for (const v of VEHICLES)
+      if (!v.dead && v.kind !== 'plane' && d2(v.pos.x, v.pos.z, f.x, f.z) < (f.r + 1) * (f.r + 1))
+        v.damage(5);
+    if (PL.state === 'foot' && !PL.indoor && d2(me.x, me.z, f.x, f.z) < R2 && Math.abs(me.y - f.y) < 1.5) {
+      hurt(6, 'Burned to death');
+      PL.burnT = Math.max(PL.burnT || 0, 1.2);
+    }
+  }
+  // people on fire: flames on them, hurt as they run, and they drop when it gets them
+  for (const p of PEDS) {
+    if (!(p.burnT > 0)) continue;
+    p.burnT -= dt;
+    if (p.dead) {
+      p.burnT = Math.min(p.burnT, 1.5);
+    } else {
+      p.hp = (p.hp === undefined ? 100 : p.hp) - 22 * dt;
+      if (p.hp <= 0) {
+        p.dead = true;
+        p.down = 1e9;
+        knockPed(p, 0, 0, 0.5);
+        p.vy = 0;
+        if (!p.ai) WPN_crime(p.cop ? 4 : 3, p.cop ? 'Killed an officer' : 'Burned someone to death');
+      }
+    }
+    if (Math.random() < (MOBILE ? 0.45 : 0.9))
+      emit('fire', p.x + rand(-0.2, 0.2), (p.y || 0) + rand(0.4, 1.5), p.z + rand(-0.2, 0.2), 0, 1.2, 0, 1);
+  }
+  // the rag lit in your hand once you aim or wind up to throw
+  if (
+    WPN.cur === 'molotov' &&
+    (WPN.throwT >= 0 || WPN.raise > 0.6) &&
+    WPN.mesh &&
+    WPN.mesh.visible &&
+    PL.state === 'foot' &&
+    Math.random() < 0.7
+  ) {
+    WPN.mesh.updateWorldMatrix(true, false);
+    FIRE_V.set(0, 0.2, 0).applyMatrix4(WPN.mesh.matrixWorld);
+    FX_spawn(FX_KIND.fire, FIRE_V.x, FIRE_V.y, FIRE_V.z, 0, 0.8, 0).s = 0.35;
+  }
+  // you, on fire: a moment of flames on you after you step out of it
+  if (PL.burnT > 0) {
+    PL.burnT -= dt;
+    if (PL.state !== 'foot' || PL.swim) PL.burnT = 0;
+    else if (Math.random() < 0.8)
+      emit('fire', me.x + rand(-0.2, 0.2), me.y + rand(0.4, 1.5), me.z + rand(-0.2, 0.2), 0, 1.2, 0, 1);
+  }
 }
 // aiming a grenade: the arc it will fly, dotted, and a ring where it comes down
 const NADE_ARC_N = 48;
@@ -1991,6 +2205,7 @@ function updateWeapons(dt) {
   WPN_tracers(dt);
   WPN_crosshair(dt);
   NADE_update(dt);
+  FIRE_update(dt);
   COP_update(dt);
   VEST_update();
   FORT_update(dt);
@@ -2172,6 +2387,7 @@ function PICK_init() {
     ['health', null, 50, 'park'],
     ['health', null, 50, 'beach'],
     ['armour', null, 50, 'midtown'],
+    ['gun', 'molotov', 2, 'industrial'], // (last, so the ones before keep their blocks)
   ];
   const used = [];
   for (const [kind, id, n, zn] of want) {
@@ -2198,7 +2414,7 @@ function PICK_build(k) {
   let mesh;
   if (k.kind === 'gun') {
     mesh = WPN_model(k.id);
-    mesh.scale.setScalar(k.id === 'grenade' ? 3 : k.id === 'launcher' ? 1.1 : 1.6);
+    mesh.scale.setScalar(k.id === 'grenade' ? 3 : k.id === 'molotov' ? 2.2 : k.id === 'launcher' ? 1.1 : 1.6);
   } else if (k.kind === 'health') {
     mesh = new THREE.Mesh(PICK_kit(), PICK_KIT_MAT);
     mesh.scale.setScalar(1.35);

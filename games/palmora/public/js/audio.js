@@ -511,6 +511,27 @@ function sfx(name, dist) {
       burst('lowpass', 500, 0.2, 0.6 * fall, 0, 0, 0, 120);
       tone('sawtooth', 95, 80, 0.15, 0.09 * fall);
       break;
+    case 'lighter':
+      // a lighter's wheel, and the rag catching
+      burst('highpass', 5200, 0.05, 0.2);
+      burst('bandpass', 900, 0.3, 0.12, t + 0.08, 0, 0.8);
+      break;
+    case 'glass':
+      // a bottle breaking: a sharp crack and the tinkle of pieces
+      burst('highpass', 3000, 0.08, 0.7 * fall);
+      for (let i = 0; i < 6; i++)
+        tone('triangle', rand(2600, 5200), 0, rand(0.04, 0.1), 0.06 * fall, t + 0.03 + i * rand(0.02, 0.05));
+      break;
+    case 'ignite':
+      // the fuel going up: a soft, deep whoomp
+      burst('lowpass', 420, 0.7, 0.8 * fall, t + 0.04, 0, 0, 900);
+      tone('sine', 70, 38, 0.5, 0.35 * fall, t + 0.04);
+      break;
+    case 'crackle':
+      for (let i = 0; i < 3; i++)
+        burst('bandpass', rand(1500, 3500), 0.02, 0.12 * fall, t + i * rand(0.04, 0.12), 0, 3);
+      burst('lowpass', 500, 0.4, 0.08 * fall);
+      break;
     case 'tyrepop':
       // a tyre bursting: a sharp bang, then the air hissing out
       burst('bandpass', 1800, 0.06, 0.9 * fall, 0, 0, 0.6, 400);

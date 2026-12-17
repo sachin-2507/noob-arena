@@ -2236,14 +2236,54 @@ function PICK_take(k) {
   sfx('check');
   return true;
 }
+// what the police and soldiers you put down drop: the gun they carried, by the body, for a while (six at most:
+// a new one takes the place of the oldest)
+const PICK_DROP_LIFE = 45;
+function PICK_drops(dt) {
+  if ((PICK.scanT = (PICK.scanT || 0) - dt) > 0) return;
+  PICK.scanT = 0.25;
+  for (const p of PEDS) {
+    if (!p.dead || p.dropped || !(p.cop || p.soldier)) continue;
+    // once the body has come to rest (a blast throws it)
+    p.dropT = (p.dropT || 0) + 0.25;
+    if (p.dropT < 1.2) continue;
+    p.dropped = true;
+    if (p.gone || p.indoor) continue;
+    const temp = PICK.list.filter((k) => k.temp);
+    if (temp.length >= 6) temp[0].life = 0;
+    const a = Math.random() * 6.283,
+      k = {
+        kind: 'gun',
+        id: p.soldier ? 'rifle' : 'pistol',
+        n: p.soldier ? 30 : 12,
+        x: p.x + Math.cos(a) * 0.7,
+        z: p.z + Math.sin(a) * 0.7,
+        y: 0,
+        mesh: null,
+        ring: null,
+        away: 0,
+        temp: true,
+        life: PICK_DROP_LIFE,
+      };
+    k.y = groundAt(k.x, k.z, (p.y || 0) + 1);
+    PICK.list.push(k);
+  }
+}
 function PICK_update(dt) {
   if (STATE !== 'play') return;
   if (!PICK.list) PICK.list = PICK_init();
+  PICK_drops(dt);
   const me = playerXYZ(),
     foot = PL.state === 'foot' && !PL.indoor,
     t = performance.now() / 1000;
+  let gone = false;
   for (const k of PICK.list) {
     if (k.away > 0) k.away -= dt; // taken: back in a few minutes
+    if (k.temp && (k.life -= dt) <= 0) {
+      PICK_drop(k);
+      gone = k.dead = true;
+      continue;
+    }
     const dd = d2(k.x, k.z, me.x, me.z),
       show = k.away <= 0 && dd < 110 * 110 && !PL.indoor;
     if (show && !k.mesh) PICK_build(k);
@@ -2252,11 +2292,15 @@ function PICK_update(dt) {
     k.mesh.position.set(k.x, k.y + 0.85 + Math.sin(t * 2 + k.x) * 0.08, k.z);
     k.mesh.rotation.set(0, t * 1.6, 0);
     k.ring.material.opacity = 0.6 + Math.sin(t * 3) * 0.15;
+    // a dropped gun about to go blinks
+    if (k.temp) k.mesh.visible = k.ring.visible = k.life > 6 || Math.floor(t * 5) % 2 === 0;
     if (foot && dd < 1.3 * 1.3 && Math.abs(me.y - k.y) < 1.5 && PICK_take(k)) {
       k.away = 240;
       PICK_drop(k);
+      if (k.temp) gone = k.dead = true;
     }
   }
+  if (gone) PICK.list = PICK.list.filter((k) => !k.dead);
 }
 
 /* ---- the sniper's scope: aimed, the view is through it (player.js: from the eye, a narrow field of view, a slow

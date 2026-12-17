@@ -82,7 +82,7 @@ const UI_ICONS = {
   pk_health: 'M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5z',
   pk_armour: 'M8 3.5L4 6v14h16V6l-4-2.5c-.6 1.8-2.1 3-4 3s-3.4-1.2-4-3zM4 11h16',
 };
-for (const id of ['pistol', 'smg', 'grenade', 'launcher']) UI_ICONS['pk_' + id] = UI_ICONS[id];
+for (const id of WPN_LIST) UI_ICONS['pk_' + id] = UI_ICONS[id];
 // colour of each kind of place on the maps
 const UI_BLIP_COL = {
   clothes: '#e85d9e',
@@ -104,13 +104,10 @@ const UI_BLIP_COL = {
   ramp: '#ff6a3d',
   army: '#5d6b32',
   pickup: '#ff8c1a',
-  pk_pistol: '#ff8c1a',
-  pk_smg: '#ff8c1a',
-  pk_grenade: '#ff8c1a',
-  pk_launcher: '#ff8c1a',
   pk_health: '#2fbf62',
   pk_armour: '#3a8eea',
 };
+for (const id of WPN_LIST) UI_BLIP_COL['pk_' + id] = '#ff8c1a';
 const UI_BLIP_NAME = {
   home: 'Homes',
   rico: "Rico's Garage",
@@ -582,7 +579,7 @@ function UI_routePickup(q) {
     bd = Infinity;
   for (const k of PICK.list || []) {
     const d = d2(k.x, k.z, q.x, q.z);
-    if (k.away <= 0 && d < bd) {
+    if (k.away <= 0 && !k.temp && d < bd) {
       bd = d;
       best = k;
     }

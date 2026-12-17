@@ -588,6 +588,16 @@ const MODEL = {
 /* ---------- Scrapbots: painted, dented metal robots ---------- */
 // shared by every bot: glow() makes a new material per call, so each spawn added two more materials (a few
 // hundred over a long session) and kept the tips from sharing state with each other
+// the Shieldbot's shield: built once (each spawn made two shapes and a material that were never freed,
+// as freeRig only frees shapes marked as the object's own: five Shieldbots left eight shapes behind)
+const BOT_SHIELD_GEO = new THREE.CylinderGeometry(0.85, 0.85, 0.12, 6),
+  BOT_SHIELD_IN_GEO = new THREE.CylinderGeometry(0.6, 0.6, 0.14, 6),
+  BOT_SHIELD_IN_M = new THREE.MeshStandardMaterial({
+    color: '#163a6a',
+    emissive: '#2a8cff',
+    emissiveIntensity: 1.2,
+    roughness: 0.2,
+  });
 const BOT_ANTENNA_M = glow('#ffd23a', 2),
   BOT_ZAP_M = glow('#4cf2ff', 2.6);
 function makeBot(type) {
@@ -656,22 +666,11 @@ function makeBot(type) {
   let shield = null;
   if (type === 'shield') {
     shield = group(root, 0, 1.15, 0.78);
-    const sh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.85, 0.85, 0.12, 6),
-      pbr('#c8d6e8', { rough: 0.25, metal: 0.8 }),
-    );
+    const sh = new THREE.Mesh(BOT_SHIELD_GEO, pbr('#c8d6e8', { rough: 0.25, metal: 0.8 }));
     sh.rotation.x = Math.PI / 2;
     sh.castShadow = true;
     shield.add(sh);
-    const inner = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.6, 0.6, 0.14, 6),
-      new THREE.MeshStandardMaterial({
-        color: '#163a6a',
-        emissive: '#2a8cff',
-        emissiveIntensity: 1.2,
-        roughness: 0.2,
-      }),
-    );
+    const inner = new THREE.Mesh(BOT_SHIELD_IN_GEO, BOT_SHIELD_IN_M);
     inner.rotation.x = Math.PI / 2;
     shield.add(inner);
   }

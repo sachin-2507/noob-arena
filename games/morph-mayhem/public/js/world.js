@@ -801,15 +801,89 @@ car(27, -19, 0.1, '#ffcf3a');
 }
 
 /* ---------- smashable crates ---------- */
-const crateMat = pbr('#c48a4a', { rough: 0.85 }),
-  crateEdge = pbr('#7a4a22', { rough: 0.9 });
+// a wooden shipping crate as real ones are nailed up (it was a plain box with four bars on two faces): each
+// side boarded with planks, the gaps between them dark and the grain running along them, a batten along every
+// one of its twelve edges and a diagonal brace across each side, and a stencilled mark. Shapes and materials
+// are built once and shared by every crate
+const crateMat = new THREE.MeshStandardMaterial({
+  map: canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#3a2412';
+    g.fillRect(0, 0, w, h);
+    const n = 5,
+      ph = h / n,
+      tones = ['#c48a4a', '#b97f42', '#cf9655', '#bd8648', '#c99050'];
+    for (let i = 0; i < n; i++) {
+      g.fillStyle = tones[i];
+      g.fillRect(0, i * ph + 1.5, w, ph - 3);
+      // grain along the board, and a knot now and then
+      for (let k = 0; k < 9; k++) {
+        g.globalAlpha = 0.18 + Math.random() * 0.2;
+        g.fillStyle = Math.random() < 0.5 ? '#8a5a2a' : '#e0aa6a';
+        g.fillRect(0, i * ph + 3 + Math.random() * (ph - 6), w, 1);
+      }
+      g.globalAlpha = 0.5;
+      g.fillStyle = '#6a4020';
+      g.beginPath();
+      g.ellipse(Math.random() * w, i * ph + ph / 2, 3, 1.6, 0, 0, Math.PI * 2);
+      g.fill();
+      g.globalAlpha = 1;
+      // nail heads near both ends of every board
+      g.fillStyle = '#3b3b40';
+      for (const x of [9, w - 9]) g.fillRect(x, i * ph + ph / 2 - 1, 2, 2);
+    }
+    // a stencilled "this way up" mark
+    g.globalAlpha = 0.55;
+    g.fillStyle = '#2a1a0e';
+    for (const x of [w * 0.38, w * 0.56]) {
+      g.fillRect(x - 1.5, h * 0.42, 3, h * 0.2);
+      g.beginPath();
+      g.moveTo(x - 6, h * 0.44);
+      g.lineTo(x, h * 0.34);
+      g.lineTo(x + 6, h * 0.44);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    gfxNoise(g, w, h, 500, 0.12);
+  }),
+  roughness: 0.85,
+});
+const crateEdge = pbr('#7a4a22', { rough: 0.9 });
+let CRATE_FRAME = null;
+function crateFrame() {
+  if (CRATE_FRAME) return CRATE_FRAME;
+  const S = 1.2,
+    e = S / 2 - 0.05,
+    b = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const parts = [];
+  for (const u of [-e, e])
+    for (const v of [-e, e]) {
+      parts.push(
+        b(S + 0.04, 0.14, 0.14, 0, u, v),
+        b(0.14, S + 0.04, 0.14, u, 0, v),
+        b(0.14, 0.14, S + 0.04, u, v, 0),
+      );
+    }
+  // a diagonal brace across each of the four sides
+  const L = Math.hypot(S - 0.2, S - 0.2);
+  for (const [ry, sgn] of [
+    [0, 1],
+    [Math.PI / 2, -1],
+    [Math.PI, 1],
+    [-Math.PI / 2, -1],
+  ])
+    parts.push(
+      new THREE.BoxGeometry(L, 0.12, 0.05)
+        .rotateZ((sgn * Math.PI) / 4)
+        .translate(0, 0, S / 2 + 0.02)
+        .rotateY(ry),
+    );
+  CRATE_FRAME = mergeBufferGeos(parts);
+  return CRATE_FRAME;
+}
 function addCrate(x, z, y = 0) {
   const c = group(scene, x, y + 0.6, z);
   part(BOX, crateMat, 1.2, 1.2, 1.2, 0, 0, 0, c);
-  for (const s of [-1, 1]) {
-    part(BOX, crateEdge, 1.26, 0.18, 0.18, 0, s * 0.52, 0.55, c);
-    part(BOX, crateEdge, 1.26, 0.18, 0.18, 0, s * 0.52, -0.55, c);
-  }
+  part(crateFrame(), crateEdge, 1, 1, 1, 0, 0, 0, c);
   c.rotation.y = rand(0, 1);
   gfxBatchRig({ root: c });
   const cr = { mesh: c, x, z, r: 0.85, hp: 1, alive: true };

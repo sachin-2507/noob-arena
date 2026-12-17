@@ -1001,18 +1001,38 @@ export function buildCity(engine, layout) {
     instance(byType.hydrant || [], [{ geo: hyGeo, mat: M.hydrant }]);
     // bus stop: frame, roof, glass side, lit ad panel
     const T = PROP_TYPES.busStop;
-    const posts = [-T.w / 2 + 0.1, T.w / 2 - 0.1].map((x) =>
-      new THREE.BoxGeometry(0.08, T.h, 0.08).translate(x, T.h / 2, T.d / 2 - 0.1),
-    );
-    const roof = new THREE.BoxGeometry(T.w, 0.1, T.d).translate(0, T.h, 0);
-    const glass = new THREE.BoxGeometry(T.w - 0.3, T.h - 0.5, 0.03).translate(
-      0,
-      T.h / 2 + 0.1,
-      T.d / 2 - 0.1,
-    );
-    const ad = new THREE.BoxGeometry(0.05, T.h - 0.7, 1.3).translate(T.w / 2 - 0.1, T.h / 2 + 0.1, 0);
+    // a city bus shelter, as on a real street (it was two posts, a slab and one sheet of glass): four corner
+    // posts, a roof with a deep fascia along the road side, a glass back of three framed panes and a glass end
+    // screen, a perforated metal bench along the back on two legs, and the lit ad panel in its own frame
+    // closing the other end. The road is on the -z side
+    const B = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    const hw = T.w / 2,
+      hd = T.d / 2,
+      H = T.h,
+      bz = hd - 0.08; // the back wall's line
+    const frame = [];
+    for (const x of [-hw + 0.05, hw - 0.05])
+      for (const z of [-hd + 0.12, bz]) frame.push(B(0.07, H, 0.07, x, H / 2, z));
+    frame.push(B(T.w + 0.16, 0.06, T.d + 0.12, 0, H + 0.03, 0)); // roof
+    frame.push(B(T.w + 0.16, 0.22, 0.05, 0, H - 0.05, -hd - 0.04)); // fascia
+    // the back's rails and the mullions between its panes
+    for (const y of [0.14, H - 0.16]) frame.push(B(T.w - 0.1, 0.05, 0.05, 0, y, bz));
+    for (const x of [-T.w / 6, T.w / 6]) frame.push(B(0.04, H - 0.3, 0.04, x, H / 2 - 0.01, bz));
+    // the end screen's rails
+    for (const y of [0.14, H - 0.16]) frame.push(B(0.05, 0.05, T.d - 0.25, -hw + 0.05, y, 0.04));
+    // bench: a slatted metal seat on two legs
+    for (const z of [bz - 0.36, bz - 0.26, bz - 0.16]) frame.push(B(T.w * 0.5, 0.03, 0.08, -0.25, 0.46, z));
+    for (const x of [-0.25 - T.w * 0.2, -0.25 + T.w * 0.2])
+      frame.push(B(0.05, 0.44, 0.3, x, 0.22, bz - 0.26));
+    // the ad panel's frame, closing the +x end
+    frame.push(B(0.16, H - 0.55, 1.42, hw - 0.1, H / 2 + 0.06, 0.05));
+    const glass = mergeGeometries([
+      B(T.w - 0.14, H - 0.36, 0.02, 0, H / 2 - 0.01, bz), // back panes
+      B(0.02, H - 0.36, T.d - 0.28, -hw + 0.05, H / 2 - 0.01, 0.04), // end screen
+    ]);
+    const ad = B(0.18, H - 0.75, 1.24, hw - 0.1, H / 2 + 0.06, 0.05);
     instance(byType.busStop || [], [
-      { geo: mergeGeometries([...posts, roof]), mat: M.gun },
+      { geo: mergeGeometries(frame), mat: M.gun },
       { geo: glass, mat: M.carGlass, shadow: false },
       { geo: ad, mat: mats.emissive(0xa8c8ff, 0.75), shadow: false },
     ]);

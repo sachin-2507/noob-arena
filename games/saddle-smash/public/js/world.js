@@ -493,8 +493,56 @@ export function buildWorld(scene, course, quality = 1) {
   // ---- jumps
   const jumpGroups = [];
   {
-    const bark = keep(new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.9 }));
-    const cut = keep(new THREE.MeshStandardMaterial({ color: 0xd2ab73, roughness: 0.8 }));
+    // bark in furrows running along the log, and the sawn ends showing their growth rings and a crack or two,
+    // as on a real cross-country log (they were plain brown and plain tan)
+    const barkTex = keep(
+      canvasTex(128, (g, S) => {
+        g.fillStyle = '#6b4a2b';
+        g.fillRect(0, 0, S, S);
+        for (let k = 0; k < 60; k++) {
+          const x = Math.random() * S,
+            w = 1 + Math.random() * 3;
+          g.fillStyle = `rgba(${30 + Math.random() * 20}, ${18 + Math.random() * 12}, 8, ${0.5 + Math.random() * 0.4})`;
+          g.fillRect(x, 0, w, S);
+          g.fillStyle = `rgba(150, 118, 84, ${0.15 + Math.random() * 0.2})`;
+          g.fillRect(x + w, 0, 1, S);
+        }
+        for (let k = 0; k < 40; k++) {
+          g.fillStyle = 'rgba(25, 15, 6, 0.5)';
+          g.fillRect(Math.random() * S, Math.random() * S, 2 + Math.random() * 5, 1 + Math.random() * 2);
+        }
+      }),
+    );
+    barkTex.repeat.set(3, 10);
+    const ringTex = keep(
+      canvasTex(128, (g, S) => {
+        const c = S / 2;
+        g.fillStyle = '#c99a62';
+        g.fillRect(0, 0, S, S);
+        for (let r = 4; r < c; r += 3 + Math.random() * 3) {
+          g.strokeStyle = `rgba(120, 78, 40, ${0.35 + Math.random() * 0.35})`;
+          g.lineWidth = 1;
+          g.beginPath();
+          g.ellipse(c + 1, c - 1, r, r * 0.96, 0.3, 0, Math.PI * 2);
+          g.stroke();
+        }
+        g.strokeStyle = 'rgba(70, 40, 18, 0.7)';
+        g.lineWidth = 1.5;
+        for (const a of [0.6, 2.4, 4.4]) {
+          g.beginPath();
+          g.moveTo(c + Math.cos(a) * 10, c + Math.sin(a) * 10);
+          g.lineTo(c + Math.cos(a) * (c - 6), c + Math.sin(a) * (c - 6));
+          g.stroke();
+        }
+        g.strokeStyle = '#5b3d22';
+        g.lineWidth = 5;
+        g.beginPath();
+        g.arc(c, c, c - 3, 0, Math.PI * 2); // the bark ring round the cut
+        g.stroke();
+      }),
+    );
+    const bark = keep(new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.95 }));
+    const cut = keep(new THREE.MeshStandardMaterial({ map: ringTex, roughness: 0.8 }));
     const hedgeM = keep(
       new THREE.MeshStandardMaterial({ color: 0x3e6b2a, roughness: 0.95, flatShading: true }),
     );
@@ -560,12 +608,40 @@ export function buildWorld(scene, course, quality = 1) {
           [0.3, 0.3, 0],
           [0.25, 0.6, 0.06],
         ]) {
-          const lg = keep(new THREE.CylinderGeometry(r, r * 1.05, span * 2, 14, 1));
+          // a real trunk is never a true cylinder: it swells and narrows along its length and is a little
+          // out of round, with a knot here and there
+          const lg = keep(new THREE.CylinderGeometry(r, r * 1.05, span * 2, 14, 12));
+          const P = lg.attributes.position;
+          for (let v = 0; v < P.count; v++) {
+            const x = P.getX(v),
+              yy = P.getY(v),
+              zz = P.getZ(v),
+              rr = Math.hypot(x, zz);
+            if (rr < 1e-3) continue;
+            const a = Math.atan2(zz, x);
+            const f =
+              1 +
+              0.06 * Math.sin(yy * 0.9 + r * 10) +
+              0.04 * Math.sin(a * 2 + yy * 0.3) +
+              0.03 * Math.sin(a * 5 + yy * 2.1);
+            P.setX(v, x * f);
+            P.setZ(v, zz * f);
+          }
+          lg.computeVertexNormals();
           const log = new THREE.Mesh(lg, [bark, cut, cut]);
           log.rotation.z = Math.PI / 2;
           log.position.set(0, y, z);
           grp.add(log);
         }
+        // stakes driven in at both ends, before and behind the logs, to hold them
+        const stake = keep(new THREE.CylinderGeometry(0.05, 0.06, 1.05, 6));
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1]) {
+            const st = new THREE.Mesh(stake, bark);
+            st.position.set(sx * (span - 0.5), 0.5, sz * 0.4 + 0.03);
+            st.rotation.x = sz * 0.08;
+            grp.add(st);
+          }
       } else if (j.kind === 'hedge') {
         const hg = keep(new THREE.BoxGeometry(span * 2, j.h, 1.1, 60, 4, 4));
         const p = hg.attributes.position;

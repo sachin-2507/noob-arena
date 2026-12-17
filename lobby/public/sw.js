@@ -1,6 +1,6 @@
 // Noob Arena lobby service worker: keeps the lobby opening fast and lets it
 // open even with a bad connection. Games (/play/...) and the visitor count (/api/...) always use the network.
-const V = 'lobby-v33'; // bump when the files below change
+const V = 'lobby-v34'; // bump when the files below change
 const SHELL = [
   '/',
   '/css/lobby.css',
@@ -21,6 +21,19 @@ const SHELL = [
   '/img/jet-rush.jpg',
   '/img/palmora.jpg',
   '/img/morph-mayhem.jpg',
+  // the list cards' small copies
+  '/img/t/squad-surge.jpg',
+  '/img/t/pool.jpg',
+  '/img/t/carrom.jpg',
+  '/img/t/chess.jpg',
+  '/img/t/sudoku.jpg',
+  '/img/t/saddle-smash.jpg',
+  '/img/t/rail-rush.jpg',
+  '/img/t/balloon-splash.jpg',
+  '/img/t/ludo.jpg',
+  '/img/t/jet-rush.jpg',
+  '/img/t/palmora.jpg',
+  '/img/t/morph-mayhem.jpg',
 ];
 
 self.addEventListener('install', (e) => {

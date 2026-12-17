@@ -113,9 +113,12 @@ let cur = Math.max(
   0,
   GAMES.findIndex((g) => g.id === store.get('lobby-sel', '')),
 );
+const thumb = (img) => img.replace('/img/', '/img/t/');
 const card = (i, eager) => {
   const g = GAMES[i];
-  return `<button class="gc" type="button" data-i="${i}"><span class="im"><img src="${esc(g.img)}" alt="" loading="${eager ? 'eager' : 'lazy'}" width="960" height="540"></span><span class="tx"><b>${esc(g.name)}</b><small>${esc([g.genre, players(g)].filter(Boolean).join(' · '))}</small></span>${isNew(g) ? '<span class="nw">NEW</span>' : ''}</button>`;
+  // the list's small cards use the 480×270 copy in img/t/ (a quarter of the pixels to download and decode,
+  // still sharp at card size on a 3× phone screen); the big art for the picked game keeps the full picture
+  return `<button class="gc" type="button" data-i="${i}"><span class="im"><img src="${esc(thumb(g.img))}" alt="" loading="${eager ? 'eager' : 'lazy'}" width="480" height="270"></span><span class="tx"><b>${esc(g.name)}</b><small>${esc([g.genre, players(g)].filter(Boolean).join(' · '))}</small></span>${isNew(g) ? '<span class="nw">NEW</span>' : ''}</button>`;
 };
 const group = (c, name, ids, eager) =>
   `<div class="grp" data-c="${c}"><h3>${esc(name)}<small>${ids.length}</small></h3><div class="lane">${ids.map((i, k) => card(i, eager && k < 3)).join('')}</div></div>`;

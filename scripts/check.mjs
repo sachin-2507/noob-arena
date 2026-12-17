@@ -102,6 +102,11 @@ for (const m of listed.matchAll(/path:\s*'\/play\/([a-z0-9-]+)\/'/g)) {
       problems.push(`lobby/public/js/games.js: "${id}" needs cat: 'action', 'racing' or 'board'`);
     const img = (block.match(/img:\s*'([^']+)'/) || [])[1];
     if (img && !sw.includes(`'${img}'`)) problems.push(`lobby/public/sw.js SHELL is missing ${img}`);
+    // the list cards show a 480×270 copy of the picture from img/t/
+    const small = img && img.replace('/img/', '/img/t/');
+    if (small && !existsSync(join(root, 'lobby/public', small)))
+      problems.push(`lobby/public${small} is missing: a 480×270 copy of ${img} for the list cards`);
+    if (small && !sw.includes(`'${small}'`)) problems.push(`lobby/public/sw.js SHELL is missing ${small}`);
   }
 }
 // Squad Surge downloads its assets from jsDelivr's copy of the repo at a pinned commit (js/assets.js):

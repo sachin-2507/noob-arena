@@ -684,6 +684,17 @@ const VH_glowMat = (c, op) =>
     vertexColors: true,
   });
 const VH_MAT = {
+  // flight helmets and suits (vertex colours, a little gloss)
+  gear: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.12 }),
+  // aircraft glazing you can see in through, a hair of tint
+  airGlass: new THREE.MeshStandardMaterial({
+    color: 0xa9b7bd,
+    transparent: true,
+    opacity: 0.26,
+    roughness: 0.04,
+    metalness: 0.5,
+    depthWrite: false,
+  }),
   trim: new THREE.MeshStandardMaterial({
     map: VH_ATLAS,
     vertexColors: true,
@@ -768,6 +779,56 @@ const VH_MAT = {
 const VH_col = new THREE.Color(),
   VH_m4 = new THREE.Matrix4(),
   VH_eu = new THREE.Euler();
+/* ---- aircrew: a flight helmet (grey shell, the visor's housing on the brow, the tinted visor down, an olive
+   oxygen mask with its valve, straps and hose) about the head's centre, +z forward; and a pilot seated from the
+   waist up (flight suit, harness, the helmet), placed by the seat ---- */
+function VH_helmetAdd(B, M, shell) {
+  const PI = Math.PI;
+  const sph = (pS, pL, tS, tL, sx, sy, sz, y, z, hex) => {
+    const g = new THREE.SphereGeometry(1, 16, 8, pS, pL, tS, tL).scale(sx, sy, sz).translate(0, y, z);
+    if (M) g.applyMatrix4(M);
+    VH_add(B, g, hex);
+    g.dispose();
+  };
+  const ell = (sx, sy, sz, x, y, z, hex, rx) => {
+    const g = new THREE.SphereGeometry(1, 10, 6).scale(sx, sy, sz);
+    if (rx) g.rotateX(rx);
+    g.translate(x, y, z);
+    if (M) g.applyMatrix4(M);
+    VH_add(B, g, hex);
+    g.dispose();
+  };
+  const P = (x, y, z) => {
+    const p = new THREE.Vector3(x, y, z);
+    return M ? p.applyMatrix4(M) : p;
+  };
+  // the shell: a full dome down to the brow, then on round the sides and back to below the ears
+  sph(0, 2 * PI, 0, PI * 0.45, 0.174, 0.172, 0.19, 0.02, -0.012, shell);
+  sph(PI * 0.5 + 0.95, 2 * PI - 1.9, PI * 0.45, PI * 0.25, 0.174, 0.172, 0.19, 0.02, -0.012, shell);
+  sph(PI * 0.5 - 1.05, 2.1, PI * 0.3, PI * 0.13, 0.186, 0.184, 0.2, 0.02, -0.012, shadeHex(shell, 0.78));
+  sph(PI * 0.5 - 0.98, 1.96, PI * 0.43, PI * 0.17, 0.184, 0.182, 0.2, 0.02, -0.012, 0x2a2316);
+  ell(0.068, 0.07, 0.07, 0, -0.07, 0.115, 0x464a3c, 0.3);
+  ell(0.026, 0.026, 0.03, 0, -0.1, 0.18, 0x2c2e28);
+  const a = P(0, -0.12, 0.18),
+    b = P(0.035, -0.24, 0.15);
+  VH_tube(B, 0x3a3d33, 0.018, [a.x, a.y, a.z], [b.x, b.y, b.z]);
+  for (const s of [-1, 1]) ell(0.012, 0.03, 0.03, s * 0.115, -0.03, 0.07, 0x2c2e28);
+}
+function VH_pilotAdd(B, x, y, z, suit, shell) {
+  const HARN = 0x34362c;
+  VH_ell(B, suit, 0.2, 0.3, 0.14, x, y + 0.65, z, 0, 0, 0, 14);
+  VH_ell(B, suit, 0.24, 0.11, 0.13, x, y + 0.87, z - 0.01, 0, 0, 0, 14);
+  for (const s of [-1, 1]) {
+    VH_ell(B, suit, 0.065, 0.17, 0.07, x + s * 0.24, y + 0.73, z + 0.04, 0.35, 0, s * 0.1);
+    VH_box(B, HARN, 0.05, 0.34, 0.03, x + s * 0.085, y + 0.75, z + 0.13, -0.12);
+  }
+  VH_cyl(B, suit, 0.06, 0.07, 0.12, x, y + 0.98, z);
+  VH_helmetAdd(
+    B,
+    new THREE.Matrix4().makeTranslation(x, y + 1.125, z + 0.01).scale(new THREE.Vector3(0.93, 0.93, 0.93)),
+    shell,
+  );
+}
 function VH_geo() {
   return { pos: [], nor: [], uv: [], col: [] };
 }
@@ -2216,7 +2277,65 @@ function buildHeli(v) {
     B = VH_geo(),
     GL = VH_geo();
   const DARK = 0x2a2c30;
-  VH_ell(PB, 0, 1.2, 1.14, 1.92, 0, 1.75, 0.6);
+  // the cabin shell, with real openings where the glass goes (it used to be whole, the glass painted on it),
+  // lined inside; seen through the glass, the two front seats, the instrument panel under its hood and the
+  // sticks. The glazing: a wide screen and a window in each door
+  const H = Math.PI / 2,
+    T2 = Math.PI * 2;
+  const WIN = [
+    [H - 0.95, H + 0.95, 0.3, 1.75],
+    [H + 1.02, Math.PI + 0.3, 0.42, 1.38],
+    [T2 - 0.3, T2, 0.42, 1.38],
+    [0, H - 1.02, 0.42, 1.38],
+  ];
+  const PE = [0, H - 1.02, H - 0.95, H + 0.95, H + 1.02, Math.PI + 0.3, T2 - 0.3, T2],
+    TE = [0, 0.3, 0.42, 1.38, 1.75, Math.PI];
+  for (let i = 0; i < PE.length - 1; i++)
+    for (let k = 0; k < TE.length - 1; k++) {
+      const pm = (PE[i] + PE[i + 1]) / 2,
+        tm = (TE[k] + TE[k + 1]) / 2;
+      if (WIN.some((w) => pm > w[0] && pm < w[1] && tm > w[2] && tm < w[3])) continue;
+      const dp = PE[i + 1] - PE[i],
+        dt = TE[k + 1] - TE[k];
+      const g = new THREE.SphereGeometry(
+        1,
+        Math.max(1, Math.round(dp * 3.2)),
+        Math.max(1, Math.round(dt * 3.6)),
+        PE[i],
+        dp,
+        TE[k],
+        dt,
+      )
+        .scale(1.2, 1.14, 1.92)
+        .translate(0, 1.75, 0.6);
+      VH_add(PB, g, 0);
+      g.dispose();
+    }
+  {
+    // the lining: the shell a little smaller, turned inside out
+    const g = new THREE.SphereGeometry(1, 16, 10)
+      .scale(1.17, 1.11, 1.88)
+      .translate(0, 1.75, 0.6)
+      .toNonIndexed();
+    const P = g.attributes.position.array,
+      N = g.attributes.normal.array;
+    for (let i = 0; i < P.length; i += 9)
+      for (let c = 0; c < 3; c++) {
+        [P[i + 3 + c], P[i + 6 + c]] = [P[i + 6 + c], P[i + 3 + c]];
+        [N[i + 3 + c], N[i + 6 + c]] = [N[i + 6 + c], N[i + 3 + c]];
+      }
+    for (let i = 0; i < N.length; i++) N[i] = -N[i];
+    VH_add(B, g, 0x34363a);
+    g.dispose();
+  }
+  for (const sx of [-1, 1]) {
+    VH_box(B, 0x2b2d31, 0.46, 0.12, 0.5, sx * 0.35, 1.02, 0.95);
+    VH_box(B, 0x2b2d31, 0.46, 0.72, 0.1, sx * 0.35, 1.42, 0.66, 0.12);
+    VH_tube(B, 0x18191b, 0.02, [sx * 0.35, 0.98, 1.3], [sx * 0.35, 1.38, 1.4]);
+  }
+  VH_ell(B, 0x1d1e21, 0.58, 0.14, 0.28, 0, 1.6, 1.86, -0.2, 0, 0, 14);
+  VH_box(B, 0x101113, 0.9, 0.32, 0.06, 0, 1.46, 1.72, -0.45);
+  VH_box(B, 0x1d1e21, 0.3, 0.5, 0.5, 0, 1.12, 1.6);
   VH_ell(PB, 0, 0.75, 0.45, 1.4, 0, 2.7, -0.3);
   VH_cyl(PB, 0, 0.18, 0.36, 5, 0, 2.0, -3.2, Math.PI / 2, 0, 0, 10);
   VH_box(PB, 0, 0.1, 1.25, 0.8, 0, 2.6, -5.5, -0.35, 0, 0);
@@ -2232,22 +2351,24 @@ function buildHeli(v) {
   }
   VH_cyl(B, DARK, 0.12, 0.14, 0.5, 0, 3.15, 0.5);
   VH_cyl(B, DARK, 0.08, 0.08, 0.3, 0, 2.2, -5.75, 0, 0, Math.PI / 2);
-  // glazing: patches of the cabin shell itself (so the edges are clean), a wide screen and two door windows
-  const H = Math.PI / 2;
-  for (const [p0, p1, t0, t1] of [
-    [H - 0.95, H + 0.95, 0.3, 1.75],
-    [H + 1.02, Math.PI + 0.3, 0.42, 1.38],
-    [-0.3, H - 1.02, 0.42, 1.38],
-  ]) {
+  for (const [p0, p1, t0, t1] of WIN) {
     const g = new THREE.SphereGeometry(1, 14, 10, p0, p1 - p0, t0, t1 - t0)
-      .scale(1.2 * 1.03, 1.14 * 1.03, 1.92 * 1.03)
+      .scale(1.2 * 1.01, 1.14 * 1.01, 1.92 * 1.01)
       .translate(0, 1.75, 0.6);
     VH_add(GL, g, 0xffffff);
     g.dispose();
   }
   VH_mesh(v.vis, VH_build(PB), paint, true);
   VH_mesh(v.vis, VH_build(B), VH_MAT.trim, true);
-  VH_mesh(v.vis, VH_build(GL), VH_MAT.shield);
+  VH_mesh(v.vis, VH_build(GL), VH_MAT.airGlass);
+  // a police or army machine flown by its own crew shows them: pilot and observer in helmets
+  if (army || v.def.police) {
+    const cb = VH_geo();
+    for (const sx of [1, -1])
+      VH_pilotAdd(cb, sx * 0.35, 0.87, 0.95, army ? 0x5d6248 : 0x222a38, army ? 0x4f5640 : 0xdfe2e5);
+    v.pilot = VH_mesh(v.vis, VH_build(cb), VH_MAT.gear);
+    v.pilot.visible = false;
+  }
   // main rotor: four drooping blades and a disc that appears as they blur
   v.rotor = new THREE.Group();
   v.rotor.position.set(0, 3.42, 0.5);
@@ -3301,6 +3422,7 @@ function updatePlane(v, dt) {
 const UPV = new V3(0, 1, 0);
 function updateHeli(v, dt) {
   const C = v.ctl;
+  if (v.pilot) v.pilot.visible = v.driver === 'ai' && !v.dead;
   // the engine runs only with a pilot aboard: it spools up when you get in and winds down when you leave (it
   // used to start by itself, so a delivered or parked helicopter sat on its pad at full power throwing up dust,
   // and one you jumped out of hovered on with nobody in it). Without a pilot it comes down hard

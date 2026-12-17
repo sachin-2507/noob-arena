@@ -1359,80 +1359,24 @@ const JET_GLASS = new THREE.MeshStandardMaterial({
   metalness: 0.55,
   depthWrite: false,
 });
-const JET_GEAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.12 });
-// the helmet about the head's centre (the eyes a hair below it, +z forward)
-function JET_helmetAdd(B, M) {
-  const sph = (pS, pL, tS, tL, sx, sy, sz, y, z, hex) => {
-    const g = new THREE.SphereGeometry(1, 20, 12, pS, pL, tS, tL).scale(sx, sy, sz).translate(0, y, z);
-    if (M) g.applyMatrix4(M);
-    VH_add(B, g, hex);
-    g.dispose();
-  };
-  const PI = Math.PI,
-    SHELL = 0xc4c8cb;
-  // the shell: a full dome down to the brow, then on round the sides and back to below the ears
-  sph(0, 2 * PI, 0, PI * 0.45, 0.174, 0.172, 0.19, 0.02, -0.012, SHELL);
-  sph(PI * 0.5 + 0.95, 2 * PI - 1.9, PI * 0.45, PI * 0.25, 0.174, 0.172, 0.19, 0.02, -0.012, SHELL);
-  // the visor's housing on the brow, the visor down over the eyes
-  sph(PI * 0.5 - 1.05, 2.1, PI * 0.3, PI * 0.13, 0.186, 0.184, 0.2, 0.02, -0.012, 0x9a9fa4);
-  sph(PI * 0.5 - 0.98, 1.96, PI * 0.43, PI * 0.17, 0.184, 0.182, 0.2, 0.02, -0.012, 0x2a2316);
-  // the mask over the nose and mouth, its valve, and the hose dropping to the chest
-  const P = (x, y, z) => {
-    const p = new THREE.Vector3(x, y, z);
-    return M ? p.applyMatrix4(M) : p;
-  };
-  const ell = (sx, sy, sz, x, y, z, hex, rx) => {
-    const g = new THREE.SphereGeometry(1, 12, 8).scale(sx, sy, sz);
-    if (rx) g.rotateX(rx);
-    g.translate(x, y, z);
-    if (M) g.applyMatrix4(M);
-    VH_add(B, g, hex);
-    g.dispose();
-  };
-  ell(0.068, 0.07, 0.07, 0, -0.07, 0.115, 0x464a3c, 0.3);
-  ell(0.026, 0.026, 0.03, 0, -0.1, 0.18, 0x2c2e28);
-  const a = P(0, -0.12, 0.18),
-    b = P(0.035, -0.24, 0.15);
-  VH_tube(B, 0x3a3d33, 0.018, [a.x, a.y, a.z], [b.x, b.y, b.z]);
-  // the mask's straps up to the helmet either side
-  for (const s of [-1, 1]) ell(0.012, 0.03, 0.03, s * 0.115, -0.03, 0.07, 0x2c2e28);
-}
-function JET_helmetGeo() {
-  if (!TANK_GEO.helmet) {
-    const B = VH_geo();
-    JET_helmetAdd(B);
-    TANK_GEO.helmet = VH_build(B);
-  }
-  return TANK_GEO.helmet;
-}
 // the seated pilot from the waist up, in the jet's own space
 function JET_pilotGeo() {
-  if (TANK_GEO.pilot) return TANK_GEO.pilot;
-  const B = VH_geo(),
-    SUIT = 0x6b6f55,
-    HARN = 0x34362c,
-    y0 = JET_Y,
-    z0 = 2.88;
-  VH_ell(B, SUIT, 0.2, 0.3, 0.14, 0, y0 + 0.5, z0, 0, 0, 0, 14);
-  VH_ell(B, SUIT, 0.24, 0.11, 0.13, 0, y0 + 0.72, z0 - 0.01, 0, 0, 0, 14);
-  for (const s of [-1, 1]) {
-    VH_ell(B, SUIT, 0.065, 0.17, 0.07, s * 0.24, y0 + 0.58, z0 + 0.04, 0.35, 0, s * 0.1);
-    VH_box(B, HARN, 0.05, 0.34, 0.03, s * 0.085, y0 + 0.6, z0 + 0.13, -0.12);
+  if (!TANK_GEO.pilot) {
+    const B = VH_geo();
+    VH_pilotAdd(B, 0, JET_Y - 0.15, 2.88, 0x6b6f55, 0xc4c8cb);
+    TANK_GEO.pilot = VH_build(B);
   }
-  VH_cyl(B, SUIT, 0.06, 0.07, 0.12, 0, y0 + 0.83, z0);
-  JET_helmetAdd(
-    B,
-    new THREE.Matrix4().makeTranslation(0, y0 + 0.975, z0 + 0.01).scale(new THREE.Vector3(0.93, 0.93, 0.93)),
-  );
-  TANK_GEO.pilot = VH_build(B);
   return TANK_GEO.pilot;
 }
-// your own helmet: on while you fly the jet
+// your own helmet: on while you fly the jet, or a police or army helicopter
 let JET_myHelmet = null;
 function JET_gear(P) {
-  const on = PL.state === 'vehicle' && !!PL.veh && !!PL.veh.def.jet;
+  const v = PL.state === 'vehicle' ? PL.veh : null,
+    on = !!v && (!!v.def.jet || (v.kind === 'heli' && (!!v.def.army || !!v.def.police)));
   if (on && !JET_myHelmet) {
-    JET_myHelmet = new THREE.Mesh(JET_helmetGeo(), JET_GEAR_MAT);
+    const B = VH_geo();
+    VH_helmetAdd(B, null, 0xc4c8cb);
+    JET_myHelmet = new THREE.Mesh(VH_build(B), VH_MAT.gear);
     JET_myHelmet.castShadow = true;
   }
   if (!JET_myHelmet) return;
@@ -1463,7 +1407,7 @@ function buildJet(v) {
   VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
   VH_mesh(v.vis, G.glass, JET_GLASS);
   // an air force pilot in the seat, shown when one is flying it
-  v.pilot = VH_mesh(v.vis, JET_pilotGeo(), JET_GEAR_MAT);
+  v.pilot = VH_mesh(v.vis, JET_pilotGeo(), VH_MAT.gear);
   v.pilot.visible = false;
   v.ab = new THREE.Mesh(G.flame, JET_FLAME);
   v.ab.add(new THREE.Mesh(G.core, JET_CORE));

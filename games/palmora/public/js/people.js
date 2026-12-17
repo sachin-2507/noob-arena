@@ -835,53 +835,59 @@ function setLook(P, L) {
   /* head and face */
   add('head', HEADG(), SKIN, TM());
   const iris = L.eyeCol !== undefined ? L.eyeCol : EYE_COLS[0];
-  const hairDk = shadeHex(HAIR, 0.7);
+  // dyed hair doesn't dye the brows or the beard: those keep a natural tone when the hair colour isn't one
+  const hsl = new THREE.Color(HAIR).getHSL({});
+  const BODY_HAIR = hsl.s < 0.3 || (hsl.h > 0.02 && hsl.h < 0.16) ? HAIR : 0x2e2219;
   for (const s of [1, -1]) {
-    // eyes live on their own joint so they can blink
+    /* eyes in real proportions (after a photo of a human eye): an almond about a fifth of the face wide,
+       the outer corner a touch higher; a round iris the upper lid cuts across, with the lid's shadow on it,
+       a pupil and one catch-light; the lash line traces the lid, a crease above it, a faint lower lid.
+       They live on their own joint so they can blink */
     const F = TM(0, 0.014, 0).multiply(faceAt(s * 0.047, -0.014, -0.002, 0.9));
     const E = (g, c, x, y, z, sc, rz = 0, kind) =>
       add('eyes', g, c, F.clone().multiply(TM(x, y, z, 0, 0, rz, sc)), false, kind);
-    E(SPH(1), 0xffffff, 0, 0, 0, [0.03, 0.036, 0.006]);
-    E(SPH(1), iris, 0, -0.003, 0.004, [0.022, 0.031, 0.005]);
-    E(SPH(0), shadeHex(iris, 0.55), 0, 0.014, 0.0065, [0.018, 0.011, 0.004]);
-    E(SPH(0), shadeHex(iris, 0.25), 0, -0.003, 0.0075, [0.0105, 0.017, 0.003]);
-    E(SPH(0), 0xffffff, s * 0.008, 0.011, 0.0095, [0.0075, 0.009, 0.002], 0, 'flat');
-    E(SPH(0), 0xffffff, -s * 0.007, -0.016, 0.0095, [0.004, 0.004, 0.002], 0, 'flat');
+    const tilt = s * 0.06;
+    E(SPH(1), 0xf3efe8, 0, 0, 0, [0.026, 0.0145, 0.006], tilt);
+    E(SPH(1), iris, 0, 0.0015, 0.0045, [0.0125, 0.0125, 0.005]);
+    E(SPH(0), shadeHex(iris, 0.45), 0, 0.0105, 0.0072, [0.0115, 0.004, 0.0035]);
+    E(SPH(0), 0x0a0a0b, 0, 0.0015, 0.0078, [0.0052, 0.0052, 0.003]);
+    E(SPH(0), 0xffffff, s * 0.004, 0.0055, 0.0095, [0.0026, 0.0026, 0.002], 0, 'flat');
     E(
-      TOR(0.031, fem ? 0.0052 : 0.0042, Math.PI * 0.85),
+      TOR(0.0265, fem ? 0.0044 : 0.0036, Math.PI * 0.9),
       DARK,
       0,
-      -0.002,
-      0.005,
-      [1, 0.92, 1],
-      Math.PI * 0.075,
+      0,
+      0.0052,
+      [1, 0.58, 1],
+      Math.PI * 0.05 + tilt,
     );
     E(
-      CAPG(fem ? 0.0035 : 0.0028, fem ? 0.016 : 0.01),
-      DARK,
-      s * 0.024,
-      0.012,
+      TOR(0.028, 0.0012, Math.PI * 0.7),
+      shadeHex(SKIN, 0.78),
+      0,
       0.005,
-      1,
-      s * (Math.PI / 2 + 0.5),
+      0.004,
+      [1, 0.6, 1],
+      Math.PI * 0.15 + tilt,
     );
-    E(CAPG(0.0016, 0.012), DARK, s * 0.01, -0.034, 0.004, 1, s * (Math.PI / 2));
+    E(
+      TOR(0.025, 0.0013, Math.PI * 0.8),
+      shadeHex(SKIN, 0.72),
+      0,
+      0,
+      0.0048,
+      [1, 0.55, 1],
+      Math.PI * 1.1 + tilt,
+    );
+    if (fem) E(CAPG(0.0022, 0.007), DARK, s * 0.025, 0.004, 0.005, 1, s * (Math.PI / 2 + 0.35));
+    // brows: a soft arch close above the lid, in the natural colour (no hard blush ovals on the cheeks)
     add(
       'head',
-      TOR(0.028, 0.0026, Math.PI * 0.5),
-      hairDk,
-      faceAt(s * 0.05, 0.046, 0.001, 0.9)
+      TOR(0.027, 0.0042, Math.PI * 0.5),
+      shadeHex(BODY_HAIR, 0.75),
+      faceAt(s * 0.048, 0.016, 0.0015, 0.9) // the arc runs 0.027 above this point: ~1.2 cm over the lid
         .clone()
-        .multiply(TM(0, 0, 0, 0, 0, Math.PI * 0.25)),
-      false,
-    );
-    add(
-      'head',
-      SPH(0),
-      mixHex(SKIN, 0xff7f7f, 0.38),
-      faceAt(s * 0.058, -0.052, 0.001, 0.5)
-        .clone()
-        .multiply(TM(0, 0, 0, 0, 0, 0, [0.02, 0.009, 0.003])),
+        .multiply(TM(0, 0, 0, 0, 0, Math.PI * 0.25 + s * 0.05, [1, 0.5, 1])),
       false,
     );
     // the ears, unless long hair or a bob covers them
@@ -890,33 +896,59 @@ function setLook(P, L) {
       add('head', EARG(s, 'bowl'), shadeHex(SKIN, 0.74), TM(), false);
     }
   }
+  // a nose with a bridge, a rounded tip, the wings either side and the shadow of the nostrils under it
+  const AT = (x, y, push, fwd, m) => faceAt(x, y, push, fwd).clone().multiply(m);
+  add('head', CAPG(0.0055, 0.03), SKIN, AT(0, -0.027, 0.002, 0.7, TM(0, 0, 0, -0.25, 0, 0)), false);
+  add('head', SPH(1), SKIN, AT(0, -0.05, 0.006, 0.7, TM(0, 0, 0, 0, 0, 0, [0.0105, 0.0095, 0.011])), false);
+  for (const s of [1, -1]) {
+    add(
+      'head',
+      SPH(0),
+      shadeHex(SKIN, 0.95),
+      AT(s * 0.0095, -0.053, 0.002, 0.7, TM(0, 0, 0, 0, 0, 0, [0.0068, 0.0058, 0.0075])),
+      false,
+    );
+    add(
+      'head',
+      SPH(0),
+      shadeHex(SKIN, 0.5),
+      AT(s * 0.0055, -0.058, 0.0035, 0.2, TM(0, 0, 0, 0, 0, 0, [0.0034, 0.0018, 0.003])),
+      false,
+    );
+  }
+  // lips: a thinner upper and fuller lower lip in a muted rose, a dark line where they meet
+  const bp = L.beard === 'full' ? 0.007 : 0.001; // features sit on top of a full beard
+  const lip = mixHex(shadeHex(SKIN, 0.82), 0x9a4048, fem ? 0.42 : 0.24);
   add(
     'head',
     SPH(0),
-    shadeHex(SKIN, 0.85),
-    faceAt(0, -0.048)
-      .clone()
-      .multiply(TM(0, 0, 0, 0, 0, 0, [0.005, 0.007, 0.005])),
+    lip,
+    AT(0, -0.0835, bp + 0.001, 0.7, TM(0, 0, 0, 0, 0, 0, [0.0145, 0.0034, 0.004])),
     false,
   );
-  const bp = L.beard === 'full' ? 0.007 : 0.001; // features sit on top of a full beard
   add(
     'head',
-    TOR(0.012, 0.0026, Math.PI * 0.7),
-    0x9b3a46,
-    faceAt(0, -0.086, bp)
-      .clone()
-      .multiply(TM(0, 0, 0, 0, 0, Math.PI * 1.15)),
+    SPH(0),
+    mixHex(shadeHex(SKIN, 0.88), 0xa8505a, fem ? 0.4 : 0.22),
+    AT(0, -0.0905, bp + 0.001, 0.7, TM(0, 0, 0, 0, 0, 0, [0.0125, 0.0045, 0.005])),
+    false,
+  );
+  add(
+    'head',
+    CAPG(0.0011, 0.026),
+    shadeHex(lip, 0.5),
+    AT(0, -0.0866, bp + 0.0028, 0.7, TM(0, 0, 0, 0, 0, Math.PI / 2)),
     false,
   );
   // beards
-  if (L.beard === 'stubble') add('head', JAWG(), mixHex(SKIN, HAIR, 0.3), TM(0, 0, 0, 0, 0, 0, 1.006), false);
-  if (L.beard === 'full') add('head', JAWG(), HAIR, TM(0, -0.004, 0.002, 0, 0, 0, 1.03), false);
+  if (L.beard === 'stubble')
+    add('head', JAWG(), mixHex(SKIN, BODY_HAIR, 0.3), TM(0, 0, 0, 0, 0, 0, 1.006), false);
+  if (L.beard === 'full') add('head', JAWG(), BODY_HAIR, TM(0, -0.004, 0.002, 0, 0, 0, 1.03), false);
   if (L.beard === 'goatee' || L.beard === 'full')
     add(
       'head',
       CONE(),
-      HAIR,
+      BODY_HAIR,
       faceAt(0, -0.112, -0.004, 0.2)
         .clone()
         .multiply(TM(0, 0, 0, Math.PI, 0, 0, [0.02, 0.05, 0.012])),
@@ -927,7 +959,7 @@ function setLook(P, L) {
       add(
         'head',
         CAPG(0.005, 0.022),
-        HAIR,
+        BODY_HAIR,
         faceAt(s * 0.012, -0.07, bp + 0.001)
           .clone()
           .multiply(TM(0, 0, 0, 0, 0, s * 1.2)),

@@ -226,6 +226,8 @@ const FX_KIND = {
     cell: 0,
     lit: 1,
   },
+  // a hot barrel's smoke after a long burst: a thin grey thread that rises, curls and spreads as it cools
+  wisp: { c: [0.9, 0.91, 0.95], s0: 0.05, s1: 0.42, a: 0.5, g: -0.5, drag: 1.6, life: 1.5, cell: 0, lit: 1 },
   brass: { c: [0.86, 0.66, 0.26], s0: 0.035, s1: 0.035, a: 1, g: 9.8, drag: 0.3, life: 1.1, cell: 3, lit: 1 },
   shell: { c: [0.72, 0.12, 0.1], s0: 0.06, s1: 0.06, a: 1, g: 9.8, drag: 0.3, life: 1.2, cell: 3, lit: 1 },
   chip: { c: [0.72, 0.7, 0.66], s0: 0.1, s1: 0.6, a: 0.55, g: 1.5, drag: 4, life: 0.5, cell: 0, lit: 1 },

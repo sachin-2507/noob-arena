@@ -602,6 +602,28 @@ function WPN_muzzle(out) {
   return out.copy(m.userData.muzzle).applyMatrix4(m.matrixWorld);
 }
 
+/* ---- barrel heat: each shot warms the barrel (a full-power rifle or shotgun round more than a pistol's), and
+   once you stop, a hot one trails a thin thread of smoke up from the muzzle for a few seconds as it cools, as
+   a real gun does after a long string of fire. Only from the gun in your hands and while it is on show ---- */
+const WPN_HEAT = { pistol: 0.09, smg: 0.05, shotgun: 0.26, rifle: 0.07, sniper: 0.3, minigun: 0.018 };
+function WPN_smokeTick(dt) {
+  if (WPN.heatId !== WPN.cur) {
+    WPN.heatId = WPN.cur;
+    WPN.heat = 0;
+  }
+  if (!WPN.heat) return;
+  WPN.heat = Math.max(0, WPN.heat - dt * 0.15);
+  const m = WPN.mesh;
+  if (WPN.sinceShot < 0.18 || WPN.heat < 0.12 || !m || !m.parent || !m.visible) return;
+  WPN.smokeT = (WPN.smokeT || 0) - dt * (3 + WPN.heat * 15);
+  if (WPN.smokeT > 0) return;
+  WPN.smokeT += 1;
+  const mz = WPN_muzzle(WPN_m);
+  if (d2(mz.x, mz.z, camera.position.x, camera.position.z) > 70 * 70) return;
+  FX_spawn(FX_KIND.wisp, mz.x, mz.y + 0.01, mz.z, rand(-0.07, 0.07), rand(0.12, 0.28), rand(-0.07, 0.07)).s =
+    0.55 + WPN.heat * 0.7;
+}
+
 /* ---- owning, switching and ammunition ---- */
 function WPN_owned() {
   return WPN_LIST.filter((id) => S.guns.includes(id));
@@ -956,6 +978,7 @@ function WPN_fire() {
   const mz = WPN_muzzle(WPN_m);
   if (d.launcher) return WPN_launch(d, mz);
   if (d.flamer) return FLM_shoot(mz);
+  WPN.heat = Math.min(1, (WPN.heat || 0) + (WPN_HEAT[id] || 0.08));
   // where the shot goes: the camera's aim, or the target's chest. The spread opens up when moving, firing
   // from the hip and over a long burst
   const moving = Math.hypot(PL.vx, PL.vz) > 1;
@@ -3220,6 +3243,7 @@ function WPN_crosshair(dt) {
 /* ---- every frame ---- */
 function updateWeapons(dt) {
   WPN_spinTick(dt);
+  WPN_smokeTick(dt);
   FLM_tick(dt);
   WPN_tracers(dt);
   WPN_crosshair(dt);

@@ -2163,14 +2163,19 @@ function RB_update(dt, P) {
     if ((v.kind !== 'car' && v.kind !== 'bike') || v.dead || !v.ground || v.siren || !v.wheels) continue;
     if (d2(v.pos.x, v.pos.z, R.sx, R.sz) > 12 * 12 || Math.hypot(v.vel.x, v.vel.z) < 1.5) continue;
     const sh = Math.sin(v.h),
-      ch = Math.cos(v.h);
+      ch = Math.cos(v.h),
+      vp = (-v.vel.x * az + v.vel.z * ax) * dt; // how far it came across the strip this frame
     v.flat = v.flat || [];
     for (let k = 0; k < v.wheels.length; k++) {
       if (v.flat[k]) continue;
       const pv = v.wheels[k].parent.position,
         wx = v.pos.x + pv.x * ch + pv.z * sh - R.sx,
-        wz = v.pos.z - pv.x * sh + pv.z * ch - R.sz;
-      if (Math.abs(wx * ax + wz * az) > RB_STRIP_L / 2 || Math.abs(-wx * az + wz * ax) > 0.3) continue;
+        wz = v.pos.z - pv.x * sh + pv.z * ch - R.sz,
+        d = -wx * az + wz * ax;
+      if (Math.abs(wx * ax + wz * az) > RB_STRIP_L / 2) continue;
+      // on the strip, or crossed it since the last frame: at speed a wheel goes 1.6 m a frame (at 30 fps) and
+      // jumped clean over the 0.6 m of spikes more often than not
+      if (Math.abs(d) > 0.3 && d > 0 === d - vp > 0) continue;
       VH_burst(v, k);
     }
   }

@@ -771,6 +771,30 @@ function buildFort() {
     box('trim', x0 + 0.5, 9.3, z0 + 0.5, x1 - 0.5, 12.2, z1 - 0.5, 0x22303a);
     for (const x of [x0 + 0.5, x1 - 0.62])
       for (const z of [z0 + 0.5, z1 - 0.62]) box('trim', x, 9.3, z, x + 0.12, 12.2, z + 0.12, 0xe6e2d8);
+    // the cab's glazing in panes: mullions every metre and a half round all four sides, the sill rail under
+    // them; on its roof the radio whips, and the red obstruction lamp at the top of the tallest
+    for (let u = x0 + 2; u < x1 - 1; u += 1.5) {
+      box('trim', u - 0.04, 9.3, z0 + 0.46, u + 0.04, 12.2, z0 + 0.52, 0xe6e2d8);
+      box('trim', u - 0.04, 9.3, z1 - 0.52, u + 0.04, 12.2, z1 - 0.46, 0xe6e2d8);
+    }
+    for (let u = z0 + 2; u < z1 - 1; u += 1.5) {
+      box('trim', x0 + 0.46, 9.3, u - 0.04, x0 + 0.52, 12.2, u + 0.04, 0xe6e2d8);
+      box('trim', x1 - 0.52, 9.3, u - 0.04, x1 - 0.46, 12.2, u + 0.04, 0xe6e2d8);
+    }
+    for (const [a0, b0, a1, b1] of [
+      [x0 + 0.44, z0 + 0.44, x1 - 0.44, z0 + 0.54],
+      [x0 + 0.44, z1 - 0.54, x1 - 0.44, z1 - 0.44],
+      [x0 + 0.44, z0 + 0.44, x0 + 0.54, z1 - 0.44],
+      [x1 - 0.54, z0 + 0.44, x1 - 0.44, z1 - 0.44],
+    ])
+      box('trim', a0, 9.95, b0, a1, 10.05, b1, 0xe6e2d8);
+    for (const [ax, az, h] of [
+      [x0 + 1, z0 + 1, 2.6],
+      [x1 - 1, z0 + 1, 1.8],
+      [x0 + 1, z1 - 1, 1.8],
+    ])
+      bar(ax, 12.5, az, ax, 12.5 + h, az, 0.02, col3(0x3a3c3e));
+    box('trim', x0 + 0.95, 15.1, z0 + 0.95, x0 + 1.05, 15.2, z0 + 1.05, 0xd0241c);
     box('trim', x0 + 0.2, 12.2, z0 + 0.2, x1 - 0.2, 12.5, z1 - 0.2, 0xd9d5c9, 4, 4, { bottom: true });
     for (const [ax, az, bx, bz] of [
       [x0 - 0.9, z0 - 0.9, x1 + 0.9, z0 - 0.9],
@@ -793,11 +817,21 @@ function buildFort() {
       1,
       col3(0xd5d8d6),
     );
+    /* (it was built on its side: a tall narrow strip, like a chimney from most angles). As a real surveillance
+       radar's is: wide and low (4.4 m across, 1.6 m high), curved in the vertical, tipped up a little at the
+       sky; the feed horn out in front on its boom, and the bracing behind */
     const rg = [
-      new THREE.CylinderGeometry(2.2, 2.2, 0.9, 16, 1, true, -0.55, 1.1)
+      new THREE.CylinderGeometry(2.2, 2.2, 4.4, 4, 8, true, -0.38, 0.76)
         .rotateZ(Math.PI / 2)
-        .translate(0, 0.95, -1.6),
-      new THREE.BoxGeometry(0.12, 0.12, 1.5).translate(0, 0.95, 0.15),
+        .translate(0, 0, -1.75)
+        .rotateX(-0.12)
+        .translate(0, 1.15, 0),
+      new THREE.BoxGeometry(0.12, 0.12, 1.4).translate(0, 0.75, -0.45),
+      new THREE.BoxGeometry(0.26, 0.34, 0.3).translate(0, 0.82, -1.2),
+      new THREE.BoxGeometry(4.2, 0.08, 0.08).translate(0, 1.15, 0.62),
+      new THREE.BoxGeometry(0.08, 0.08, 0.5).translate(-1.6, 1.15, 0.4),
+      new THREE.BoxGeometry(0.08, 0.08, 0.5).translate(1.6, 1.15, 0.4),
+      new THREE.BoxGeometry(0.2, 0.7, 0.2).translate(0, 0.55, 0.3),
     ];
     const radar = new THREE.Mesh(
       mergeGeos(rg),

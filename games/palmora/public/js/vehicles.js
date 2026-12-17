@@ -273,6 +273,32 @@ const PAINTS = [
   0xd62f3f, 0x1d1f22, 0xf2f2f2, 0x9aa3ad, 0x2d6cdf, 0x1d2f6f, 0x2fa84f, 0xf28b1d, 0xffd23f, 0x7d4cc8,
   0x22a6b3, 0x6b4425, 0xe65aa0, 0x444b52,
 ];
+/* what the town's own cars are painted, in the shares real roads show: white, black, the greys and silver four
+   in five, then blues and reds, and only the odd brown, beige, green, yellow, orange or purple one. PAINTS (all
+   colours alike) stay for the spray shop and the player's own cars */
+const TOWN_PAINTS = [
+  [0xf2f2f2, 22], // white
+  [0xe6e3dc, 12], // pearl white
+  [0x16171a, 19], // black
+  [0x4a4f55, 10], // dark grey
+  [0x71777d, 8], // grey
+  [0xb4bac0, 11], // silver
+  [0x1d2f6f, 4], // dark blue
+  [0x2f5a9a, 4], // blue
+  [0x9c1a20, 4], // dark red
+  [0xc0262e, 3], // red
+  [0x5e4330, 1], // brown
+  [0xbfae8e, 1], // beige
+  [0x2f4a38, 1], // dark green
+  [0xd9a92a, 0.6], // yellow
+  [0xd8681d, 0.5], // orange
+  [0x4a2f6b, 0.4], // purple
+];
+const VH_townPaint = () =>
+  wpickR(
+    TOWN_PAINTS.map((p) => p[0]),
+    TOWN_PAINTS.map((p) => p[1]),
+  );
 
 /* ---------------- models ---------------- */
 // side profiles [along the car -0.5..0.5, height 0..1], rear bottom first, front bottom last
@@ -1353,7 +1379,7 @@ function VH_carGeo(d) {
     for (const [z0, z1] of doors) {
       for (const z of [z0, z1])
         VH_box(B, BLACK, 0.008, belt - sill - 0.16, 0.012, xs, (belt + sill + 0.14) / 2, z);
-      VH_box(B, CHROME, 0.03, 0.035, 0.15, sx * (xE + 0.01), belt - 0.1, z0 + 0.16);
+      VH_box(B, 0x2b2e32, 0.03, 0.035, 0.15, sx * (xE + 0.01), belt - 0.1, z0 + 0.16); // satin black, as most are
     }
     // mirrors on little arms ahead of the side windows
     const zm = Math.max(...holes[0].map((q) => q[0])) - 0.08;
@@ -2198,7 +2224,13 @@ class Vehicle {
     this.def = VDEFS[id];
     this.kind = this.def.kind;
     this.color =
-      o.color !== undefined ? o.color : this.def.color !== undefined ? this.def.color : pick(PAINTS);
+      o.color !== undefined
+        ? o.color
+        : this.def.color !== undefined
+          ? this.def.color
+          : this.def.kind === 'car'
+            ? VH_townPaint()
+            : pick(PAINTS);
     this.root = new THREE.Group();
     this.vis = new THREE.Group();
     this.root.add(this.vis);

@@ -1728,6 +1728,13 @@ function buildHat(add, hat, col) {
     T(CYL(), TM(0, 0.085, 0.158, 0.32, 0, 0, [0.024, 0.016, 0.014]), 0x1d1f22, false);
     for (const s of [-1, 1])
       T(CAPG(0.005, 0.11), TM(s * 0.128, -0.03, 0.035, 0.32, 0, s * 0.12), 0x3a3528, false);
+  } else if (hat === 'fire') {
+    // a firefighter's helmet: the high crown with its comb, the brim swept long and low at the back to shed
+    // water off the neck, and the leather front shield
+    T(DOME(0.62), TM(0, 0.035, -0.006, -0.06, 0, 0, [0.162, 0.17, 0.182]));
+    T(CYL(), TM(0, 0.005, -0.05, -0.2, 0, 0, [0.215, 0.012, 0.27]));
+    T(CYL(), TM(0, 0.17, -0.01, Math.PI / 2 - 0.1, 0, 0, [0.014, 0.16, 0.022]), shadeHex(col, 0.85), false);
+    T(CYL(), TM(0, 0.07, 0.17, -0.35, 0, 0, [0.055, 0.008, 0.075]), 0x3a2414, false);
   } else if (hat === 'sunhat') {
     T(DOME(0.5), TM(0, 0.05, 0, 0, 0, 0, [0.145, 0.13, 0.155]));
     T(CYL(), TM(0, 0.06, 0, 0, 0, 0, [0.3, 0.01, 0.3]));
@@ -2224,6 +2231,24 @@ function removePed(i) {
 /* ---- poses layered over the base animation ---- */
 const TR_PHONE_GEO = new THREE.BoxGeometry(0.065, 0.13, 0.016);
 const TR_PHONE_MAT = new THREE.MeshStandardMaterial({ color: 0x1c1f24, roughness: 0.35, metalness: 0.4 });
+// a hose nozzle in a firefighter's right hand, pointing on along the forearm, with the line trailing from it
+const TR_NOZ_GEO = new THREE.CylinderGeometry(0.03, 0.045, 0.32, 8).translate(0, -0.16, 0),
+  TR_NOZ_MAT = new THREE.MeshStandardMaterial({ color: 0x8c7a3c, roughness: 0.35, metalness: 0.7 }),
+  TR_LINE_GEO = new THREE.CylinderGeometry(0.035, 0.035, 0.8, 6).translate(0, -0.4, 0),
+  TR_LINE_MAT = new THREE.MeshStandardMaterial({ color: 0xd9c48f, roughness: 0.85 });
+function TR_nozzle(p, on) {
+  if (!on && !p.nozM) return;
+  if (!p.nozM) {
+    p.nozM = new THREE.Mesh(TR_NOZ_GEO, TR_NOZ_MAT);
+    p.nozM.position.set(0, -RIG.fo - 0.05, 0.02);
+    p.P.armR.elbow.add(p.nozM);
+    const line = new THREE.Mesh(TR_LINE_GEO, TR_LINE_MAT);
+    line.position.set(0, 0.02, 0);
+    line.rotation.x = 2.6;
+    p.nozM.add(line);
+  }
+  p.nozM.visible = on;
+}
 function TR_phone(p, on) {
   if (!on && !p.phoneM) return;
   if (!p.phoneM) {
@@ -2280,6 +2305,7 @@ function TR_pose(p, dt, mode, spd, kind) {
   let hx = 0,
     hy = 0;
   TR_phone(p, (k === 'phone' || k === 'text') && w > 0.6);
+  TR_nozzle(p, k === 'hose' && w > 0.5);
   if (k === 'umbrella') {
     // the right hand up in front of the chest, the shaft held upright with the canopy over the head
     TR_mix(AR.g, -0.55, 0.5, w);
@@ -2353,6 +2379,16 @@ function TR_pose(p, dt, mode, spd, kind) {
       TR_mix(AR.elbow, -0.04, null, w);
       hx = 0.3;
     }
+  } else if (k === 'hose') {
+    // a firefighter on a hose line: feet braced, leaning into the pull, the nozzle held at the hip in both
+    // hands (right on the bail, left forward on the line), playing it a little side to side
+    const sw = Math.sin(t * 1.6) * 0.06;
+    TR_mix(P.spine, 0.16, null, w);
+    TR_mix(AR.g, -0.62, 0.12 + sw, w);
+    TR_mix(AR.elbow, -1.25, null, w);
+    TR_mix(AL.g, -0.95, -0.42 + sw, w);
+    TR_mix(AL.elbow, -0.85, null, w);
+    hx = 0.12;
   } else if (k === 'burn') {
     // on fire: arms thrown up and beating at the flames, out of step with each other, the head jerking about
     const a = Math.sin(t * 13),
@@ -2764,7 +2800,7 @@ function updatePeds(dt, fx, fz, threats) {
           mode = spd > 3 ? 'run' : 'walk';
         } else {
           faceH = p.fh;
-          if (p.work) pose = 'medic';
+          if (p.work) pose = p.fire ? 'hose' : 'medic';
         }
       } else if (p.cop && st === 'block') {
         // at a roadblock (traffic.js): at the post behind the cars, facing the way you will come; firing when

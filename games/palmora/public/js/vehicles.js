@@ -93,6 +93,21 @@ const VDEFS = {
     grip: 11,
     steer: 0.55,
   },
+  firetruck: {
+    name: 'Fire engine',
+    kind: 'car',
+    fireTruck: true,
+    len: 8.6,
+    wid: 2.5,
+    hgt: 3.2,
+    wr: 0.52,
+    accel: 6.6,
+    top: 30,
+    brake: 11,
+    grip: 6.8,
+    steer: 0.46,
+    color: 0xb0121a,
+  },
   ambulance: {
     name: 'Ambulance',
     kind: 'car',
@@ -531,6 +546,9 @@ const VMAT = {
   brake: new THREE.MeshBasicMaterial({ color: 0xff3030 }),
   red: new THREE.MeshBasicMaterial({ color: 0xff2a2a }),
   lampW: new THREE.MeshBasicMaterial({ color: 0xfff6e6 }),
+  // a warning lamp's lens when it is not lit: dark red, or clear over the reflector
+  lensR: new THREE.MeshStandardMaterial({ color: 0x5c0f13, roughness: 0.25, metalness: 0.1 }),
+  lensW: new THREE.MeshStandardMaterial({ color: 0xb9bdc2, roughness: 0.2, metalness: 0.3 }),
   blue: new THREE.MeshBasicMaterial({ color: 0x2a5bff }),
   off: new THREE.MeshStandardMaterial({ color: 0x333333 }),
   seat: new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.8 }),
@@ -563,6 +581,7 @@ const VH_UV = {
   grille: VH_R(258, 2, 382, 62),
   police: VH_R(258, 66, 510, 126),
   amb: VH_R(258, 132, 510, 190),
+  fire: VH_R(322, 202, 510, 250),
   life: VH_R(257, 193, 319, 255),
   badge: VH_R(448, 2, 508, 62),
   full: [0, 0, 1, 1],
@@ -681,6 +700,13 @@ const VH_ATLAS = canvasTex(VH_TW, VH_TH, (g) => {
   g.fillStyle = '#c4161c';
   g.font = 'bold 58px Arial, Helvetica, sans-serif';
   g.fillText('AMBULANCE', 384, 161, 246);
+  // a fire engine's door lettering: gold leaf with a dark edge
+  g.font = 'bold 40px Georgia, serif';
+  g.lineWidth = 5;
+  g.strokeStyle = '#3a2a08';
+  g.strokeText('FIRE DEPT', 416, 227, 180);
+  g.fillStyle = '#e9c24a';
+  g.fillText('FIRE DEPT', 416, 227, 180);
   g.save();
   g.translate(288, 224);
   for (const [c, hw, hl] of [
@@ -1830,7 +1856,11 @@ function buildCar(v) {
       [xr, zr, VMAT.red, 1, 0.34],
       [-xr, zr, VMAT.red, 0, 0.34],
     ])
-      v.medLights.push({ m: part(v.vis, BOX, VMAT.off, x, G.roof + 0.09, z, sx, 0.17, 0.2), lit, ph });
+      v.medLights.push({
+        m: part(v.vis, BOX, lit === VMAT.red ? VMAT.lensR : VMAT.lensW, x, G.roof + 0.09, z, sx, 0.17, 0.2),
+        lit,
+        ph,
+      });
   }
   if (d.police) {
     part(v.vis, BOX, VMAT.dark, 0, G.roof + 0.04, -L * 0.04, 1.3, 0.06, 0.3);
@@ -2597,6 +2627,7 @@ class Vehicle {
     this.pizza = !!o.pizza; // Tony's scooter carries a delivery box
     if (this.def.tank) buildTank(this);
     else if (this.def.truck) buildTruck(this);
+    else if (this.def.fireTruck) buildFireTruck(this);
     else if (this.def.jet) buildJet(this);
     else
       ({ car: buildCar, bike: buildBike, boat: buildBoat, plane: buildPlane, heli: buildHeli })[this.kind](
@@ -2874,7 +2905,7 @@ function VH_frame() {
     if (v.ghost) v.ghost.visible = v.driver === 'ai' && !v.dead;
     if (v.navGlow) v.navGlow.visible = night > 0.25 && !v.dead;
     if (v.strobe) v.strobe.visible = blink && !v.dead && (!!v.driver || !v.ground);
-    if (v.kind === 'bike' || (v.kind === 'boat' && v.def.police)) VH_rider(v);
+    if (v.kind === 'bike' || (v.kind === 'boat' && v.def.police) || v.def.fireTruck) VH_rider(v);
     if (v.ownGeo && v.health >= 100) VH_undent(v);
   }
   VH_wakeUpdate(dt);
@@ -2894,7 +2925,7 @@ const VH_mass = (v) =>
           ? 1.2
           : v.def.tank
             ? 9
-            : v.def.truck
+            : v.def.truck || v.def.fireTruck
               ? 2.6
               : v.def.body === 'van' || v.def.body === 'pickup' || v.def.body === 'suv'
                 ? 1.45
@@ -3682,7 +3713,12 @@ function updateVehicle(v, dt, t) {
     const on = v.siren && !v.dead ? Math.floor(t * 5) % 2 : -1,
       fast = Math.floor(t * 11) % 2;
     for (const L of v.medLights)
-      L.m.material = on >= 0 && (L.ph === 2 ? fast === 1 : L.ph === on) ? L.lit : VMAT.off;
+      L.m.material =
+        on >= 0 && (L.ph === 2 ? fast === 1 : L.ph === on)
+          ? L.lit
+          : L.lit === VMAT.red
+            ? VMAT.lensR
+            : VMAT.lensW;
   }
 }
 /* a puff of exhaust from the tailpipe (rear, a little off centre, like the chrome pipe the builder adds) */
@@ -3726,14 +3762,15 @@ function blowUp(v) {
   if (v.kind !== 'plane' && v.kind !== 'heli') v.vy = 6;
   if (typeof onExplosion === 'function') onExplosion(v);
   for (const o of VEHICLES) if (o !== v && !o.dead && o.pos.distanceTo(v.pos) < 8) o.damage(60);
-  // its fuel burns on under the wreck a while (not on the water, nor from aircraft come down in pieces)
+  // its fuel burns on under the wreck a good while, until it burns out or the fire brigade puts it out (not on
+  // the water, nor from aircraft come down in pieces)
   if (
     (v.kind === 'car' || v.kind === 'bike') &&
     typeof FIRE_at === 'function' &&
     !isWater(v.pos.x, v.pos.z)
   ) {
     const g = groundAt(v.pos.x, v.pos.z, v.pos.y + 0.5);
-    if (Math.abs(v.pos.y - g) < 3) FIRE_at(v.pos.x, g, v.pos.z, rand(10, 14), 0);
+    if (Math.abs(v.pos.y - g) < 3) FIRE_at(v.pos.x, g, v.pos.z, rand(45, 65), 0);
   }
 }
 /* vehicles push each other apart. Each is a row of circles down its length: front and back, and one amidships
@@ -3911,10 +3948,24 @@ function updateParked(fx, fz) {
 }
 // build every car model ahead of time, a little at a time, so a model's first appearance does not stutter
 (function () {
-  const ids = Object.keys(VDEFS).filter((k) => VDEFS[k].kind === 'car' && !VDEFS[k].tank && !VDEFS[k].truck);
+  const ids = Object.keys(VDEFS).filter(
+    (k) => VDEFS[k].kind === 'car' && !VDEFS[k].tank && !VDEFS[k].truck && !VDEFS[k].fireTruck,
+  );
   let i = 0;
   const step = () => {
-    if (i >= ids.length) return;
+    // last the fire engine's (built its own way, in tank.js), then its wheels
+    if (i >= ids.length) {
+      if (i++ === ids.length && typeof FT_build === 'function')
+        setTimeout(
+          () => (
+            FT_build(),
+            TRUCK_wheelGeo(FT_R, 0.34, false, FT_WHEEL),
+            TRUCK_wheelGeo(FT_R, 0.48, false, FT_WHEEL)
+          ),
+          40,
+        );
+      return;
+    }
     VH_carGeo(VDEFS[ids[i++]]);
     setTimeout(step, 40);
   };

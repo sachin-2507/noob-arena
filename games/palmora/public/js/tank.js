@@ -969,8 +969,9 @@ function HELI_tick(v, dt) {
    front, a tandem at the back), drop-side cargo bed under a canvas cover on hoops with the back flap rolled
    up, a spare wheel behind the cab, a fuel tank under the door and an exhaust stack. Flat olive drab */
 // flat: for the far version baked into the body, whose material has no tread texture (dark rubber all round)
-function TRUCK_wheelGeo(r, w, flat) {
-  const key = 'twh' + r + '|' + w + (flat ? 'f' : '');
+// pal: [disc, rim, hub] colours for a wheel that is not army steel (the fire engine's polished aluminium)
+function TRUCK_wheelGeo(r, w, flat, pal) {
+  const key = 'twh' + r + '|' + w + (flat ? 'f' : '') + (pal ? pal.join() : '');
   if (GEO_CACHE[key]) return GEO_CACHE[key];
   const g = new THREE.CylinderGeometry(r, r, w, 20, 1).toNonIndexed();
   const B = VH_geo(),
@@ -991,14 +992,40 @@ function TRUCK_wheelGeo(r, w, flat) {
   g.dispose();
   // a steel disc wheel: the rim, the disc with its hand holes, the hub and its nuts (both faces alike)
   for (const s of [-1, 1]) {
-    VH_cyl(B, TANK_C.od2, r * 0.6, r * 0.6, 0.02, s * (w / 2 + 0.005), 0, 0, 0, 0, Math.PI / 2, 16);
-    VH_tor(B, TANK_C.od, r * 0.6, 0.025, s * (w / 2 + 0.01), 0, 0, 0, Math.PI / 2);
-    VH_cyl(B, TANK_C.steel, r * 0.2, r * 0.24, 0.08, s * (w / 2 + 0.04), 0, 0, 0, 0, Math.PI / 2, 10);
+    VH_cyl(
+      B,
+      pal ? pal[0] : TANK_C.od2,
+      r * 0.6,
+      r * 0.6,
+      0.02,
+      s * (w / 2 + 0.005),
+      0,
+      0,
+      0,
+      0,
+      Math.PI / 2,
+      16,
+    );
+    VH_tor(B, pal ? pal[1] : TANK_C.od, r * 0.6, 0.025, s * (w / 2 + 0.01), 0, 0, 0, Math.PI / 2);
+    VH_cyl(
+      B,
+      pal ? pal[2] : TANK_C.steel,
+      r * 0.2,
+      r * 0.24,
+      0.08,
+      s * (w / 2 + 0.04),
+      0,
+      0,
+      0,
+      0,
+      Math.PI / 2,
+      10,
+    );
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2;
       VH_box(
         B,
-        TANK_C.steel,
+        pal ? pal[2] : TANK_C.steel,
         0.04,
         0.035,
         0.035,
@@ -1165,6 +1192,240 @@ function buildTruck(v) {
   v.seat = { x: 0.5, y: 1.22, z: 1.0 };
   v.radius = 1.25;
   v.half = 2.25;
+}
+
+/* ---------------- the fire engine: Palmora Fire Department's pumper ----------------
+   After a US custom-cab pumper's proportions (not any one maker's), about 8.6 m long: a flat-fronted crew cab
+   with a white roof and a big split windscreen over a chrome grille, quad headlamps and an extended bumper with
+   the siren and its speaker; the front axle under the front doors. Behind the cab the pump panel with its
+   gauges, valves and outlets; then the body, roller-shutter lockers down both sides, the extension ladder
+   racked along the top, the hose bed and the tailboard step at the back. Fire-engine red, a white stripe,
+   gold lettering on the doors, air horns on the roof */
+const FT_R = 0.52,
+  FT_AX = [3.3, -2.4],
+  FT_TRACK = 0.98;
+const FT_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.22 });
+const FT_WHEEL = [0xd3d7dc, 0xe8ebee, 0xb9bec5];
+function FT_build() {
+  if (TANK_GEO.fire) return TANK_GEO.fire;
+  const PI = Math.PI,
+    RED = 0xb0121a,
+    WHITE = 0xf2f2ef,
+    CHROME = 0xdfe3e8,
+    ALU = 0xc3c8ce,
+    ALU2 = 0x8f959c,
+    BLK = 0x1a1b1d,
+    DARK = 0x26282c,
+    HOSE = 0xd9c48f;
+  const B = VH_geo(),
+    GL = VH_geo(),
+    DC = VH_geo();
+  // the frame rails, under it all
+  for (const sx of [-1, 1]) VH_box(B, BLK, 0.14, 0.24, 8.0, sx * 0.5, 0.78, 0);
+  // the cab, z 2.0 to 4.3: below the windows, cut round the front wheel (2.7 to 3.9)
+  VH_box(B, RED, 2.5, 0.9, 2.3, 0, 1.57, 3.15);
+  VH_box(B, RED, 2.5, 0.3, 0.4, 0, 0.97, 4.1);
+  VH_box(B, RED, 2.5, 0.3, 0.7, 0, 0.97, 2.35);
+  VH_box(B, BLK, 2.3, 0.3, 1.2, 0, 0.97, 3.3); // the dark wheel well behind the arch
+  // window level: dark inside behind the glass, the pillars, the band over the windows, the white roof
+  VH_box(B, DARK, 2.44, 0.72, 2.2, 0, 2.39, 3.15);
+  VH_box(B, RED, 2.52, 0.86, 0.15, 0, 2.43, 3.125);
+  VH_box(B, RED, 2.52, 0.86, 0.15, 0, 2.43, 2.075);
+  for (const sx of [-1, 1]) VH_box(B, RED, 0.12, 0.86, 0.12, sx * 1.2, 2.43, 4.24);
+  VH_box(B, RED, 2.52, 0.12, 2.3, 0, 2.8, 3.15);
+  VH_box(B, WHITE, 2.52, 0.16, 2.32, 0, 2.94, 3.15);
+  VH_box(B, WHITE, 2.4, 0.04, 2.2, 0, 3.03, 3.15);
+  // glass: the split windscreen, the front and crew door windows
+  VH_box(GL, 0xffffff, 2.28, 0.76, 0.02, 0, 2.39, 4.3);
+  VH_box(B, BLK, 0.07, 0.78, 0.04, 0, 2.39, 4.31);
+  for (const sx of [-1, 1]) {
+    VH_box(GL, 0xffffff, 0.02, 0.68, 0.9, sx * 1.255, 2.39, 3.65);
+    VH_box(GL, 0xffffff, 0.02, 0.68, 0.88, sx * 1.255, 2.39, 2.6);
+    // door seams, handles, the crew step and the mirror on its arm
+    for (const z of [3.18, 4.12, 2.15, 3.07]) VH_box(B, 0x6e0b10, 0.012, 1.6, 0.012, sx * 1.252, 1.85, z);
+    VH_box(B, CHROME, 0.02, 0.04, 0.18, sx * 1.258, 1.98, 3.3);
+    VH_box(B, CHROME, 0.02, 0.04, 0.18, sx * 1.258, 1.98, 2.25);
+    VH_box(B, ALU, 0.32, 0.05, 0.62, sx * 1.12, 0.74, 2.4);
+    VH_tube(B, CHROME, 0.02, [sx * 1.25, 2.28, 4.05], [sx * 1.52, 2.34, 4.05]);
+    VH_box(B, BLK, 0.08, 0.44, 0.22, sx * 1.55, 2.3, 4.05);
+    VH_box(B, 0xc9d3dc, 0.005, 0.38, 0.17, sx * 1.55 - sx * 0.042, 2.3, 4.05);
+    // the white stripe round the cab, and the gold lettering on the front doors
+    VH_box(B, WHITE, 0.01, 0.12, 2.3, sx * 1.254, 1.38, 3.15);
+    VH_box(DC, 0xffffff, 0.004, 0.24, 0.8, sx * 1.258, 1.68, 3.65, 0, 0, 0, VH_UV.fire, sx > 0 ? 0 : 1);
+  }
+  VH_box(B, WHITE, 2.5, 0.12, 0.01, 0, 1.38, 4.304);
+  // the front: chrome grille with its bars, quad headlamps in chrome bezels, indicators, the extended bumper
+  // with a diamond-plate tray, the siren speaker and the chrome mechanical siren, tow eyes
+  VH_box(B, CHROME, 1.3, 0.66, 0.04, 0, 1.67, 4.32);
+  VH_box(B, DARK, 1.18, 0.56, 0.03, 0, 1.67, 4.335);
+  for (let k = 0; k < 6; k++) VH_box(B, CHROME, 1.18, 0.025, 0.03, 0, 1.44 + k * 0.092, 4.35);
+  for (const sx of [-1, 1]) {
+    VH_box(B, CHROME, 0.52, 0.26, 0.04, sx * 0.93, 1.6, 4.32);
+    VH_box(B, 0xe0901c, 0.22, 0.08, 0.03, sx * 0.93, 1.38, 4.32);
+    VH_tor(B, CHROME, 0.07, 0.025, sx * 0.85, 0.8, 4.64, 0, PI / 2);
+  }
+  VH_box(B, CHROME, 2.56, 0.3, 0.34, 0, 0.84, 4.48);
+  VH_box(B, ALU, 2.3, 0.04, 0.3, 0, 1.0, 4.48);
+  VH_box(B, BLK, 0.34, 0.22, 0.08, 0.55, 0.84, 4.68);
+  VH_cyl(B, CHROME, 0.13, 0.13, 0.24, -0.6, 0.86, 4.66, PI / 2, 0, 0, 12);
+  VH_cyl(B, DARK, 0.1, 0.1, 0.01, -0.6, 0.86, 4.785, PI / 2, 0, 0, 12);
+  // the roof: the light bar's base and two chrome air horns
+  VH_box(B, BLK, 2.1, 0.06, 0.32, 0, 3.08, 3.95);
+  for (const sx of [-1, 1]) VH_cyl(B, CHROME, 0.085, 0.03, 0.5, sx * 0.55, 3.12, 3.45, PI / 2, 0, 0, 10);
+  // the pump panel behind the cab: brushed panel, gauges, valve handles and two capped outlets each side
+  VH_box(B, RED, 2.5, 1.95, 0.75, 0, 1.85, 1.575);
+  for (const sx of [-1, 1]) {
+    VH_box(B, ALU, 0.02, 1.0, 0.66, sx * 1.255, 1.95, 1.575);
+    for (const [y, z] of [
+      [2.25, 1.38],
+      [2.25, 1.6],
+      [2.25, 1.8],
+      [2.02, 1.48],
+      [2.02, 1.7],
+    ]) {
+      VH_cyl(B, CHROME, 0.055, 0.055, 0.03, sx * 1.27, y, z, 0, 0, PI / 2, 10);
+      VH_cyl(B, 0xf4f4ef, 0.045, 0.045, 0.01, sx * 1.287, y, z, 0, 0, PI / 2, 10);
+    }
+    for (const z of [1.4, 1.58, 1.76]) VH_box(B, CHROME, 0.07, 0.03, 0.03, sx * 1.29, 1.72, z);
+    for (const z of [1.42, 1.74]) {
+      VH_cyl(B, CHROME, 0.085, 0.085, 0.14, sx * 1.32, 1.3, z, 0, 0, PI / 2, 12);
+      VH_cyl(B, 0x7a6a3a, 0.09, 0.09, 0.03, sx * 1.4, 1.3, z, 0, 0, PI / 2, 8);
+    }
+  }
+  // the body, z -4.3 to 1.2: cut round the rear wheels (-3.0 to -1.8), the lockers down each side
+  VH_box(B, RED, 2.5, 1.7, 5.5, 0, 1.97, -1.55);
+  VH_box(B, RED, 2.5, 0.3, 1.3, 0, 0.97, -3.65);
+  VH_box(B, RED, 2.5, 0.3, 3.0, 0, 0.97, -0.3);
+  VH_box(B, BLK, 2.3, 0.3, 1.2, 0, 0.97, -2.4);
+  const LOCKERS = [
+    [-4.15, -3.08, 0.92],
+    [-2.95, -1.85, 1.25],
+    [-1.7, 1.08, 0.92],
+  ];
+  for (const sx of [-1, 1]) {
+    for (const [z0, z1, y0] of LOCKERS) {
+      const zc = (z0 + z1) / 2,
+        zl = z1 - z0,
+        y1 = 2.62,
+        yc = (y0 + y1) / 2;
+      // a roller shutter: brushed aluminium slats, a chrome lift bar along the bottom
+      VH_box(B, ALU, 0.02, y1 - y0, zl, sx * 1.257, yc, zc);
+      for (let y = y0 + 0.09; y < y1 - 0.02; y += 0.085) VH_box(B, ALU2, 0.024, 0.01, zl, sx * 1.258, y, zc);
+      VH_box(B, CHROME, 0.05, 0.05, zl * 0.9, sx * 1.28, y0 + 0.06, zc);
+    }
+    VH_box(B, WHITE, 0.01, 0.1, 5.5, sx * 1.254, 2.74, -1.55);
+    VH_box(B, ALU, 0.3, 0.05, 0.9, sx * 1.12, 0.74, -3.65); // a step ahead of the rear lockers
+  }
+  // the top: a diamond-plate deck, the two-section extension ladder on its posts, the hose bed at the back
+  VH_box(B, ALU2, 2.46, 0.04, 5.5, 0, 2.84, -1.55);
+  for (const z of [-3.6, -0.9, 1.0])
+    for (const x of [0.32, 1.06]) VH_box(B, BLK, 0.06, 0.18, 0.06, x, 2.95, z);
+  for (const [y, w, x] of [
+    [3.06, 0.74, 0.69],
+    [3.14, 0.6, 0.69],
+  ]) {
+    for (const s of [-1, 1]) VH_box(B, ALU, 0.05, 0.08, 6.3, x + (s * w) / 2, y, -1.3);
+    for (let z = -4.3; z <= 1.7; z += 0.3)
+      VH_cyl(B, ALU, 0.017, 0.017, w, x, y, z + (y > 3.1 ? 0.15 : 0), 0, 0, PI / 2, 6);
+  }
+  VH_box(B, DARK, 1.0, 0.16, 2.5, -0.55, 2.93, -3.0);
+  for (let k = 0; k < 4; k++) VH_box(B, HOSE, 0.92, 0.035, 2.45, -0.55, 2.88 + k * 0.045, -3.0);
+  // the back: the hose bed's opening with the folds of hose, a rear locker, lamp stacks, the tailboard step
+  VH_box(B, DARK, 2.2, 0.5, 0.04, 0, 2.5, -4.31);
+  for (let k = 0; k < 5; k++) VH_box(B, HOSE, 2.06, 0.06, 0.05, 0, 2.31 + k * 0.09, -4.32);
+  VH_box(B, ALU, 1.3, 1.0, 0.02, 0, 1.55, -4.31);
+  for (let y = 1.12; y < 2.04; y += 0.085) VH_box(B, ALU2, 1.3, 0.01, 0.024, 0, y, -4.32);
+  for (const sx of [-1, 1]) {
+    VH_box(B, BLK, 0.36, 1.0, 0.05, sx * 1.0, 1.45, -4.31);
+    VH_box(B, 0xe0901c, 0.26, 0.18, 0.03, sx * 1.0, 1.45, -4.34);
+    VH_box(B, 0xe4e6e8, 0.26, 0.14, 0.03, sx * 1.0, 1.2, -4.34);
+    VH_box(B, 0x9a1010, 0.26, 0.06, 0.02, sx * 1.0, 1.04, -4.34);
+  }
+  VH_box(B, ALU, 2.4, 0.06, 0.5, 0, 0.8, -4.5);
+  VH_box(B, BLK, 2.4, 0.18, 0.06, 0, 0.7, -4.73);
+  // lamps (night and braking), as the cars have them
+  const HB = VH_geo(),
+    TB = VH_geo(),
+    GF = VH_geo(),
+    GR = VH_geo();
+  for (const sx of [-1, 1]) {
+    for (const dx of [-0.12, 0.12]) VH_box(HB, 0xffffff, 0.2, 0.18, 0.02, sx * 0.93 + dx, 1.6, 4.345);
+    VH_box(TB, 0xffffff, 0.26, 0.24, 0.03, sx * 1.0, 1.72, -4.34);
+    VH_quad(GF, 1, 0.7, 0.5, sx * 0.93, 1.6, 4.37, 'f');
+    VH_quad(GR, 1, 0.7, 0.6, sx * 1.0, 1.72, -4.37, 'b');
+  }
+  VH_quad(GF, 0.22, 4.8, 12, 0, 0.06, 4.5 + 6, 'u');
+  const body = VH_build(B);
+  // far away: the wheels baked into the body, so a parked engine is one draw
+  const far = VH_geo();
+  far.pos.push(...B.pos);
+  far.nor.push(...B.nor);
+  far.uv.push(...B.uv);
+  far.col.push(...B.col);
+  const wg = TRUCK_wheelGeo(FT_R, 0.42, true, FT_WHEEL);
+  for (const z of FT_AX)
+    for (const sx of [-1, 1]) {
+      const p = wg.attributes.position.array;
+      for (let i = 0; i < p.length; i += 3) far.pos.push(p[i] + sx * FT_TRACK, p[i + 1] + FT_R, p[i + 2] + z);
+      far.nor.push(...wg.attributes.normal.array);
+      far.uv.push(...wg.attributes.uv.array);
+      far.col.push(...wg.attributes.color.array);
+    }
+  return (TANK_GEO.fire = {
+    body,
+    far: VH_build(far),
+    glass: VH_build(GL),
+    decal: VH_build(DC),
+    head: VH_build(HB),
+    tail: VH_build(TB),
+    glowF: VH_build(GF),
+    glowR: VH_build(GR),
+  });
+}
+function buildFireTruck(v) {
+  const G = FT_build();
+  v.trimMesh = VH_mesh(v.vis, G.body, FT_MAT, true);
+  v.trimGeo = [G.body, G.far];
+  VH_mesh(v.vis, G.glass, VH_MAT.side);
+  VH_mesh(v.vis, G.decal, VH_MAT.decal);
+  VH_lampSet(
+    v,
+    VH_mesh(v.vis, G.head, VH_MAT.headOff),
+    VH_mesh(v.vis, G.tail, VH_MAT.tailOff),
+    VH_mesh(v.vis, G.glowF, VH_MAT.glowF),
+    VH_mesh(v.vis, G.glowR, VH_MAT.glowR),
+  );
+  v.wg = new THREE.Group();
+  v.root.add(v.wg);
+  for (const z of FT_AX) {
+    const wg = TRUCK_wheelGeo(FT_R, z > 0 ? 0.34 : 0.48, false, FT_WHEEL);
+    for (const sx of [-1, 1]) {
+      const piv = new THREE.Group();
+      piv.position.set(sx * FT_TRACK, FT_R, z);
+      v.wg.add(piv);
+      v.wheels.push(VH_mesh(piv, wg, VH_MAT.trim, false));
+      if (z > 0) v.steerPivots.push(piv);
+    }
+  }
+  // the light bar on the cab roof, red at the ends and white in the middle, and red lamps on the body's back
+  // corners; they flash in turn while the siren is on (see the update)
+  v.medLights = [];
+  for (const [x, y, z, lit, ph, w] of [
+    [0.82, 3.17, 3.95, VMAT.red, 0, 0.42],
+    [-0.82, 3.17, 3.95, VMAT.red, 1, 0.42],
+    [0.27, 3.17, 3.95, VMAT.red, 1, 0.34],
+    [-0.27, 3.17, 3.95, VMAT.lampW, 2, 0.34],
+    [1.08, 2.98, -4.2, VMAT.red, 1, 0.22],
+    [-1.08, 2.98, -4.2, VMAT.red, 0, 0.22],
+  ])
+    v.medLights.push({
+      m: part(v.vis, BOX, lit === VMAT.red ? VMAT.lensR : VMAT.lensW, x, y, z, w, 0.14, 0.24),
+      lit,
+      ph,
+    });
+  v.seat = { x: 0.55, y: 1.42, z: 3.55 };
+  v.radius = 1.27;
+  v.half = 3.1;
 }
 
 /* ---------------- the fighter jet: Fort Palmora's, at the west end of the cross road ----------------

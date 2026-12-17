@@ -789,7 +789,11 @@ function UI_audioState(dt, q, paused) {
         cop = c;
       }
     }
-  for (const c of [AMB.v && AMB.ph === 'go' ? AMB.v : null, PARA.on ? PARA.car : null]) {
+  for (const c of [
+    AMB.v && AMB.ph === 'go' ? AMB.v : null,
+    FTK.v && FTK.ph === 'go' ? FTK.v : null,
+    PARA.on ? PARA.car : null,
+  ]) {
     const d = c ? Math.hypot(c.pos.x - q.x, c.pos.z - q.z) : 1e9;
     if (d < sd) {
       sd = d;

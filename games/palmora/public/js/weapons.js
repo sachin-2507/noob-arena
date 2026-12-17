@@ -1356,7 +1356,7 @@ function FIRE_at(x, y, z, life, vdmg) {
     f = { m };
     FIRES.push(f);
   }
-  Object.assign(f, { x, y, z, t: 0, life, vdmg, hurtT: 0, sndT: 0, r: 0 });
+  Object.assign(f, { x, y, z, t: 0, life, vdmg, hurtT: 0, sndT: 0, r: 0, ftNo: false });
   f.m.position.set(x, y + 0.03, z);
   f.m.scale.setScalar(0.01);
   f.m.material.opacity = 0.9;
@@ -1365,6 +1365,10 @@ function FIRE_at(x, y, z, life, vdmg) {
   return f;
 }
 let FIRE_spT = 0;
+// water on a fire: it burns s seconds less (out once it has none left; the scorch then fades as usual)
+function FIRE_douse(f, s) {
+  if (f.t < f.life) f.life = Math.max(f.t, f.life - s);
+}
 function FIRE_update(dt) {
   const me = playerXYZ();
   for (const f of FIRES) {

@@ -1463,11 +1463,11 @@ function AMB_bfs(e1, e2) {
   return q;
 }
 // from a junction to the patient's street and along it: [id, ..., e1, e2]
-function AMB_path(id) {
-  if (AMB_HOP[id] < 0 || id === AMB.e2) return null;
+function AMB_path(id, U) {
+  if (AMB_HOP[id] < 0 || id === U.e2) return null;
   const out = [id];
-  while (id !== AMB.e1) out.push((id = AMB_PAR[id]));
-  out.push(AMB.e2);
+  while (id !== U.e1) out.push((id = AMB_PAR[id]));
+  out.push(U.e2);
   return out;
 }
 function AMB_look() {
@@ -1495,10 +1495,12 @@ function AMB_find(fx, fz) {
   }
   return null;
 }
-function AMB_send(p, fx, fz) {
-  const rp = TR_roadPoint(p.x, p.z);
-  p.ambNo = true; // one try each
-  if (!rp || d2(rp.x, rp.z, p.x, p.z) > 20 * 20) return false;
+/* send an emergency vehicle (U: AMB or FTK) to the street beside (x, z), stopping `back` metres short of it:
+   works out the street and which way to come down it (on the side the call is), then sets off from the nearest
+   junction it can come from unseen. null if there is no way; 0 if the spot it would start from is taken */
+function EMS_send(U, id, mode, x, z, fx, fz, back) {
+  const rp = TR_roadPoint(x, z);
+  if (!rp || d2(rp.x, rp.z, x, z) > 20 * 20) return null;
   // the street: between which two junctions, and not right at one of them
   let a = null,
     b = null;
@@ -1510,77 +1512,76 @@ function AMB_send(p, fx, fz) {
     b = NODES[nodeId(iv, j + 1)];
   } else {
     const jh = RZ.indexOf(rp.z);
-    if (jh < 0) return false;
+    if (jh < 0) return null;
     let i = 0;
     while (i < NX - 2 && RX[i + 1] <= rp.x) i++;
     a = NODES[nodeId(i, jh)];
     b = NODES[nodeId(i + 1, jh)];
   }
-  if (!a || !b || !a.nb.includes(b.id)) return false;
-  if (d2(rp.x, rp.z, a.x, a.z) < 14 * 14 || d2(rp.x, rp.z, b.x, b.z) < 14 * 14) return false;
-  // come down the side of the street the patient is on
+  if (!a || !b || !a.nb.includes(b.id)) return null;
+  const near = back ? 8 : 14;
+  if (d2(rp.x, rp.z, a.x, a.z) < near * near || d2(rp.x, rp.z, b.x, b.z) < near * near) return null;
+  // come down the side of the street the call is on
   const dx = Math.sign(b.x - a.x),
     dz = Math.sign(b.z - a.z);
-  if (-dz * (p.x - rp.x) + dx * (p.z - rp.z) < 0) [a, b] = [b, a];
-  Object.assign(AMB, {
-    e1: a.id,
-    e2: b.id,
-    rx: rp.x,
-    rz: rp.z,
-    dx: Math.sign(b.x - a.x),
-    dz: Math.sign(b.z - a.z),
-  });
-  // set off from the nearest junction it can come from unseen, out of sight and not too close
+  if (-dz * (x - rp.x) + dx * (z - rp.z) < 0) [a, b] = [b, a];
+  const ux0 = Math.sign(b.x - a.x),
+    uz0 = Math.sign(b.z - a.z),
+    off = Math.min(back || 0, Math.hypot(rp.x - a.x, rp.z - a.z) - 5);
+  Object.assign(U, { e1: a.id, e2: b.id, rx: rp.x - ux0 * off, rz: rp.z - uz0 * off, dx: ux0, dz: uz0 });
   let start = null;
-  for (const id of AMB_bfs(a.id, b.id)) {
-    if (AMB_HOP[id] < 2 || id === b.id) continue;
-    const n = NODES[id],
+  for (const nid of AMB_bfs(a.id, b.id)) {
+    if (AMB_HOP[nid] < 2 || nid === b.id) continue;
+    const n = NODES[nid],
       dp = Math.hypot(n.x - fx, n.z - fz);
     if (dp > 85 && dp < 280 && !(dp < 190 && TR_inView(n.x, n.z, 0.25))) {
       start = n;
       break;
     }
   }
-  if (!start) return false;
-  const path = AMB_path(start.id),
+  if (!start) return null;
+  const path = AMB_path(start.id, U),
     to = NODES[path[1]];
   const ux = Math.sign(to.x - start.x),
     uz = Math.sign(to.z - start.z);
-  const tmp = { ai: { mode: 'medic' } };
-  const ai = TR_newAI(tmp, path[0], path[1], 'medic', path.slice(2));
+  const ai = TR_newAI({ ai: { mode } }, path[0], path[1], mode, path.slice(2));
   const s = rand(14, 24),
-    x = start.x + ux * s - uz * ai.laneEnd,
-    z = start.z + uz * s + ux * ai.laneEnd;
-  if (VEHICLES.some((o) => d2(o.pos.x, o.pos.z, x, z) < 12 * 12)) {
-    p.ambNo = false;
-    return false;
-  }
-  const v = new Vehicle('ambulance', x, z, Math.atan2(ux, uz));
+    sx = start.x + ux * s - uz * ai.laneEnd,
+    sz = start.z + uz * s + ux * ai.laneEnd;
+  if (VEHICLES.some((o) => d2(o.pos.x, o.pos.z, sx, sz) < 14 * 14)) return 0;
+  const v = new Vehicle(id, sx, sz, Math.atan2(ux, uz));
   v.ai = ai;
   ai.cruise = 16;
   ai.emerg = true;
-  ai.replan = (to2) => (AMB_bfs(AMB.e1, AMB.e2), (AMB_path(to2) || []).slice(1));
+  ai.replan = (to2) => (AMB_bfs(U.e1, U.e2), (AMB_path(to2, U) || []).slice(1));
   ai.pts.unshift({
     x: start.x + ux * (s - 4) - uz * ai.laneEnd,
     z: start.z + uz * (s - 4) + ux * ai.laneEnd,
   });
   v.driver = 'ai';
-  v.driverLook = AMB_look();
   v.siren = true;
   v.vel.set(ux * 9, 0, uz * 9);
   v.spd = 9;
+  return v;
+}
+function AMB_send(p, fx, fz) {
+  p.ambNo = true; // one try each
+  const v = EMS_send(AMB, 'ambulance', 'medic', p.x, p.z, fx, fz, 0);
+  if (v === 0) p.ambNo = false;
+  if (!v) return false;
+  v.driverLook = AMB_look();
   Object.assign(AMB, { v, ph: 'go', p, crew: [], t: 0, treat: 0 });
   return true;
 }
-// a paramedic gets out of the back
-function AMB_crewOut(v, k) {
+// one of the crew gets out: a paramedic at the back doors, a firefighter at a crew door
+function AMB_crewOut(v, k, fire) {
   const fx = Math.sin(v.h),
     fz = Math.cos(v.h),
-    s = k ? 0.55 : -0.55,
-    back = v.def.len / 2 + 0.55;
+    s = fire ? (k ? 1.75 : -1.75) : k ? 0.55 : -0.55,
+    back = fire ? -2.4 : v.def.len / 2 + 0.55;
   const x = v.pos.x - fx * back + fz * s,
     z = v.pos.z - fz * back - fx * s;
-  const P2 = makePerson(AMB_look());
+  const P2 = makePerson(fire ? FTK_look() : AMB_look());
   P2.root.position.set(x, v.pos.y, z);
   PED_GROUP.add(P2.root);
   const pb = nearestPedBlock(x, z);
@@ -1607,6 +1608,7 @@ function AMB_crewOut(v, k) {
     vz: 0,
     hp: 100,
     medic: true,
+    fire: !!fire,
     medicK: k,
     work: false,
     gx: x,
@@ -1726,15 +1728,15 @@ function AMB_update(dt, fx, fz) {
   }
   if (!AMB.crew.length) AMB_end();
 }
-// driving to the call: flat out with the siren until on the patient's street heading their way, then slowing to
-// pull up level with them; once there it waits, lights going, for the crew
-function AMB_drive(v, dt, t) {
+// driving to a call (U: AMB or FTK): flat out with the siren until on the right street heading the right way,
+// then slowing to pull up at the spot; once there it waits, lights going, for the crew
+function EMS_drive(v, dt, t, U) {
   const ai = v.ai;
-  if (AMB.v !== v) {
+  if (U.v !== v) {
     ai.mode = 'traffic';
     return driveAI(v, dt, t);
   }
-  if (AMB.ph !== 'go') {
+  if (U.ph !== 'go') {
     ai.onScene = true;
     v.ctl.thr = 0;
     v.ctl.brk = v.spd > 0.4 ? 1 : 0;
@@ -1742,19 +1744,150 @@ function AMB_drive(v, dt, t) {
     v.ctl.hb = v.spd < 0.4 ? 1 : 0;
     return;
   }
-  const ox = v.pos.x - AMB.rx,
-    oz = v.pos.z - AMB.rz;
-  const along = -(ox * AMB.dx + oz * AMB.dz),
-    side = Math.abs(ox * AMB.dz - oz * AMB.dx),
-    fwd = Math.sin(v.h) * AMB.dx + Math.cos(v.h) * AMB.dz;
+  const ox = v.pos.x - U.rx,
+    oz = v.pos.z - U.rz;
+  const along = -(ox * U.dx + oz * U.dz),
+    side = Math.abs(ox * U.dz - oz * U.dx),
+    fwd = Math.sin(v.h) * U.dx + Math.cos(v.h) * U.dz;
   if (side < 8 && fwd > 0.6 && along > -6 && along < 50) {
     ai.cruise = clamp(Math.sqrt(2 * 3.4 * Math.max(0, along - 1)), 0, 16);
-    if (along < 3 && v.spd < 2.5) {
-      AMB.ph = 'park';
-      return AMB_drive(v, dt, t);
+    // held up just short of it (a wreck or a stopped car in the way): close enough, pull up here
+    U.slowT = v.spd < 0.6 && along < 25 ? (U.slowT || 0) + dt : 0;
+    if ((along < 3 && v.spd < 2.5) || U.slowT > 2) {
+      U.ph = 'park';
+      return EMS_drive(v, dt, t, U);
     }
   } else ai.cruise = 16;
   driveAI(v, dt, t);
+}
+/* ---- the fire brigade: a wreck left burning (or any fire with a while still to burn) not far from you, and a
+   fire engine comes for it the same way, stopping short of it. Two firefighters in turnout gear get down from
+   the crew doors, walk up to a few metres off and play their hoses on it until it is out (it goes up in
+   steam), then climb back in and the engine drives off. One at a time ---- */
+const FTK = { v: null, ph: '', f: null, crew: [], t: 0, cool: 25, e1: 0, e2: 0, rx: 0, rz: 0, dx: 0, dz: 0 };
+function FTK_look() {
+  return Object.assign(randomLook(), {
+    top: 'jacket',
+    topCol: 0xb79a5c,
+    bottom: 'trousers',
+    botCol: 0xb19458,
+    shoes: 'boots',
+    shoeCol: 0x141414,
+    hat: 'fire',
+    hatCol: Math.random() < 0.5 ? 0x161616 : 0xe0b02a,
+    glasses: 'none',
+  });
+}
+function FTK_end() {
+  const v = FTK.v;
+  for (const m of FTK.crew)
+    if (!m.gone && !m.dead && m.state === 'medic') {
+      m.state = 'flee';
+      m.thx = m.x;
+      m.thz = m.z;
+    }
+  if (v && v.ai) {
+    v.siren = false;
+    v.ai.mode = 'traffic';
+    v.ai.emerg = false;
+    v.ai.onScene = false;
+    v.ai.replan = null;
+    v.ai.plan = null;
+    v.ai.cruise = rand(9, 12);
+  }
+  Object.assign(FTK, { v: null, ph: '', f: null, crew: [], cool: rand(30, 50) });
+}
+const FTK_N = new THREE.Vector3();
+function FTK_update(dt, fx, fz) {
+  if (!FTK.v) {
+    if ((FTK.cool -= dt) > 0) return;
+    FTK.cool = 3;
+    if (WANTED.level >= 3 || (typeof missionNoCops === 'function' && missionNoCops())) return;
+    for (const f of FIRES) {
+      if (!f.m.visible || f.ftNo || f.life - f.t < 25) continue;
+      const d = d2(f.x, f.z, fx, fz);
+      if (d < 25 * 25 || d > 160 * 160 || isWater(f.x, f.z)) continue;
+      f.ftNo = true;
+      const v = EMS_send(FTK, 'firetruck', 'fire', f.x, f.z, fx, fz, 15);
+      if (v === 0) f.ftNo = false;
+      if (!v) continue;
+      v.driverLook = FTK_look();
+      Object.assign(FTK, { v, ph: 'go', f, crew: [], t: 0 });
+      break;
+    }
+    return;
+  }
+  const v = FTK.v,
+    f = FTK.f;
+  FTK.t += dt;
+  if (v.dead || v.driver !== 'ai' || !VEHICLES.includes(v) || (FTK.ph === 'go' && FTK.t > 80))
+    return FTK_end();
+  const out = f.t >= f.life;
+  if (FTK.ph === 'go') {
+    if (out) FTK_end();
+    return;
+  }
+  if (FTK.ph === 'park') {
+    FTK.crew = [AMB_crewOut(v, 0, true), AMB_crewOut(v, 1, true)];
+    FTK.ph = 'work';
+    FTK.t = 0;
+  }
+  for (const m of FTK.crew) if (m.gone || m.dead || m.state !== 'medic') return FTK_end();
+  if (FTK.ph === 'work') {
+    // stand off five metres from it, on the engine's side, a couple of metres apart, and play the hoses on it
+    let ux = v.pos.x - f.x,
+      uz = v.pos.z - f.z;
+    const l = Math.hypot(ux, uz) || 1;
+    ux /= l;
+    uz /= l;
+    FTK.crew.forEach((m, k) => {
+      const s = k ? 1.4 : -1.4;
+      m.gx = f.x + ux * 5.2 - uz * s;
+      m.gz = f.z + uz * 5.2 + ux * s;
+      m.fh = Math.atan2(f.x - m.gx, f.z - m.gz);
+      m.work = d2(m.x, m.z, m.gx, m.gz) < 0.1;
+      if (!m.work) return;
+      FIRE_douse(f, dt * 2.4);
+      // the jet: from the nozzle at the hip, arcing onto the base of the flames. Two drops a frame, one at the
+      // nozzle and one already part way along, so the stream reads as one even at a low frame rate
+      const h = m.h,
+        nx = m.x + Math.sin(h) * 0.78,
+        ny = (m.y || 0) + 1.02,
+        nz = m.z + Math.cos(h) * 0.78;
+      FTK_N.set(f.x + rand(-0.5, 0.5) - nx, 0, f.z + rand(-0.5, 0.5) - nz);
+      const D = FTK_N.length() || 1,
+        T = D / 12,
+        vx = (FTK_N.x / D) * 12,
+        vz = (FTK_N.z / D) * 12,
+        vy = (f.y + 0.4 - ny + 4.9 * T * T) / T;
+      for (let q = MOBILE ? 2 : 0; q < 3; q++) {
+        const u = q === 2 ? 0 : rand(0, T);
+        FX_spawn(FX_KIND.jet, nx + vx * u, ny + vy * u - 4.9 * u * u, nz + vz * u, vx, vy - 9.8 * u, vz);
+      }
+    });
+    if (out || FTK.t > 40) {
+      FTK.ph = 'back';
+      FTK.t = 0;
+    } else if (Math.random() < dt * 6)
+      emit('mist', f.x + rand(-1.2, 1.2), f.y + 0.6, f.z + rand(-1.2, 1.2), 0, rand(1, 2), 0, 1);
+    if (FTK.ph !== 'back') return;
+  }
+  // back to the crew doors and up into the cab
+  const bx = Math.sin(v.h),
+    bz = Math.cos(v.h);
+  for (let k = FTK.crew.length - 1; k >= 0; k--) {
+    const m = FTK.crew[k],
+      s = m.medicK ? 1.75 : -1.75;
+    m.work = false;
+    m.gx = v.pos.x + bx * 2.4 + bz * s;
+    m.gz = v.pos.z + bz * 2.4 - bx * s;
+    if (d2(m.x, m.z, m.gx, m.gz) < 0.36 || FTK.t > 25) {
+      const i = PEDS.indexOf(m);
+      if (i >= 0) removePed(i);
+      FTK.crew.splice(k, 1);
+    }
+  }
+  if (!FTK.crew.length) FTK_end();
 }
 const TR_SIRENS = [];
 function updateTraffic(dt, t, fx, fz, P) {
@@ -1762,10 +1895,12 @@ function updateTraffic(dt, t, fx, fz, P) {
   ALARM_update(dt, t);
   WIT_update(dt, t);
   AMB_update(dt, fx, fz);
+  FTK_update(dt, fx, fz);
   camera.getWorldDirection(TR_CAMF);
   // sirens on the road, for drivers to pull over for: police cars, an ambulance on a call, yours on the job
   TR_SIRENS.length = 0;
   if (AMB.v && AMB.ph === 'go') TR_SIRENS.push(AMB.v);
+  if (FTK.v && FTK.ph === 'go') TR_SIRENS.push(FTK.v);
   if (typeof PARA !== 'undefined' && PARA.on && PARA.car) TR_SIRENS.push(PARA.car);
   for (const c of WANTED.cops) TR_SIRENS.push(c);
   // people on or at the edge of the road, for drivers to look out for
@@ -1801,7 +1936,7 @@ function updateTraffic(dt, t, fx, fz, P) {
       v.ctl.brk = 1;
       continue;
     }
-    if (ai.mode === 'medic') AMB_drive(v, dt, t);
+    if (ai.mode === 'medic' || ai.mode === 'fire') EMS_drive(v, dt, t, ai.mode === 'medic' ? AMB : FTK);
     else if (ai.mode === 'chase' && WANTED.level > 0) driveCop(v, dt, t, P);
     else {
       if (ai.mode === 'chase') TR_copLeave(v);

@@ -1127,7 +1127,19 @@ const PICKUP_COLORS = {
   board: 0xb967ff,
 };
 
+// Each kind of power-up is built once and cloned: clones share its shapes and materials (every spawn built
+// four to nine new shapes and as many materials, freed again when it went by)
+const PU_PROTO = new Map();
 export function createPowerup(kind) {
+  let p = PU_PROTO.get(kind);
+  if (!p) {
+    p = buildPowerup(kind);
+    p.traverse((o) => o.geometry && SHARED_GEO.add(o.geometry));
+    PU_PROTO.set(kind, p);
+  }
+  return p.clone();
+}
+function buildPowerup(kind) {
   const g = new THREE.Group();
   const c = PICKUP_COLORS[kind] || 0xffffff;
 
@@ -1173,22 +1185,81 @@ export function createPowerup(kind) {
       g.add(fl);
     }
   } else if (kind === 'sneakers') {
+    // a real running shoe (it was three boxes and two box wings): drawn from its side, a sole that curls up
+    // at the toe, an upper that rises from the toe box over the laces to a padded collar and rounds off at
+    // the heel, three laces across the top, and a feathered wing at each side of the heel
     const shoeM = mat(0x22e8a0, { emissive: 0x16b87c, emissiveIntensity: 0.45, roughness: 0.28 });
     const wingM = mat(0xffffff, { emissive: 0x8effd8, emissiveIntensity: 0.65 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.56), shoeM);
-    body.position.set(0, 0.02, 0);
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.08, 0.6), wingM);
-    sole.position.set(0, -0.14, 0);
-    const ankle = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.22, 0.26), shoeM);
-    ankle.position.set(0, 0.2, 0.14);
-    g.add(body, sole, ankle);
-    for (const sx of [-0.22, 0.22]) {
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.3), wingM);
-      wing.position.set(sx, 0.16, 0.1);
-      wing.rotation.z = sx > 0 ? -0.45 : 0.45;
-      wing.rotation.y = sx > 0 ? -0.3 : 0.3;
-      g.add(wing);
-    }
+    const side = (pts, depth, bev) => {
+      const sh = new THREE.Shape();
+      for (const [i, q] of pts.entries())
+        if (q.length === 4) sh.quadraticCurveTo(q[0], q[1], q[2], q[3]);
+        else if (i) sh.lineTo(q[0], q[1]);
+        else sh.moveTo(q[0], q[1]);
+      return new THREE.ExtrudeGeometry(sh, {
+        depth,
+        bevelEnabled: bev > 0,
+        bevelThickness: bev,
+        bevelSize: bev,
+        bevelSegments: 2,
+        curveSegments: 6,
+      })
+        .translate(0, 0, -depth / 2)
+        .rotateY(-Math.PI / 2); // drawn toe to the right: the toe points along +z
+    };
+    const upper = side(
+      [
+        [-0.29, -0.11],
+        [0.29, -0.11],
+        [0.3, -0.01, 0.15, 0.03],
+        [0.0, 0.11],
+        [-0.11, 0.22],
+        [-0.19, 0.2],
+        [-0.3, 0.19, -0.3, 0.06],
+      ],
+      0.22,
+      0.035,
+    );
+    const white = [
+      side(
+        [
+          [-0.31, -0.2],
+          [0.24, -0.2],
+          [0.35, -0.19, 0.34, -0.1],
+          [-0.32, -0.1],
+        ],
+        0.28,
+        0.012,
+      ),
+    ];
+    for (const [z, y] of [
+      [0.1, 0.07],
+      [0.03, 0.105],
+      [-0.04, 0.15],
+    ])
+      white.push(new THREE.BoxGeometry(0.2, 0.022, 0.035).rotateX(-0.6).translate(0, y + 0.03, z));
+    // a wing: a curved leading edge sweeping back and up, and three feather tips along its trailing edge
+    const wing = side(
+      [
+        [0, 0],
+        [-0.08, 0.22, -0.34, 0.3],
+        [-0.27, 0.21],
+        [-0.36, 0.19],
+        [-0.27, 0.12],
+        [-0.33, 0.07],
+        [-0.2, 0.02],
+      ],
+      0.02,
+      0,
+    );
+    for (const sx of [-1, 1])
+      white.push(
+        wing
+          .clone()
+          .rotateY(-sx * 0.45) // swept back and out from the heel
+          .translate(sx * 0.17, 0.02, -0.1),
+      );
+    g.add(new THREE.Mesh(upper, shoeM), new THREE.Mesh(mergeParts(white), wingM));
   } else if (kind === 'x2') {
     const starM = mat(0x00e5ff, {
       emissive: 0x00e5ff,

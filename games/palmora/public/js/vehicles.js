@@ -568,7 +568,11 @@ const VMAT = {
   blue: new THREE.MeshBasicMaterial({ color: 0x2a5bff }),
   off: new THREE.MeshStandardMaterial({ color: 0x333333 }),
   seat: new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.8 }),
-  wreck: new THREE.MeshStandardMaterial({ color: 0x1a1816, roughness: 1 }),
+  // a burnt-out shell: see VH_burnOBC (body) and wreckTrim (wheels and fittings); the window openings, their glass
+  // gone, show the black of the burnt cab
+  wreck: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0.08 }),
+  wreckTrim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.1 }),
+  wreckHole: new THREE.MeshStandardMaterial({ color: 0x070605, roughness: 1 }),
   white: new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.4 }),
 };
 const GEO_CACHE = {};
@@ -1823,6 +1827,46 @@ function VH_lampSet(v, head, tail, glowF, glowR) {
    off the road, in the car's own frame), the colour going to a grey-brown, the gloss and the clear coat going
    dull under it. One function for every car, so they share one shader; each car's own amount (v.dirt, 0 to
    1) is its own uniform */
+/* a car burnt out, as they really look: the paint burnt off to a pale grey-white ash over the hot upper panels
+   (the bonnet and roof, where the fire in the cab and engine bay was fiercest), blooming orange-brown with rust,
+   and soot black low down and along the sills; the noise is in the car's own space, so it rides with it */
+const VH_BURN_GLSL = `
+float burnH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float burnN(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(burnH(i), burnH(i + vec3(1, 0, 0)), f.x), mix(burnH(i + vec3(0, 1, 0)), burnH(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(burnH(i + vec3(0, 0, 1)), burnH(i + vec3(1, 0, 1)), f.x), mix(burnH(i + vec3(0, 1, 1)), burnH(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+vec3 burnCol(vec3 p, vec3 base) {
+  float n1 = burnN(p * 1.7), n2 = burnN(p * 4.3 + 11.0), n3 = burnN(p * 11.0 + 3.0);
+  float up = smoothstep(0.5, 1.2, p.y + (n1 - 0.5) * 0.45);
+  vec3 soot = vec3(0.05, 0.045, 0.04), ash = vec3(0.4, 0.37, 0.33), rust = vec3(0.36, 0.19, 0.09);
+  vec3 c = mix(soot, ash * (0.75 + 0.35 * n3), up * smoothstep(0.25, 0.65, n1 + n2 * 0.35));
+  c = mix(c, rust * (0.7 + 0.5 * n3), smoothstep(0.5, 0.74, n2) * (0.45 + 0.55 * up));
+  return c * base;
+}`;
+function VH_burnOBC(sh) {
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vBurnP;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBurnP = position;');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vBurnP;' + VH_BURN_GLSL)
+    .replace(
+      '#include <color_fragment>',
+      // (the wheels and fittings: bright metal, the rims and chrome, goes to rust; dark rubber and plastic has burnt
+      // away to soot)
+      this.vertexColors
+        ? `#include <color_fragment>
+float burnL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+diffuseColor.rgb = mix(vec3(0.03, 0.028, 0.026), burnCol(vBurnP, vec3(1.0)) * 0.85 + vec3(0.05, 0.02, 0.0), smoothstep(0.18, 0.45, burnL));`
+        : '#include <color_fragment>\ndiffuseColor.rgb = burnCol(vBurnP, vec3(1.0));',
+    );
+}
+VMAT.wreck.onBeforeCompile = VMAT.wreckTrim.onBeforeCompile = VH_burnOBC;
+VMAT.wreckTrim.customProgramCacheKey = () => 'burnTrim';
+VMAT.wreckTrim.map = VH_ATLAS; // (so the tyres' own dark rubber and the rims' bright metal tell apart)
+VMAT.wreck.customProgramCacheKey = () => 'burnBody';
 function VH_dirtOBC(sh) {
   sh.uniforms.uDirt = this.userData.dirtU;
   sh.vertexShader = sh.vertexShader
@@ -2795,6 +2839,7 @@ class Vehicle {
     this.dead = false;
     this.burn = 0;
     this.sink = 0;
+    this.sag = 0; // (how far a burnt-out car has sunk onto its rims)
     this.siren = false;
     this.pitchV = 0;
     this.rollV = 0;
@@ -3894,7 +3939,7 @@ function updateVehicle(v, dt, t) {
     v.root.rotation.set(0, v.h, 0);
     if (v.wg) {
       v.vis.rotation.set(v.pitchV + v.susP, 0, v.rollV + v.susR);
-      v.vis.position.y = v.heave;
+      v.vis.position.y = v.heave - v.sag; // (a burnt-out car sits down on its rims)
       v.wg.rotation.x = v.pitchV;
     } else if (v.def.tank) {
       // on its torsion bars: rocks back when it fires, and rides up over a car it has flattened
@@ -4054,14 +4099,30 @@ function blowUp(v, quiet) {
   // char the vehicle, but not whoever is still sitting in it
   const people = typeof PL !== 'undefined' && PL.P && PL.P.root.parent === v.vis ? [PL.P.root] : [];
   for (const p of people) v.vis.remove(p);
+  // the glass is gone (its openings show the burnt black cab); the vertex-coloured fittings keep their light and
+  // dark so the rims and chrome rust while the rubber and plastic char; the rest is the burnt body
+  const glassy = (mt) =>
+    mt === VMAT.glass || mt === VH_MAT.side || mt === VH_MAT.shield || mt === VH_MAT.airGlass;
   v.vis.traverse((m) => {
-    if (m.isMesh && m.material !== VMAT.glass) m.material = VMAT.wreck;
+    if (!m.isMesh) return;
+    const mt = m.material,
+      first = Array.isArray(mt) ? mt[0] : mt;
+    m.material = glassy(first) ? VMAT.wreckHole : first && first.vertexColors ? VMAT.wreckTrim : VMAT.wreck;
   });
   for (const p of people) v.vis.add(p);
   if (v.wg)
     v.wg.traverse((m) => {
-      if (m.isMesh) m.material = VMAT.wreck;
+      if (m.isMesh) m.material = VMAT.wreckTrim;
     });
+  // the tyres have burnt away: the wheels are down to their steel rims, and the car has sunk onto them
+  if (v.wg && v.kind === 'car' && !v.def.tank && v.wheels.length && v.def.wr) {
+    const r = v.def.wr;
+    for (const w of v.wheels) {
+      w.scale.set(1, 0.8, 0.8);
+      w.position.y = -0.2 * r;
+    }
+    v.sag = 0.17 * r;
+  }
   if (!quiet) {
     if (v.kind !== 'plane' && v.kind !== 'heli') v.vy = 6;
     if (typeof onExplosion === 'function') onExplosion(v);

@@ -2944,6 +2944,14 @@ function updateVehicle(v, dt, t) {
       emit(v.health < 15 ? 'black' : 'smoke', fx, v.pos.y + 1.2, fz, 0, 1.5, 0, 1);
     else if (v.health < 60 && Math.random() < 0.06) emit('exhaust', fx, v.pos.y + 1, fz, 0, 1.2, 0, 1);
     if (v.burn > 0) {
+      // yours: say so, loud and plain (the fire alone was easy to miss behind the car on a phone, and four
+      // seconds later it went up with you still inside)
+      if (v === PL.veh && !v.burnWarned && v.burn > 1) {
+        v.burnWarned = true;
+        const what = v.kind === 'bike' ? 'bike' : v.kind === 'car' ? 'car' : v.def.name;
+        toast(`Your ${what} is on fire! ${MOBILE ? 'Get out now!' : 'Press F to get out!'}`, 3200);
+        sfx('error');
+      }
       v.burn -= dt;
       emit('fire', v.pos.x, v.pos.y + 1.2, v.pos.z, 0, 2, 0, 1);
       if (v.burn <= 0) blowUp(v);

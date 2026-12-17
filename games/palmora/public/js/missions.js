@@ -934,7 +934,19 @@ function driveRacers(dt, D) {
     const gap = ai.s - D.ps;
     if (gap < -60) target *= 1.12;
     else if (gap > 140) target *= 0.88;
-    v.ctl.steer = clamp(ang * 2.4, -1, 1);
+    // a car in our path (yours, another rival, traffic): ease off to its pace and go round it, as racers do.
+    // Without this the two rivals gridded behind you drove straight through your car at the green light, and a
+    // slow start got you rammed until your car blew up with you in it
+    const B = MS_raceBlock(v);
+    let steerAng = ang;
+    if (B) {
+      // never right down to a stop behind a stopped car: a car standing still cannot steer out, so creep and
+      // pull out round it, as a driver would
+      const crawl = B.along > 3 ? 4 : 1.5;
+      target = Math.min(target, Math.max(crawl, B.vAlong + (B.along - 7) * 0.9));
+      steerAng += B.pass * clamp(1 - Math.abs(B.side) / B.clear, 0, 1) * 0.7;
+    }
+    v.ctl.steer = clamp(steerAng * 2.4, -1, 1);
     v.ctl.thr = v.spd < target ? 1 : 0;
     v.ctl.brk = v.spd > target + 3 ? 1 : 0;
     v.ctl.hb = Math.abs(ang) > 0.9 && v.spd > 15 ? 1 : 0;
@@ -951,6 +963,29 @@ function driveRacers(dt, D) {
       D.winner = D.winner || v;
     }
   }
+}
+// the nearest car ahead of a rival and close enough to its line to hit: how far ahead, how far to the side (left
+// positive), the clearance needed to pass it, its speed along our way, and the side to pass on
+function MS_raceBlock(v) {
+  const fx = Math.sin(v.h),
+    fz = Math.cos(v.h),
+    lx = fz,
+    lz = -fx,
+    look = 8 + v.spd * 1.1;
+  let best = null;
+  for (const o of VEHICLES) {
+    if (o === v || o.kind === 'plane' || o.kind === 'heli' || o.kind === 'boat') continue;
+    const dx = o.pos.x - v.pos.x,
+      dz = o.pos.z - v.pos.z;
+    if (dx * dx + dz * dz > (look + 4) * (look + 4)) continue;
+    const along = dx * fx + dz * fz;
+    if (along < 0.5 || along > look || (best && along > best.along)) continue;
+    const side = dx * lx + dz * lz,
+      clear = ((v.def.wid || 2) + (o.def.wid || 2)) / 2 + 0.6;
+    if (Math.abs(side) > clear) continue;
+    best = { along, side, clear, vAlong: o.vel.x * fx + o.vel.z * fz, pass: side >= 0 ? -1 : 1 };
+  }
+  return best;
 }
 function MS_raceObjective(D) {
   let place = 1;
@@ -1613,11 +1648,13 @@ function sideMission(a) {
         onCP: (D) => {
           MS_delivered(D);
           earn(60, 'Delivery');
+          D.earned = (D.earned || 0) + 60;
         },
       }),
     ],
-    pass() {
+    pass(D) {
       earn(200, 'Tips');
+      D.earned = (D.earned || 0) + 200;
     },
   };
 }
@@ -1665,7 +1702,9 @@ function passMission() {
   } else S.stats.jobs++;
   sfx('pass');
   const place = D.racers ? '1st place · ' : '';
-  bigMessage(m.side ? 'COMPLETE' : 'MISSION PASSED', place + (m.reward ? '+' + money(m.reward) : ''), 3500);
+  // a job that pays as you go (the pizza round) shows what it all came to, not a bare COMPLETE
+  const got = (m.reward || 0) + (D.earned || 0);
+  bigMessage(m.side ? 'COMPLETE' : 'MISSION PASSED', place + (got ? '+' + money(got) : ''), 3500);
   // everyone nearby celebrates
   const q = me();
   for (const k in MS_ACT) {

@@ -1021,12 +1021,44 @@ gl_FragColor=vec4(c,1.);
     const gant = new THREE.Group();
     gant.applyMatrix4(basis);
     const steel = new THREE.MeshStandardMaterial({ color: 0x2a2d33, metalness: 0.75, roughness: 0.35 });
-    const pillars = new THREE.Mesh(
-      mergeGeos(
-        [-1, 1].map((sx) => new THREE.BoxGeometry(1.2, 12, 1.2).translate(sx * (WALL_O + 1.2), 6, 0)),
-      ),
-      steel,
-    );
+    // the towers as real circuit gantries stand on (they were solid boxes): square lattice towers, four tube
+    // legs braced by a rung and a diagonal on every face every 1.5 m, each tower one merged mesh with the other
+    const tube = (a, b, r) => {
+      const d = new V3().subVectors(b, a),
+        len = d.length();
+      return new THREE.CylinderGeometry(r, r, len, 6, 1, true)
+        .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()))
+        .translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+    };
+    const lattice = [];
+    for (const sx of [-1, 1]) {
+      const cx = sx * (WALL_O + 1.2),
+        h = 0.6,
+        H = 12.3,
+        step = 1.5;
+      const corner = (i) =>
+        [
+          [cx - h, -h],
+          [cx + h, -h],
+          [cx + h, h],
+          [cx - h, h],
+        ][i % 4];
+      for (let i = 0; i < 4; i++) {
+        const [x, z] = corner(i);
+        lattice.push(tube(new V3(x, 0, z), new V3(x, H, z), 0.1));
+      }
+      for (let y = 0; y < H - 0.5; y += step)
+        for (let i = 0; i < 4; i++) {
+          const [x0, z0] = corner(i),
+            [x1, z1] = corner(i + 1);
+          lattice.push(
+            tube(new V3(x0, y + step, z0), new V3(x1, y + step, z1), 0.05), // rung
+            tube(new V3(x0, y, z0), new V3(x1, y + step, z1), 0.04), // diagonal
+          );
+        }
+      lattice.push(new THREE.BoxGeometry(2.0, 0.3, 2.0).translate(cx, 0.15, 0)); // its foot
+    }
+    const pillars = new THREE.Mesh(mergeGeos(lattice), steel);
     pillars.castShadow = true;
     gant.add(pillars);
     const bmat = new THREE.MeshStandardMaterial({
@@ -1047,14 +1079,49 @@ gl_FragColor=vec4(c,1.);
     beam.position.y = 11;
     beam.castShadow = true;
     gant.add(beam);
-    // the five start lights: one instanced mesh, lit by instance colour (see setStartLights)
+    // the start lights as a real circuit hangs them (they were five floating balls): a black panel under the
+    // beam with five housings, each with two round lenses under hooded visors. The lenses of a column are one
+    // instance, lit by instance colour (see setStartLights)
+    const housing = [new THREE.BoxGeometry(7.6, 2.0, 0.16).translate(0, 8.75, -0.05)];
+    for (let k = 0; k < 5; k++) {
+      const x = (k - 2) * 1.5;
+      housing.push(new THREE.BoxGeometry(1.05, 1.85, 0.4).translate(x, 8.8, -0.33));
+      for (const ly of [9.22, 8.38])
+        housing.push(
+          new THREE.CylinderGeometry(0.36, 0.36, 0.32, 12, 1, true, -Math.PI / 2, Math.PI)
+            .rotateX(-Math.PI / 2)
+            .translate(x, ly, -0.69), // the visor over the lens
+        );
+    }
+    housing.push(
+      new THREE.BoxGeometry(0.12, 0.4, 0.12).translate(-3.2, 9.9, -0.05),
+      new THREE.BoxGeometry(0.12, 0.4, 0.12).translate(3.2, 9.9, -0.05),
+    );
+    const hm = new THREE.Mesh(
+      mergeGeos(housing),
+      new THREE.MeshStandardMaterial({
+        color: 0x0b0c0e,
+        roughness: 0.55,
+        metalness: 0.3,
+        side: THREE.DoubleSide,
+      }),
+    );
+    hm.castShadow = true;
+    gant.add(hm);
+    const lens = mergeGeos(
+      [9.22 - 8.8, 8.38 - 8.8].map((ly) =>
+        new THREE.CircleGeometry(0.3, 20).rotateY(Math.PI).translate(0, ly, -0.54),
+      ),
+    );
     const lights = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.42, 14, 8),
+      lens,
       new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
       5,
     );
+    // the gantry's x points to the driver's left, so light k sits at (2 - k) to come on from left to right as
+    // real start lights do (they filled from the right)
     for (let k = 0; k < 5; k++) {
-      lights.setMatrixAt(k, m4.makeTranslation((k - 2) * 1.5, 9.2, -0.75));
+      lights.setMatrixAt(k, m4.makeTranslation((2 - k) * 1.5, 8.8, 0));
       lights.setColorAt(k, col('#2a0606'));
     }
     gant.add(lights);

@@ -28,6 +28,8 @@ const FT = {
   flag: null,
   radar: null,
   heli: null,
+  tank: null,
+  tankT: 0,
   heliT: 0,
   soldiers: [],
   wasIn: false,
@@ -1249,6 +1251,27 @@ function FORT_update(dt) {
     if (d2(pad.x, pad.z, me.x, me.z) > 80 * 80 || !TR_inView(pad.x, pad.z, 0.3)) {
       FT.heli = new Vehicle('armyheli', pad.x, pad.z, Math.PI * 0.85, { parked: true });
       FT.heliT = 0;
+    }
+  }
+  // the tank in the hangar, nose to the doors; taking it brings everything the city has after you
+  const hx = (FT.hangar.x0 + FT.hangar.x1) / 2,
+    hz = FT.hangar.z0 + 21;
+  if (FT.tank) {
+    const v = FT.tank;
+    if (!VEHICLES.includes(v) || v.dead) FT.tank = null;
+    else if (v.driver || d2(v.pos.x, v.pos.z, hx, hz) > 12 * 12) {
+      if (v.driver === 'player') WPN_crime(5, 'Stole an army tank');
+      v.parked = false;
+      FT.tank = null;
+      FT.tankT = 300;
+    } else if (d2(hx, hz, me.x, me.z) > 520 * 520) {
+      v.remove();
+      FT.tank = null;
+    }
+  } else if ((FT.tankT -= dt) <= 0 && d2(hx, hz, me.x, me.z) < 420 * 420) {
+    if (d2(hx, hz, me.x, me.z) > 60 * 60 || !TR_inView(hx, hz, 0.3)) {
+      FT.tank = new Vehicle('tank', hx, hz, 0, { parked: true });
+      FT.tankT = 0;
     }
   }
 }

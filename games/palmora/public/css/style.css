@@ -1595,6 +1595,10 @@ body.UI_down #prompt {
 #touch:not(.armed) .tb.gun {
   display: none !important;
 }
+/* in the tank the fire button works the main gun */
+#touch.tank .tb.fire {
+  display: flex !important;
+}
 .tb.brake {
   border-color: rgba(255, 110, 110, 0.55);
 }

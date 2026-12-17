@@ -486,6 +486,18 @@ function sfx(name, dist) {
       burst('bandpass', 1800, 0.5, 0.25 * fall);
       for (let i = 0; i < 5; i++) burst('highpass', 3000, 0.08, 0.1 * fall, t + 0.3 + i * rand(0.08, 0.25));
       break;
+    case 'cannon':
+      // the tank's main gun: a hard, flat crack you feel in the chest, then the boom rolling away
+      burst('highpass', 1800, 0.12, 1.0 * fall);
+      burst('lowpass', 520, 1.8, 1.0 * fall, 0, 0, 0, 55);
+      tone('sine', 72, 26, 1.1, 0.95 * fall);
+      if (!PL.indoor && inCity(PL.x, PL.z)) burst('bandpass', 700, 1.1, 0.22 * fall, t + 0.16, 0, 0.6, 180);
+      break;
+    case 'clank':
+      // a track link coming round the sprocket
+      burst('bandpass', rand(1100, 1600), 0.045, 0.1 * fall, 0, 0, 4);
+      tone('triangle', rand(420, 620), 0, 0.05, 0.03 * fall);
+      break;
     case 'splash':
       burst('bandpass', 2400, 0.7, 0.35 * fall, 0, 0, 0.8, 500);
       burst('lowpass', 400, 0.35, 0.3 * fall);
@@ -615,6 +627,8 @@ function UI_engineProfile(v) {
     if (d.top > 60) return { lo: 46, hi: 360, gears: 6, bright: 1.5, vol: 0.11, saw: 0.5, rasp: 0.8 };
     return { lo: 26, hi: 150, gears: 5, bright: 0.8, vol: 0.12, saw: 0.9, rasp: 0.6 };
   }
+  // the tank: a big diesel's deep, uneven rumble with no gears to hear
+  if (d.tank) return { lo: 15, hi: 58, gears: 0, bright: 0.45, vol: 0.17, saw: 1, rasp: 1 };
   if (id === 'hauler' || id === 'van' || d.top < 40)
     return { lo: 22, hi: 118, gears: 5, bright: 0.6, vol: 0.12, saw: 0.8, rasp: 1 };
   if (d.top > 55) return { lo: 38, hi: 270, gears: 6, bright: 1.4, vol: 0.13, saw: 0.6, rasp: 0.9 };

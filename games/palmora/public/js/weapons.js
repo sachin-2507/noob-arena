@@ -956,7 +956,11 @@ function NADE_boom(g) {
     WPN_alarm(null, x, z);
     return;
   }
-  explode(x, y, z, 0.55);
+  NADE_blast(x, y, z, NADE_REACH, 0.55, 'Caught in a grenade blast');
+}
+/* a blast: reach R metres, k the size of the fireball. Grenades (8 m) and tank shells (11 m) */
+function NADE_blast(x, y, z, R, k, why) {
+  explode(x, y, z, k);
   let killed = 0,
     cop = false,
     hurtSome = false;
@@ -965,8 +969,8 @@ function NADE_boom(g) {
     const dx = p.x - x,
       dz = p.z - z,
       d = Math.hypot(dx, dz, (p.y || 0) + 0.9 - y);
-    if (d > NADE_REACH || segBlock(x, y + 0.3, z, p.x, (p.y || 0) + 1, p.z) < 1) continue;
-    const f = 1 - d / NADE_REACH,
+    if (d > R || segBlock(x, y + 0.3, z, p.x, (p.y || 0) + 1, p.z) < 1) continue;
+    const f = 1 - d / R,
       ux = d > 0.01 ? dx / Math.hypot(dx, dz) || 0 : 1,
       uz = d > 0.01 ? dz / Math.hypot(dx, dz) || 0 : 0;
     const was = p.dead;
@@ -989,10 +993,10 @@ function NADE_boom(g) {
     const dx = v.pos.x - x,
       dz = v.pos.z - z,
       d = Math.hypot(dx, dz, v.pos.y + 0.6 - y);
-    if (d > NADE_REACH + 1) continue;
-    const f = 1 - d / (NADE_REACH + 1),
+    if (d > R + 1) continue;
+    const f = 1 - d / (R + 1),
       dmg = 160 * f * f;
-    if (d < 2.6 && segBlock(x, y + 0.3, z, v.pos.x, v.pos.y + 0.8, v.pos.z) >= 1) blowUp(v);
+    if (d < R * 0.33 && segBlock(x, y + 0.3, z, v.pos.x, v.pos.y + 0.8, v.pos.z) >= 1) blowUp(v);
     else v.damage(dmg);
     if (v.vel && v.kind !== 'plane') {
       const l = Math.hypot(dx, dz) || 1;
@@ -1010,12 +1014,12 @@ function NADE_boom(g) {
   if (
     PL.state === 'foot' &&
     !PL.indoor &&
-    d < NADE_REACH * 0.85 &&
+    d < R * 0.85 &&
     segBlock(x, y + 0.3, z, me.x, me.y + 1, me.z) >= 1
   ) {
-    const f = 1 - d / (NADE_REACH * 0.85),
+    const f = 1 - d / (R * 0.85),
       l = Math.hypot(dx, dz) || 1;
-    hurt(Math.round(130 * f * f + 8), 'Caught in a grenade blast', true);
+    hurt(Math.round(130 * f * f + 8), why, true);
     if (f > 0.25 && PL.state === 'foot')
       PLR_knock((dx / l) * 9 * f, (dz / l) * 9 * f, 2 + 4 * f, 1 + f, rand(-6, 6));
   }
@@ -1159,7 +1163,9 @@ function COP_shoot(ox, oy, oz, k, dmg, why = 'Shot by the police', snd = 'shot')
       for (let i = 0; i < 3; i++)
         FX_spawn(FX_KIND.spark, COP_t.x, COP_t.y, COP_t.z, rand(-2, 2), rand(0.5, 3), rand(-2, 2)).gy = me.y;
       sfx('ricochet', 6);
-      if (veh.kind === 'bike' || Math.random() < 0.2) hurt(Math.round(dmg * 0.6), why, true);
+      // a tank's armour stops every round
+      if (veh.kind === 'bike' || (!veh.def.tank && Math.random() < 0.2))
+        hurt(Math.round(dmg * 0.6), why, true);
     } else {
       hurt(dmg, why, true);
       FX_burst('hit', COP_t.x, COP_t.y, COP_t.z, 1, 4);
@@ -1710,6 +1716,7 @@ function updateWeapons(dt) {
   COP_update(dt);
   VEST_update();
   FORT_update(dt);
+  TANK_update(dt);
   WPN.cool -= dt;
   WPN.sinceShot += dt;
   WPN.kick = Math.max(0, WPN.kick - dt * 9);

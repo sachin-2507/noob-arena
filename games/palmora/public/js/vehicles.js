@@ -245,6 +245,24 @@ const VDEFS = {
     top: 55,
     color: 0x4a5236,
   },
+  // the army's main battle tank: on tracks (it turns on the spot), slow, very heavy and armoured, with a turret
+  // that follows your aim. Not for sale: it waits in the hangar at Fort Palmora
+  tank: {
+    name: 'Army tank',
+    kind: 'car',
+    tank: true,
+    army: true,
+    len: 7.6,
+    wid: 3.0,
+    hgt: 2.4,
+    wr: 0.36,
+    accel: 5.2,
+    top: 17,
+    brake: 14,
+    grip: 9,
+    steer: 1,
+    color: 0x535a35,
+  },
   // the marine unit: comes out after you when you run by sea; a touch slower than the Wave Runner flat out
   patrolboat: {
     name: 'Police Boat',
@@ -2298,9 +2316,11 @@ class Vehicle {
     this.brakes = [];
     this.wg = null;
     this.pizza = !!o.pizza; // Tony's scooter carries a delivery box
-    ({ car: buildCar, bike: buildBike, boat: buildBoat, plane: buildPlane, heli: buildHeli })[this.kind](
-      this,
-    );
+    if (this.def.tank) buildTank(this);
+    else
+      ({ car: buildCar, bike: buildBike, boat: buildBoat, plane: buildPlane, heli: buildHeli })[this.kind](
+        this,
+      );
     this.pos = new V3(x, 0, z);
     this.pos.y = this.kind === 'boat' ? WATER_Y : groundAt(x, z);
     this.vel = new V3();
@@ -2361,6 +2381,7 @@ class Vehicle {
   }
   damage(n) {
     if (this.dead || n <= 0) return;
+    if (this.def.tank) n *= 0.12; // armour: bullets and knocks barely mark it, shells and bombs do
     // never below zero: at zero the engine catches fire and burns down to the explosion
     this.health = Math.max(0, this.health - n);
     if (this.health <= 0 && !this.burn) this.burn = 4;
@@ -2590,9 +2611,11 @@ const VH_mass = (v) =>
         ? 1.6
         : v.kind === 'boat'
           ? 1.2
-          : v.def.body === 'van' || v.def.body === 'pickup' || v.def.body === 'suv'
-            ? 1.45
-            : 1;
+          : v.def.tank
+            ? 9
+            : v.def.body === 'van' || v.def.body === 'pickup' || v.def.body === 'suv'
+              ? 1.45
+              : 1;
 function vehWalls(v, dt) {
   // two circles (front, back) against buildings, props and the sea wall for boats
   let worst = 0;
@@ -2715,12 +2738,20 @@ function updateCar(v, dt) {
       if (vF > 0.6) resist += d.brake * C.brk * (1 - wet * 0.2);
       else if (vF > -d.top * 0.3) drive -= d.accel * 0.7 * C.brk;
     }
-    if (C.thr <= 0 && C.brk <= 0) resist += 1.6;
+    if (C.thr <= 0 && C.brk <= 0) resist += d.tank ? 5 : 1.6;
     if (C.hb > 0) resist += bike ? 9 : 6.5;
     resist += 0.0006 * vF * vF;
     const vF0 = vF;
     vF = Math.sign(vF) * Math.max(0, Math.abs(vF) - resist * dt) + drive * dt;
-    if (bike) {
+    if (d.tank) {
+      // tracks: no sideways slip at all, and it turns on the spot (one track forward, the other back), a bit
+      // slower the faster it goes; in reverse the turn goes the way a car's would
+      vR *= Math.exp(-12 * dt);
+      const dir = vF < -0.5 && C.brk > 0 ? -1 : 1,
+        want = live ? v.steer * 0.95 * dir * (1 - 0.4 * clamp(spd / d.top, 0, 1)) : 0;
+      v.yawR += (want - v.yawR) * Math.min(1, dt * 5);
+      ay = -vF * v.yawR;
+    } else if (bike) {
       // bikes follow the front wheel
       const grip = d.grip * (C.hb > 0 ? 0.3 : 1) * (1 - wet * 0.25);
       vR *= Math.exp(-grip * dt);
@@ -3266,12 +3297,17 @@ function updateVehicle(v, dt, t) {
     if (v.kind === 'boat') updateBoat(v, dt, t);
     else if (v.kind === 'heli') updateHeli(v, dt);
     else updateCar(v, dt);
+    if (v.def.tank) TANK_tick(v, dt);
     v.root.position.copy(v.pos);
     v.root.rotation.set(0, v.h, 0);
     if (v.wg) {
       v.vis.rotation.set(v.pitchV + v.susP, 0, v.rollV + v.susR);
       v.vis.position.y = v.heave;
       v.wg.rotation.x = v.pitchV;
+    } else if (v.def.tank) {
+      // on its torsion bars: rocks back when it fires, and rides up over a car it has flattened
+      v.vis.rotation.set(v.pitchV + v.susP, 0, v.rollV + v.susR);
+      v.vis.position.y = v.heave * 0.5 + v.tk.lift;
     } else v.vis.rotation.set(v.pitchV, 0, v.rollV);
   }
   // damage: steam, then smoke, then fire and an explosion
@@ -3365,6 +3401,7 @@ function vehicleContacts() {
       const dx = b.pos.x - a.pos.x,
         dz = b.pos.z - a.pos.z;
       if (dx * dx + dz * dz > 100 || Math.abs(a.pos.y - b.pos.y) > 2.5) continue;
+      if ((a.crushed && b.def.tank) || (b.crushed && a.def.tank)) continue; // flattened: it rolls over it
       for (const sa of a.half > a.radius * 1.45 ? VH_C3 : VH_C2)
         for (const sb of b.half > b.radius * 1.45 ? VH_C3 : VH_C2) {
           const ax = a.pos.x + Math.sin(a.h) * a.half * sa,
@@ -3524,7 +3561,7 @@ function updateParked(fx, fz) {
 }
 // build every car model ahead of time, a little at a time, so a model's first appearance does not stutter
 (function () {
-  const ids = Object.keys(VDEFS).filter((k) => VDEFS[k].kind === 'car');
+  const ids = Object.keys(VDEFS).filter((k) => VDEFS[k].kind === 'car' && !VDEFS[k].tank);
   let i = 0;
   const step = () => {
     if (i >= ids.length) return;

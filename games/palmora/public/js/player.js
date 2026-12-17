@@ -1156,7 +1156,15 @@ function updateCamera(dt) {
                 ? 5
                 : 5.2 + v.def.len * 0.5;
       dist = big * mult;
-      hgt = v.kind === 'plane' || v.kind === 'heli' ? 3.5 : v.kind === 'bike' ? 1.5 : v.def.hgt + 0.4;
+      // the tank: from high over the turret, so the gun's aim clears it and reaches down the street
+      hgt =
+        v.kind === 'plane' || v.kind === 'heli'
+          ? 3.5
+          : v.kind === 'bike'
+            ? 1.5
+            : v.def.tank
+              ? v.def.hgt + 1.9
+              : v.def.hgt + 0.4;
       tx = v.pos.x;
       ty = v.pos.y + hgt;
       tz = v.pos.z;
@@ -1169,7 +1177,11 @@ function updateCamera(dt) {
         const rate = v.kind === 'plane' ? 4 : 2.2 + clamp(v.speed / 12, 0, 1.6);
         CAM.yaw += wrapA(want - CAM.yaw) * Math.min(1, dt * rate);
         const wantPitch =
-          v.kind === 'plane' ? 0.12 - Math.asin(clamp(v.vel.y / Math.max(1, v.spd), -1, 1)) * 0.8 : 0.16;
+          v.kind === 'plane'
+            ? 0.12 - Math.asin(clamp(v.vel.y / Math.max(1, v.spd), -1, 1)) * 0.8
+            : v.def.tank
+              ? 0.04
+              : 0.16;
         CAM.pitch += (wantPitch - CAM.pitch) * Math.min(1, dt * 2);
       }
     } else {

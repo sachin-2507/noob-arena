@@ -150,7 +150,9 @@ let fxHead = 0,
    daylight, ramp = fire colours */
 const FX_KIND = {
   smoke: { c: [0.62, 0.62, 0.62], s0: 0.8, s1: 4.2, a: 0.34, g: -1.0, drag: 1.2, life: 2.6, cell: 0, lit: 1 },
-  black: { c: [0.09, 0.085, 0.08], s0: 1.2, s1: 6.5, a: 0.6, g: -2.2, drag: 0.8, life: 3.4, cell: 0, lit: 1 },
+  black: { c: [0.09, 0.085, 0.08], s0: 1.2, s1: 6.5, a: 0.7, g: -2.2, drag: 0.8, life: 3.4, cell: 0, lit: 1 },
+  // the soil a blast on the ground throws up: dark brown clods and dust in a fountain that falls back
+  dirt: { c: [0.34, 0.28, 0.2], s0: 0.5, s1: 2.3, a: 0.78, g: 9.8, drag: 1.5, life: 1.25, cell: 0, lit: 1 },
   // an anti-aircraft shell's burst: a ball of sooty smoke that hangs where it burst and spreads slowly
   flak: { c: [0.15, 0.14, 0.135], s0: 3.2, s1: 9, a: 0.72, g: -0.15, drag: 2.2, life: 4.2, cell: 0, lit: 1 },
   dust: { c: [0.78, 0.7, 0.57], s0: 0.6, s1: 3.2, a: 0.3, g: -0.2, drag: 2.2, life: 1.6, cell: 0, lit: 1 },
@@ -183,10 +185,10 @@ const FX_KIND = {
     s1: 6.5,
     a: 1,
     g: -2.5,
-    drag: 2.6,
-    life: 1.1,
+    drag: 3.0,
+    life: 1.3,
     cell: 0,
-    add: 0.4,
+    add: 0.5,
     ramp: 1,
   },
   flash: { c: [1, 0.86, 0.62], s0: 7, s1: 18, a: 1, g: 0, drag: 0, life: 0.26, cell: 1, add: 1 },
@@ -571,7 +573,7 @@ function FX_updateMarks(dt) {
     else {
       const s = 1 + (1 - (1 - f) * (1 - f)) * 15 * FX_ringK;
       FX_RING.scale.set(s, s, s);
-      FX_RING.material.opacity = 0.35 * (1 - f) * (1 - f);
+      FX_RING.material.opacity = 0.3 * (1 - f) * (1 - f);
     }
   }
 }
@@ -582,11 +584,10 @@ scene.add(BOOM_LIGHT);
 const FX_RING = new THREE.Mesh(
   new THREE.RingGeometry(0.75, 1, 40).rotateX(-Math.PI / 2),
   new THREE.MeshBasicMaterial({
-    color: 0xffe0b0,
+    color: 0xb9a98c, // the shock front shows as a wave of kicked-up dust, not a glowing ring
     transparent: true,
     opacity: 0,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
   }),
 );
@@ -604,10 +605,29 @@ function explode(x, y, z, k = 1) {
   const n = (c) => Math.max(2, Math.round(c * k)),
     sq = Math.sqrt(k);
   // smoke first so the fire (drawn later in the same batch) glows on top of it
-  FX_burst('black', x, y + 2 * k, z, 3.5 * sq, n(MOBILE ? 14 : 22), true, undefined, 0.6);
+  // (a real blast's smoke rises as a column over the fireball, not a wide thin veil: slower outward, denser)
+  FX_burst('black', x, y + 2 * k, z, 2.3 * sq, n(MOBILE ? 14 : 22), true, undefined, 0.6);
   FX_burst('smoke', x, y + k, z, 2, n(6), true, undefined, 1.2);
   FX_spawn(FX_KIND.flash, x, y + 1.5 * k, z, 0, 0, 0).s *= k;
-  FX_burst('fireball', x, y + 1.3 * k, z, 7 * sq, n(MOBILE ? 14 : 22), true);
+  // the fireball: a dense billowing ball, its particles held close (they flew apart into a thin orange haze)
+  FX_burst('fireball', x, y + 1.3 * k, z, 4.6 * sq, n(MOBILE ? 14 : 22), true);
+  // on the ground, a fountain of soil thrown up and falling back; on water, a column of spray
+  if (Math.abs(g - y) < 1.5) {
+    const wet = typeof isWater === 'function' && isWater(x, z);
+    for (let i = 0, m = n(MOBILE ? 6 : 11); i < m; i++) {
+      const a = Math.random() * 6.283,
+        r = rand(0.5, 3.2) * sq;
+      FX_spawn(
+        wet ? FX_KIND.spray : FX_KIND.dirt,
+        x,
+        g + 0.3,
+        z,
+        Math.cos(a) * r,
+        rand(7, 14) * sq,
+        Math.sin(a) * r,
+      ).gy = g;
+    }
+  }
   FX_burst('fire', x, y + k, z, 5 * sq, n(14), true);
   FX_burst('spark', x, y + k, z, 16, n(MOBILE ? 24 : 40), true, g + 0.05);
   FX_burst('chunk', x, y + k, z, 11 * sq, n(MOBILE ? 8 : 14), true, g + 0.1);

@@ -139,6 +139,22 @@ const VDEFS = {
     grip: 7,
     steer: 0.5,
   },
+  // Palmora Transit's city bus (bus.js): not for sale; they run in the traffic and stop at the shelters
+  bus: {
+    name: 'City bus',
+    kind: 'car',
+    bus: true,
+    len: 12,
+    wid: 2.55,
+    hgt: 3.15,
+    wr: 0.5,
+    accel: 4.6,
+    top: 23,
+    brake: 9,
+    grip: 6.4,
+    steer: 0.6,
+    color: 0xf1f2ef,
+  },
   cab: {
     name: 'Taxi',
     kind: 'car',
@@ -2753,6 +2769,7 @@ class Vehicle {
     if (this.def.tank) buildTank(this);
     else if (this.def.truck) buildTruck(this);
     else if (this.def.fireTruck) buildFireTruck(this);
+    else if (this.def.bus) buildBus(this);
     else if (this.def.jet) buildJet(this);
     else
       ({ car: buildCar, bike: buildBike, boat: buildBoat, plane: buildPlane, heli: buildHeli })[this.kind](
@@ -4260,6 +4277,12 @@ function updateParked(fx, fz) {
     () => (TRUCK_build(), TRUCK_wheelGeo(TRUCK_R, 0.42)),
     () => TANK_build(),
     () => JET_build(),
+    () => (
+      BUS_geo(),
+      BUS_signMat(),
+      TRUCK_wheelGeo(BUS_R, 0.32, false, BUS_WHEEL),
+      TRUCK_wheelGeo(BUS_R, 0.5, false, BUS_WHEEL)
+    ),
     () => MET.built || MET_build(), // the Skyline's guideway and train (metro.js): a tenth of a second, done here
     ...Object.keys(VDEFS)
       .filter((k) => VDEFS[k].kind === 'heli')

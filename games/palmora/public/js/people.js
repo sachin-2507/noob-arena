@@ -2777,6 +2777,15 @@ function updatePeds(dt, fx, fz, threats) {
         mode = o.mode;
         faceH = o.faceH;
         pose = o.pose;
+      } else if (p.busq && st === 'busq') {
+        // waiting at a bus shelter, and getting on when the bus pulls in (bus.js)
+        const o = BUS_think(p, dt);
+        tx = o.tx;
+        tz = o.tz;
+        spd = o.spd;
+        mode = o.mode;
+        faceH = o.faceH;
+        pose = o.pose;
       } else if (p.mug && st === 'mug') {
         // a mugging on the pavement: the mugger closing in, the hold-up, the getaway (fort.js)
         const o = MUG_think(p, dt);

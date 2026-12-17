@@ -3614,7 +3614,8 @@ function placeActions(list) {
   for (const p of PLACES) {
     if (!p.door) continue;
     if (p.type === 'spray') {
-      if ((PL.veh && PL.veh.kind === 'car') || (PL.veh && PL.veh.kind === 'bike')) {
+      if (PL.veh && (PL.veh.kind === 'car' || PL.veh.kind === 'bike') && PL.veh.paint) {
+        // (only what has paint: the fire engine, the army truck, the tank and the bus have none)
         if (d2(PL.veh.pos.x, PL.veh.pos.z, p.door.x, p.door.z) < 7 * 7)
           list.push({ label: 'Repair and respray', run: () => openShop(p), pri: 3 });
       }
@@ -4530,7 +4531,8 @@ function CW_end(done) {
 // the bay's mouth: a car lined up with it, slow, with room under the roof
 function CW_actions(list) {
   const v = PL.veh;
-  if (CW.on || !v || v.kind !== 'car' || v.dead || WANTED.level > 0 || v.def.hgt > 3.2) return;
+  // (cars and vans: the top brush cannot rise over anything taller)
+  if (CW.on || !v || v.kind !== 'car' || v.dead || WANTED.level > 0 || v.def.hgt > 2.6) return;
   const R = CW_rect();
   if (v.pos.x < R.x0 + 0.6 || v.pos.x > R.x1 - 0.6 || v.pos.z < R.z0 - 3 || v.pos.z > R.z1 + 4) return;
   if (v.speed > 4 || Math.abs(Math.cos(v.h)) < 0.85) return;

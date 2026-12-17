@@ -15,6 +15,9 @@ const RZ = Array.from({ length: NZ }, (_, k) => -720 + k * SPC);
 const LAND = { x0: -800, x1: 740, z0: -800, z1: 800 };
 const CITY = { x0: RX[0] - HW, x1: RX[NX - 1] + HW, z0: RZ[0] - HW, z1: RZ[NZ - 1] + HW };
 const ISLAND = { x: 1180, z: 260, r: 95 };
+// Fort Palmora: the army base on its own headland past the city's north-west corner (built in fort.js); gx is
+// where its gate road runs north from the city's avenue
+const FORT = { x0: -800, x1: -420, z0: -1010, z1: -800, gx: -540 };
 const wrng = seeded(7341);
 const wr = (a, b) => a + wrng() * (b - a);
 const wpick = (a) => a[Math.floor(wrng() * a.length)];
@@ -278,6 +281,7 @@ function isLandXZ(x, z) {
   return (
     (x >= LAND.x0 && x <= LAND.x1 && z >= LAND.z0 && z <= LAND.z1) ||
     d2(x, z, ISLAND.x, ISLAND.z) < ISLAND.r * ISLAND.r ||
+    (x >= FORT.x0 && x <= FORT.x1 && z >= FORT.z0 && z <= FORT.z1) ||
     x > 4900
   ); // x > 4900: the interiors
 }
@@ -1870,7 +1874,7 @@ function W_inRampLane(x, z) {
   }
   return false;
 }
-const W_keepClear = (x, z) => W_inApproach(x, z) || W_inRampLane(x, z);
+const W_keepClear = (x, z) => W_inApproach(x, z) || W_inRampLane(x, z) || FORT_clear(x, z);
 
 function buildPark() {
   const x0 = RX[7] + HW,
@@ -3032,6 +3036,7 @@ function buildProps() {
     planes: ['#0a6fb8', '#fff'],
     boats: ['#0c8599', '#fff'],
     rico: ['#222', '#ffd23f'],
+    fort: ['#2f3a23', '#efe4c4'],
   };
   for (const s of SIGNS) {
     if (s.billboard) {
@@ -4238,6 +4243,8 @@ function W_details() {
     new THREE.BoxGeometry(0.06, 0.5, 0.05).translate(-0.8, 0.68, -0.21),
     new THREE.BoxGeometry(0.06, 0.5, 0.05).translate(0.8, 0.68, -0.21),
   ]);
+  for (let k = F.parkBench.length - 1; k >= 0; k--)
+    if (FORT_clear(F.parkBench[k].x, F.parkBench[k].z)) F.parkBench.splice(k, 1); // the fort's gate road
   const benches = F.bench.concat(F.parkBench);
   for (const b of F.parkBench)
     addCol({ cx: b.x, cz: b.z, r: 0.45, y1: (b.y || 0) + 0.9, noCam: true, lamp: true });
@@ -4472,6 +4479,7 @@ function W_details() {
   rockLine(LAND.x0, LAND.z0, CITY.x1, LAND.z0, 0, -1);
   rockLine(LAND.x0, LAND.z0, LAND.x0, LAND.z1, -1, 0);
   rockLine(LAND.x0, LAND.z1, CITY.x0, LAND.z1, 0, 1);
+  FORT_rocks(rocks); // round the fort's headland, none left inside it
   const rockG = new THREE.DodecahedronGeometry(1, 0),
     rc = new THREE.Color();
   inst(
@@ -4574,9 +4582,11 @@ function buildWorld() {
   buildPark();
   buildBeachAndMarina();
   buildRamps();
+  FORT_early();
   W_greenery();
   buildProps();
   W_details();
+  buildFort(); // last: its buildings take random draws, which would reshuffle anything built after them
   finishBuckets();
   for (const p of PLACES) if (!p.door) console.warn('place without door', p.id);
   WORLD.traverse((o) => {

@@ -1,0 +1,1254 @@
+/* ---------------- Fort Palmora: the army base on the north-west headland ----------------
+   Laid out as real bases are, scaled to the game. A chain-link perimeter with barbed-wire outriggers runs round
+   the headland, and the road in from the city's avenue arrives at a guarded gate: a guard booth, a striped boom
+   across the road, concrete barriers along the approach, the base's sign on a stone wall and the red warning
+   signs on the fence. Inside: an arched aircraft hangar opening onto a concrete apron with two helipads (an
+   army helicopter on one) and a control tower with its radar turning; three barracks; the headquarters with its
+   flag; a parade ground; a motor pool of olive trucks under a shelter; fuel tanks behind a low wall; a storage
+   yard of containers; a radar dome; a watchtower at each corner and sandbagged posts.
+   Going in without leave is a crime (four stars at once), and the soldiers on guard shoot */
+
+const FORT_G = new THREE.Group(); // its moving parts: the boom, the flag and the radar
+scene.add(FORT_G);
+const FT = {
+  fz: FORT.z1 - 2, // the south fence, along the old shore
+  X0: FORT.x0 + 4,
+  X1: FORT.x1 - 4,
+  Z0: FORT.z0 + 4,
+  hangar: { x0: -770, x1: -720, z0: -990, z1: -950 },
+  pads: [
+    { x: -700, z: -927 },
+    { x: -648, z: -927 },
+  ],
+  alert: 0, // seconds the soldiers keep shooting after you are out of the base
+  warnT: 0,
+  boom: null,
+  boomA: 0,
+  boomT: 0,
+  flag: null,
+  radar: null,
+  heli: null,
+  heliT: 0,
+  soldiers: [],
+  wasIn: false,
+  reT: 0,
+  spawnT: 0,
+  t: 0,
+};
+// in the fence (and below 60 m: overflying higher up is let be)
+const FORT_inside = (x, z, y = 0) => x > FT.X0 && x < FT.X1 && z > FT.Z0 && z < FT.fz && y < 60;
+// the road in from the avenue, across the coastal promenade and the green belt: no tree, palm or bench on it
+function FORT_clear(x, z) {
+  const gx = FORT.gx,
+    fz = FORT.z1 - 2;
+  return (
+    (z < CITY.z0 && z > FORT.z1 - 1 && Math.abs(x - gx) < 6.5) ||
+    (x > gx + 6 && x < gx + 21 && z > fz + 3 && z < fz + 11) // the sign wall
+  );
+}
+// rocks along the headland's three shores, none left inside it (the city's own north shore ran across it)
+function FORT_rocks(rocks) {
+  for (let k = rocks.length - 1; k >= 0; k--) {
+    const r = rocks[k];
+    if (r.x > FORT.x0 - 1 && r.x < FORT.x1 + 1 && r.z > FORT.z1 - 6 && r.z < FORT.z1 + 3) rocks.splice(k, 1);
+  }
+  const line = (ax, az, bx, bz, nx, nz) => {
+    const L = Math.hypot(bx - ax, bz - az),
+      ux = (bx - ax) / L,
+      uz = (bz - az) / L;
+    for (let t = 0; t < L; t += 2.6)
+      for (const row of [0, 1]) {
+        const h = (k) => W_hash(ax + t * 1.7 + row * 13.1 + k * 3.1, az - t * 0.9 + k * 7.3 + row);
+        const o = row ? 2.2 + 1.4 * h(1) : -0.6 + 1.2 * h(1),
+          a = t - 1 + 2 * h(2);
+        rocks.push({
+          x: ax + ux * a + nx * o,
+          z: az + uz * a + nz * o,
+          y: row ? -1.6 + 0.6 * h(4) : -0.7 + 0.5 * h(4),
+          s: row ? 1.4 + 0.8 * h(5) : 1.1 + 0.8 * h(5),
+        });
+      }
+  };
+  line(FORT.x0, FORT.z1, FORT.x0, FORT.z0, -1, 0);
+  line(FORT.x0, FORT.z0, FORT.x1, FORT.z0, 0, -1);
+  line(FORT.x1, FORT.z0, FORT.x1, FORT.z1, 1, 0);
+}
+// what has to be in place before the city's lamps, parked cars and helipads are set out
+function FORT_early() {
+  const gx = FORT.gx;
+  // lamps up the base's road and along the cross road
+  for (let z = FT.fz - 16; z > -995; z -= 30) LAMPS.push({ x: gx + 6.6, z, r: -Math.PI / 2, y: 0 });
+  for (let x = -772; x < -560; x += 34) LAMPS.push({ x, z: -893.4, r: Math.PI, y: 0 });
+  for (let x = -470; x < -430; x += 34) LAMPS.push({ x, z: -893.4, r: Math.PI, y: 0 });
+  // the motor pool: olive trucks nose out under the shelter
+  for (let z = -986; z <= -922; z += 8)
+    PARKED.push({ x: -446, z, h: -Math.PI / 2, kind: 'car', model: 'hauler', color: 0x4b5320 });
+  for (const p of FT.pads) HELIPADS.push({ x: p.x, z: p.z, y: 0.03 });
+  // the names: on the wall at the gate, the hangar, the tower, the headquarters, the motor pool (the city's
+  // signs are put up before buildFort runs)
+  const fz = FT.fz,
+    H = FT.hangar;
+  SIGNS.push({ x: gx + 13.5, y: 1.62, z: fz + 6.45, w: 9.6, text: 'FORT PALMORA', type: 'fort', rot: 0 });
+  SIGNS.push({ x: (H.x0 + H.x1) / 2, y: 11.2, z: H.z1 + 0.06, w: 8, text: 'HANGAR 2', type: 'fort', rot: 0 });
+  SIGNS.push({ x: -569, y: 7.6, z: -931.94, w: 6.4, text: 'AIRFIELD OPS', type: 'fort', rot: 0 });
+  SIGNS.push({ x: -528.26, y: 5.52, z: -835, w: 6.2, text: 'HEADQUARTERS', type: 'fort', rot: -Math.PI / 2 });
+  SIGNS.push({ x: -462.06, y: 3.6, z: -955, w: 6, text: 'MOTOR POOL', type: 'fort', rot: -Math.PI / 2 });
+}
+
+/* ---- the warning sign on the fence, as real ones read ---- */
+const FORT_WARN_TEX = canvasTex(256, 192, (g, w, h) => {
+  g.fillStyle = '#f4f1ea';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#c8202a';
+  g.fillRect(0, 0, w, 52);
+  g.fillStyle = '#fff';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '900 38px system-ui, sans-serif';
+  g.fillText('WARNING', w / 2, 28, w - 16);
+  g.fillStyle = '#1b1b1b';
+  g.font = '800 23px system-ui, sans-serif';
+  g.fillText('RESTRICTED AREA', w / 2, 76, w - 16);
+  g.font = '600 15px system-ui, sans-serif';
+  g.fillText('It is unlawful to enter this area', w / 2, 104, w - 20);
+  g.fillText('without permission of the', w / 2, 122, w - 20);
+  g.fillText('installation commander', w / 2, 140, w - 20);
+  g.fillStyle = '#c8202a';
+  g.font = '800 15px system-ui, sans-serif';
+  g.fillText('USE OF DEADLY FORCE AUTHORIZED', w / 2, 170, w - 14);
+  g.strokeStyle = '#1b1b1b';
+  g.lineWidth = 4;
+  g.strokeRect(2, 2, w - 4, h - 4);
+});
+// the base's own flag: sea blue over sand, a white band between, and the sun rising in the corner
+const FORT_FLAG_TEX = canvasTex(192, 128, (g, w, h) => {
+  g.fillStyle = '#1f5f8b';
+  g.fillRect(0, 0, w, h / 2);
+  g.fillStyle = '#d9b86a';
+  g.fillRect(0, h / 2, w, h / 2);
+  g.fillStyle = '#f4f1ea';
+  g.fillRect(0, h / 2 - 10, w, 20);
+  g.fillStyle = '#f2c14e';
+  g.beginPath();
+  g.arc(44, 40, 20, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#f2c14e';
+  g.lineWidth = 4;
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(44 + Math.cos(a) * 25, 40 + Math.sin(a) * 25);
+    g.lineTo(44 + Math.cos(a) * 33, 40 + Math.sin(a) * 33);
+    g.stroke();
+  }
+});
+
+function buildFort() {
+  // everything goes into the city's north-west chunk, so the base adds few draws of its own
+  const AX = -600,
+    AZ = -900;
+  const gx = FORT.gx,
+    fz = FT.fz,
+    X0 = FT.X0,
+    X1 = FT.X1,
+    Z0 = FT.Z0,
+    M = new THREE.Matrix4(),
+    Q = new THREE.Quaternion(),
+    E = new THREE.Euler(),
+    V = new V3(),
+    S = new V3();
+  const lo = SET.quality === 'low';
+  // bake a shared shape at (x, y, z), turned ry and scaled (sx, sy, sz), into a bucket
+  const bake = (geo, bucket, x, y, z, ry, sx, sy, sz, c, rx = 0, rz = 0) => {
+    E.set(rx, ry, rz);
+    Q.setFromEuler(E);
+    M.compose(V.set(x, y, z), Q, S.set(sx, sy, sz));
+    W_bake(geo, bucket, AX, AZ, M, c);
+  };
+  // a round bar from a to b
+  const CYL6 = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
+  const bar = (ax, ay, az, bx, by, bz, r, c, bucket = 'trim') => {
+    V.set(bx - ax, by - ay, bz - az);
+    const L = V.length();
+    Q.setFromUnitVectors(S.set(0, 1, 0), V.normalize());
+    M.compose(V.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2), Q, S.set(r, L, r));
+    W_bake(CYL6, bucket, AX, AZ, M, c);
+  };
+  const BOX = new THREE.BoxGeometry(1, 1, 1);
+  const box = (bucket, x0, y0, z0, x1, y1, z1, c, us = 4, vs = 4, o) =>
+    gbAt(bucket, AX, AZ).box(x0, y0, z0, x1, y1, z1, col3(c), us, vs, o);
+
+  /* ---- the headland, its roads and its concrete ---- */
+  gbAt('grass', AX, AZ).box(FORT.x0, -3, FORT.z0, FORT.x1, 0, FORT.z1, WHITE, 8, 8);
+  const flat = (bucket, x0, z0, x1, z1, y = 0.02, us = 8) =>
+    gbAt(bucket, AX, AZ).box(x0, -0.2, z0, x1, y, z1, WHITE, us, us, { noSides: true });
+  flat('asphalt', gx - 4.5, -996, gx + 4.5, CITY.z0); // in from the avenue and up through the base
+  flat('asphalt', -790, -904, -430, -896); // the cross road
+  flat('asphalt', gx - 11, fz - 9, gx + 11, fz + 4); // the gate's turning area
+  flat('asphalt', -486, -860, -436, -818); // the parade ground
+  flat('plaza', -790, -948, -580, -904.5, 0.025, 6); // the apron
+  flat('plaza', FT.hangar.x0, FT.hangar.z0, FT.hangar.x1, -948, 0.025, 6); // the hangar's floor
+  flat('plaza', -462, -994, -430, -912, 0.025, 6); // the motor pool
+  flat('plaza', -524, -998, -478, -970, 0.025, 6); // the fuel point
+  flat('plaza', -702, -882, -606, -832, 0.025, 6); // the storage yard
+  // road markings: a double yellow line up the middle, white edge lines, stop bars at the cross road
+  const MK = (x0, z0, x1, z1, c) =>
+    gbAt('marks', AX, AZ).face([x0, 0.03, z1], [x1 - x0, 0, 0], [0, 0, z0 - z1], 0, 0, 1, 1, c);
+  const YEL = col3(0xe8b923),
+    WHT = col3(0xeeeeee);
+  for (const [a, b] of [
+    [-992, -905],
+    [-895, fz - 10],
+  ])
+    for (const o of [-0.22, 0.1]) MK(gx + o, a, gx + o + 0.12, b, YEL);
+  for (const o of [-4.2, 4.08]) MK(gx + o, -992, gx + o + 0.12, fz - 10, WHT);
+  for (let x = -786; x < -432; x += 6) if (Math.abs(x + 3 - gx) > 8) MK(x, -900.06, x + 3, -899.94, WHT);
+  // the parade ground: a border and rows of marks where each squad forms up
+  MK(-484, -858, -438, -857.85, WHT);
+  MK(-484, -820.15, -438, -820, WHT);
+  MK(-484, -858, -483.85, -820, WHT);
+  MK(-438.15, -858, -438, -820, WHT);
+  for (let x = -478; x <= -444; x += 4)
+    for (let z = -850; z <= -828; z += 4) MK(x - 0.25, z - 0.05, x + 0.25, z + 0.05, WHT);
+
+  /* ---- the perimeter: chain-link on galvanised posts, a top rail, and three strands of barbed wire on arms
+     leaning out (on Low the fabric is the plain railing, as in the city) ---- */
+  const fg = gbAt(lo ? 'rail' : 'chain', AX, AZ),
+    fc = lo ? col3(0xa7adb2) : WHITE,
+    fh = 2.6,
+    seg = lo ? 4 : 6,
+    steel = col3(0x7d8489),
+    wire = col3(0x5d6266),
+    lineG = new THREE.CylinderGeometry(0.035, 0.035, fh + 0.05, seg, 1, true).translate(
+      0,
+      (fh + 0.05) / 2,
+      0,
+    ),
+    endG = mergeGeos([
+      new THREE.CylinderGeometry(0.048, 0.048, fh + 0.1, seg, 1, true).translate(0, (fh + 0.1) / 2, 0),
+      new THREE.SphereGeometry(0.055, seg, 2, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, fh + 0.1, 0),
+    ]),
+    armG = new THREE.BoxGeometry(0.04, 0.62, 0.04).translate(0, 0.31, 0),
+    K = new V3();
+  const run = (ax, az, bx, bz, ox, oz) => {
+    const L = Math.hypot(bx - ax, bz - az),
+      n = Math.ceil(L / 3);
+    fg.face(
+      [ax, 0.05, az],
+      [bx - ax, 0, bz - az],
+      [0, fh - 0.05, 0],
+      0,
+      0,
+      lo ? L / 0.6 : L / 0.48,
+      lo ? 1 : (fh - 0.05) / 0.48,
+      fc,
+    );
+    K.set(oz, 0, -ox); // the arms lean out: turned about the fence's line
+    for (let k = 0; k <= n; k++) {
+      const x = ax + ((bx - ax) * k) / n,
+        z = az + ((bz - az) * k) / n;
+      W_bake(k === 0 || k === n ? endG : lineG, 'trim', AX, AZ, M.makeTranslation(x, 0, z), steel);
+      M.makeRotationAxis(K, Math.PI / 4).setPosition(x, fh, z);
+      W_bake(armG, 'trim', AX, AZ, M, steel);
+    }
+    bar(ax, fh, az, bx, fh, bz, 0.024, steel);
+    for (const t of [0.2, 0.4, 0.6]) {
+      const o = t * 0.707;
+      bar(ax + ox * o, fh + o, az + oz * o, bx + ox * o, fh + o, bz + oz * o, 0.007, wire);
+    }
+    addCol({
+      x0: Math.min(ax, bx) - 0.12,
+      x1: Math.max(ax, bx) + 0.12,
+      z0: Math.min(az, bz) - 0.12,
+      z1: Math.max(az, bz) + 0.12,
+      y1: fh + 0.5,
+      noCam: true,
+    });
+  };
+  run(X0, fz, gx - 10, fz, 0, 1);
+  run(gx + 10, fz, X1, fz, 0, 1);
+  run(X0, Z0, X0, fz, -1, 0);
+  run(X0, Z0, X1, Z0, 0, -1);
+  run(X1, Z0, X1, fz, 1, 0);
+  lineG.dispose();
+  endG.dispose();
+  armG.dispose();
+  // the warning signs, facing out: along the front every 50 m or so, either side of the gate, and on each side
+  const signs = [],
+    sgn = (x, z, ry) => signs.push({ x, z, ry });
+  for (let x = X0 + 30; x < gx - 20; x += 52) sgn(x, fz + 0.06, 0);
+  for (let x = gx + 30; x < X1 - 10; x += 52) sgn(x, fz + 0.06, 0);
+  sgn(gx - 11.5, fz + 0.06, 0);
+  sgn(gx + 11.5, fz + 0.06, 0);
+  for (let z = fz - 40; z > Z0 + 10; z -= 70) {
+    sgn(X0 - 0.06, z, -Math.PI / 2);
+    sgn(X1 + 0.06, z, Math.PI / 2);
+  }
+  for (let x = X0 + 60; x < X1 - 10; x += 90) sgn(x, Z0 - 0.06, Math.PI);
+  const sp = signs.map((s) => new THREE.PlaneGeometry(0.9, 0.675).rotateY(s.ry).translate(s.x, 1.55, s.z));
+  const sm = new THREE.Mesh(
+    mergeGeos(sp),
+    new THREE.MeshStandardMaterial({ map: FORT_WARN_TEX, roughness: 0.6 }),
+  );
+  sm.receiveShadow = true;
+  WORLD.add(sm);
+  for (const g of sp) g.dispose();
+  // their backs, grey sheet steel
+  for (const s of signs) {
+    const bx = s.x - Math.sin(s.ry) * 0.012,
+      bz = s.z - Math.cos(s.ry) * 0.012;
+    bake(BOX, 'trim', bx, 1.55, bz, s.ry, 0.9, 0.675, 0.01, col3(0x9aa0a4));
+  }
+
+  /* ---- the gate: the booth, the boom, barriers along the approach, the sign wall, sandbags ---- */
+  {
+    const bx0 = gx - 10.2,
+      bx1 = gx - 6.6,
+      bz0 = fz - 5,
+      bz1 = fz - 1.4;
+    box('trim', bx0, 0, bz0, bx1, 1.0, bz1, 0xcfc4a6);
+    // the window band: dark glass between corner posts, the door on the road side
+    box('trim', bx0 + 0.08, 1.0, bz0 + 0.08, bx1 - 0.08, 2.25, bz1 - 0.08, 0x2c3a44);
+    for (const x of [bx0, bx1 - 0.12])
+      for (const z of [bz0, bz1 - 0.12]) box('trim', x, 1.0, z, x + 0.12, 2.25, z + 0.12, 0xe3ddcc);
+    box('trim', bx1 - 0.02, 0, bz0 + 1.2, bx1 + 0.02, 2.1, bz0 + 2.1, 0x5b6a5a);
+    box('trim', bx0 - 0.35, 2.25, bz0 - 0.35, bx1 + 0.35, 2.5, bz1 + 0.35, 0xe8e2d2, 4, 4, { bottom: true });
+    addCol({ x0: bx0, x1: bx1, z0: bz0, z1: bz1, y1: 2.5 });
+    // the boom's post and the stop sign facing in-comers
+    box('trim', gx - 5.6, 0, fz - 1.75, gx - 4.9, 1.05, fz - 1.05, 0xd8d2c0);
+    addCol({ cx: gx - 5.25, cz: fz - 1.4, r: 0.4, y1: 1.1 });
+    // the boom: red and white stripes a metre each and a counterweight, one mesh
+    const parts = [];
+    const piece = (w, h, d, x, hex) => {
+      const g = new THREE.BoxGeometry(w, h, d).translate(x, 0, 0),
+        c = new THREE.Color(hex),
+        n = g.attributes.position.count,
+        a = new Float32Array(n * 3);
+      for (let k = 0; k < n; k++) a.set([c.r, c.g, c.b], k * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      parts.push(g);
+    };
+    for (let k = 0; k < 10; k++) piece(1, 0.1, 0.08, 0.5 + k, k % 2 ? 0xf4f1ea : 0xc8202a);
+    piece(0.8, 0.3, 0.3, -0.55, 0x555a5e);
+    const boom = new THREE.Mesh(
+      mergeGeos(parts),
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }),
+    );
+    for (const g of parts) g.dispose();
+    boom.position.set(gx - 5.25, 1.0, fz - 1.4);
+    boom.castShadow = true;
+    FORT_G.add(boom);
+    FT.boom = boom;
+    // concrete barriers lining both sides of the approach
+    const jersey = new THREE.Shape([
+      new THREE.Vector2(-0.3, 0),
+      new THREE.Vector2(0.3, 0),
+      new THREE.Vector2(0.3, 0.08),
+      new THREE.Vector2(0.18, 0.33),
+      new THREE.Vector2(0.1, 0.8),
+      new THREE.Vector2(-0.1, 0.8),
+      new THREE.Vector2(-0.18, 0.33),
+      new THREE.Vector2(-0.3, 0.08),
+    ]);
+    const jg = new THREE.ExtrudeGeometry(jersey, { depth: 3, bevelEnabled: false }).translate(0, 0, -1.5);
+    for (const sx of [-1, 1])
+      for (let k = 0; k < 4; k++) {
+        const x = gx + sx * 5.2,
+          z = fz + 4 + k * 3.15;
+        bake(jg, 'trim', x, 0, z, 0, 1, 1, 1, col3(k % 2 ? 0xc9c6bd : 0xbdb9ae));
+        addCol({ x0: x - 0.3, x1: x + 0.3, z0: z - 1.5, z1: z + 1.5, y1: 0.8, noCam: true });
+      }
+    jg.dispose();
+    // the sign wall: sand-coloured stone, a coping, the name lit on it
+    box('trim', gx + 8, 0, fz + 5.6, gx + 19, 3.0, fz + 6.4, 0xc9b994);
+    box('trim', gx + 7.85, 3.0, fz + 5.45, gx + 19.15, 3.2, fz + 6.55, 0xb3a37d);
+    addCol({ x0: gx + 8, x1: gx + 19, z0: fz + 5.6, z1: fz + 6.4, y1: 3.2 });
+  }
+  // sandbags: filled bags are pillows, nearly flat on top and bottom with rounded ends, laid in courses each
+  // offset half a bag and stepped back a little, a little colour and sag to each
+  const BAG = new THREE.SphereGeometry(1, 10, 6);
+  {
+    const a = BAG.attributes.position;
+    for (let k = 0; k < a.count; k++) {
+      const f = (v, e) => Math.sign(v) * Math.abs(v) ** e;
+      a.setXYZ(k, f(a.getX(k), 0.35), f(a.getY(k), 0.7), f(a.getZ(k), 0.45));
+    }
+    BAG.computeVertexNormals();
+  }
+  const bags = (cx, cz, r, a0, a1, rows) => {
+    for (let row = 0; row < rows; row++) {
+      const rr = r - row * 0.04,
+        n = Math.max(1, Math.round((Math.abs(a1 - a0) * rr) / 0.56));
+      for (let k = 0; k < n; k++) {
+        const a = a0 + ((a1 - a0) * (k + 0.5 + (row % 2) * 0.5)) / (n + 0.5),
+          x = cx + Math.sin(a) * rr,
+          z = cz + Math.cos(a) * rr,
+          h = W_hash(x * 3.1, z * 2.7 + row);
+        bake(
+          BAG,
+          'trim',
+          x,
+          0.075 + row * 0.15,
+          z,
+          a + Math.PI / 2,
+          0.3,
+          0.085,
+          0.19,
+          col3(h < 0.33 ? 0xb9a67a : h < 0.66 ? 0xa8956b : 0xc2b086),
+          0,
+          (h - 0.5) * 0.08,
+        );
+        if (row === 0 && k % 2 === 0) addCol({ cx: x, cz: z, r: 0.4, y1: rows * 0.15 + 0.1, noCam: true });
+      }
+    }
+  };
+
+  /* ---- the hangar: an arched roof of corrugated steel on low side walls, the doors slid back ---- */
+  {
+    const H = FT.hangar,
+      cx = (H.x0 + H.x1) / 2,
+      half = (H.x1 - H.x0) / 2,
+      wall = 5,
+      rise = 9,
+      R = (half * half + rise * rise) / (2 * rise),
+      yc = wall + rise - R,
+      yAt = (dx) => yc + Math.sqrt(Math.max(0, R * R - dx * dx)),
+      zf = H.z1,
+      zb = H.z0,
+      L = zf - zb,
+      cg = gbAt('container', AX, AZ),
+      OUT = col3(0xa3aa9c),
+      IN = col3(0x6f7469),
+      xs = [];
+    for (let k = 0; k <= 20; k++) xs.push(-half + (k / 20) * half * 2);
+    // the shell: the walls and the arch, outside and in (the inside darker)
+    const pts = [[-half, 0]];
+    for (const dx of xs) pts.push([dx, dx === -half || dx === half ? wall : yAt(dx)]);
+    pts.push([half, 0]);
+    for (let k = 0; k < pts.length - 1; k++) {
+      const a = pts[k],
+        b = pts[k + 1],
+        Vv = [b[0] - a[0], b[1] - a[1], 0],
+        len = Math.hypot(Vv[0], Vv[1]);
+      cg.face([cx + a[0], a[1], zf], Vv, [0, 0, -L], 0, 0, len / 2.4, L / 2.6, OUT);
+      cg.face([cx + a[0], a[1], zf], [0, 0, -L], Vv, 0, 0, L / 2.6, len / 2.4, IN);
+    }
+    // the ends: the back closed; the front with the door opening, 36 m by 8.5 m
+    const ends = (z, door, out) => {
+      const dw = 18,
+        dh = 8.5,
+        bp = [...xs, -dw, dw].sort((a, b) => a - b);
+      for (let k = 0; k < bp.length - 1; k++) {
+        const xa = bp[k],
+          xb = bp[k + 1],
+          inDoor = door && xa >= -dw - 0.01 && xb <= dw + 0.01,
+          ya = inDoor ? dh : 0,
+          ta = Math.abs(xa) >= half - 0.01 ? wall : yAt(xa),
+          tb = Math.abs(xb) >= half - 0.01 ? wall : yAt(xb),
+          A = [cx + xa, ya, z],
+          B = [cx + xb, ya, z],
+          C = [cx + xb, tb, z],
+          D = [cx + xa, ta, z],
+          uv = [0, 0, (xb - xa) / 2.4, 0, (xb - xa) / 2.4, (tb - ya) / 2.6],
+          uv2 = [0, 0, (xb - xa) / 2.4, (tb - ya) / 2.6, 0, (ta - ya) / 2.6];
+        if (out) {
+          cg.tri(A, B, C, uv, OUT);
+          cg.tri(A, C, D, uv2, OUT);
+          cg.tri(A, C, B, uv, IN);
+          cg.tri(A, D, C, uv2, IN);
+        } else {
+          cg.tri(A, C, B, uv, OUT);
+          cg.tri(A, D, C, uv2, OUT);
+          cg.tri(A, B, C, uv, IN);
+          cg.tri(A, C, D, uv2, IN);
+        }
+      }
+    };
+    ends(zf, true, true);
+    ends(zb, false, false);
+    // the door leaves, slid back either side of the opening, and their track along the top
+    for (const s of [-1, 1]) {
+      box(
+        'container',
+        cx + s * 18.1 - (s > 0 ? 0 : 6.2),
+        0,
+        zf + 0.15,
+        cx + s * 18.1 + (s > 0 ? 6.2 : 0),
+        8.6,
+        zf + 0.55,
+        0x8d9488,
+        2.4,
+        2.6,
+      );
+      box(
+        'trim',
+        cx + s * 18.1 - (s > 0 ? 0 : 6.4),
+        0,
+        zf + 0.15,
+        cx + s * 18.1 + (s > 0 ? 6.4 : 0),
+        0.12,
+        zf + 0.6,
+        0x45484a,
+      );
+    }
+    box('trim', cx - 25, 8.6, zf + 0.1, cx + 25, 8.9, zf + 0.7, 0x5b5f62);
+    // lights hung inside: long fittings under the arch
+    for (let z = zb + 6; z < zf - 3; z += 8)
+      for (const dx of [-9, 0, 9])
+        box('trim', cx + dx - 0.15, yAt(dx) - 1.3, z - 1.2, cx + dx + 0.15, yAt(dx) - 1.2, z + 1.2, 0xf6f3e6);
+    // solid where it is: the walls, the back, the door posts and lintel, the roof in three steps
+    addCol({ x0: H.x0 - 0.3, x1: H.x0 + 0.3, z0: zb, z1: zf, y1: wall + 1 });
+    addCol({ x0: H.x1 - 0.3, x1: H.x1 + 0.3, z0: zb, z1: zf, y1: wall + 1 });
+    addCol({ x0: H.x0, x1: H.x1, z0: zb - 0.3, z1: zb + 0.3, y1: wall + rise });
+    addCol({ x0: H.x0, x1: cx - 18, z0: zf - 0.3, z1: zf + 0.6, y1: wall + rise });
+    addCol({ x0: cx + 18, x1: H.x1, z0: zf - 0.3, z1: zf + 0.6, y1: wall + rise });
+    addCol({ x0: cx - 18, x1: cx + 18, z0: zf - 0.3, z1: zf + 0.3, y0: 8.5, y1: wall + rise });
+    for (const [a, b] of [
+      [20, 25],
+      [15, 20],
+      [0, 15],
+    ]) {
+      const y0 = yAt(b) - 0.2;
+      addCol({ x0: cx - b, x1: cx - a, z0: zb, z1: zf, y0, y1: wall + rise + 0.4, noCam: true });
+      if (a > 0) addCol({ x0: cx + a, x1: cx + b, z0: zb, z1: zf, y0, y1: wall + rise + 0.4, noCam: true });
+      else addCol({ x0: cx, x1: cx + b, z0: zb, z1: zf, y0, y1: wall + rise + 0.4, noCam: true });
+    }
+  }
+
+  /* ---- the control tower by the apron, its radar on top ---- */
+  {
+    const x0 = -575,
+      x1 = -563,
+      z0 = -944,
+      z1 = -932;
+    building(x0, z0, x1, z1, 9, 'office', 0xe4dfd2, { base: 0, plainRoof: true });
+    // the glass cab, leaning out, on a slab with a walkway and rail
+    box('trim', x0 - 1, 9, z0 - 1, x1 + 1, 9.3, z1 + 1, 0xd9d5c9, 4, 4, { bottom: true });
+    box('trim', x0 + 0.5, 9.3, z0 + 0.5, x1 - 0.5, 12.2, z1 - 0.5, 0x22303a);
+    for (const x of [x0 + 0.5, x1 - 0.62])
+      for (const z of [z0 + 0.5, z1 - 0.62]) box('trim', x, 9.3, z, x + 0.12, 12.2, z + 0.12, 0xe6e2d8);
+    box('trim', x0 + 0.2, 12.2, z0 + 0.2, x1 - 0.2, 12.5, z1 - 0.2, 0xd9d5c9, 4, 4, { bottom: true });
+    for (const [ax, az, bx, bz] of [
+      [x0 - 0.9, z0 - 0.9, x1 + 0.9, z0 - 0.9],
+      [x0 - 0.9, z1 + 0.9, x1 + 0.9, z1 + 0.9],
+      [x0 - 0.9, z0 - 0.9, x0 - 0.9, z1 + 0.9],
+      [x1 + 0.9, z0 - 0.9, x1 + 0.9, z1 + 0.9],
+    ])
+      bar(ax, 10.3, az, bx, 10.3, bz, 0.03, col3(0x9aa0a4));
+    addCol({ x0: x0 - 1, x1: x1 + 1, z0: z0 - 1, z1: z1 + 1, y0: 8.9, y1: 12.5 });
+    // the radar: a curved reflector on a turning mount
+    bake(
+      new THREE.CylinderGeometry(0.25, 0.35, 1.1, 10),
+      'trim',
+      (x0 + x1) / 2,
+      13.05,
+      (z0 + z1) / 2,
+      0,
+      1,
+      1,
+      1,
+      col3(0xd5d8d6),
+    );
+    const rg = [
+      new THREE.CylinderGeometry(2.2, 2.2, 0.9, 16, 1, true, -0.55, 1.1)
+        .rotateZ(Math.PI / 2)
+        .translate(0, 0.95, -1.6),
+      new THREE.BoxGeometry(0.12, 0.12, 1.5).translate(0, 0.95, 0.15),
+    ];
+    const radar = new THREE.Mesh(
+      mergeGeos(rg),
+      new THREE.MeshStandardMaterial({
+        color: 0xe8ebea,
+        roughness: 0.5,
+        metalness: 0.4,
+        side: THREE.DoubleSide,
+      }),
+    );
+    for (const g of rg) g.dispose();
+    radar.position.set((x0 + x1) / 2, 13.1, (z0 + z1) / 2);
+    radar.castShadow = true;
+    FORT_G.add(radar);
+    FT.radar = radar;
+  }
+
+  /* ---- the headquarters, its portico and the flag ---- */
+  {
+    const x0 = -524,
+      x1 = -498,
+      z0 = -850,
+      z1 = -820;
+    building(x0, z0, x1, z1, 11.5, 'office', 0xd9d0bb, { base: 0 });
+    // the portico on the road side: four columns, a deep canopy, steps up to the doors
+    box('trim', x0 - 4, 0, -840, x0, 0.32, -830, 0xcfc9b8);
+    for (const z of [-839.4, -836.2, -833.8, -830.6])
+      bar(x0 - 3.4, 0.32, z, x0 - 3.4, 4.2, z, 0.22, col3(0xefebe0));
+    box('trim', x0 - 4.2, 4.2, -840.4, x0, 4.75, -829.6, 0xe9e4d6, 4, 4, { bottom: true });
+    box('trim', x0 - 4.2, 4.75, -838.6, x0 - 3.95, 6.3, -831.4, 0xe9e4d6); // the name's board on the canopy
+    box('trim', x0 - 0.05, 0.32, -836.6, x0 + 0.02, 3.2, -833.4, 0x3b2a1e);
+    addCol({ x0: x0 - 4.2, x1: x0, z0: -840.4, z1: -829.6, y0: 4.1, y1: 4.75, noCam: true });
+    // the flagpole on the lawn before it, the flag on a moving mesh
+    const px = x0 - 9,
+      pz = -846;
+    bar(px, 0, pz, px, 12, pz, 0.07, col3(0xf2f2f0));
+    bake(new THREE.SphereGeometry(1, 8, 6), 'trim', px, 12.1, pz, 0, 0.13, 0.13, 0.13, col3(0xd9b04a));
+    box('trim', px - 0.7, 0, pz - 0.7, px + 0.7, 0.3, pz + 0.7, 0xcfc9b8);
+    addCol({ cx: px, cz: pz, r: 0.3, y1: 12 });
+    const fg2 = new THREE.PlaneGeometry(2.7, 1.8, 12, 6).translate(1.35, 0, 0);
+    const flag = new THREE.Mesh(
+      fg2,
+      new THREE.MeshStandardMaterial({ map: FORT_FLAG_TEX, roughness: 0.85, side: THREE.DoubleSide }),
+    );
+    flag.position.set(px, 11.0, pz);
+    flag.castShadow = true;
+    flag.userData.base = Float32Array.from(fg2.attributes.position.array);
+    FORT_G.add(flag);
+    FT.flag = flag;
+  }
+
+  /* ---- three barracks, two floors each, with a porch at each door ---- */
+  for (const [x0, z0, x1, z1] of [
+    [-522, -888, -472, -876],
+    [-522, -932, -472, -920],
+    [-522, -962, -472, -950],
+  ]) {
+    building(x0, z0, x1, z1, 7.4, 'stucco', 0xd8c9a3, { base: 0 });
+    for (const x of [x0 + 12, x1 - 12]) {
+      box('trim', x - 2, 0, z1, x + 2, 0.25, z1 + 2.2, 0xcfc9b8);
+      box('trim', x - 2.2, 3.0, z1, x + 2.2, 3.2, z1 + 2.4, 0xb8ad8e, 4, 4, { bottom: true });
+      box('trim', x - 0.8, 0.25, z1 - 0.02, x + 0.8, 2.5, z1 + 0.01, 0x5b4a35);
+    }
+  }
+
+  /* ---- the motor pool's shelter: steel posts and a shallow roof ---- */
+  {
+    const x0 = -462,
+      x1 = -430,
+      z0 = -994,
+      z1 = -914;
+    for (let z = z0; z <= z1; z += 8)
+      for (const x of [x0 + 0.5, x1 - 0.5]) {
+        box('trim', x - 0.15, 0, z - 0.15, x + 0.15, x < -446 ? 4.9 : 4.4, z + 0.15, 0x6c7378);
+        addCol({ cx: x, cz: z, r: 0.2, y1: 4.9, noCam: true });
+      }
+    const rg = gbAt('container', AX, AZ);
+    rg.face(
+      [x0, 4.9, z1],
+      [x1 - x0, -0.5, 0],
+      [0, 0, z0 - z1],
+      0,
+      0,
+      (x1 - x0) / 2.4,
+      (z1 - z0) / 2.6,
+      col3(0x8f978d),
+    );
+    rg.face(
+      [x0, 4.88, z0],
+      [x1 - x0, -0.5, 0],
+      [0, 0, z1 - z0],
+      0,
+      0,
+      (x1 - x0) / 2.4,
+      (z1 - z0) / 2.6,
+      col3(0x6d7369),
+    );
+    addCol({ x0, x1, z0, z1, y0: 4.3, y1: 5.0, noCam: true });
+  }
+
+  /* ---- the fuel point: two tanks on saddles inside a low wall ---- */
+  {
+    const tank = new THREE.CylinderGeometry(1, 1, 1, 18).rotateZ(Math.PI / 2);
+    const head = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ(-Math.PI / 2);
+    for (const z of [-990, -979])
+      for (const x0 of [-516, -497]) {
+        const x1 = x0 + 14;
+        bake(tank, 'trim', (x0 + x1) / 2, 2.0, z, 0, x1 - x0, 1.8, 1.8, col3(0xe9e7df));
+        bake(head, 'trim', x1, 2.0, z, 0, 0.5, 1.8, 1.8, col3(0xe9e7df));
+        bake(head, 'trim', x0, 2.0, z, Math.PI, 0.5, 1.8, 1.8, col3(0xe9e7df));
+        for (const x of [x0 + 3, x1 - 3]) box('trim', x - 0.4, 0, z - 1.3, x + 0.4, 0.9, z + 1.3, 0xbdb9ae);
+        box('trim', x0 + 6, 3.75, z - 0.3, x0 + 8, 4.0, z + 0.3, 0x707578); // the manway
+        addCol({ x0: x0 - 0.5, x1: x1 + 0.5, z0: z - 1.8, z1: z + 1.8, y1: 3.8 });
+      }
+    tank.dispose();
+    head.dispose();
+    for (const [ax, az, bx, bz] of [
+      [-522, -997, -480, -997],
+      [-522, -972, -480, -972],
+      [-522, -997, -522, -972],
+      [-480, -997, -480, -972],
+    ]) {
+      box(
+        'trim',
+        Math.min(ax, bx) - 0.2,
+        0,
+        Math.min(az, bz) - 0.2,
+        Math.max(ax, bx) + 0.2,
+        0.7,
+        Math.max(az, bz) + 0.2,
+        0xc4c0b5,
+      );
+    }
+  }
+
+  /* ---- the storage yard: rows of containers in olive, tan and grey, some two high ---- */
+  {
+    const CC = [0x4b5320, 0x6b6a4a, 0x8a7a55, 0x5a5f4a, 0x7d7f74];
+    for (let r = 0; r < 3; r++)
+      for (let k = 0; k < 6; k++) {
+        const cx = -698 + k * 15,
+          cz = -878 + r * 15,
+          h = W_hash(cx * 0.7, cz * 1.3),
+          st = h < 0.3 ? 2 : 1,
+          g = gbAt('container', AX, AZ);
+        if (h > 0.9) continue;
+        for (let s = 0; s < st; s++)
+          g.box(
+            cx,
+            s * 2.6,
+            cz,
+            cx + 12,
+            (s + 1) * 2.6 - 0.05,
+            cz + 2.45,
+            col3(CC[Math.floor(W_hash(cx + s, cz) * CC.length)]),
+            2.4,
+            2.6,
+          );
+        addCol({ x0: cx, x1: cx + 12, z0: cz, z1: cz + 2.45, y1: st * 2.6 });
+      }
+  }
+
+  /* ---- the radar dome: a white geodesic sphere on a lattice base ---- */
+  {
+    const x = -760,
+      z = -846;
+    const ico = new THREE.IcosahedronGeometry(4, 2);
+    for (const [dx, dz] of [
+      [-2.6, -2.6],
+      [2.6, -2.6],
+      [2.6, 2.6],
+      [-2.6, 2.6],
+    ]) {
+      bar(x + dx, 0, z + dz, x + dx * 0.6, 4.6, z + dz * 0.6, 0.12, col3(0x9aa0a4));
+      bar(x + dx, 0.3, z + dz, x - dx * 0.6, 4.2, z + dz * 0.6, 0.05, col3(0x9aa0a4));
+    }
+    box('trim', x - 2.2, 4.5, z - 2.2, x + 2.2, 4.9, z + 2.2, 0xbdb9ae);
+    bake(ico, 'trim', x, 8.3, z, 0, 1, 1, 1, col3(0xf1f1ec));
+    ico.dispose();
+    addCol({ cx: x, cz: z, r: 4, y0: 4.3, y1: 12.3 });
+    addCol({ cx: x, cz: z, r: 2.8, y1: 4.9, noCam: true });
+    bags(x, z + 10, 3.2, -1.2, 1.2, 5);
+  }
+
+  /* ---- a watchtower at each corner: four steel legs braced, a cabin of sheet steel with a lookout band
+     open all round, a hipped roof, a ladder up one side, and a searchlight ---- */
+  for (const [x, z] of [
+    [X0 + 5, fz - 5],
+    [X1 - 5, fz - 5],
+    [X0 + 5, Z0 + 5],
+    [X1 - 5, Z0 + 5],
+  ]) {
+    const st = col3(0x5d6450),
+      fl = 7,
+      w = 1.6;
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1]) {
+        bar(x + sx * 2, 0, z + sz * 2, x + sx * w, fl, z + sz * w, 0.11, st);
+        addCol({ cx: x + sx * 1.8, cz: z + sz * 1.8, r: 0.2, y1: fl, noCam: true });
+      }
+    for (const y of [2.3, 4.6])
+      for (const [ax, az, bx, bz] of [
+        [-1, -1, 1, -1],
+        [1, -1, 1, 1],
+        [1, 1, -1, 1],
+        [-1, 1, -1, -1],
+      ]) {
+        const yl = y - 2.2,
+          kl = 2 - (yl / fl) * 0.4,
+          ku = 2 - (y / fl) * 0.4;
+        bar(x + ax * kl, yl, z + az * kl, x + bx * ku, y, z + bz * ku, 0.04, st);
+        bar(x + ax * ku, y, z + az * ku, x + bx * ku, y, z + bz * ku, 0.05, st);
+      }
+    box('trim', x - 2, fl, z - 2, x + 2, fl + 0.18, z + 2, 0x6b6f62, 4, 4, { bottom: true });
+    const c = 0x606a4e;
+    box('trim', x - 1.95, fl + 0.18, z - 1.95, x + 1.95, fl + 1.2, z - 1.85, c);
+    box('trim', x - 1.95, fl + 0.18, z + 1.85, x + 1.95, fl + 1.2, z + 1.95, c);
+    box('trim', x - 1.95, fl + 0.18, z - 1.85, x - 1.85, fl + 1.2, z + 1.85, c);
+    box('trim', x + 1.85, fl + 0.18, z - 1.85, x + 1.95, fl + 1.2, z + 1.85, c);
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1])
+        box(
+          'trim',
+          x + sx * 1.9 - 0.06,
+          fl + 1.2,
+          z + sz * 1.9 - 0.06,
+          x + sx * 1.9 + 0.06,
+          fl + 2.6,
+          z + sz * 1.9 + 0.06,
+          c,
+        );
+    const rg = gbAt('trim', AX, AZ),
+      rc = col3(0x4e5444),
+      ry = fl + 2.6,
+      o = 2.35;
+    for (const [a, b] of [
+      [
+        [x - o, ry, z + o],
+        [x + o, ry, z + o],
+      ],
+      [
+        [x + o, ry, z + o],
+        [x + o, ry, z - o],
+      ],
+      [
+        [x + o, ry, z - o],
+        [x - o, ry, z - o],
+      ],
+      [
+        [x - o, ry, z - o],
+        [x - o, ry, z + o],
+      ],
+    ]) {
+      rg.tri(a, b, [x, ry + 1.1, z], [0, 0, 1, 0, 0.5, 0.5], rc);
+      rg.tri(a, [x, ry, z], b, [0, 0, 0.5, 0.5, 1, 0], W_shade(rc, 0.6));
+    }
+    // the ladder on the side facing in
+    const lz = z + (z < -900 ? 2.05 : -2.05);
+    for (const sx of [-0.25, 0.25]) bar(x + sx, 0, lz, x + sx, fl + 0.2, lz, 0.03, st);
+    for (let y = 0.3; y < fl; y += 0.3) bar(x - 0.25, y, lz, x + 0.25, y, lz, 0.018, st);
+    bake(
+      new THREE.CylinderGeometry(1, 1, 1, 10).rotateX(Math.PI / 2),
+      'trim',
+      x + (x < -600 ? 1.6 : -1.6),
+      fl + 1.45,
+      z + (z < -900 ? 1.6 : -1.6),
+      0,
+      0.22,
+      0.22,
+      0.4,
+      col3(0x2b2d30),
+    );
+    addCol({ x0: x - 2, x1: x + 2, z0: z - 2, z1: z + 2, y0: fl - 0.1, y1: ry + 1.1 });
+  }
+  // sandbagged posts: at the gate, either side of the hangar's doors, by the headquarters
+  bags(gx + 8, fz - 6, 2.2, Math.PI * 0.6, Math.PI * 1.9, 6);
+  bags(FT.hangar.x0 + 3, FT.hangar.z1 + 5, 1.8, 0, Math.PI * 1.2, 6);
+  bags(FT.hangar.x1 - 3, FT.hangar.z1 + 5, 1.8, -Math.PI * 0.2, Math.PI, 6);
+  BAG.dispose();
+  CYL6.dispose(); // (BOX stays: the boom's stripes are made of it)
+}
+
+/* ---- the map: the base's roads and concrete ---- */
+function FORT_map(g, X, Z, k) {
+  g.save();
+  const R = (x0, z0, x1, z1) => g.fillRect(X(x0), Z(z0), (x1 - x0) * k, (z1 - z0) * k);
+  g.fillStyle = '#b9b6ad';
+  R(-790, -948, -580, -904);
+  R(FT.hangar.x0, FT.hangar.z0, FT.hangar.x1, -948);
+  R(-462, -994, -430, -912);
+  g.fillStyle = '#41474d';
+  R(FORT.gx - 4.5, -996, FORT.gx + 4.5, CITY.z0);
+  R(-790, -904, -430, -896);
+  R(-486, -860, -436, -818);
+  g.strokeStyle = 'rgba(70,74,78,0.8)';
+  g.lineWidth = Math.max(1, 1.2 * k);
+  g.strokeRect(X(FT.X0), Z(FT.Z0), (FT.X1 - FT.X0) * k, (FT.fz - FT.Z0) * k);
+  g.restore();
+}
+
+/* ---------------- the soldiers ---------------- */
+// where each stands guard or walks a beat: x, z, facing, and a beat's points
+const SOLD_POSTS = [
+  { x: FORT.gx - 6.3, z: FORT.z1 - 0.6, h: 0 }, // the gate, either side of the road
+  { x: FORT.gx + 6.0, z: FORT.z1 - 1.2, h: 0.15 },
+  {
+    x: -744,
+    z: -944,
+    h: Math.PI,
+    beat: [
+      [-744, -944],
+      [-610, -944],
+      [-610, -910],
+      [-744, -910],
+    ],
+  },
+  { x: -755, z: -946, h: 0 }, // the hangar's doors
+  { x: -735, z: -946, h: 0 },
+  {
+    x: -530,
+    z: -862,
+    h: 0,
+    beat: [
+      [-530, -862],
+      [-530, -990],
+      [-470, -990],
+      [-470, -866],
+    ],
+  },
+  { x: -529.6, z: -835, h: -Math.PI / 2 }, // before the headquarters' steps
+  {
+    x: -650,
+    z: -812,
+    h: 0,
+    beat: [
+      [-650, -812],
+      [-780, -812],
+      [-780, -990],
+      [-785, -812],
+    ],
+  },
+  { x: -466, z: -950, h: Math.PI / 2 }, // the motor pool
+  {
+    x: -600,
+    z: -1000,
+    h: Math.PI,
+    beat: [
+      [-600, -1000],
+      [-430, -1000],
+      [-600, -1000],
+      [-790, -1000],
+    ],
+  },
+];
+// the base's uniform: a camouflage print, a coyote-brown plate carrier, a helmet, tan boots
+const SOLD_CAMO = [0x5d5b3c, 0xa89c74, 0x4c4230, 0x707652];
+function SOLD_look(i) {
+  const fem = i % 6 === 4;
+  const L = defaultLook(fem);
+  L.skin = randi(0, SKINS.length - 1);
+  L.hair = fem ? 'short' : 'buzz';
+  L.hairCol = randi(0, 2);
+  L.beard = 'none';
+  L.top = 'jacket';
+  L.topCol = 0x8a8462;
+  L.camo = SOLD_CAMO;
+  L.bottom = 'cargo';
+  L.botCol = 0x857f5d;
+  L.shoes = 'boots';
+  L.shoeCol = 0x8b7a58;
+  L.hat = 'helmet';
+  L.hatCol = 0x7a7155;
+  L.glasses = Math.random() < 0.3 ? 'shades' : 'none';
+  L.jewel = 'none';
+  return L;
+}
+const SOLD_G = { rifle: null };
+function SOLD_spawn(post) {
+  const n = FT.soldiers.length;
+  const L = SOLD_look(SOLD_POSTS.indexOf(post));
+  const P = makePerson(L);
+  P.root.position.set(post.x, 0, post.z);
+  PED_GROUP.add(P.root);
+  const pb = nearestPedBlock(post.x, post.z);
+  const p = {
+    P,
+    x: post.x,
+    z: post.z,
+    y: 0,
+    vy: 0,
+    b: pb,
+    corners: TR_cornersOf(pb),
+    ci: 0,
+    h: post.h,
+    spd: rand(4.4, 5.0),
+    state: post.beat ? 'patrol' : 'guard',
+    t: 0,
+    idleT: 99,
+    vx: 0,
+    vz: 0,
+    hp: 100,
+    cop: true,
+    soldier: true,
+    post,
+    bi: 1,
+    raise: 0,
+    kick: 0,
+    fireT: 0,
+    burst: 0,
+    seed: n * 1.7,
+  };
+  if (!SOLD_G.rifle) SOLD_G.rifle = WPN_model('rifle').geometry;
+  p.rifle = new THREE.Mesh(SOLD_G.rifle, WPN_MAT);
+  p.rifle.castShadow = true;
+  P.spine.add(p.rifle);
+  const vest = new THREE.Mesh(VEST_geo(L.body === 'f' ? 'f' : 'm', 0x6e6247), VEST.mat);
+  vest.castShadow = true;
+  P.spine.add(vest);
+  PEDS.push(p);
+  FT.soldiers.push(p);
+  post.ped = p;
+  return p;
+}
+const SOLD_O = { tx: undefined, tz: undefined, spd: 0, mode: 'idle', faceH: null };
+const SOLD_me = new V3();
+// what a soldier does this frame (called from updatePeds): stand guard, walk the beat, or fight
+function SOLD_think(p, dt) {
+  const o = SOLD_O,
+    po = p.post;
+  o.tx = o.tz = undefined;
+  o.spd = 0;
+  o.mode = 'idle';
+  o.faceH = null;
+  p.aiming = false;
+  const hostile = FT.alert > 0 && STATE === 'play' && !PL.indoor && PL.state !== 'dead';
+  if (hostile && p.state !== 'alert') {
+    p.state = 'alert';
+    p.t = 0;
+    p.fireT = rand(0.5, 1.4); // a moment to bring the rifle up
+  } else if (!hostile && p.state === 'alert') p.state = 'back';
+  const me = SOLD_me.copy(playerXYZ());
+  const pd = Math.hypot(me.x - p.x, me.z - p.z);
+  if (p.state === 'alert') {
+    if ((p.losT = (p.losT || 0) - dt) <= 0) {
+      p.losT = rand(0.25, 0.4);
+      p.los = pd < 95 && segBlock(p.x, p.y + 1.5, p.z, me.x, me.y + (PL.veh ? 0.9 : 1.2), me.z) >= 1;
+    }
+    const far = Math.hypot(p.x - po.x, p.z - po.z) > 120;
+    if (p.los) {
+      p.lkx = me.x;
+      p.lkz = me.z;
+      p.aiming = true;
+      o.faceH = Math.atan2(me.x - p.x, me.z - p.z);
+      if (pd > 45 && !far) {
+        // close in, rifle up
+        o.tx = me.x;
+        o.tz = me.z;
+        o.spd = 1.5;
+        o.mode = 'walk';
+      }
+      SOLD_fire(p, pd, me, dt);
+    } else if (!far && p.lkx !== undefined && d2(p.x, p.z, p.lkx, p.lkz) > 3 * 3) {
+      // to where you were last seen, at a run
+      o.tx = p.lkx;
+      o.tz = p.lkz;
+      o.spd = p.spd;
+      o.mode = 'run';
+    } else if (!far && pd < 140) {
+      p.lkx = me.x;
+      p.lkz = me.z;
+    } else o.faceH = Math.atan2(me.x - p.x, me.z - p.z);
+  } else if (p.state === 'back') {
+    if (d2(p.x, p.z, po.x, po.z) > 1.2 * 1.2) {
+      o.tx = po.x;
+      o.tz = po.z;
+      o.spd = 1.4;
+      o.mode = 'walk';
+    } else {
+      p.state = po.beat ? 'patrol' : 'guard';
+      p.bi = 1;
+    }
+  } else if (p.state === 'patrol') {
+    const b = po.beat[p.bi % po.beat.length];
+    if (d2(p.x, p.z, b[0], b[1]) < 1.2 * 1.2) {
+      p.bi = (p.bi + 1) % po.beat.length;
+      p.state = 'pause';
+      p.t = 0;
+    } else {
+      o.tx = b[0];
+      o.tz = b[1];
+      o.spd = 1.3;
+      o.mode = 'walk';
+    }
+  } else if (p.state === 'pause') {
+    // a look round at each corner of the beat
+    if (p.t > 3) p.state = 'patrol';
+  } else {
+    // on guard: facing out, looking about now and then
+    o.faceH = po.h + Math.sin(FT.t * 0.21 + p.seed) * 0.5;
+  }
+  return o;
+}
+// the rifle in short bursts once it is up and on you
+function SOLD_fire(p, pd, me, dt) {
+  p.fireT -= dt;
+  if (p.burst > 0) {
+    if ((p.burstT -= dt) > 0) return;
+    p.burst--;
+    p.burstT = 0.1;
+    p.rifle.updateWorldMatrix(true, false);
+    COP_v.set(0, 0.078, 0.74).applyMatrix4(p.rifle.matrixWorld);
+    COP_shoot(COP_v.x, COP_v.y, COP_v.z, COP_chance(pd * 0.7, 0.24), 6, 'Shot by a soldier', 'rifle');
+    p.kick = 1;
+    return;
+  }
+  if (p.fireT <= 0 && p.raise > 0.85 && Math.abs(wrapA(Math.atan2(me.x - p.x, me.z - p.z) - p.h)) < 0.3) {
+    p.burst = randi(2, 4);
+    p.burstT = 0;
+    p.fireT = rand(1.4, 2.6);
+  }
+}
+// a soldier's rifle: carried at the low ready, or up in the shoulder and on you; hands on it (arm IK)
+function SOLD_pose(p, dt) {
+  const P = p.P,
+    I = WPN_IK,
+    m = p.rifle,
+    sp = P.spine,
+    sx = P.armR.g.position.x,
+    sy = P.armR.g.position.y;
+  p.raise = damp(p.raise, p.aiming ? 1 : 0, 6, dt);
+  p.kick = Math.max(0, p.kick - dt * 9);
+  const r = p.raise;
+  P.root.updateMatrixWorld(true);
+  sp.getWorldQuaternion(I.q2).invert();
+  const me = SOLD_me;
+  if (r > 0.01) I.D.set(me.x - p.x, me.y + (PL.veh ? 0.9 : 1.2) - (p.y + 1.4), me.z - p.z).normalize();
+  else I.D.set(Math.sin(p.h), 0, Math.cos(p.h));
+  I.D.applyQuaternion(I.q2);
+  I.Dl.set(0.3, -0.72, 0.62).normalize();
+  I.Gl.set(sx + 0.1, sy - 0.24, 0.16).addScaledVector(I.Dl, 0.33);
+  I.G.set(sx + 0.07, sy + 0.05, 0.04).addScaledVector(I.D, 0.33);
+  I.D.lerp(I.Dl, 1 - r).normalize();
+  I.G.lerp(I.Gl, 1 - r);
+  if (p.kick > 0) {
+    I.G.addScaledVector(I.D, -p.kick * 0.035);
+    I.D.y += p.kick * 0.08;
+    I.D.normalize();
+  }
+  I.Z.copy(I.D);
+  I.X.set(0, 1, 0).cross(I.Z).normalize();
+  I.Y.crossVectors(I.Z, I.X);
+  I.m.makeBasis(I.X, I.Y, I.Z);
+  m.quaternion.setFromRotationMatrix(I.m);
+  m.position.copy(I.G);
+  I.pole.set(-1 + 0.4 * (1 - r), -1, -0.35);
+  WPN_reach(P.armR, I.G, I.pole, 1);
+  I.L.copy(I.G).addScaledVector(I.D, 0.3).addScaledVector(I.Y, 0.015);
+  I.pole.set(0.7, -1, 0);
+  WPN_reach(P.armL, I.L, I.pole, 1);
+  if (r > 0.01) P.head.rotation.x = clamp(-Math.asin(clamp(I.D.y, -1, 1)), -1, 1) * 0.5 * r;
+}
+
+/* ---------------- each frame ---------------- */
+function FORT_update(dt) {
+  if (STATE !== 'play') return;
+  FT.t += dt;
+  const me = playerXYZ(),
+    cx = (FORT.x0 + FORT.x1) / 2,
+    cz = (FORT.z0 + FORT.z1) / 2,
+    // how far you are from the base (0 inside its land)
+    dx = Math.max(0, Math.abs(me.x - cx) - (FORT.x1 - FORT.x0) / 2),
+    dz = Math.max(0, Math.abs(me.z - cz) - (FORT.z1 - FORT.z0) / 2),
+    dBase = Math.hypot(dx, dz);
+  FORT_G.visible = !PL.indoor && dBase < 420;
+  // in without leave: four stars at once, and the soldiers open fire
+  const inside = FORT_inside(me.x, me.z, me.y) && PL.state !== 'dead' && !PL.indoor,
+    wasIn = FT.wasIn;
+  FT.wasIn = inside;
+  if (inside) {
+    if (!wasIn && WANTED.level < 4) toast('Restricted area: you are trespassing on an army base', 3600);
+    // four stars from the moment you are in, and for as long as you stay
+    if (!wasIn || (WANTED.level < 4 && (FT.reT -= dt) <= 0)) {
+      FT.reT = 3;
+      WPN_crime(4, 'Trespassing on Fort Palmora');
+    }
+    FT.alert = 20;
+  } else if (FT.alert > 0) {
+    FT.alert -= dt;
+    // gunfire round the base keeps them at it; wanted no more (busted, wasted, lost them), they stand down
+    if (WANTED.level === 0) FT.alert = 0;
+  } else if (dBase < 25 && FT.t > FT.warnT && WANTED.level < 4) {
+    FT.warnT = FT.t + 45;
+    toast('Fort Palmora: restricted area. Keep out', 3200);
+  }
+  // shots fired near a soldier
+  if (FT.alert <= 0 && WPN.sinceShot < 0.2 && dBase < 60)
+    for (const p of FT.soldiers)
+      if (!p.dead && d2(p.x, p.z, me.x, me.z) < 70 * 70) {
+        FT.alert = 25;
+        WPN_crime(3, 'Shots fired on an army base');
+        break;
+      }
+  // soldiers: one at each post while you are near it (one a frame, so the base fills in without a hitch); a
+  // fallen one stays down until you have been away
+  for (let i = FT.soldiers.length - 1; i >= 0; i--)
+    if (FT.soldiers[i].gone) {
+      const p = FT.soldiers[i];
+      if (p.rifle.parent && p.rifle.parent !== p.P.spine) p.rifle.parent.remove(p.rifle);
+      FT.soldiers.splice(i, 1);
+    }
+  for (const po of SOLD_POSTS) if (po.ped && po.ped.gone) po.ped = null;
+  if ((FT.spawnT -= dt) <= 0) {
+    FT.spawnT = 0.1;
+    const max = SET.quality === 'low' ? 6 : SOLD_POSTS.length;
+    for (let i = 0; i < max; i++) {
+      const po = SOLD_POSTS[i];
+      if (po.ped || d2(po.x, po.z, me.x, me.z) > 230 * 230) continue;
+      // not popping up in plain view close by
+      if (d2(po.x, po.z, me.x, me.z) < 60 * 60 && TR_inView(po.x, po.z, 0.3)) continue;
+      SOLD_spawn(po);
+      break;
+    }
+  }
+  for (const p of FT.soldiers) {
+    // one of them hurt (or worse): the whole base is up
+    if (p.hp < 100 && !p.hit) {
+      p.hit = true;
+      FT.alert = Math.max(FT.alert, 25);
+    }
+    if (p.dead && p.rifle.parent === p.P.spine) {
+      // the rifle falls beside them
+      p.P.spine.remove(p.rifle);
+      p.rifle.position.set(p.x + Math.cos(p.h) * 0.75, (p.y || 0) + 0.05, p.z - Math.sin(p.h) * 0.75);
+      p.rifle.rotation.set(0, p.h + 1.3, Math.PI / 2);
+      PED_GROUP.add(p.rifle);
+    }
+    if (p.dead || p.state === 'knocked' || p.state === 'getup') continue;
+    const d = d2(p.x, p.z, camera.position.x, camera.position.z);
+    if (d < 70 * 70 || (p.state === 'alert' && d < 120 * 120)) SOLD_pose(p, dt);
+  }
+  // the gate's boom goes up for anything driving at it (snapped up if rammed), and comes down after
+  if (FT.boom) {
+    let near = false;
+    for (const v of VEHICLES)
+      if (!v.dead && Math.abs(v.pos.x - FORT.gx) < 6 && Math.abs(v.pos.z - FT.fz) < 9) {
+        near = true;
+        if (
+          FT.boomA < 0.3 &&
+          Math.hypot(v.vel ? v.vel.x : 0, v.vel ? v.vel.z : 0) > 4 &&
+          Math.abs(v.pos.z - FT.fz + 1.4) < 3
+        )
+          sfx('impact', Math.hypot(v.pos.x - me.x, v.pos.z - me.z));
+      }
+    if (near) FT.boomT = 5;
+    FT.boomT -= dt;
+    const want = FT.boomT > 0 ? 1.45 : 0;
+    FT.boomA += clamp(want - FT.boomA, -dt * 0.6, dt * (near ? 6 : 0.6));
+    FT.boom.rotation.z = FT.boomA;
+  }
+  if (FORT_G.visible && dBase < 500) {
+    if (FT.radar) FT.radar.rotation.y = FT.t * 1.1;
+    // the flag: a ripple running out from the pole, stronger toward the fly end
+    if (FT.flag && dBase < 300) {
+      const g = FT.flag.geometry,
+        a = g.attributes.position,
+        b = FT.flag.userData.base,
+        w = 0.6 + 0.4 * Math.sin(FT.t * 0.3);
+      for (let k = 0; k < a.count; k++) {
+        const x = b[k * 3],
+          y = b[k * 3 + 1],
+          u = x / 2.7;
+        a.setZ(k, Math.sin(x * 2.3 - FT.t * 7 + y * 0.6) * 0.16 * u * w);
+        a.setY(k, y - u * u * 0.18 * (1 - w));
+      }
+      a.needsUpdate = true;
+      g.computeVertexNormals();
+    }
+  }
+  // the army helicopter on its pad while you are near; once you take it, it is yours to lose
+  const pad = FT.pads[0];
+  if (FT.heli) {
+    const v = FT.heli;
+    if (!VEHICLES.includes(v) || v.dead) FT.heli = null;
+    else if (v.driver || d2(v.pos.x, v.pos.z, pad.x, pad.z) > 15 * 15) {
+      v.parked = false;
+      FT.heli = null;
+      FT.heliT = 240; // a new one is flown in after a while
+    } else if (d2(pad.x, pad.z, me.x, me.z) > 520 * 520) {
+      v.remove();
+      FT.heli = null;
+    }
+  } else if ((FT.heliT -= dt) <= 0 && d2(pad.x, pad.z, me.x, me.z) < 420 * 420) {
+    if (d2(pad.x, pad.z, me.x, me.z) > 80 * 80 || !TR_inView(pad.x, pad.z, 0.3)) {
+      FT.heli = new Vehicle('armyheli', pad.x, pad.z, Math.PI * 0.85, { parked: true });
+      FT.heliT = 0;
+    }
+  }
+}

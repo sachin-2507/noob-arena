@@ -309,6 +309,8 @@ const EARG = (s, part) =>
       }
     return g;
   });
+// a flat patch for a print laid over clothes (a camouflage blotch): seven triangles, facing out along +z
+const BLOT = () => geo('blot', () => new THREE.CircleGeometry(1, 7));
 const DOME = (k) =>
   geo('dome' + k, () => new THREE.SphereGeometry(1, 28, 12, 0, Math.PI * 2, 0, Math.PI * k));
 const prof = (pts) => (y) => {
@@ -963,6 +965,32 @@ function setLook(P, L) {
       add('spine', SPH(0), pal[i % 2], TM(x, yy, z, 0, a, 0, [0.016, 0.016, 0.005]), false);
     }
   }
+  // a camouflage uniform: irregular blotches of the pattern's colours (two overlapping patches each) over the
+  // jacket, the sleeves and the trouser legs
+  const camo = L.camo && Array.isArray(L.camo) ? L.camo : null;
+  const blot = (k, x, y, z, a, sz, i, col) => {
+    const sq = 0.55 + ((i * 0.37) % 0.4),
+      r = (i * 1.3) % 3.1;
+    add(k, BLOT(), col, TM(x, y, z, 0, a, r, [sz, sz * sq, 1]), false);
+    add(
+      k,
+      BLOT(),
+      col,
+      TM(x + Math.cos(a) * sz * 0.6, y - sz * 0.35, z - Math.sin(a) * sz * 0.6, 0, a, r + 1.2, [
+        sz * 0.7,
+        sz * 0.5,
+        1,
+      ]),
+      false,
+    );
+  };
+  if (camo)
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.39996 + 0.4,
+        y = 0.03 + ((i * 0.618) % 1) * 0.46;
+      const [x, yy, z] = onTorso(y, a, loose + 0.003);
+      blot('spine', x, yy, z, a, 0.026 + (i % 3) * 0.008, i, camo[i % camo.length]);
+    }
   if (L.top === 'hoodie') {
     add('spine', TOR(0.074, 0.028), TOP, TM(0, D.topY - 0.03, -0.012, Math.PI / 2 - 0.25));
     add('spine', SPH(1), TOP, TM(0, D.topY - 0.07, -0.105, 0, 0, 0, [0.1, 0.075, 0.05]));
@@ -1131,6 +1159,25 @@ function setLook(P, L) {
     if (fullLeg) {
       add(th, CAPG(D.thighR + 0.012, RIG.thigh), BOT, TM());
       add(sh, CAPG(D.shinR + 0.014, RIG.shin - 0.05), BOT, TM());
+      if (camo)
+        for (let i = 0; i < 13; i++) {
+          const onTh = i < 8,
+            r = (onTh ? D.thighR + 0.012 : D.shinR + 0.014) + 0.002,
+            a = i * 2.39996 + (s > 0 ? 0.3 : 1.7),
+            y = -(onTh
+              ? RIG.thigh * (0.08 + (i / 8) * 0.85)
+              : (RIG.shin - 0.05) * (0.1 + ((i - 8) / 5) * 0.7));
+          blot(
+            onTh ? th : sh,
+            Math.sin(a) * r,
+            y,
+            Math.cos(a) * r,
+            a,
+            0.03 + (i % 3) * 0.008,
+            i + 7,
+            camo[i % camo.length],
+          );
+        }
       add(
         sh,
         TOR(D.shinR + 0.014, 0.006),
@@ -1197,6 +1244,23 @@ function setLook(P, L) {
     add(fo, CAPG(D.foR + (longSl ? 0.011 : 0), RIG.fo), longSl ? TOP : SKIN, TM());
     if (longSl)
       add(fo, TOR(D.foR + 0.011, 0.008), shadeHex(TOP, 0.78), TM(0, -RIG.fo + 0.012, 0, Math.PI / 2), false);
+    if (camo && longSl)
+      for (let i = 0; i < 11; i++) {
+        const onUp = i < 6,
+          r = (onUp ? D.upR : D.foR) + 0.012,
+          a = i * 2.39996 + (s > 0 ? 0.9 : 2.1),
+          y = -(onUp ? RIG.up * (0.12 + (i / 6) * 0.8) : RIG.fo * (0.1 + ((i - 6) / 5) * 0.75));
+        blot(
+          onUp ? up : fo,
+          Math.sin(a) * r,
+          y,
+          Math.cos(a) * r,
+          a,
+          0.024 + (i % 2) * 0.008,
+          i + 3,
+          camo[i % camo.length],
+        );
+      }
     /* a real hand, in proportion (wrist to fingertip about a tenth of the height, a tenth smaller on a woman):
        the palm, which faces the thigh; four fingers, the middle one longest, each in two parts (the first
        phalanx, then the other two) curled as a resting hand is, a little more from the index to the little
@@ -1651,6 +1715,19 @@ function buildHat(add, hat, col) {
     T(CYL(), TM(0, 0.11, 0, 0, 0, 0, [0.28, 0.012, 0.24]));
     for (const s of [-1, 1]) T(SPH(1), TM(s * 0.25, 0.13, 0, 0, 0, s * 0.5, [0.05, 0.012, 0.2]));
     T(CYL(), TM(0, 0.125, 0, 0, 0, 0, [0.128, 0.025, 0.142]), band, false);
+  } else if (hat === 'helmet') {
+    // a combat helmet: the shell comes down over the ears and the nape, a hair of flare at the rim, a mount for
+    // night-vision goggles on the front and a chin strap either side
+    T(DOME(0.6), TM(0, 0.03, -0.008, -0.1, 0, 0, [0.164, 0.158, 0.178]));
+    T(
+      TOR(0.156, 0.009),
+      TM(0, -0.016, -0.004, Math.PI / 2 - 0.1, 0, 0, [1, 1.08, 1]),
+      shadeHex(col, 0.8),
+      false,
+    );
+    T(CYL(), TM(0, 0.085, 0.158, 0.32, 0, 0, [0.024, 0.016, 0.014]), 0x1d1f22, false);
+    for (const s of [-1, 1])
+      T(CAPG(0.005, 0.11), TM(s * 0.128, -0.03, 0.035, 0.32, 0, s * 0.12), 0x3a3528, false);
   } else if (hat === 'sunhat') {
     T(DOME(0.5), TM(0, 0.05, 0, 0, 0, 0, [0.145, 0.13, 0.155]));
     T(CYL(), TM(0, 0.06, 0, 0, 0, 0, [0.3, 0.01, 0.3]));
@@ -2563,7 +2640,7 @@ function updatePeds(dt, fx, fz, threats) {
         p.P.body.rotation.x = 0;
         p.pk = null;
         p.pw = 0;
-        p.state = p.cop ? 'chase' : 'flee';
+        p.state = p.soldier ? 'alert' : p.cop ? 'chase' : 'flee';
         p.t = 0;
       }
     } else if (st === 'cower') {
@@ -2586,7 +2663,15 @@ function updatePeds(dt, fx, fz, threats) {
       }
     } else {
       let faceH = null;
-      if (p.cop && (st === 'chase' || st === 'return')) {
+      if (p.soldier) {
+        // a soldier at Fort Palmora: on guard, on patrol or fighting (fort.js)
+        const o = SOLD_think(p, dt);
+        tx = o.tx;
+        tz = o.tz;
+        spd = o.spd;
+        mode = o.mode;
+        faceH = o.faceH;
+      } else if (p.cop && (st === 'chase' || st === 'return')) {
         const car = p.car;
         const wanted = typeof WANTED !== 'undefined' && WANTED.level > 0;
         const pd = Math.hypot(fx - p.x, fz - p.z);

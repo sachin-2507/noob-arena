@@ -234,6 +234,17 @@ const VDEFS = {
     top: 50,
     color: 0x1d2f6f,
   },
+  // the army's: on the pad at Fort Palmora, in matte olive drab with stub wings and rocket pods
+  armyheli: {
+    name: 'Army helicopter',
+    kind: 'heli',
+    army: true,
+    len: 9,
+    wid: 2.2,
+    hgt: 3,
+    top: 55,
+    color: 0x4a5236,
+  },
   // the marine unit: comes out after you when you run by sea; a touch slower than the Wave Runner flat out
   patrolboat: {
     name: 'Police Boat',
@@ -2137,7 +2148,13 @@ function buildPlane(v) {
 
 /* ---- the helicopter ---- */
 function buildHeli(v) {
-  const paint = new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.3, metalness: 0.4 });
+  const army = !!v.def.army;
+  // military paint is flat (it is made not to shine), civil paint glossy
+  const paint = new THREE.MeshStandardMaterial({
+    color: v.color,
+    roughness: army ? 0.82 : 0.3,
+    metalness: army ? 0.1 : 0.4,
+  });
   v.paint = paint;
   const PB = VH_geo(),
     B = VH_geo(),
@@ -2227,6 +2244,26 @@ function buildHeli(v) {
     VH_cyl(pb, 0x2a2c30, 0.13, 0.16, 0.26, 0, 0.66, 1.75, 0.5, 0, 0, 10);
     VH_cyl(pb, 0xfff8e0, 0.12, 0.12, 0.02, 0, 0.54, 1.81, 0.5, 0, 0, 10);
     VH_mesh(v.vis, VH_build(pb), VH_MAT.trim, true);
+  }
+  if (army) {
+    // stub wings behind the cabin, each with a seven-tube rocket pod under it; a chin turret with its gun; the
+    // black exhaust and an IR jammer on top, and a low-visibility serial on the boom
+    const ab = VH_geo(),
+      OD = 0x3e452d,
+      BLK = 0x1c1d1f;
+    for (const sx of [-1, 1]) {
+      VH_box(ab, OD, 1.25, 0.09, 0.62, sx * 1.62, 1.55, -0.25, 0, 0, sx * -0.08);
+      VH_tube(ab, BLK, 0.035, [sx * 1.2, 1.5, -0.2], [sx * 1.2, 1.36, -0.2]);
+      VH_cyl(ab, OD, 0.21, 0.21, 1.25, sx * 1.95, 1.3, -0.2, Math.PI / 2, 0, 0, 10);
+      VH_cyl(ab, BLK, 0.17, 0.17, 0.03, sx * 1.95, 1.3, 0.43, Math.PI / 2, 0, 0, 10); // the tubes' dark mouths
+      VH_cyl(ab, BLK, 0.05, 0.05, 0.25, sx * 1.95, 1.3, -0.95, Math.PI / 2, 0, 0, 6);
+      VH_box(ab, BLK, 0.36, 0.3, 0.5, sx * 0.45, 2.85, -0.7); // the engines' exhausts
+    }
+    VH_ell(ab, BLK, 0.24, 0.22, 0.24, 0, 0.72, 2.15);
+    VH_cyl(ab, BLK, 0.035, 0.035, 0.85, 0, 0.66, 2.62, Math.PI / 2, 0, 0, 6);
+    VH_cyl(ab, BLK, 0.13, 0.15, 0.3, 0, 3.3, -1.1, 0, 0, 0, 10);
+    for (const sx of [-1, 1]) VH_box(ab, 0x15161a, 0.01, 0.18, 0.9, sx * 0.22, 2.1, -3.5);
+    VH_mesh(v.vis, VH_build(ab), VH_MAT.trim, true);
   }
   v.seat = { x: 0.35, y: 1.0, z: 0.9 };
   v.radius = 1.4;
@@ -3471,11 +3508,11 @@ function updateParked(fx, fz) {
     const live = parkedLive.get(k);
     if (near && !live && !s.taken) {
       const v = new Vehicle(
-        pick(['breeze', 'coaster', 'coaster', 'venturo', 'hauler', 'stallion', 'van', 'cruiser']),
+        s.model || pick(['breeze', 'coaster', 'coaster', 'venturo', 'hauler', 'stallion', 'van', 'cruiser']),
         s.x,
         s.z,
-        s.h + rand(-0.05, 0.05),
-        { parked: true },
+        s.h + (s.model ? 0 : rand(-0.05, 0.05)),
+        { parked: true, color: s.color },
       );
       v.parkSpot = k;
       parkedLive.set(k, v);

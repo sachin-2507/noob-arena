@@ -215,6 +215,7 @@ const FX_WATER_U = {
   fxChop: { value: 0.2 },
   fxLand: { value: new THREE.Vector4(LAND.x0, LAND.z0, LAND.x1, LAND.z1) },
   fxIsle: { value: new THREE.Vector3(ISLAND.x, ISLAND.z, ISLAND.r + 1.8) },
+  fxFort: { value: new THREE.Vector4(FORT.x0, FORT.z0, FORT.x1, FORT.z1) },
   fxSunK: { value: 1 },
   fxLDir: { value: new V3(0, 1, 0) },
   fxLCol: { value: new THREE.Color(0, 0, 0) },
@@ -240,12 +241,14 @@ WATER_MAT.onBeforeCompile = (sh) => {
       varying vec3 vFxW;
       uniform float fxTime; uniform sampler2D fxNoise; uniform sampler2D fxWaveN;
       uniform vec3 fxDeep; uniform vec3 fxShallow; uniform vec3 fxSky; uniform float fxFres; uniform float fxChop;
-      uniform vec4 fxLand; uniform vec3 fxIsle; uniform float fxSunK; uniform vec3 fxLDir; uniform vec3 fxLCol;
+      uniform vec4 fxLand; uniform vec4 fxFort; uniform vec3 fxIsle; uniform float fxSunK; uniform vec3 fxLDir; uniform vec3 fxLCol;
       vec3 fxNWg = vec3(0.0, 1.0, 0.0);
       float fxShoreD(vec2 p){
         vec2 c = (fxLand.xy + fxLand.zw) * 0.5, hs = (fxLand.zw - fxLand.xy) * 0.5;
         vec2 q = abs(p - c) - hs;
         float db = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+        vec2 c2 = (fxFort.xy + fxFort.zw) * 0.5, q2 = abs(p - c2) - (fxFort.zw - fxFort.xy) * 0.5;
+        db = min(db, length(max(q2, 0.0)) + min(max(q2.x, q2.y), 0.0));
         return min(db, length(p - fxIsle.xy) - fxIsle.z);
       }`,
     )

@@ -814,6 +814,8 @@ function UI_audioState(dt, q, paused) {
   let shore;
   if (q.x > LAND.x0 && q.x < LAND.x1 && q.z > LAND.z0 && q.z < LAND.z1)
     shore = Math.min(q.x - LAND.x0, LAND.x1 - q.x, q.z - LAND.z0, LAND.z1 - q.z);
+  else if (q.x > FORT.x0 && q.x < FORT.x1 && q.z > FORT.z0 && q.z < FORT.z1)
+    shore = Math.min(q.x - FORT.x0, FORT.x1 - q.x, q.z - FORT.z0);
   else if (isl < ISLAND.r) shore = ISLAND.r - isl;
   else shore = 0;
   A.shoreDist = PL.indoor ? 999 : shore + Math.max(0, (q.y || 0) - 4) * 1.5;

@@ -1130,7 +1130,7 @@ function COP_chance(d, base) {
   return base * clamp(1.15 - d / 30, 0.2, 1) * clamp(1 - spd / 14, 0.3, 1) * (PL.knock > 0 ? 0.6 : 1);
 }
 // one round from (ox, oy, oz) at you
-function COP_shoot(ox, oy, oz, k, dmg) {
+function COP_shoot(ox, oy, oz, k, dmg, why = 'Shot by the police', snd = 'shot') {
   const me = playerXYZ(),
     veh = PL.veh;
   COP_t.set(me.x, me.y + (veh ? 0.9 : PL.knock > 0 ? 0.4 : 1.2), me.z);
@@ -1151,7 +1151,7 @@ function COP_shoot(ox, oy, oz, k, dmg) {
   }
   WPN_tracer(COP_v.set(ox, oy, oz), COP_t);
   FX_spawn(FX_KIND.mflash, ox, oy, oz, 0, 0, 0).s = 0.8;
-  sfx('shot', Math.hypot(ox - camera.position.x, oz - camera.position.z));
+  sfx(snd, Math.hypot(ox - camera.position.x, oz - camera.position.z));
   if (hit) {
     if (veh) {
       // into the bodywork; now and then through it
@@ -1159,9 +1159,9 @@ function COP_shoot(ox, oy, oz, k, dmg) {
       for (let i = 0; i < 3; i++)
         FX_spawn(FX_KIND.spark, COP_t.x, COP_t.y, COP_t.z, rand(-2, 2), rand(0.5, 3), rand(-2, 2)).gy = me.y;
       sfx('ricochet', 6);
-      if (veh.kind === 'bike' || Math.random() < 0.2) hurt(Math.round(dmg * 0.6), 'Shot by the police', true);
+      if (veh.kind === 'bike' || Math.random() < 0.2) hurt(Math.round(dmg * 0.6), why, true);
     } else {
-      hurt(dmg, 'Shot by the police', true);
+      hurt(dmg, why, true);
       FX_burst('hit', COP_t.x, COP_t.y, COP_t.z, 1, 4);
       sfx('hitflesh', 2);
       CAM.shake = Math.min(1, CAM.shake + 0.12);
@@ -1429,6 +1429,29 @@ const VEST = {
   body: null,
   mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }),
 };
+// a plate carrier made to fit a build: the shell round the chest and back, shoulder straps, three magazine
+// pouches across the front and a patch on the chest. One geometry per build and colour, shared by all who wear it
+const VEST_GEO = {};
+function VEST_geo(body, hex) {
+  const key = body + hex;
+  if (VEST_GEO[key]) return VEST_GEO[key];
+  const D = BUILD[body],
+    zs = RIG.zs,
+    I = new THREE.Matrix4(),
+    M = (x, y, z, w, h, d) =>
+      new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion(), new V3(w, h, d));
+  const dk = new THREE.Color(hex).multiplyScalar(0.8);
+  const shell = lathe((y) => D.prof(y) + 0.024, 0.15, 0.45, 10, zs, false, false).scale(0.97, 1, 1);
+  const parts = [{ g: shell, m: I, c: col3(hex) }];
+  for (const sx of [-1, 1])
+    parts.push({ g: WPN_BOX, m: M(sx * 0.1, 0.5, 0, 0.07, 0.07, 0.27 * zs * 1.4), c: col3(hex) });
+  const fz = D.prof(0.22) * zs + 0.03;
+  for (const x of [-0.075, 0, 0.075]) parts.push({ g: WPN_BOX, m: M(x, 0.22, fz, 0.062, 0.09, 0.04), c: dk });
+  parts.push({ g: WPN_BOX, m: M(0, 0.38, D.prof(0.38) * zs + 0.026, 0.11, 0.04, 0.01), c: col3(0xc9ccd2) });
+  VEST_GEO[key] = mergeParts(parts, true);
+  shell.dispose();
+  return VEST_GEO[key];
+}
 function VEST_update() {
   const P = PL.P;
   const on = (S.armour || 0) > 0 && P && PL.state !== 'dead';
@@ -1438,26 +1461,8 @@ function VEST_update() {
   }
   const body = P.look && P.look.body === 'f' ? 'f' : 'm';
   if (!VEST.m || VEST.body !== body || VEST.m.parent !== P.spine) {
-    if (VEST.m) {
-      VEST.m.parent && VEST.m.parent.remove(VEST.m);
-      VEST.m.geometry.dispose();
-    }
-    const D = BUILD[body],
-      zs = RIG.zs,
-      I = new THREE.Matrix4(),
-      M = (x, y, z, w, h, d) =>
-        new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion(), new V3(w, h, d));
-    const shell = lathe((y) => D.prof(y) + 0.024, 0.15, 0.45, 10, zs, false, false).scale(0.97, 1, 1);
-    const parts = [{ g: shell, m: I, c: col3(0x2a303b) }];
-    // shoulder straps, three magazine pouches across the front, a patch on the chest
-    for (const sx of [-1, 1])
-      parts.push({ g: WPN_BOX, m: M(sx * 0.1, 0.5, 0, 0.07, 0.07, 0.27 * zs * 1.4), c: col3(0x2a303b) });
-    const fz = D.prof(0.22) * zs + 0.03;
-    for (const x of [-0.075, 0, 0.075])
-      parts.push({ g: WPN_BOX, m: M(x, 0.22, fz, 0.062, 0.09, 0.04), c: col3(0x222831) });
-    parts.push({ g: WPN_BOX, m: M(0, 0.38, D.prof(0.38) * zs + 0.026, 0.11, 0.04, 0.01), c: col3(0xc9ccd2) });
-    VEST.m = new THREE.Mesh(mergeParts(parts, true), VEST.mat);
-    shell.dispose();
+    if (VEST.m && VEST.m.parent) VEST.m.parent.remove(VEST.m);
+    VEST.m = new THREE.Mesh(VEST_geo(body, 0x2a303b), VEST.mat);
     VEST.m.castShadow = true;
     VEST.body = body;
     P.spine.add(VEST.m);
@@ -1704,6 +1709,7 @@ function updateWeapons(dt) {
   NADE_update(dt);
   COP_update(dt);
   VEST_update();
+  FORT_update(dt);
   WPN.cool -= dt;
   WPN.sinceShot += dt;
   WPN.kick = Math.max(0, WPN.kick - dt * 9);

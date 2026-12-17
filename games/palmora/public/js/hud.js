@@ -190,6 +190,12 @@ function drawMapImage() {
   g.beginPath();
   g.arc(X(ISLAND.x), Z(ISLAND.z), (ISLAND.r + 30) * k, 0, Math.PI * 2);
   g.fill();
+  g.fillRect(
+    X(FORT.x0) - 30 * k,
+    Z(FORT.z0) - 30 * k,
+    (FORT.x1 - FORT.x0 + 60) * k,
+    (FORT.z1 - FORT.z0 + 30) * k,
+  );
   g.restore();
   g.fillStyle = '#e8d8ad';
   g.fillRect(X(LAND.x0), Z(LAND.z0), (LAND.x1 - LAND.x0) * k, (LAND.z1 - LAND.z0) * k);
@@ -198,6 +204,7 @@ function drawMapImage() {
   g.fill();
   g.fillStyle = '#a9c58c';
   g.fillRect(X(LAND.x0), Z(LAND.z0), (CITY.x1 - LAND.x0) * k, (CITY.z1 - LAND.z0) * k);
+  g.fillRect(X(FORT.x0), Z(FORT.z0), (FORT.x1 - FORT.x0) * k, (FORT.z1 - FORT.z0 + 1) * k);
   g.beginPath();
   g.arc(X(ISLAND.x), Z(ISLAND.z), ISLAND.r * k * 0.72, 0, Math.PI * 2);
   g.fill();
@@ -237,6 +244,7 @@ function drawMapImage() {
     g.lineTo(X(CITY.x1), Z(z));
   }
   g.stroke();
+  FORT_map(g, X, Z, k); // the fort's roads, apron and pads
   // buildings as darker footprints
   g.fillStyle = 'rgba(40,40,55,0.24)';
   for (const c of COLS)
@@ -273,6 +281,7 @@ function drawMapImage() {
   label(A('airport'), -490, 700);
   label(A('industrial'), 360, 780);
   label('SANDBAR ISLAND', ISLAND.x, ISLAND.z - ISLAND.r - 14);
+  label('FORT PALMORA', (FORT.x0 + FORT.x1) / 2, FORT.z0 - 16);
 }
 const mm = $('mm'),
   mmg = mm.getContext('2d');
@@ -822,6 +831,7 @@ function UI_streetAt(x, z) {
   return (dx < dz ? av || st : st || av) || '';
 }
 function UI_areaAt(x, z) {
+  if (x > FORT.x0 && x < FORT.x1 && z > FORT.z0 && z < FORT.z1 - 1) return 'Fort Palmora';
   const bi = blockI(x),
     bj = blockJ(z);
   return UI_AREAS[zone(bi, bj) || zone(bi - 1, bj) || zone(bi, bj - 1) || zone(bi - 1, bj - 1)] || '';

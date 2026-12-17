@@ -500,7 +500,31 @@ export function buildWorld(scene, course, quality = 1) {
     );
     const woodM = keep(new THREE.MeshStandardMaterial({ color: 0x8a6239, roughness: 0.8 }));
     const whiteM = keep(new THREE.MeshStandardMaterial({ color: 0xf3f1ea, roughness: 0.6 }));
-    const strawM = keep(new THREE.MeshStandardMaterial({ color: 0xdcbc62, roughness: 0.95, map: grassTex }));
+    // packed straw: fine golden stalks lying along the bale, lighter and darker ones mixed (the grass texture
+    // it borrowed made the bales olive green)
+    const strawTex = keep(
+      canvasTex(128, (g, S) => {
+        g.fillStyle = '#c9a54e';
+        g.fillRect(0, 0, S, S);
+        for (let k = 0; k < 900; k++) {
+          const l = 40 + Math.random() * 50,
+            hue = 38 + Math.random() * 10;
+          g.strokeStyle = `hsla(${hue}, ${45 + Math.random() * 25}%, ${48 + Math.random() * 30}%, 0.85)`;
+          g.lineWidth = 0.8 + Math.random() * 1.2;
+          const x = Math.random() * S,
+            y = Math.random() * S,
+            a = (Math.random() - 0.5) * 0.35;
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+          g.stroke();
+        }
+      }),
+    );
+    const strawM = keep(
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, map: strawTex, vertexColors: true }),
+    );
+    let baleGeo = null;
     const redM = keep(
       new THREE.MeshStandardMaterial({ color: 0xd8342c, roughness: 0.6, side: THREE.DoubleSide }),
     );
@@ -571,7 +595,7 @@ export function buildWorld(scene, course, quality = 1) {
           grp.add(wing);
         }
       } else {
-        const bale = keep(new THREE.BoxGeometry(1.2, 0.45, 0.6));
+        const bale = baleGeo || (baleGeo = keep(makeBale(rand)));
         let x = -span + 0.6;
         while (x < span) {
           const b = new THREE.Mesh(bale, strawM);
@@ -1020,4 +1044,72 @@ export function buildWorld(scene, course, quality = 1) {
       for (const d of disposables) d.dispose && d.dispose();
     },
   };
+}
+
+/* A small square hay bale, as real ones are (it was a box): slightly pillowed, the sides bulging where the
+   baler packed them, edges rounded off, the surface rough with loose straw, and the two baling twines that
+   run lengthwise round it (vertex colour: one material, still one mesh). 1.2 x 0.45 x 0.6 m. */
+function makeBale(rand) {
+  const L = 0.6,
+    H = 0.225,
+    W = 0.3;
+  const body = new THREE.BoxGeometry(2 * L, 2 * H, 2 * W, 10, 4, 6).toNonIndexed();
+  const p = body.attributes.position;
+  // jitter must agree for vertices that share a position, or the faces would tear apart: key by position
+  const jit = new Map();
+  for (let k = 0; k < p.count; k++) {
+    let x = p.getX(k),
+      y = p.getY(k),
+      z = p.getZ(k);
+    const u = x / L,
+      v = y / H,
+      w = z / W;
+    // round the long edges and the corners in
+    const edge = Math.max(0, Math.abs(v) * Math.abs(w) - 0.55) / 0.45;
+    y *= 1 - 0.1 * edge;
+    z *= 1 - 0.1 * edge;
+    const endEdge = Math.max(0, Math.abs(u) * Math.max(Math.abs(v), Math.abs(w)) - 0.8) / 0.2;
+    x *= 1 - 0.03 * endEdge;
+    // the pillow: sides bulge out toward the middle of the length
+    const bulge = 1 + 0.05 * (1 - u * u);
+    y *= bulge;
+    z *= bulge;
+    const key = `${p.getX(k).toFixed(3)},${p.getY(k).toFixed(3)},${p.getZ(k).toFixed(3)}`;
+    if (!jit.has(key)) jit.set(key, [(rand() - 0.5) * 0.018, (rand() - 0.5) * 0.018, (rand() - 0.5) * 0.018]);
+    const j = jit.get(key);
+    p.setXYZ(k, x + j[0], y + j[1], z + j[2]);
+  }
+  body.computeVertexNormals();
+  const col = (g, c) => {
+    const n = g.attributes.position.count;
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(n * 3).fill(c), 3));
+    return g.index ? g.toNonIndexed() : g;
+  };
+  const parts = [col(body, 1)];
+  for (const tz of [-0.1, 0.1]) {
+    parts.push(
+      col(new THREE.BoxGeometry(2 * L + 0.02, 0.014, 0.022).translate(0, H * 1.05 + 0.006, tz), 0.42),
+      col(new THREE.BoxGeometry(2 * L + 0.02, 0.014, 0.022).translate(0, -H - 0.004, tz), 0.42),
+      col(new THREE.BoxGeometry(0.014, 2 * H + 0.02, 0.022).translate(L + 0.008, 0, tz), 0.42),
+      col(new THREE.BoxGeometry(0.014, 2 * H + 0.02, 0.022).translate(-L - 0.008, 0, tz), 0.42),
+    );
+  }
+  let n = 0;
+  for (const g of parts) n += g.attributes.position.count;
+  const out = new THREE.BufferGeometry();
+  for (const [name, size] of [
+    ['position', 3],
+    ['normal', 3],
+    ['uv', 2],
+    ['color', 3],
+  ]) {
+    const arr = new Float32Array(n * size);
+    let o = 0;
+    for (const g of parts) {
+      arr.set(g.attributes[name].array, o);
+      o += g.attributes[name].array.length;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, size));
+  }
+  return out;
 }

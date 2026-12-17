@@ -867,27 +867,86 @@ for (const p of [
 }
 const hydrants = [];
 {
-  const red = new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.45, metalness: 0.2 });
+  // a real fire hydrant (it was a capsule with a bar through it): a bolted foot flange, the barrel, a
+  // collar under a domed bonnet with the five-sided operating nut on top, two hose outlets on the sides and
+  // the big pumper outlet facing the road, their caps and nuts in bare metal. Built once, placed per hydrant
+  // and merged: two draw calls for all ten (they were three each)
+  // dark on purpose, like the bark: under this sun a true red albedo came out salmon pink
+  const red = new THREE.MeshStandardMaterial({ color: 0x8a0c0c, roughness: 0.5, metalness: 0.15 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x8d9298, roughness: 0.35, metalness: 0.7 });
+  const cyl = (r0, r1, h, n) => new THREE.CylinderGeometry(r0, r1, h, n);
+  const bodyParts = [
+    cyl(0.27, 0.28, 0.06, 14).translate(0, 0.03, 0),
+    cyl(0.19, 0.205, 0.64, 14).translate(0, 0.38, 0),
+    cyl(0.225, 0.225, 0.06, 14).translate(0, 0.7, 0),
+    // the side hose outlets and the pumper outlet's stub
+    cyl(0.065, 0.07, 0.16, 10)
+      .rotateZ(Math.PI / 2)
+      .translate(0.25, 0.52, 0),
+    cyl(0.065, 0.07, 0.16, 10)
+      .rotateZ(-Math.PI / 2)
+      .translate(-0.25, 0.52, 0),
+    cyl(0.1, 0.11, 0.14, 12)
+      .rotateX(Math.PI / 2)
+      .translate(0, 0.46, 0.24),
+  ];
+  const metalParts = [
+    new THREE.SphereGeometry(0.215, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2)
+      .scale(1, 0.75, 1)
+      .translate(0, 0.73, 0),
+    cyl(0.05, 0.06, 0.08, 5).translate(0, 0.92, 0), // the operating nut
+    cyl(0.078, 0.078, 0.05, 10)
+      .rotateZ(Math.PI / 2)
+      .translate(0.355, 0.52, 0),
+    cyl(0.078, 0.078, 0.05, 10)
+      .rotateZ(Math.PI / 2)
+      .translate(-0.355, 0.52, 0),
+    cyl(0.03, 0.03, 0.05, 5)
+      .rotateZ(Math.PI / 2)
+      .translate(0.4, 0.52, 0),
+    cyl(0.03, 0.03, 0.05, 5)
+      .rotateZ(Math.PI / 2)
+      .translate(-0.4, 0.52, 0),
+    cyl(0.12, 0.12, 0.06, 12)
+      .rotateX(Math.PI / 2)
+      .translate(0, 0.46, 0.34),
+    cyl(0.04, 0.04, 0.06, 5)
+      .rotateX(Math.PI / 2)
+      .translate(0, 0.46, 0.39),
+  ];
+  // the flange's bolts
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + 0.3;
+    metalParts.push(cyl(0.022, 0.022, 0.04, 6).translate(Math.cos(a) * 0.235, 0.075, Math.sin(a) * 0.235));
+  }
+  const bodyG = mergeFlat(bodyParts),
+    metalG = mergeFlat(metalParts);
+  const allBody = [],
+    allMetal = [],
+    hm = new THREE.Matrix4();
   for (let n = 0, t = 0; n < 10 && t < 500; t++) {
     const x = TOWN.x + rand(-78, 48),
       z = TOWN.z + rand(-78, 48),
       r = roadD(x, z);
     if (r < 3.6 || r > 4.6 || !spotFree(x, z, 0.8)) continue;
-    const y = terrainH(x, z),
-      g = new THREE.Group();
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.8, 12), red);
-    b.position.y = 0.4;
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8, 0, 6.29, 0, 1.6), red);
-    cap.position.y = 0.8;
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.6, 8), red);
-    arm.rotation.z = Math.PI / 2;
-    arm.position.y = 0.55;
-    for (const o of [b, cap, arm]) o.castShadow = true;
-    g.add(b, cap, arm);
-    g.position.set(x, y, z);
-    scene.add(g);
+    const y = terrainH(x, z);
+    // turn the pumper outlet toward the road: down the slope of the distance to it
+    const gx = roadD(x + 0.5, z) - roadD(x - 0.5, z),
+      gz = roadD(x, z + 0.5) - roadD(x, z - 0.5);
+    hm.makeRotationY(Math.atan2(-gx, -gz)).setPosition(x, y, z);
+    allBody.push(bodyG.clone().applyMatrix4(hm));
+    allMetal.push(metalG.clone().applyMatrix4(hm));
     addCollider(x - 0.25, y - 0.3, z - 0.25, x + 0.25, y + 0.95, z + 0.25);
     hydrants.push({ pos: new V3(x, y, z), t: 0, cd: 0, acc: 0 });
     n++;
   }
+  for (const [list, mat] of [
+    [allBody, red],
+    [allMetal, steel],
+  ])
+    if (list.length) {
+      const mesh = new THREE.Mesh(mergeFlat(list), mat);
+      mesh.castShadow = true;
+      scene.add(mesh);
+    }
 }

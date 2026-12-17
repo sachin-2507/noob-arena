@@ -917,6 +917,15 @@ function sfx(name, dist) {
       tone('triangle', 1040 * f, 940 * f, 0.4, 0.016 * fall, w + 0.02, UI_BUS.ambLP);
       break;
     }
+    case 'smokepop':
+      // the fuse going: a pop, and the canister catching with a rush
+      burst('bandpass', 900, 0.05, 0.25 * fall, t);
+      burst('highpass', 1800, 0.7, 0.1 * fall, t + 0.05, UI_BUS.ambLP, 0.5);
+      break;
+    case 'smokehiss':
+      // a smoke canister burning: a steady breathy rush
+      burst('highpass', 2200, 1.6, 0.045 * fall, t, UI_BUS.ambLP, 0.5);
+      break;
     case 'hiss':
       // a cat's hiss: a breathy rush of high noise with a short spit at the start
       burst('highpass', 2600, 0.55, 0.05 * fall, t, UI_BUS.ambLP, 0.6);

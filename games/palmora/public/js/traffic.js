@@ -1260,14 +1260,20 @@ function updatePolice(dt, t, P) {
       const facing = ((P.x - c.pos.x) * Math.sin(c.h) + (P.z - c.pos.z) * Math.cos(c.h)) / (d || 1);
       if (
         (d < 30 || facing > -0.2) &&
-        segBlock(c.pos.x, c.pos.y + 1.5, c.pos.z, P.x, (P.y || 0) + 1.5, P.z) >= 1
+        segBlock(c.pos.x, c.pos.y + 1.5, c.pos.z, P.x, (P.y || 0) + 1.5, P.z) >= 1 &&
+        !SMK_blocks(c.pos.x, c.pos.y + 1.5, c.pos.z, P.x, (P.y || 0) + 1.5, P.z)
       )
         seen = true;
     }
     for (const o of WANTED.officers) {
       if (o.state === 'knocked' || seen) continue;
       const d = Math.hypot(o.x - P.x, o.z - P.z);
-      if (d < 45 && segBlock(o.x, o.y + 1.6, o.z, P.x, (P.y || 0) + 1.5, P.z) >= 1) seen = true;
+      if (
+        d < 45 &&
+        segBlock(o.x, o.y + 1.6, o.z, P.x, (P.y || 0) + 1.5, P.z) >= 1 &&
+        !SMK_blocks(o.x, o.y + 1.6, o.z, P.x, (P.y || 0) + 1.5, P.z)
+      )
+        seen = true;
     }
     if (P.inBoat || P.inAir) seen = seen && nearest < 40;
     // the helicopter overhead keeps you in sight anywhere it can see down to you
@@ -1275,7 +1281,12 @@ function updatePolice(dt, t, P) {
       const hv = U.v;
       if (seen || !hv || hv.dead || hv.burn || !VEHICLES.includes(hv)) continue;
       const d = Math.hypot(hv.pos.x - P.x, hv.pos.z - P.z);
-      if (d < 140 && segBlock(hv.pos.x, hv.pos.y - 0.5, hv.pos.z, P.x, (P.y || 0) + 1.5, P.z) >= 1)
+      // (a smoke cloud hides you from above as well)
+      if (
+        d < 140 &&
+        segBlock(hv.pos.x, hv.pos.y - 0.5, hv.pos.z, P.x, (P.y || 0) + 1.5, P.z) >= 1 &&
+        !SMK_blocks(hv.pos.x, hv.pos.y - 0.5, hv.pos.z, P.x, (P.y || 0) + 1.5, P.z)
+      )
         seen = true;
     }
     // the fighter after you in the air has you on its radar

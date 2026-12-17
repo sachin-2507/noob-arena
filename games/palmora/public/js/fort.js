@@ -1842,6 +1842,8 @@ function FORT_update(dt) {
     const v = FT.heli;
     if (!VEHICLES.includes(v) || v.dead) FT.heli = null;
     else if (v.driver || d2(v.pos.x, v.pos.z, pad.x, pad.z) > 15 * 15) {
+      // (taking it is as serious as taking the tank or the jet)
+      if (v.driver === 'player') WPN_crime(5, 'Stole an army helicopter');
       v.parked = false;
       FT.heli = null;
       FT.heliT = 240; // a new one is flown in after a while

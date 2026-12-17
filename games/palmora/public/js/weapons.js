@@ -198,6 +198,29 @@ const WPN_DEFS = {
     kick: 0,
     snd: 'pin',
   },
+  // a burning-type smoke grenade, as armies and police carry: a sheet-steel canister that pours out a thick white
+  // cloud through the holes in its top for most of a minute. Nobody sees you through it (traffic.js), and anyone
+  // shooting into it is firing blind
+  smoke: {
+    name: 'Smoke grenades',
+    short: 'Smoke',
+    ammoName: 'Smoke grenades',
+    blurb:
+      'Burning-type smoke canister · a thick white cloud for most of a minute · the police lose sight of you in it',
+    price: 900,
+    thrown: true,
+    smoke: true,
+    mag: 1,
+    give: 3,
+    rate: 1.0,
+    range: 30,
+    reload: 0,
+    box: 3,
+    boxPrice: 600,
+    max: 10,
+    kick: 0,
+    snd: 'pin',
+  },
   molotov: {
     name: 'Molotovs',
     ammoName: 'Molotovs',
@@ -376,6 +399,17 @@ function WPN_model(id) {
     R(WPN_CYL, 0.012, 0.012, 0.012, 0, 0.068, 0, steel, UP);
     B(0.008, 0.074, 0.014, 0.031, 0.022, 0, steel, 0); // the lever (spoon)
     B(0.004, 0.022, 0.022, -0.017, 0.067, 0, 0xb0b3b5); // the pull ring
+  } else if (id === 'smoke') {
+    const olive = 0x48523a,
+      steel = 0x7c7f80;
+    // a real one's size (6.4 cm across, 11.4 cm tall): the olive canister, the white band that says white smoke,
+    // the fuse on top with its lever down the side and the pull ring, the emission holes round the top
+    R(WPN_CYL, 0.064, 0.064, 0.114, 0, 0, 0, olive, UP);
+    R(WPN_CYL, 0.0655, 0.0655, 0.022, 0, 0.03, 0, 0xe6e6df, UP);
+    R(WPN_CYL, 0.05, 0.05, 0.006, 0, 0.058, 0, 0x2c3024, UP); // the top with its holes
+    R(WPN_CYL, 0.026, 0.026, 0.016, 0, 0.068, 0, steel, UP); // fuse head
+    B(0.008, 0.094, 0.014, 0.035, 0.022, 0, steel, 0); // the lever (spoon)
+    B(0.004, 0.022, 0.022, -0.017, 0.08, 0, 0xb0b3b5); // the pull ring
   } else if (id === 'molotov') {
     const glass = 0x5f7536,
       rag = 0xd8ccae;
@@ -579,6 +613,7 @@ const WPN_MUZZLE = {
   minigun: [0.045, 0.87],
   flamer: [0.075, 0.83],
   grenade: [0, 0],
+  smoke: [0, 0],
   molotov: [0, 0],
   bat: [0, 0.7],
   knife: [0, 0.22],
@@ -692,9 +727,12 @@ function WPN_wheelOpen(by) {
   const el = $('UI_wheel'),
     n = WPN_SLOTS.length,
     // round enough that the 76 px slots never touch, however many guns there are
-    R = Math.max(innerWidth < 500 ? 96 : 116, Math.ceil(84 / (2 * Math.sin(Math.PI / n))));
+    R = Math.max(innerWidth < 500 ? 96 : 116, Math.ceil(84 / (2 * Math.sin(Math.PI / n)))),
+    // and scaled down to fit a phone's screen (fourteen slots round a ring are 450 px across: wider than a phone
+    // held either way, which cut the slots at the sides off)
+    fit = Math.min(1, (Math.min(innerWidth, innerHeight) - 16) / (2 * R + 80));
   el.innerHTML =
-    '<div class="ring">' +
+    `<div class="ring" style="transform:scale(${fit.toFixed(3)})">` +
     WPN_SLOTS.map((id, i) => {
       const a = (i / n) * Math.PI * 2 - Math.PI / 2,
         own = id === null || S.guns.includes(id);
@@ -1226,7 +1264,7 @@ function NADE_get(kind) {
   const geo = NADE_GEO[kind] || (NADE_GEO[kind] = WPN_model(kind).geometry);
   let g = NADES.find((n) => !n.on);
   if (!g) {
-    if (NADES.length >= 6) return null;
+    if (NADES.length >= 10) return null; // (smoke canisters lie burning for most of a minute)
     const m = new THREE.Mesh(geo, WPN_MAT);
     m.castShadow = true;
     scene.add(m);
@@ -1303,7 +1341,10 @@ function NADE_release() {
     vx: WPN_v.x + PL.vx * 0.5,
     vy: WPN_v.y,
     vz: WPN_v.z + PL.vz * 0.5,
-    fuse: id === 'molotov' ? 99 : NADE_FUSE,
+    fuse: id === 'molotov' ? 99 : id === 'smoke' ? 1.6 : NADE_FUSE,
+    smk: -1,
+    acc: 0,
+    hissT: 0,
     wet: false,
     rest: false,
     touch: false,
@@ -1412,8 +1453,74 @@ function NADE_update(dt) {
       if (Math.random() < 0.6) emit('fire', g.x, g.y + 0.2, g.z, 0, 0.6, 0, 1);
       if (g.wet) g.on = g.m.visible = false;
       else if (g.touch) FIRE_start(g);
+    } else if (g.kind === 'smoke') {
+      if (g.fuse <= 0) SMK_tick(g, dt);
     } else if (g.fuse <= 0) NADE_boom(g);
   }
+}
+/* ---- smoke: the canister lying where it came to rest, pouring a white cloud out of its top for 35 s, then
+   thinning out over 10 more; the cloud blocks sight (SMK_blocks) once it has built up ---- */
+const SMK = { list: [] };
+const SMK_LIFE = 45;
+function SMK_tick(g, dt) {
+  if (g.smk < 0) {
+    g.smk = 0;
+    SMK.list.push(g);
+    sfx('smokepop', Math.hypot(g.x - PL.x, g.z - PL.z));
+  }
+  g.smk += dt;
+  // under water it just goes out
+  const k = g.wet ? 0 : g.smk < 35 ? 1 : 1 - (g.smk - 35) / (SMK_LIFE - 35);
+  if (k <= 0) {
+    g.on = g.m.visible = false;
+    SMK.list = SMK.list.filter((o) => o !== g);
+    return;
+  }
+  // billowing out low and spreading, drifting a little downwind, rising slowly as it thins
+  g.acc += dt * (MOBILE ? 5 : 9) * (0.35 + 0.65 * k);
+  while (g.acc >= 1) {
+    g.acc -= 1;
+    const a = Math.random() * 6.283,
+      s = rand(0.8, 2.6);
+    FX_spawn(
+      FX_KIND.smk,
+      g.x,
+      g.y + 0.12,
+      g.z,
+      Math.cos(a) * s + 0.35,
+      rand(0.5, 1.4),
+      Math.sin(a) * s + 0.2,
+    );
+  }
+  // the hiss of it burning, while you are close enough to hear it
+  if ((g.hissT -= dt) <= 0) {
+    g.hissT = 1.4;
+    const d = Math.hypot(g.x - PL.x, g.z - PL.z);
+    if (d < 45 && k > 0.3) sfx('smokehiss', d);
+  }
+}
+// does the line from a to b pass through a cloud thick enough to hide what is on the other side (or anyone in it)?
+function SMK_blocks(ax, ay, az, bx, by, bz) {
+  for (const g of SMK.list) {
+    if (g.smk < 1.8 || g.wet) continue;
+    const k = g.smk < 35 ? 1 : 1 - (g.smk - 35) / (SMK_LIFE - 35);
+    if (k < 0.35) continue;
+    // the cloud: built up over the first few seconds to a mound some 12 m across and 4 high, downwind a little
+    const R = Math.min(5.5, 1.2 + g.smk * 0.9) * (0.6 + 0.4 * k),
+      cx = g.x + 1.2,
+      cy = g.y + R * 0.4,
+      cz = g.z + 0.7,
+      dx = bx - ax,
+      dy = (by - ay) * 1.6,
+      dz = bz - az,
+      L = dx * dx + dy * dy + dz * dz || 1,
+      t = clamp(((cx - ax) * dx + (cy - ay) * 1.6 * dy + (cz - az) * dz) / L, 0, 1),
+      ex = ax + dx * t - cx,
+      ey = (ay + (by - ay) * t - cy) * 1.6,
+      ez = az + dz * t - cz;
+    if (ex * ex + ey * ey + ez * ez < R * R * 0.7) return true;
+  }
+  return false;
 }
 function NADE_boom(g) {
   g.on = false;
@@ -2392,6 +2499,8 @@ function COP_shoot(ox, oy, oz, k, dmg, why = 'Shot by the police', snd = 'shot')
   const me = playerXYZ(),
     veh = PL.veh;
   COP_t.set(me.x, me.y + (veh ? 0.9 : PL.knock > 0 ? 0.4 : 1.2), me.z);
+  // firing into smoke, at where you were last seen: blind
+  if (SMK.list.length && SMK_blocks(ox, oy, oz, COP_t.x, COP_t.y, COP_t.z)) k *= 0.15;
   let hit = Math.random() < k;
   if (!hit) {
     // a near miss: past your head, or into the street at your feet

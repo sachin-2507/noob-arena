@@ -151,6 +151,19 @@ let fxHead = 0,
 const FX_KIND = {
   smoke: { c: [0.62, 0.62, 0.62], s0: 0.8, s1: 4.2, a: 0.34, g: -1.0, drag: 1.2, life: 2.6, cell: 0, lit: 1 },
   black: { c: [0.09, 0.085, 0.08], s0: 1.2, s1: 6.5, a: 0.7, g: -2.2, drag: 0.8, life: 3.4, cell: 0, lit: 1 },
+  // a smoke grenade's cloud: dense white, billowing out low and slow, hanging for a long while
+  smk: {
+    c: [1, 1, 0.98],
+    s0: 1.1,
+    s1: 7.5,
+    a: 0.82,
+    g: -0.16,
+    drag: 1.3,
+    life: 11,
+    hold: 0.55,
+    cell: 0,
+    lit: 1,
+  },
   // the soil a blast on the ground throws up: dark brown clods and dust in a fountain that falls back
   dirt: { c: [0.34, 0.28, 0.2], s0: 0.5, s1: 2.3, a: 0.78, g: 9.8, drag: 1.5, life: 1.25, cell: 0, lit: 1 },
   // an anti-aircraft shell's burst: a ball of sooty smoke that hangs where it burst and spreads slowly
@@ -406,7 +419,9 @@ function updateFX(dt) {
     fxCol[i3 + 2] = b;
     const grow = 1 - (1 - t) * (1 - t);
     FX_SA[o] = (K.s0 + (K.s1 - K.s0) * grow) * p.s;
-    FX_SA[o + 1] = K.a * (t < 0.08 ? t * 12.5 : Math.pow(1 - (t - 0.08) / 0.92, 1.3));
+    // (fades in fast, then out over the rest of its life; a kind with a hold stays thick until then)
+    const hd = K.hold || 0.08;
+    FX_SA[o + 1] = K.a * (t < 0.08 ? t * 12.5 : t < hd ? 1 : Math.pow(1 - (t - hd) / (1 - hd), 1.3));
     FX_SA[o + 2] = p.rot;
     FX_SA[o + 3] = K.cell + (K.add ? Math.round(K.add * 10) * 4 : 0);
   }

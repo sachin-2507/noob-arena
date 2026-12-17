@@ -72,6 +72,9 @@ const UI_ICONS = {
     'M1.5 10.5l5-2h11v2.5h-3.2l.8 4.5h-2.4l-1.1-4.5H9.6l-.9 3.6H6.4l.7-3.6H5.6l-4.1 2zM17.5 9.3h5M11 8.5V7h3.5v1.5',
   grenade:
     'M10 7.5h4l.8 2.2a6 6 0 1 1-5.6 0zM10.5 5h3v2.5h-3zM13.5 5.5l3.5 2.2-.9 1.4M9 4.6a1.6 1.6 0 1 1 1.6 1.4',
+  // a smoke canister with its cloud rising off the top
+  smoke:
+    'M9 10h6v10a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zM10 8h4v2h-4zM14 8.6l2.6 1.4M9 13.5h6M8 6a2.4 2.4 0 0 1 4.3-1.6A2.2 2.2 0 0 1 16.4 6',
   // a bottle with a rag in its neck, and the flame on it
   molotov:
     'M10 9.5V7h4v2.5l1.5 2.5V20a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-8zM10.5 7V5.5h3V7M12 5.5c-1.4-1-1-2.6 0-3.5.3 1 1.4 1.4 1.4 2.6M9 14h6',

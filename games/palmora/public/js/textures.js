@@ -501,6 +501,98 @@ TX.wood = canvasTex(128, 128, (g, w, h) => {
     g.fillRect(Math.random() * w, Math.random() * h, 10 + Math.random() * 30, 1);
   }
 });
+// the stunt ramps' atlas (one material, one draw call). Top half: eight weathered deck planks, one per 16 px strip,
+// with grain, knots, nail heads where each crosses a stringer, and the rubber of every car that went up it laid in
+// two wheel tracks. Bottom left: diamond-pattern steel for the lip and toe plates. Bottom right: pressure-treated
+// framing timber (that greenish brown) for the frame
+TX.ramp = canvasTex(256, 256, (g, w) => {
+  for (let k = 0; k < 8; k++) {
+    const y0 = k * 16,
+      v = Math.random() * 26 - 13;
+    g.fillStyle = `rgb(${170 + v},${142 + v},${108 + v * 0.8})`;
+    g.fillRect(0, y0, w, 16);
+    for (let i = 0; i < 30; i++) {
+      g.fillStyle = `rgba(92,62,32,${0.08 + Math.random() * 0.2})`;
+      g.fillRect(
+        Math.random() * w * 0.7,
+        y0 + 1 + Math.random() * 14,
+        30 + Math.random() * 150,
+        0.6 + Math.random(),
+      );
+    }
+    for (let i = 0; i < 3; i++) {
+      // sun-bleached grey where the varnish has gone
+      g.fillStyle = `rgba(200,196,186,${Math.random() * 0.22})`;
+      g.fillRect(Math.random() * w, y0 + 1, 20 + Math.random() * 60, 15);
+    }
+    if (Math.random() < 0.75) {
+      const kx = Math.random() * w,
+        ky = y0 + 5 + Math.random() * 6;
+      g.fillStyle = 'rgba(96,58,26,0.6)';
+      g.beginPath();
+      g.ellipse(kx, ky, 4, 2.2, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = 'rgba(58,32,12,0.7)';
+      g.beginPath();
+      g.ellipse(kx, ky, 1.6, 1, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = 'rgba(34,40,44,0.85)'; // nail heads over the four stringers
+    for (const nx of [0.04, 0.35, 0.65, 0.96]) {
+      g.fillRect(nx * w - 1, y0 + 4, 2, 2);
+      g.fillRect(nx * w - 1, y0 + 11, 2, 2);
+    }
+    for (const tx of [0.385, 0.615]) {
+      const grd = g.createLinearGradient((tx - 0.055) * w, 0, (tx + 0.055) * w, 0),
+        a = 0.22 + Math.random() * 0.22;
+      grd.addColorStop(0, 'rgba(26,22,20,0)');
+      grd.addColorStop(0.5, `rgba(26,22,20,${a})`);
+      grd.addColorStop(1, 'rgba(26,22,20,0)');
+      g.fillStyle = grd;
+      g.fillRect((tx - 0.055) * w, y0, 0.11 * w, 16);
+    }
+    g.fillStyle = 'rgba(28,18,10,0.8)'; // the gap to the next plank, and the arris catching the light
+    g.fillRect(0, y0, w, 1);
+    g.fillStyle = 'rgba(255,240,214,0.18)';
+    g.fillRect(0, y0 + 1, w, 1);
+  }
+  g.fillStyle = '#8e9297';
+  g.fillRect(0, 128, 128, 128);
+  for (let j = 0; j < 16; j++)
+    for (let i = 0; i < 16; i++) {
+      g.save();
+      g.translate(4 + i * 8, 132 + j * 8);
+      g.rotate((i + j) % 2 ? Math.PI / 4 : -Math.PI / 4);
+      g.fillStyle = 'rgba(30,32,36,0.45)';
+      g.fillRect(-3, 0, 6, 1.3);
+      g.fillStyle = 'rgba(235,238,242,0.5)';
+      g.fillRect(-3, -1.3, 6, 1.3);
+      g.restore();
+    }
+  for (let i = 0; i < 18; i++) {
+    g.fillStyle = `rgba(${120 + Math.random() * 40},70,30,${Math.random() * 0.18})`; // rust blooms
+    g.fillRect(
+      Math.random() * 128,
+      128 + Math.random() * 128,
+      4 + Math.random() * 14,
+      3 + Math.random() * 10,
+    );
+  }
+  g.fillStyle = 'rgba(24,22,20,0.35)'; // rubber off the tyres at the lip
+  g.fillRect(36, 128, 18, 128);
+  g.fillRect(74, 128, 18, 128);
+  g.fillStyle = '#7d7458';
+  g.fillRect(128, 128, 128, 128);
+  for (let i = 0; i < 70; i++) {
+    g.fillStyle = `rgba(${Math.random() < 0.5 ? '64,58,36' : '150,146,112'},${0.1 + Math.random() * 0.25})`;
+    g.fillRect(
+      128 + Math.random() * 90,
+      128 + Math.random() * 128,
+      20 + Math.random() * 80,
+      0.8 + Math.random() * 1.2,
+    );
+  }
+});
 TX.runway = canvasTex(64, 512, (g, w, h) => {
   g.fillStyle = '#34373a';
   g.fillRect(0, 0, w, h);

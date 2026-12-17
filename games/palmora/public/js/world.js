@@ -1711,6 +1711,19 @@ function W_inApproach(x, z) {
   const r = AIRPORT.rwy;
   return !!r && x < r.x0 && x > r.x0 - 170 && Math.abs(z - r.z) < r.w / 2 + 26;
 }
+// a stunt ramp's lane: the run-up, the ramp and where you come down. A palm 25 m past the beach ramp's lip
+// stood right where a car is in mid-air, and a tree beside the west ramp's landing
+function W_inRampLane(x, z) {
+  for (const r of RAMPS) {
+    const lx = x - r.x,
+      lz = z - r.z,
+      a = lx * r.dx + lz * r.dz,
+      b = -lx * r.dz + lz * r.dx;
+    if (a > -60 && a < r.len + 70 && Math.abs(b) < r.w / 2 + 4) return true;
+  }
+  return false;
+}
+const W_keepClear = (x, z) => W_inApproach(x, z) || W_inRampLane(x, z);
 
 function buildPark() {
   const x0 = RX[7] + HW,
@@ -1817,7 +1830,8 @@ function buildPark() {
     if (d2(x, z, cx, cz) < (fr + 8) ** 2 || Math.abs(x - cx) < 6 || Math.abs(z - cz) < 6) continue;
     TREES.push({ x, z, s: wr(0.9, 1.6) });
   }
-  RAMPS.push(rampDef(cx + 40, cz + 40, -Math.PI * 0.75, 14, 5, 3));
+  // aimed past the fountain, not at it: every jump used to come down on the basin wall at 36 m and wreck the car
+  RAMPS.push(rampDef(cx + 57, cz + 23, -Math.PI * 0.75, 14, 5, 3));
 }
 const PARK = {};
 
@@ -1840,43 +1854,166 @@ function buildRamps() {
   RAMPS.push(rampDef(a.x1 - 60, a.z0 + 90, -Math.PI / 2, 18, 8, 5));
   RAMPS.push(rampDef(CITY.x1 + 30, -420, 0, 16, 7, 4, 0));
   RAMPS.push(rampDef(CITY.x1 + 40, 120, Math.PI / 2, 16, 7, 4.5, 0));
-  RAMPS.push(rampDef(RX[11] + 20, RZ[14] + 60, Math.PI / 2, 15, 7, 4));
+  // on the open strip along the north shore, launching west: its old spot, inside a city block, was built over
+  // by the container terminal (fenced in, with containers stacked on the ramp), so no one could ever make it
+  RAMPS.push(rampDef(460, 783, -Math.PI / 2, 15, 7, 4, 0));
   RAMPS.push(rampDef(-760, -300, Math.PI, 16, 7, 4, 0));
   RAMPS.push(rampDef(200, 760, Math.PI / 2, 18, 8, 5, 0));
   RAMPS.push(rampDef(-200, -760, Math.PI / 2, 15, 7, 4, 0));
+  // built like a real kicker, off a reference photo of one: a deck of planks laid across on stringers, the
+  // stringers on ledgers carried by posts, the open sides X-braced down to sills on the ground, a diamond-plate
+  // steel lip at the top and toe plate at the bottom (it was a solid wooden wedge). The deck's top is exactly the
+  // slope groundAt drives on. One mesh, one texture atlas (TX.ramp)
   const g = new GB(),
-    c = col3(0xd5a13b);
+    tint = new THREE.Color(),
+    W1 = col3(0xffffff);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const UV_STEEL = [0.02, 0.02, 0.48, 0.48],
+    UV_FRAME = [0.52, 0.02, 0.98, 0.48];
   for (const r of RAMPS) {
-    const px = r.dz,
-      pz = -r.dx,
-      hw = r.w / 2;
-    const A = [r.x + px * hw, r.base, r.z + pz * hw],
-      B = [r.x - px * hw, r.base, r.z - pz * hw];
-    const ex = r.dx * r.len,
-      ez = r.dz * r.len;
-    const C = [B[0] + ex, r.base + r.h, B[2] + ez],
-      D = [A[0] + ex, r.base + r.h, A[2] + ez];
-    g.face(A, [B[0] - A[0], 0, B[2] - A[2]], [ex, r.h, ez], 0, 0, 1, r.len / 3, c);
-    g.tri(A, [A[0] + ex, r.base, A[2] + ez], D, [0, 0, 1, 0, 1, 1], col3(0x8a6a2a));
-    g.tri(B, C, [B[0] + ex, r.base, B[2] + ez], [0, 0, 1, 1, 1, 0], col3(0x8a6a2a));
+    const bx = r.dz,
+      bz = -r.dx,
+      hw = r.w / 2,
+      top = (a) => r.base + (r.h * a) / r.len;
+    const P = (a, b, y) => [r.x + r.dx * a + bx * b, y, r.z + r.dz * a + bz * b];
+    const sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+    // a timber of section sw x sh between two points (local a, b, y); its grain runs along it
+    const beam = (a0, b0, y0, a1, b1, y1, sw, sh, uv) => {
+      uv = uv || UV_FRAME;
+      const p0 = P(a0, b0, y0),
+        p1 = P(a1, b1, y1),
+        d = sub(p1, p0),
+        dl = Math.hypot(d[0], d[1], d[2]);
+      let s = [d[2], 0, -d[0]];
+      let sl = Math.hypot(s[0], s[2]);
+      if (sl < 1e-3 * dl) ((s = [r.dx, 0, r.dz]), (sl = 1));
+      s = [s[0] / sl, 0, s[2] / sl];
+      const u = [
+        (s[1] * d[2] - s[2] * d[1]) / dl,
+        (s[2] * d[0] - s[0] * d[2]) / dl,
+        (s[0] * d[1] - s[1] * d[0]) / dl,
+      ];
+      const off = (ks, ku) => [s[0] * ks + u[0] * ku, s[1] * ks + u[1] * ku, s[2] * ks + u[2] * ku];
+      const cs = [off(-sw / 2, -sh / 2), off(sw / 2, -sh / 2), off(sw / 2, sh / 2), off(-sw / 2, sh / 2)];
+      const v0 = uv[1] + rnd() * 0.3;
+      for (let k = 0; k < 4; k++) {
+        const c0 = cs[k],
+          c1 = cs[(k + 1) % 4];
+        g.face(
+          [p0[0] + c0[0], p0[1] + c0[1], p0[2] + c0[2]],
+          d,
+          sub(c1, c0),
+          uv[0],
+          v0,
+          uv[2],
+          v0 + 0.12,
+          W1,
+        );
+      }
+    };
+    // deck: the toe plate, the planks, the lip plate
+    const toe = 0.6,
+      lip = 0.5,
+      n = Math.max(4, Math.round(((r.len - toe - lip) * Math.hypot(1, r.h / r.len)) / 0.3)),
+      pw = (r.len - toe - lip) / n;
+    const plate = (a0, a1) => {
+      const o = P(a0, -hw, top(a0) + 0.006);
+      g.face(
+        o,
+        sub(P(a0, hw, 0), P(a0, -hw, 0)),
+        sub(P(a1, -hw, top(a1)), P(a0, -hw, top(a0))),
+        ...UV_STEEL,
+        W1,
+      );
+    };
+    plate(0, toe);
+    for (let k = 0; k < n; k++) {
+      const a0 = toe + k * pw,
+        a1 = a0 + pw,
+        row = Math.floor(rnd() * 8),
+        sh = 0.88 + rnd() * 0.16;
+      tint.setRGB(sh, sh, sh * (0.97 + rnd() * 0.05));
+      g.face(
+        P(a0, -hw, top(a0)),
+        sub(P(a0, hw, 0), P(a0, -hw, 0)),
+        sub(P(a1, -hw, top(a1)), P(a0, -hw, top(a0))),
+        0,
+        1 - (row * 16 + 16) / 256,
+        1,
+        1 - (row * 16) / 256,
+        tint,
+      );
+    }
+    plate(r.len - lip, r.len);
+    const yT = r.base + r.h;
+    // the lip plate's front edge and the deck's two side edges
     g.face(
-      [B[0] + ex, r.base, B[2] + ez],
-      [A[0] - B[0], 0, A[2] - B[2]],
-      [0, r.h, 0],
-      0,
-      0,
-      1,
-      1,
-      col3(0x8a6a2a),
+      P(r.len, -hw, yT - 0.14),
+      sub(P(r.len, hw, 0), P(r.len, -hw, 0)),
+      [0, 0.146, 0],
+      0.02,
+      0.1,
+      0.48,
+      0.13,
+      W1,
     );
-    r.jumpAt = { x: r.x + ex, z: r.z + ez };
+    for (const b of [-hw, hw]) {
+      const a0 = (0.12 * r.len) / r.h;
+      g.face(
+        P(a0, b, top(a0) - 0.12),
+        sub(P(r.len, b, yT - 0.12), P(a0, b, top(a0) - 0.12)),
+        [0, 0.126, 0],
+        ...UV_FRAME,
+        W1,
+      );
+    }
+    // the frame. Stringers under the deck, one ledger and a row of posts at each frame line, braced
+    const rows = r.w > 6 ? 4 : 3,
+      bs = [];
+    for (let j = 0; j < rows; j++) bs.push(-hw + 0.22 + ((r.w - 0.44) * j) / (rows - 1));
+    const strD = 0.24,
+      ledD = 0.2,
+      under = (a) => top(a) - 0.06 - strD; // the stringers' underside
+    const aS = Math.min(r.len * 0.5, ((0.06 + strD) * r.len) / r.h);
+    for (const b of bs)
+      beam(aS, b, top(aS) - 0.06 - strD / 2, r.len - 0.05, b, yT - 0.06 - strD / 2, 0.1, strD);
+    const nL = Math.ceil(r.len / 3.4),
+      lines = [];
+    for (let i = 1; i <= nL; i++) {
+      const a = i === nL ? r.len - 0.12 : (r.len * i) / nL;
+      if (under(a) - ledD - r.base < 0.3) continue;
+      lines.push(a);
+      beam(a, -hw + 0.05, under(a) - ledD / 2, a, hw - 0.05, under(a) - ledD / 2, 0.16, ledD);
+      for (const b of bs) beam(a, b, r.base, a, b, under(a) - ledD, 0.16, 0.16);
+    }
+    const sideB = [bs[0], bs[rows - 1]];
+    for (const b of sideB) {
+      if (lines.length) beam(lines[0] - 0.4, b, r.base + 0.07, r.len, b, r.base + 0.07, 0.2, 0.14); // the sill
+      for (let i = 0; i + 1 < lines.length; i++) {
+        const a0 = lines[i],
+          a1 = lines[i + 1],
+          y0 = r.base + 0.2,
+          y1 = under(a1) - ledD - 0.15;
+        beam(a0, b, y0, a1, b, y1, 0.06, 0.14);
+        if (under(a0) - ledD - r.base > 2.2) beam(a0, b, under(a0) - ledD - 0.15, a1, b, y0, 0.06, 0.14);
+      }
+    }
+    if (lines.length) {
+      const a = r.len - 0.12,
+        yb = r.base + 0.2,
+        yt = under(a) - ledD - 0.15;
+      beam(a + 0.06, sideB[0], yb, a + 0.06, sideB[1], yt, 0.06, 0.14);
+      beam(a + 0.06, sideB[1], yb, a + 0.06, sideB[0], yt, 0.06, 0.14);
+    }
+    r.jumpAt = { x: r.x + r.dx * r.len, z: r.z + r.dz * r.len };
   }
   const m = new THREE.Mesh(
     g.geometry(),
     new THREE.MeshStandardMaterial({
-      map: TX.wood,
+      map: TX.ramp,
       vertexColors: true,
-      roughness: 0.8,
+      roughness: 0.85,
       side: THREE.DoubleSide,
     }),
   );
@@ -2382,7 +2519,7 @@ function buildProps() {
     e.set(0, wr(0, Math.PI * 2), 0);
     q.setFromEuler(e);
     sc.set(p.s, p.s * wr(0.9, 1.2), p.s);
-    if (W_inApproach(p.x, p.z)) return;
+    if (W_keepClear(p.x, p.z)) return;
     const k = np++;
     ps.set(p.x, gy, p.z);
     m4.compose(ps, q, sc);
@@ -2470,7 +2607,7 @@ function buildProps() {
     q.setFromEuler(e);
     sc.set(t.s, t.s * wr(0.9, 1.25), t.s);
     tc.setHSL(wr(0.22, 0.3), wr(0.35, 0.55), wr(0.2, 0.3));
-    if (W_inApproach(t.x, t.z)) return;
+    if (W_keepClear(t.x, t.z)) return;
     const k = nt++;
     ps.set(t.x, gy, t.z);
     m4.compose(ps, q, sc);
@@ -2483,8 +2620,8 @@ function buildProps() {
   ttr.castShadow = tcan.castShadow = true;
   W_split(ttr);
   W_split(tcan);
-  // street lamps + glow pools for the night (none on the runway's approach)
-  for (let k = LAMPS.length - 1; k >= 0; k--) if (W_inApproach(LAMPS[k].x, LAMPS[k].z)) LAMPS.splice(k, 1);
+  // street lamps + glow pools for the night (none on the runway's approach or in a stunt ramp's lane)
+  for (let k = LAMPS.length - 1; k >= 0; k--) if (W_keepClear(LAMPS[k].x, LAMPS[k].z)) LAMPS.splice(k, 1);
   const poleG = mergeGeos([
     new THREE.CylinderGeometry(0.08, 0.12, 7.5, 6).translate(0, 3.75, 0),
     new THREE.BoxGeometry(0.1, 0.1, 2.2).translate(0, 7.4, 1.1),

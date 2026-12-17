@@ -2082,14 +2082,15 @@ function updateJumps(dt) {
       const k = JUMP.on.k,
         air = JUMP.on.t;
       JUMP.on = null;
-      if (air > 0.9 && !v.sink) {
+      // a jump that comes down in the sea still flew (the beach ramp points out to sea): it counts, as a splashdown
+      if (air > 0.9) {
         const first = !S.jumps.includes(k);
         if (first) {
           S.jumps.push(k);
           earn(500, 'Stunt jump');
         }
         bigMessage(
-          'STUNT JUMP!',
+          v.sink ? 'SPLASHDOWN!' : 'STUNT JUMP!',
           `${air.toFixed(1)} s in the air${first ? ' · +$500 · ' + S.jumps.length + '/' + RAMPS.length : ''}`,
           2600,
         );

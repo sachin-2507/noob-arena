@@ -1181,6 +1181,96 @@ export function createPortal() {
     }),
   );
   g.add(outer, inner, swirl, disc);
+  // a gate, not a floating ring the size of a power-up (players took it for a pickup and ran straight in):
+  // steel pylons standing on the track with a beam across the top and glowing edge strips, a flip sign
+  // (one arrow up, one down) in the middle, and chevrons on the track in front of it
+  const P = portalKit();
+  g.add(
+    new THREE.Mesh(P.frame, P.steel),
+    new THREE.Mesh(P.strips, P.neon),
+    new THREE.Mesh(P.sign, P.signMat),
+    new THREE.Mesh(P.pad, P.padMat),
+  );
   g.position.y = 1.65;
   return g;
+}
+let PKIT = null;
+function portalKit() {
+  if (PKIT) return PKIT;
+  const Y0 = -1.65; // the track, in the portal's own frame
+  const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const frame = mergeParts([
+    box(0.3, 3.75, 0.42, -1.78, Y0 + 1.875, 0),
+    box(0.3, 3.75, 0.42, 1.78, Y0 + 1.875, 0),
+    box(3.9, 0.34, 0.46, 0, Y0 + 3.75, 0),
+    box(0.6, 0.12, 0.7, -1.78, Y0 + 0.06, 0), // base plates
+    box(0.6, 0.12, 0.7, 1.78, Y0 + 0.06, 0),
+  ]);
+  const strips = mergeParts([
+    box(0.06, 3.4, 0.44, -1.62, Y0 + 1.9, 0),
+    box(0.06, 3.4, 0.44, 1.62, Y0 + 1.9, 0),
+    box(3.3, 0.06, 0.48, 0, Y0 + 3.57, 0),
+  ]);
+  // the flip sign: a canvas with an up arrow over a down arrow, on a plane facing the runner
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff';
+  const arrow = (up, cx) => {
+    x.beginPath();
+    const tip = up ? 18 : 110,
+      base = up ? 58 : 70,
+      tail = up ? 104 : 24;
+    x.moveTo(cx, tip);
+    x.lineTo(cx + 22, base);
+    x.lineTo(cx + 8, base);
+    x.lineTo(cx + 8, tail);
+    x.lineTo(cx - 8, tail);
+    x.lineTo(cx - 8, base);
+    x.lineTo(cx - 22, base);
+    x.closePath();
+    x.fill();
+  };
+  arrow(true, 42);
+  arrow(false, 86);
+  const signTex = new THREE.CanvasTexture(c);
+  // chevrons pointing into the gate, painted on the track
+  const c2 = document.createElement('canvas');
+  c2.width = 64;
+  c2.height = 128;
+  const y2 = c2.getContext('2d');
+  y2.strokeStyle = '#fff';
+  y2.lineWidth = 9;
+  y2.lineJoin = 'miter';
+  for (let k = 0; k < 3; k++) {
+    const yy = 22 + k * 40;
+    y2.beginPath();
+    y2.moveTo(8, yy + 18);
+    y2.lineTo(32, yy);
+    y2.lineTo(56, yy + 18);
+    y2.stroke();
+  }
+  const padTex = new THREE.CanvasTexture(c2);
+  const additive = (map, color, opacity) =>
+    new THREE.MeshBasicMaterial({
+      map,
+      color,
+      transparent: true,
+      opacity,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+  PKIT = {
+    frame,
+    strips,
+    sign: new THREE.PlaneGeometry(1.1, 1.1).translate(0, 0, 0.02),
+    pad: new THREE.PlaneGeometry(2.6, 6).rotateX(-Math.PI / 2).translate(0, Y0 + 0.03, 4),
+    steel: mat(0x2b2f38, { metalness: 0.7, roughness: 0.35 }),
+    neon: mat(0xff2e93, { emissive: 0xff2e93, emissiveIntensity: 1.8 }),
+    signMat: additive(signTex, 0xffffff, 0.95),
+    padMat: additive(padTex, 0xff2e93, 0.7),
+  };
+  for (const k of ['frame', 'strips', 'sign', 'pad']) SHARED_GEO.add(PKIT[k]);
+  return PKIT;
 }

@@ -636,6 +636,9 @@ export function createWorld(container, runnerStyle, boardStyle) {
       freeEntity(mesh);
     }
     entityMap.clear();
+    // a fresh run starts the right way up: a run that ended inside a gravity flip left the camera rolled,
+    // and until it rolled back past 90 degrees the next run's left and right were still swapped
+    camRoll = 0;
   }
 
   function surfaceHeightUnderPlayer(player, obstacles) {

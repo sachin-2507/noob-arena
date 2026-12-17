@@ -167,7 +167,7 @@ function computeOncomingZ0(dist, zMeetTarget, trainSpeed) {
  *   preventing impossible 3-lane convergence with stationary obstacles in other chunks.
  */
 export function generateChunk(zStart, dist, rng = Math.random, opts = {}) {
-  const obstacles = [];
+  let obstacles = [];
   const coins = [];
   const pickups = [];
   const portals = [];
@@ -308,23 +308,58 @@ export function generateChunk(zStart, dist, rng = Math.random, opts = {}) {
       [2, 1, 0],
     ];
     // lanes the player may be in as this chunk starts: the last open lane, and the lane beside a gravity
-    // portal that they stepped into to go round it
-    const fits = (from) =>
+    // portal that they stepped into to go round it, must stay clear long enough to cross to the open lane.
+    // Any other lane that was open at the end of the last chunk (opts.prevOpen: a player dodging there)
+    // must at least leave time for one lane change into a neighbour that stays clear.
+    const switchNeed = clamp(speedAt(zStart) * 0.3, 6, 18);
+    const fits = (strong, weak = []) =>
       perms.filter((m) => {
         // m maps a generated lane to the lane it is drawn in; inv[lane] is the generated lane drawn there
         const inv = [0, 0, 0];
         m.forEach((to, f) => (inv[to] = f));
         const open = m[safeLane];
-        return from.every((p) => clearAt(inv[p]) && (Math.abs(open - p) < 2 || clearAt(inv[1])));
+        const escapes = (p) =>
+          clearAt(inv[p]) ||
+          (firstBlock[inv[p]] >= zStart + switchNeed &&
+            [p - 1, p + 1].some((q) => q >= 0 && q <= 2 && clearAt(inv[q])));
+        return (
+          strong.every((p) => clearAt(inv[p]) && (Math.abs(open - p) < 2 || clearAt(inv[1]))) &&
+          weak.every(escapes)
+        );
       });
     const d = opts.prevDodge;
-    let ok = d === 0 || d === 1 || d === 2 ? fits([opts.prevSafe, d]) : [];
+    const strong = d === 0 || d === 1 || d === 2 ? [opts.prevSafe, d] : [opts.prevSafe];
+    const weak = (Array.isArray(opts.prevOpen) ? opts.prevOpen : []).filter((l) => !strong.includes(l));
+    let ok = fits(strong, weak);
+    // no way to draw this pattern that leaves every open lane an escape: try another pattern (the chunk is
+    // made from rng alone, so trying again is just another draw)
+    if (!ok.length && weak.length && (opts.retry || 0) < 6)
+      return generateChunk(zStart, dist, rng, { ...opts, retry: (opts.retry || 0) + 1 });
+    if (!ok.length) ok = fits(strong);
     if (!ok.length) ok = fits([opts.prevSafe]);
     const m = ok.find((x) => x[0] === 0 && x[1] === 1) || ok[Math.floor(rng() * ok.length)];
     if (m[0] !== 0 || m[1] !== 1) {
       for (const list of [obstacles, coins, pickups, portals]) for (const o of list) o.lane = m[o.lane];
     }
     openLane = m[safeLane];
+  }
+
+  // Barrier spacing that scales with speed. The patterns place barriers at fixed distances, tuned for the
+  // starting speed: two in one lane 17 m apart, or one late in a chunk 26 m before the next chunk's first.
+  // At top speed that is a third to half a second, while a jump keeps the runner in the air for 0.67 s, so
+  // late in a run they could not be cleared. A barrier closer than 0.7 s of running to the one before it in
+  // its lane (this chunk's, or the last ones before it: opts.lastBarrier) is left out. Leaving one out never
+  // closes a lane.
+  const lastBarrier = Array.isArray(opts.lastBarrier) ? opts.lastBarrier.slice() : [-1e9, -1e9, -1e9];
+  {
+    const minGap = speedAt(zStart) * 0.7;
+    const drop = new Set();
+    const bars = obstacles.filter((o) => o.kind === 'low' || o.kind === 'high').sort((a, b) => a.z0 - b.z0);
+    for (const o of bars) {
+      if (o.z0 - lastBarrier[o.lane] < minGap) drop.add(o);
+      else lastBarrier[o.lane] = o.z1;
+    }
+    if (drop.size) obstacles = obstacles.filter((o) => !drop.has(o));
   }
 
   // Gravity Portal (~every 440 m, when not already flipped). It rolls the whole view upside down for a while,
@@ -356,6 +391,19 @@ export function generateChunk(zStart, dist, rng = Math.random, opts = {}) {
     portals,
     safeLane: openLane,
     dodgeLane,
+    lastBarrier,
+    // lanes with no standing train or ramp over the last 14 m: where a player may be as the next chunk starts
+    endOpen: [0, 1, 2].filter(
+      (l) =>
+        !obstacles.some(
+          (o) =>
+            o.lane === l &&
+            (o.kind === 'train' || o.kind === 'ramp') &&
+            o.speed <= 0 &&
+            o.z1 > zStart + CHUNK_LEN - 14 &&
+            o.z0 < zStart + CHUNK_LEN,
+        ),
+    ),
   };
 }
 

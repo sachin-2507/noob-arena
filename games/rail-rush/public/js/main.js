@@ -65,12 +65,24 @@ let missionToastTimer = 0;
 let scoreRollRaf = 0;
 
 let state = makeInitialState();
+// test hook (?debug only): read-only access to the run, as the other games have
+if (new URLSearchParams(location.search).has('debug'))
+  window.RR = {
+    get state() {
+      return state;
+    },
+    get phase() {
+      return phase;
+    },
+  };
 
 function makeInitialState() {
   return {
     zNext: 48,
     safeLane: 1, // the open lane of the last chunk made (the runner starts in the middle)
     dodgeLane: null, // the lane beside that chunk's gravity portal, if it had one
+    lastBarrier: null, // where the last barrier in each lane ended (generateChunk keeps them spaced)
+    endOpen: null, // lanes open at the end of the last chunk made
     portalNextZ: 420,
     obstacles: [],
     coins: [],
@@ -226,7 +238,11 @@ function spawnNextChunk() {
     spawnPortal,
     prevSafe: state.safeLane,
     prevDodge: state.dodgeLane,
+    lastBarrier: state.lastBarrier,
+    prevOpen: state.endOpen,
   });
+  state.lastBarrier = ch.lastBarrier;
+  state.endOpen = ch.endOpen;
   // a portal is only placed where it can be stepped round; if this chunk had no room, try the next one
   if (ch.portals.length) state.portalNextZ = state.zNext + 440;
   state.safeLane = ch.safeLane;

@@ -372,12 +372,22 @@ test('chained chunks always leave a lane the runner can reach in time, even in o
       chunks = 0,
       prevSafe = 1,
       prevDodge = null,
+      lastBarrier = null,
+      prevOpen = null,
       reach = [true, true, true];
     const hist = [],
       reachHist = [];
     while (chunks < 100) {
       while (zNext < pz + CHUNK_LEN * 2.4) {
-        const ch = generateChunk(zNext, pz, rng, { spawnPortal: chunks % 6 === 0, prevSafe, prevDodge });
+        const ch = generateChunk(zNext, pz, rng, {
+          spawnPortal: chunks % 6 === 0,
+          prevSafe,
+          prevDodge,
+          lastBarrier,
+          prevOpen,
+        });
+        lastBarrier = ch.lastBarrier;
+        prevOpen = ch.endOpen;
         for (const pt of ch.portals) {
           assert.ok(
             ch.dodgeLane !== null && Math.abs(ch.dodgeLane - pt.lane) === 1,
@@ -416,6 +426,32 @@ test('chained chunks always leave a lane the runner can reach in time, even in o
       reachHist.push(reach);
       assert.ok(reach.some(Boolean), `seed ${seed}: no reachable lane at z=${pz.toFixed(1)}`);
       if (obstacles.length > 80) obstacles = obstacles.filter((o) => o.z1 > pz - 40);
+    }
+  }
+});
+
+test('barriers in one lane stay at least 0.7 s of running apart, across chunks, at any speed', () => {
+  for (const startDist of [0, 2500, 6000]) {
+    const rng = makeRng(startDist + 11);
+    let z = 48 + startDist,
+      lastBarrier = null,
+      prevSafe = 1,
+      prevOpen = null;
+    const last = [-1e9, -1e9, -1e9];
+    for (let i = 0; i < 200; i++) {
+      const ch = generateChunk(z, z - 40, rng, { prevSafe, lastBarrier, prevOpen });
+      const gap = speedAt(z) * 0.7;
+      const bars = ch.obstacles
+        .filter((o) => o.kind === 'low' || o.kind === 'high')
+        .sort((a, b) => a.z0 - b.z0);
+      for (const o of bars) {
+        assert.ok(o.z0 - last[o.lane] >= gap - 1e-6, `barriers ${(o.z0 - last[o.lane]).toFixed(1)} m apart`);
+        last[o.lane] = o.z1;
+      }
+      lastBarrier = ch.lastBarrier;
+      prevSafe = ch.safeLane;
+      prevOpen = ch.endOpen;
+      z = ch.z1;
     }
   }
 });

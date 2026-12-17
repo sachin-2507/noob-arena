@@ -2489,7 +2489,6 @@ function VH_frame() {
     dt = VH_last ? Math.min(0.05, (now - VH_last) / 1000) : 0.016;
   VH_last = now;
   VH_wetBudget = 3;
-  FX_stepBudget = 2; // splashing feet this frame (the player's and the nearest pedestrians')
   const night = NIGHTF;
   const dark = night > 0.3 || WEATHER.wet > 0.6;
   const blink = now % 1300 < 90;

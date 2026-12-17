@@ -297,10 +297,10 @@ const FX_RAMP = [
   [0.16, 0.06, 0.03],
 ];
 function updateFX(dt) {
-  const L = typeof FX_LIGHT !== 'undefined' ? FX_LIGHT : null;
-  const lr = L ? Math.min(1.2, L.r) : 1,
-    lg = L ? Math.min(1.2, L.g) : 1,
-    lb = L ? Math.min(1.2, L.b) : 1;
+  FX_stepBudget = 2; // feet that may splash in the coming frame (the player's and the nearest people's)
+  const lr = Math.min(1.2, FX_LIGHT.r),
+    lg = Math.min(1.2, FX_LIGHT.g),
+    lb = Math.min(1.2, FX_LIGHT.b);
   let alive = 0;
   for (let k = 0; k < FX_N; k++) {
     const p = fxP[k];
@@ -575,7 +575,7 @@ scene.add(FX_RING);
 let FX_ringT = 0;
 let boomT = 0;
 function explode(x, y, z) {
-  const gy = typeof groundAt === 'function' ? groundAt(x, z, y + 1) : y;
+  const gy = groundAt(x, z, y + 1);
   const g = Math.abs(gy - y) < 3 ? gy : y;
   // smoke first so the fire (drawn later in the same batch) glows on top of it
   FX_burst('black', x, y + 2, z, 3.5, MOBILE ? 14 : 22, true, undefined, 0.6);

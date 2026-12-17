@@ -864,8 +864,7 @@ function updateEnv(dt, gameHours, focus) {
     R.uAlpha.value = (0.55 + 0.2 * NIGHTF) * Math.min(1, falling * 1.4);
     R.uCol.value.copy(FX_LIGHT).multiplyScalar(0.8).addScalar(0.14);
   }
-  const ground =
-    typeof groundAt === 'function' ? groundAt(camera.position.x, camera.position.z, camera.position.y) : 0;
+  const ground = groundAt(camera.position.x, camera.position.z, camera.position.y);
   FX_SPLASH.visible = RAIN.visible && camera.position.y - ground < 22;
   if (FX_SPLASH.visible) {
     const P = FX_SPLASH_U;

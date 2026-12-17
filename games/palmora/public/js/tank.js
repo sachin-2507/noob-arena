@@ -524,16 +524,72 @@ function TANK_tick(v, dt) {
       STATE === 'play'
     )
       TANK_fire(v);
+    TANK_mg(v, dt);
     if (!TANK_hint) {
       TANK_hint = true;
       toast(
         MOBILE
-          ? 'Tank: drag to turn the turret, FIRE for the main gun.'
-          : 'Tank: the turret follows your mouse, left click fires the main gun.',
-        5200,
+          ? 'Tank: drag to turn the turret, FIRE for the main gun, hold MG for the machine gun.'
+          : 'Tank: the turret follows your mouse, left click fires the main gun, hold right click for the machine gun.',
+        6000,
       );
     }
   }
+}
+/* ---- the coaxial machine gun: a 7.62 mm general-purpose gun in the mantlet beside the main gun and boresighted
+   with it (its rounds go where the barrel points: the pipper), for people and soft cars while the main gun
+   reloads. About 750 rounds a minute off a 200-round belt, every fifth round a tracer; a new belt takes 5 s ---- */
+const TANK_MG = { dmg: 38, vdmg: 9 },
+  TANK_BELT = 200;
+function TANK_mg(v, dt) {
+  const tk = v.tk;
+  if (tk.belt === undefined) Object.assign(tk, { belt: TANK_BELT, mgCool: 0, mgRe: 0, mgN: 0 });
+  tk.mgCool -= dt;
+  if (tk.mgRe > 0 && (tk.mgRe -= dt) <= 0) {
+    tk.belt = TANK_BELT;
+    sfx('reload');
+  }
+  const pad = PAD.s && PAD.s.b,
+    want = WPN.aimHeld || touchHeld.dby || (pad && pad[4] > 0.5);
+  if (!want || IN.blocked || v.dead || STATE !== 'play' || tk.belt <= 0 || tk.mgCool > 0) return;
+  tk.mgCool = 0.08;
+  if (--tk.belt <= 0) tk.mgRe = 5;
+  v.gun.updateWorldMatrix(true, false);
+  TANK_M.copy(v.gun.matrixWorld);
+  TANK_V.set(0.3, 0.1, 0.6).applyMatrix4(TANK_M);
+  TANK_D.set(TANK_M.elements[8], TANK_M.elements[9], TANK_M.elements[10]).normalize();
+  // its cone of fire: a couple of mils, as a mounted gun's is
+  TANK_D.x += rand(-0.004, 0.004);
+  TANK_D.y += rand(-0.004, 0.004);
+  TANK_D.z += rand(-0.004, 0.004);
+  TANK_D.normalize();
+  WPN_d.copy(TANK_D);
+  WPN_castSkip = v;
+  const H = WPN_cast(TANK_V, TANK_D, 0.4, 700);
+  WPN_castSkip = null;
+  if (H.kind) {
+    WPN_impact(H, TANK_MG);
+    if (H.kind === 'ped') WPN_alarm(H.obj, H.x, H.z);
+    else if (Math.random() < 0.2) WPN_alarm(null, H.x, H.z);
+  }
+  if (++tk.mgN % 5 === 0)
+    WPN_tracer(
+      TANK_V,
+      H.kind
+        ? H
+        : { x: TANK_V.x + TANK_D.x * 700, y: TANK_V.y + TANK_D.y * 700, z: TANK_V.z + TANK_D.z * 700 },
+    );
+  FX_spawn(
+    FX_KIND.mflash,
+    TANK_V.x + TANK_D.x * 0.15,
+    TANK_V.y + TANK_D.y * 0.15,
+    TANK_V.z + TANK_D.z * 0.15,
+    0,
+    0,
+    0,
+  ).s = 0.75;
+  if (tk.mgN % 2) sfx('rifle');
+  WPN.sinceShot = 0;
 }
 // track prints: each track presses its pattern into grass, sand and earth (not into paving, or the city's
 // streets) as it rolls, laid down a metre and a bit at a time behind it, the pattern running on unbroken
@@ -869,10 +925,19 @@ function TANK_crush(v, vF, dt) {
   }
 }
 // the HUD while you are in the tank: the main gun, loaded or loading; the crosshair where the barrel points
+let TANK_mgUI = false;
 function TANK_hud(v) {
   const el = $('UI_wpn');
   const on = !!v && !v.dead;
   $('touch').classList.toggle('ordnance', on);
+  // in the tank the drive-by button works the machine gun
+  const mg = on && !!v.def.tank;
+  if (mg !== TANK_mgUI) {
+    TANK_mgUI = mg;
+    $('touch').classList.toggle('tankmg', mg);
+    const sp = document.querySelector('#touch .tb.dby span');
+    if (sp) sp.textContent = mg ? 'MG' : 'SHOOT';
+  }
   $('touch').classList.toggle('jet', on && !!v.def.jet);
   if (!el) return;
   if (!on) {
@@ -913,7 +978,9 @@ function TANK_hud(v) {
     R = heli ? HELI_rk(v) : null;
   const left = heli ? R.reload : v.tk.reload,
     ready = left <= 0;
-  const key = (heli ? 'rk' + R.n + '|' + FLR.n : 'tank') + (ready ? 1 : Math.ceil(left * 4));
+  const key =
+    (heli ? 'rk' + R.n + '|' + FLR.n : 'tank' + v.tk.belt + (v.tk.mgRe > 0)) +
+    (ready ? 1 : Math.ceil(left * 4));
   if (key !== TANK_hudKey) {
     TANK_hudKey = key;
     el.hidden = false;
@@ -921,7 +988,8 @@ function TANK_hud(v) {
     el.innerHTML = heli
       ? `<span class="nm">Rockets</span><span class="am"><b>${ready ? R.n : left.toFixed(1) + ' s'}</b></span>` +
         FLR_hud()
-      : `<span class="nm">Main gun</span><span class="am"><b>${ready ? 'READY' : left.toFixed(1) + ' s'}</b></span>`;
+      : `<span class="nm">Main gun</span><span class="am"><b>${ready ? 'READY' : left.toFixed(1) + ' s'}</b></span>` +
+        `<span class="nm">MG</span><span class="am"><b>${v.tk.mgRe > 0 ? 'BELT' : v.tk.belt === undefined ? TANK_BELT : v.tk.belt}</b></span>`;
   }
   TANK_pipper(v, 500);
 }

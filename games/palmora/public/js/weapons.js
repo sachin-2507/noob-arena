@@ -206,7 +206,7 @@ const WPN_DEFS = {
     short: 'Smoke',
     ammoName: 'Smoke grenades',
     blurb:
-      'Burning-type smoke canister · a thick white cloud for most of a minute · the police lose sight of you in it',
+      'Burning-type smoke canister · a thick white cloud for most of a minute · nobody can see you through it',
     price: 900,
     thrown: true,
     smoke: true,
@@ -3665,12 +3665,25 @@ function updateWeapons(dt) {
     if (WPN.trig && IN.mode === 'kb' && !WPN_DEFS[WPN.cur].auto)
       WPN.cool = Math.max(WPN.cool, WPN_DEFS[WPN.cur].rate * 1.4);
   }
-  if (!WPN.helped && SET.help) {
+  if (!WPN.helped && SET.help && WPN.cur) {
+    // (told for the first weapon you take up: thrown and swung ones work differently from a gun)
     WPN.helped = true;
+    const D = WPN_DEFS[WPN.cur],
+      sw = MOBILE
+        ? ' Tap the weapon (top right) to switch, hold it for all your weapons.'
+        : ' Hold Q for the weapon wheel (or T to switch).';
     toast(
-      MOBILE
-        ? 'Hold FIRE to shoot: it aims at whoever is in front of you. Tap the gun (top right) to switch, hold it for all your weapons.'
-        : 'Right mouse to aim, left click to shoot, R reloads. Hold Q for the weapon wheel (or T to switch).',
+      (D.thrown
+        ? MOBILE
+          ? 'Hold THROW to aim: the ring shows where it will land. Let go to throw.'
+          : 'Right mouse to aim: the ring shows where it will land. Left click to throw.'
+        : D.melee
+          ? MOBILE
+            ? `Tap ${D.knife ? 'STAB' : 'SWING'} to hit whoever is in front of you.`
+            : `Left click to ${D.knife ? 'stab' : 'swing'} at whoever is in front of you.`
+          : MOBILE
+            ? 'Hold FIRE to shoot: it aims at whoever is in front of you.'
+            : 'Right mouse to aim, left click to shoot, R reloads.') + sw,
       6000,
     );
   }

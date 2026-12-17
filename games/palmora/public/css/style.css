@@ -1626,7 +1626,7 @@ body.UI_down #prompt {
   display: flex !important;
 }
 /* drive-by: shown at the wheel when you have a pistol or an SMG */
-#touch:not(.dbygun) .tb.dby {
+#touch:not(.dbygun):not(.tankmg) .tb.dby {
   display: none !important;
 }
 .tb.dby {

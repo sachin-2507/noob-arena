@@ -1612,19 +1612,89 @@ function buildPark() {
   pg.face([cx - 3, y, z1], [6, 0, 0], [0, 0, z0 - z1], 0, 0, 1, 20, WHITE);
   pg.face([x0, y, cz + 3], [x1 - x0, 0, 0], [0, 0, -6], 0, 0, 20, 1, WHITE);
   // fountain
+  // a real plaza fountain (the rim was a single paper-thin wall with no top, and the middle a solid glassy
+  // cone): a stone basin wall with a flat coping you could sit on, and in the middle a tiered pedestal, two
+  // carved bowls on a column, water falling in a sheet from the rim of each bowl and a jet rising from the
+  // top. Stone parts are lathes in one mesh; the water is one mesh
   const fr = 16;
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(fr, fr + 0.4, 0.8, 40, 1, true), mat(0xd8d2c4));
-  rim.position.set(cx, CURB + 0.4, cz);
-  const water = new THREE.Mesh(new THREE.CircleGeometry(fr, 40), null);
+  const V2 = (r, y) => new THREE.Vector2(r, y);
+  const stone = mergeGeos([
+    new THREE.LatheGeometry(
+      [
+        V2(fr + 0.45, 0),
+        V2(fr + 0.45, 0.62),
+        V2(fr + 0.7, 0.66),
+        V2(fr + 0.7, 0.86),
+        V2(fr - 0.35, 0.86),
+        V2(fr - 0.35, 0.66),
+        V2(fr - 0.4, 0.4),
+      ],
+      56,
+    ),
+    new THREE.LatheGeometry(
+      [
+        V2(0.001, 0.5),
+        V2(2.6, 0.5),
+        V2(2.6, 0.9),
+        V2(1.9, 1.05),
+        V2(0.8, 1.3), // the column
+        V2(0.65, 1.9),
+        V2(0.9, 2.05),
+        V2(3.2, 2.25), // the lower bowl's underside
+        V2(4.6, 2.65),
+        V2(4.7, 2.85), // its lip
+        V2(4.45, 2.85),
+        V2(3.0, 2.55),
+        V2(0.55, 2.5),
+        V2(0.38, 2.7), // the upper column
+        V2(0.32, 3.9),
+        V2(0.5, 4.0),
+        V2(1.5, 4.15),
+        V2(2.3, 4.45),
+        V2(2.38, 4.6),
+        V2(2.2, 4.6),
+        V2(1.2, 4.42),
+        V2(0.32, 4.4),
+        V2(0.22, 4.75),
+        V2(0.001, 4.85),
+      ],
+      28,
+    ),
+  ]);
+  const stoneMesh = new THREE.Mesh(stone, mat(0xbdb199)); // weathered sandstone (pale cream washed out to white)
+  stoneMesh.position.set(cx, CURB, cz);
+  stoneMesh.castShadow = stoneMesh.receiveShadow = true;
+  // the basin's water and the water standing in each bowl (+z here is up once the disc is laid flat)
+  const water = new THREE.Mesh(
+    mergeGeos([
+      new THREE.CircleGeometry(fr - 0.35, 48),
+      new THREE.CircleGeometry(4.45, 32).translate(0, 0, 2.2),
+      new THREE.CircleGeometry(2.2, 24).translate(0, 0, 4.0),
+    ]),
+    null,
+  );
   water.rotation.x = -Math.PI / 2;
   water.position.set(cx, CURB + 0.55, cz);
   water.userData.water = true;
-  WORLD.add(rim, water);
+  WORLD.add(stoneMesh, water);
+  // the falling water: a sheet from each bowl's lip, flaring a little as it drops, and the jet from the top
   const jet = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.4, 1.5, 6, 12),
-    new THREE.MeshStandardMaterial({ color: 0xdff4ff, transparent: true, opacity: 0.55, roughness: 0.1 }),
+    mergeGeos([
+      new THREE.CylinderGeometry(4.72, 4.95, 2.3, 40, 1, true).translate(0, 1.7, 0),
+      new THREE.CylinderGeometry(2.4, 2.6, 1.85, 28, 1, true).translate(0, 3.68, 0),
+      new THREE.CylinderGeometry(0.1, 0.22, 2.2, 10, 1, true).translate(0, 5.9, 0),
+      new THREE.CylinderGeometry(0.45, 0.1, 0.5, 10, 1, true).translate(0, 7.1, 0), // where the jet breaks
+    ]),
+    new THREE.MeshStandardMaterial({
+      color: 0xdff4ff,
+      transparent: true,
+      opacity: 0.45,
+      roughness: 0.1,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
   );
-  jet.position.set(cx, CURB + 3.5, cz);
+  jet.position.set(cx, CURB, cz);
   WORLD.add(jet);
   addCol({ cx, cz, r: fr, y0: -1, y1: CURB + 0.8, noTop: true });
   PARK.fountain = water;

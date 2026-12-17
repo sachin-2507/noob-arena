@@ -698,10 +698,16 @@ for (const [key, mat] of [
   trunk.castShadow = fol.castShadow = true;
   fol.receiveShadow = true;
   scene.add(trunk, fol);
+  // bushes: lumpy and shaded like the oak clumps (light on top, dark underneath)
   const NB = 180,
     bush = new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(1, 1),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }),
+      clump.clone(),
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.9,
+        flatShading: true,
+        vertexColors: true,
+      }),
       NB,
     );
   for (let i = 0; i < NB; i++) {
@@ -713,31 +719,71 @@ for (const [key, mat] of [
       z = rand(-W + 30, W - 30);
     } while ((!spotFree(x, z, 1) || roadD(x, z) < 4) && ++t < 50);
     const r = rand(0.4, 0.9);
-    m.compose(p.set(x, terrainH(x, z) + r * 0.3, z), q.identity(), s.set(r * 1.3, r, r * 1.2));
+    m.compose(
+      p.set(x, terrainH(x, z) + r * 0.3, z),
+      q.setFromEuler(e.set(0, rand(0, 6.28), 0)),
+      s.set(r * 1.3, r, r * 1.2),
+    );
     bush.setMatrixAt(i, m);
     c.setRGB(rand(0.05, 0.1), rand(0.17, 0.28), rand(0.03, 0.06));
     bush.setColorAt(i, c);
   }
   bush.castShadow = true;
   scene.add(bush);
+  // lakeshore boulders, as real weathered ones lie (they were tumbled dodecahedra): rounded and irregular,
+  // half buried with a flat base, sun-bleached on top with a hint of lichen, darker and damp low down
+  const rockG = new THREE.IcosahedronGeometry(1, 1);
+  {
+    const P = rockG.attributes.position,
+      col = new Float32Array(P.count * 3),
+      v = new V3();
+    for (let k = 0; k < P.count; k++) {
+      v.fromBufferAttribute(P, k);
+      const h = Math.sin(v.x * 41.31 + v.y * 17.17 + v.z * 63.73) * 24634.6345;
+      v.multiplyScalar(0.78 + 0.36 * (h - Math.floor(h)));
+      if (v.y < -0.1) v.y = -0.1 + (v.y + 0.1) * 0.25; // the buried, flattened base
+      P.setXYZ(k, v.x, v.y, v.z);
+      const t = THREE.MathUtils.smoothstep(v.y, -0.2, 0.8);
+      col[k * 3] = 0.55 + 0.5 * t;
+      col[k * 3 + 1] = 0.55 + 0.52 * t; // a touch of green lichen on the sunlit top
+      col[k * 3 + 2] = 0.55 + 0.42 * t;
+    }
+    rockG.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    rockG.computeVertexNormals();
+  }
   const NR = 46,
     rock = new THREE.InstancedMesh(
-      new THREE.DodecahedronGeometry(1, 0),
-      new THREE.MeshStandardMaterial({ color: 0x8d8a82, roughness: 0.95, flatShading: true }),
+      rockG,
+      // dark on purpose (the scene is lit hot): reads back as sunlit grey granite, ~(150, 150, 145)
+      new THREE.MeshStandardMaterial({
+        color: 0x24231f,
+        roughness: 0.95,
+        flatShading: true,
+        vertexColors: true,
+      }),
       NR,
     );
   for (let i = 0; i < NR; i++) {
-    const a = rng() * 6.28,
-      r = LAKE.r + rand(-3, 6),
-      x = LAKE.x + Math.cos(a) * r,
-      z = LAKE.z + Math.sin(a) * r,
+    // keep clear of the trees: a trunk used to grow straight up through a boulder on the shore
+    let x,
+      z,
+      sc,
+      t = 0;
+    do {
+      const a = rng() * 6.28,
+        r = LAKE.r + rand(-3, 6);
+      x = LAKE.x + Math.cos(a) * r;
+      z = LAKE.z + Math.sin(a) * r;
       sc = rand(0.3, 1.1);
+    } while (spots.some(([tx, tz]) => Math.hypot(tx - x, tz - z) < sc * 1.5 + 0.7) && ++t < 30);
     m.compose(
-      p.set(x, terrainH(x, z) + sc * 0.2, z),
-      q.setFromEuler(new THREE.Euler(rand(0, 3), rand(0, 3), 0)),
-      s.set(sc * 1.4, sc, sc * 1.2),
+      p.set(x, terrainH(x, z) + sc * 0.05, z),
+      q.setFromEuler(e.set(rand(-0.15, 0.15), rand(0, 6.28), rand(-0.15, 0.15))),
+      s.set(sc * 1.4, sc * rand(0.7, 1), sc * 1.2),
     );
     rock.setMatrixAt(i, m);
+    const g = rand(0.85, 1.1);
+    rock.setColorAt(i, c.setRGB(g, g * rand(0.97, 1.02), g * rand(0.94, 1)));
   }
   rock.castShadow = rock.receiveShadow = true;
   scene.add(rock);

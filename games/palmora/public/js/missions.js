@@ -1891,6 +1891,7 @@ function missionActions(list, dt, t) {
   MET_actions(list);
   CW_actions(list);
   DOG_actions(list);
+  STRAY_actions(list);
   BUSJ_actions(list);
   VEND_actions(list);
 }

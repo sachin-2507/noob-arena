@@ -898,6 +898,20 @@ function sfx(name, dist) {
       }
       break;
     }
+    case 'meow': {
+      // a cat's mew: rising and falling, nasal, a softer voice under it
+      const w = t + rand(0, 0.08),
+        f = rand(0.9, 1.15);
+      tone('sawtooth', 520 * f, 880 * f, 0.15, 0.022 * fall, w, UI_BUS.ambLP);
+      tone('sawtooth', 880 * f, 470 * f, 0.32, 0.022 * fall, w + 0.14, UI_BUS.ambLP);
+      tone('triangle', 1040 * f, 940 * f, 0.4, 0.016 * fall, w + 0.02, UI_BUS.ambLP);
+      break;
+    }
+    case 'hiss':
+      // a cat's hiss: a breathy rush of high noise with a short spit at the start
+      burst('highpass', 2600, 0.55, 0.05 * fall, t, UI_BUS.ambLP, 0.6);
+      burst('bandpass', 3800, 0.06, 0.06 * fall, t, UI_BUS.ambLP, 1.2);
+      break;
     case 'flap':
       // a flock of pigeons going up: a clatter of wing claps, quickly fading as they get away
       for (let i = 0; i < 10; i++)

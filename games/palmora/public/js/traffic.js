@@ -1312,11 +1312,18 @@ function updatePolice(dt, t, P) {
   } else WANTED.lose = Math.max(0, WANTED.lose - dt * 2);
   // getting busted: stopped next to a cruiser, or caught by an officer on foot
   let busting = false;
-  if (!P.onFoot && P.speed < 1.5) {
+  if (!P.onFoot && P.speed < 1.5)
     for (const c of WANTED.cops) if (Math.hypot(c.pos.x - P.x, c.pos.z - P.z) < 7.5) busting = true;
+  // at sea: stopped, or drifting along with the police boat at your side (it comes up fast and its wash, or a
+  // nudge, set you drifting at 2 m/s with it for a minute and more, and it never took you in)
+  if (P.inBoat && P.speed < 4)
     for (const b of WANTED.boats)
-      if (b.ai.chase && Math.hypot(b.pos.x - P.x, b.pos.z - P.z) < 9) busting = true;
-  }
+      if (
+        b.ai.chase &&
+        Math.hypot(b.pos.x - P.x, b.pos.z - P.z) < 9 &&
+        (P.speed < 1.5 || Math.hypot(b.vel.x - (P.vx || 0), b.vel.z - (P.vz || 0)) < 1.5)
+      )
+        busting = true;
   for (const o of WANTED.officers) {
     if (o.state !== 'chase') continue;
     const d = Math.hypot(o.x - P.x, o.z - P.z);

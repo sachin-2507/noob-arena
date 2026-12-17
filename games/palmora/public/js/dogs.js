@@ -980,3 +980,395 @@ function PET_call() {
   PET.stay = false;
   sfx('bark', 3);
 }
+
+/* ================= stray cats =================
+   A few street cats about the city's pavements, close in by the walls and shopfronts where real ones keep to: a
+   domestic shorthair's build (about 25 cm at the shoulder, 45 cm nose to rump and a tail nearly as long), tabby,
+   ginger, black, grey, cream or brown, with faint darker tabby bands over the back. Each one ambles a few metres
+   along the wall at a time, then sits upright with its tail curled round its feet or settles into a loaf, and
+   watches you go by. Come right up to it, run at it, drive up onto the pavement or fire a gun nearby and it
+   bolts flat out, tail low, and is gone; stand next to a calm one and you can stroke it (most do not mind; some
+   hiss and run). Jointed like the dogs (head, a tail in two parts, four legs), every cat's parts instances of
+   one mesh per part: four draws for all of them, on Balanced and High only */
+const STRAY = { list: [], next: 1, built: false };
+const STRAY_N = () => (!Q().env ? 0 : SET.quality === 'high' ? 5 : 3);
+const STRAY_COATS = [0x9a7a58, 0xd08a48, 0x1d1b1b, 0x85858a, 0xe4d8c4, 0x6a4c34, 0xb8b0a4];
+// joints on the body (the cat faces +z, its feet on the ground at y 0): the neck, the root of the tail, and the
+// shoulders and hips with each leg's place in the stride
+const STRAY_NECK = [0, 0.235, 0.165],
+  STRAY_TAIL = [0, 0.215, -0.215],
+  STRAY_TSEG = 0.15,
+  STRAY_LEG = 0.175,
+  STRAY_HIPS = [
+    [0.038, STRAY_LEG, 0.125, 0],
+    [-0.038, STRAY_LEG, 0.125, 0.5],
+    [0.042, STRAY_LEG, -0.165, 0.75],
+    [-0.042, STRAY_LEG, -0.165, 0.25],
+  ];
+function STRAY_geos() {
+  const T = VH_geo(),
+    H = VH_geo(),
+    L = VH_geo(),
+    U = VH_geo(),
+    COAT = 0xd6d6d6, // (each cat's own colour multiplies these: the coat a shade under its muzzle and chest)
+    PALE = 0xffffff,
+    DARK = 0x141212;
+  // the body: a deep chest, a long supple back rising a little to the hips, the haunches rounding off
+  DOG_loft(T, [
+    [0.205, 0.198, 0.018, 0.018, 0.02],
+    [0.18, 0.198, 0.05, 0.05, 0.062],
+    [0.12, 0.192, 0.064, 0.056, 0.072],
+    [0.04, 0.19, 0.06, 0.054, 0.058],
+    [-0.05, 0.196, 0.058, 0.054, 0.05],
+    [-0.13, 0.202, 0.066, 0.058, 0.058],
+    [-0.19, 0.202, 0.056, 0.05, 0.058],
+    [-0.225, 0.197, 0.026, 0.026, 0.032],
+    [-0.238, 0.192, 0.008, 0.008, 0.008],
+  ]);
+  VH_ell(T, COAT, 0.038, 0.048, 0.046, 0, 0.228, 0.168, 0.55, 0, 0, 10); // the neck up into the head
+  VH_ell(T, PALE, 0.04, 0.04, 0.03, 0, 0.17, 0.19, 0.3, 0, 0, 8); // the paler chest
+  // the head from the top of the neck: a round skull, full cheeks, a short muzzle, a small nose, almond eyes and
+  // tall pointed ears, turned a little out
+  // (a cat's face is flat and round: the muzzle hardly stands out of it, the eyes are big and the ears are wide
+  // at the base, set out towards the sides of the head)
+  VH_ell(H, COAT, 0.047, 0.042, 0.04, 0, 0.045, 0.05, 0, 0, 0, 14);
+  VH_ell(H, COAT, 0.053, 0.032, 0.034, 0, 0.03, 0.058, 0, 0, 0, 12);
+  VH_ell(H, PALE, 0.021, 0.014, 0.012, 0, 0.024, 0.085, 0, 0, 0, 10);
+  VH_ell(H, DARK, 0.007, 0.005, 0.005, 0, 0.034, 0.095, 0, 0, 0, 6);
+  for (const s of [-1, 1]) {
+    VH_ell(H, DARK, 0.014, 0.009, 0.006, s * 0.021, 0.052, 0.081, 0, s * 0.35, s * 0.2, 6);
+    VH_cyl(H, COAT, 0.002, 0.027, 0.036, s * 0.032, 0.083, 0.036, -0.12, 0, -s * 0.42, 4);
+  }
+  // one length of tail, root at the origin, out along -z and tapering (two of them make the tail)
+  VH_cyl(L, COAT, 0.017, 0.012, STRAY_TSEG, 0, 0, -STRAY_TSEG / 2, Math.PI / 2, 0, 0, 7);
+  VH_ell(L, COAT, 0.012, 0.012, 0.016, 0, 0, -STRAY_TSEG, 0, 0, 0, 7);
+  // a leg from the shoulder or hip down to a neat round paw
+  VH_cyl(U, COAT, 0.022, 0.013, STRAY_LEG, 0, -STRAY_LEG / 2, 0, 0, 0, 0, 7);
+  VH_ell(U, PALE, 0.016, 0.011, 0.022, 0, -STRAY_LEG + 0.009, 0.007, 0, 0, 0, 7);
+  const torso = VH_build(T);
+  // faint tabby bands over the back and sides (darkest along the spine), fading out under the belly
+  const p = torso.attributes.position,
+    c = torso.attributes.color;
+  for (let k = 0; k < p.count; k++) {
+    const y = p.getY(k),
+      z = p.getZ(k),
+      up = clamp((y - 0.17) / 0.07, 0, 1),
+      band = Math.max(0, Math.sin(z * 58 + Math.abs(p.getX(k)) * 30)) ** 2;
+    const f = 1 - 0.24 * band * up;
+    c.setXYZ(k, c.getX(k) * f, c.getY(k) * f, c.getZ(k) * f);
+  }
+  return { torso, head: VH_build(H), tail: VH_build(L), leg: VH_build(U) };
+}
+function STRAY_build() {
+  STRAY.built = true;
+  const n = Math.max(1, STRAY_N());
+  if (!STRAY_N()) return;
+  const G = STRAY_geos(),
+    mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+  const mk = (geo, k) => {
+    const im = new THREE.InstancedMesh(geo, mat, n * k);
+    im.frustumCulled = false;
+    im.castShadow = Q().shadows;
+    im.count = 0;
+    im.visible = false;
+    scene.add(im);
+    return im;
+  };
+  STRAY.torso = mk(G.torso, 1);
+  STRAY.head = mk(G.head, 1);
+  STRAY.tail = mk(G.tail, 2);
+  STRAY.leg = mk(G.leg, 4);
+}
+// a spot a cat can be: on the pavement (not the road, the sand or the water), clear of walls and kerbside things
+function STRAY_ok(x, z) {
+  if (!inCity(x, z) || onRoad(x, z) || isWater(x, z)) return false;
+  const g = groundAt(x, z);
+  for (const c of colsNear(x - 0.3, z - 0.3, x + 0.3, z + 0.3)) {
+    if (c.y1 < g + 0.05 || c.y0 > g + 0.4) continue;
+    if (
+      c.r
+        ? d2(x, z, c.cx, c.cz) < (c.r + 0.22) * (c.r + 0.22)
+        : x > c.x0 - 0.22 && x < c.x1 + 0.22 && z > c.z0 - 0.22 && z < c.z1 + 0.22
+    )
+      return false;
+  }
+  return true;
+}
+// a clear line along the pavement from one spot to another
+function STRAY_clear(x0, z0, x1, z1) {
+  const n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.8));
+  for (let i = 1; i <= n; i++)
+    if (!STRAY_ok(x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n)) return false;
+  return true;
+}
+// a new cat: on a sidewalk loop near you (out of sight when close), in by the building side of it
+const STRAY_NEAR = [];
+function STRAY_spawn(me) {
+  // (the blocks round about you: one picked from the whole city was rarely anywhere near)
+  STRAY_NEAR.length = 0;
+  for (const b of PED_BLOCKS)
+    if (b.x1 > me.x - 110 && b.x0 < me.x + 110 && b.z1 > me.z - 110 && b.z0 < me.z + 110) STRAY_NEAR.push(b);
+  for (let tries = 0; tries < 12 && STRAY_NEAR.length; tries++) {
+    const b = STRAY_NEAR[Math.floor(Math.random() * STRAY_NEAR.length)];
+    // a point round the loop, then a metre or so in from it towards the buildings
+    const side = Math.floor(Math.random() * 4),
+      u = Math.random(),
+      inn = rand(0.6, 1.6);
+    const x = side < 2 ? b.x0 + (b.x1 - b.x0) * u : side === 2 ? b.x0 + inn : b.x1 - inn,
+      z = side >= 2 ? b.z0 + (b.z1 - b.z0) * u : side === 0 ? b.z0 + inn : b.z1 - inn;
+    const d = Math.hypot(x - me.x, z - me.z);
+    if (d < 30 || d > 110 || (d < 70 && TR_inView(x, z, 0.3)) || !STRAY_ok(x, z)) continue;
+    STRAY.list.push({
+      x,
+      z,
+      y: groundAt(x, z),
+      h: Math.random() * Math.PI * 2,
+      sp: 0,
+      ph: Math.random(),
+      coat: new THREE.Color(STRAY_COATS[Math.floor(Math.random() * STRAY_COATS.length)]),
+      st: Math.random() < 0.6 ? 'sit' : 'walk',
+      t: rand(2, 9),
+      tx: x,
+      tz: z,
+      sit: 0,
+      loaf: Math.random() < 0.35,
+      down: 0,
+      look: 0,
+      lookP: 0,
+      tw: Math.random() * 6,
+      shy: Math.random() < 0.3, // the kind that hisses when you reach for it
+      side: Math.random() < 0.5 ? 1 : -1, // which way its tail curls
+    });
+    return;
+  }
+}
+// somewhere new a few metres along, along the wall more often than out from it
+function STRAY_wander(c) {
+  for (let k = 0; k < 6; k++) {
+    const a = c.h + (Math.random() < 0.6 ? rand(-0.6, 0.6) : rand(-Math.PI, Math.PI)),
+      L = rand(2, 7),
+      x = c.x + Math.sin(a) * L,
+      z = c.z + Math.cos(a) * L;
+    if (STRAY_clear(c.x, c.z, x, z)) {
+      c.tx = x;
+      c.tz = z;
+      return true;
+    }
+  }
+  return false;
+}
+// away from what scared it, along whichever way is open
+function STRAY_bolt(c, fx, fz) {
+  c.st = 'bolt';
+  c.t = rand(2.2, 3.2);
+  const a0 = Math.atan2(c.x - fx, c.z - fz);
+  for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) {
+    const x = c.x + Math.sin(a0 + da) * 12,
+      z = c.z + Math.cos(a0 + da) * 12;
+    if (STRAY_clear(c.x, c.z, x, z)) {
+      c.tx = x;
+      c.tz = z;
+      return;
+    }
+  }
+  c.tx = c.x + Math.sin(a0) * 12;
+  c.tz = c.z + Math.cos(a0) * 12;
+}
+function STRAY_update(dt) {
+  if (STATE !== 'play') return;
+  if (!STRAY.built) {
+    if (!LAZY_run(STRAY_build)) return;
+  }
+  if (!STRAY.torso) return;
+  const me = playerXYZ(),
+    N = PL.indoor ? 0 : STRAY_N();
+  if ((STRAY.next -= dt) <= 0) {
+    STRAY.next = rand(2, 4);
+    if (STRAY.list.length < N) STRAY_spawn(me);
+  }
+  const plFoot = PL.state === 'foot' && !PL.indoor,
+    plSp = plFoot ? Math.hypot(PL.vx, PL.vz) : 0,
+    shot = WPN.sinceShot < 0.12;
+  let n = 0;
+  for (let i = STRAY.list.length - 1; i >= 0; i--) {
+    const c = STRAY.list[i],
+      dme = Math.hypot(c.x - me.x, c.z - me.z);
+    // gone round the corner (or too far off to matter)
+    if (
+      dme > 140 ||
+      i >= N ||
+      (c.st === 'bolt' && c.t <= 0 && dme > 30 && !TR_inView(c.x, c.z, 0.3)) ||
+      (c.st === 'bolt' && dme > 60)
+    ) {
+      STRAY.list.splice(i, 1);
+      continue;
+    }
+    c.t -= dt;
+    // what scares it: you right up close or coming at a run, a car up on the pavement, gunfire nearby
+    if (c.st !== 'bolt') {
+      let fx = null,
+        fz = null;
+      if ((plFoot && (dme < 1.1 || (dme < 4 && plSp > 3.2))) || (shot && dme < 40)) {
+        fx = me.x;
+        fz = me.z;
+      } else
+        for (const v of VEHICLES)
+          if (v.speed > 2 && d2(v.pos.x, v.pos.z, c.x, c.z) < 36 && !onRoad(v.pos.x, v.pos.z)) {
+            fx = v.pos.x;
+            fz = v.pos.z;
+            break;
+          }
+      // (one you have just stroked lets you stand right by it, but not a gunshot)
+      if (fx !== null && ((c.calm || 0) <= 0 || (shot && dme < 40))) {
+        STRAY_bolt(c, fx, fz);
+        if (dme < 25) sfx('hiss', dme);
+      }
+    }
+    c.calm = (c.calm || 0) - dt;
+    // the plan: amble to a spot, sit (or settle into a loaf) a while, amble on
+    let want = 0;
+    if (c.st === 'walk') {
+      want = 0.65;
+      if (Math.hypot(c.tx - c.x, c.tz - c.z) < 0.25) {
+        c.st = 'sit';
+        c.t = rand(5, 16);
+        c.loaf = Math.random() < 0.35;
+      }
+    } else if (c.st === 'sit') {
+      if (c.t <= 0) {
+        if (STRAY_wander(c)) c.st = 'walk';
+        else c.t = rand(3, 8);
+      }
+    } else if (c.st === 'bolt') want = Math.hypot(c.tx - c.x, c.tz - c.z) > 0.4 ? 6.5 : 0;
+    // sitting and loafing take a moment to get into and out of
+    const down = c.st === 'sit' && c.sp < 0.1 ? 1 : 0;
+    c.sit += clamp(down - c.sit, -dt * 5, dt * 2);
+    const dx = c.tx - c.x,
+      dz = c.tz - c.z,
+      dist = Math.hypot(dx, dz);
+    if (want > 0 && c.sit < 0.3 && dist > 0.05) {
+      c.h += wrapA(Math.atan2(dx, dz) - c.h) * Math.min(1, dt * (c.st === 'bolt' ? 10 : 5));
+      c.sp += clamp(want - c.sp, -dt * 6, dt * (c.st === 'bolt' ? 30 : 3));
+    } else c.sp = Math.max(0, c.sp - dt * 6);
+    const step = Math.min(c.sp * dt, dist);
+    const nx = c.x + Math.sin(c.h) * step,
+      nz = c.z + Math.cos(c.h) * step;
+    if (STRAY_ok(nx, nz)) {
+      c.x = nx;
+      c.z = nz;
+    } else if (c.st === 'walk') ((c.st = 'sit'), (c.t = rand(2, 5)));
+    // it watches you while you are about (head turned to you, within reason)
+    let look = Math.sin(c.tw * 0.4) * 0.5,
+      lookP = 0;
+    if (dme < 9 && c.st !== 'bolt') {
+      look = clamp(wrapA(Math.atan2(me.x - c.x, me.z - c.z) - c.h), -1.1, 1.1);
+      lookP = -0.15;
+    }
+    c.look += (look - c.look) * Math.min(1, dt * 4);
+    c.lookP += (lookP - c.lookP) * Math.min(1, dt * 4);
+    c.tw += dt;
+    STRAY_pose(c, n++, dt);
+  }
+  for (const m of [STRAY.torso, STRAY.head]) DOG_done(m, n);
+  DOG_done(STRAY.tail, n * 2);
+  DOG_done(STRAY.leg, n * 4);
+}
+const STRAY_HAUNCH = new THREE.Matrix4().makeScale(1.45, 1, 1.5),
+  // sitting, the haunch is a round bulge folded down beside the belly; in a loaf the legs are out of sight
+  STRAY_FOLD = new THREE.Matrix4().makeScale(1.9, 0.42, 1.9),
+  STRAY_TUCK = new THREE.Matrix4().makeScale(0.6, 0.12, 0.6);
+// one cat drawn as instance n: walking or running, sitting up (c.sit with c.loaf off) or loafing
+function STRAY_pose(c, n, dt) {
+  c.y = groundAt(c.x, c.z);
+  const run = c.sp > 2.5,
+    sit = c.sit,
+    loaf = c.loaf ? sit : 0,
+    up = c.loaf ? 0 : sit;
+  // a walk's stride about 40 cm; at a run, a bounding gallop of over a metre
+  c.ph = (c.ph + (c.sp * dt) / (run ? 1.1 : 0.42)) % 1;
+  const amp = clamp(c.sp / 0.6, 0, 1) * (run ? 0.85 : 0.42) * (1 - sit);
+  const bob = run ? Math.abs(Math.sin(c.ph * Math.PI * 2)) * 0.035 * amp : 0;
+  // sitting up, the body tips back about the shoulders until the rump is down; a loaf sinks the whole cat down
+  // onto its folded legs
+  // (sat up, a cat's back curls and its body draws in: the body shortens a fifth and stands at about 40
+  // degrees, the rump down on the ground behind the forelegs)
+  const pitch = -0.7 * up;
+  DOG_M.compose(
+    DOG_P.set(c.x, c.y + bob - 0.115 * loaf, c.z),
+    DOG_Q.setFromEuler(DOG_E.set(0, c.h, 0)),
+    DOG_S,
+  );
+  if (up > 0.001)
+    DOG_M.multiply(DOG_A.makeTranslation(0, STRAY_LEG, 0.125))
+      .multiply(DOG_B.makeRotationX(pitch))
+      .multiply(DOG_A.makeScale(1, 1, 1 - 0.2 * up))
+      .multiply(DOG_A.makeTranslation(0, -STRAY_LEG, -0.125));
+  STRAY.torso.setMatrixAt(n, DOG_M);
+  STRAY.torso.setColorAt(n, c.coat);
+  // the head held level whatever the body does, turned to what it is watching
+  DOG_A.compose(
+    DOG_P.set(STRAY_NECK[0], STRAY_NECK[1], STRAY_NECK[2]),
+    DOG_Q.setFromEuler(DOG_E.set(c.lookP - pitch + (run ? 0.25 : 0), c.look, 0, 'YXZ')),
+    DOG_S,
+  );
+  STRAY.head.setMatrixAt(n, DOG_B.multiplyMatrices(DOG_M, DOG_A));
+  STRAY.head.setColorAt(n, c.coat);
+  // the tail: up in a loose question mark on a walk, straight out behind at a run, curled round the feet when it
+  // sits, along its side in a loaf; the tip never quite still
+  const tw = Math.sin(c.tw * 2.3) * 0.18 + Math.sin(c.tw * 0.9) * 0.1,
+    mv = 1 - sit;
+  const p1 = (run ? 0.1 : 1.15) * mv + (-pitch - 0.06) * up + -0.05 * loaf,
+    y1 = (1.25 * up + 1.35 * loaf) * c.side,
+    p2 = (run ? -0.05 : 0.85) * mv + -0.04 * sit,
+    y2 = tw * (0.4 + 0.6 * mv) + (1.35 * up + 1.0 * loaf) * c.side;
+  DOG_A.compose(
+    DOG_P.set(STRAY_TAIL[0], STRAY_TAIL[1], STRAY_TAIL[2]),
+    DOG_Q.setFromEuler(DOG_E.set(p1, y1, 0, 'YXZ')),
+    DOG_S,
+  );
+  DOG_B.multiplyMatrices(DOG_M, DOG_A);
+  STRAY.tail.setMatrixAt(n * 2, DOG_B);
+  STRAY.tail.setColorAt(n * 2, c.coat);
+  DOG_A.compose(
+    DOG_P.set(0, 0, -STRAY_TSEG),
+    DOG_Q.setFromEuler(DOG_E.set(p2, y2, 0, 'YXZ')),
+    DOG_V.set(0.82, 0.82, 1),
+  );
+  STRAY.tail.setMatrixAt(n * 2 + 1, DOG_C.multiplyMatrices(DOG_B, DOG_A));
+  STRAY.tail.setColorAt(n * 2 + 1, c.coat);
+  STRAY_HIPS.forEach(([hx, hy, hz, off], k) => {
+    // a walk: one foot after another; a run: a gallop, the forelegs together and then the hind, reaching far
+    const fore = k < 2,
+      o = run ? (fore ? 0 : 0.5) + (k % 2) * 0.08 : off,
+      swing = Math.sin((c.ph + o) * Math.PI * 2) * amp;
+    // sitting up: the forelegs straight down to the ground, the haunches folded flat forward beside the belly;
+    // a loaf: every leg folded in under the body
+    const ux = fore ? -swing * mv - pitch * up + 1.45 * loaf : -swing * mv - 0.87 * up - 1.35 * loaf;
+    DOG_A.compose(DOG_P.set(hx, hy, hz), DOG_Q.setFromEuler(DOG_E.set(ux, 0, 0)), DOG_S);
+    DOG_B.multiplyMatrices(DOG_M, DOG_A);
+    DOG_B.multiply(loaf > 0.5 ? STRAY_TUCK : fore ? DOG_A.identity() : up > 0.5 ? STRAY_FOLD : STRAY_HAUNCH);
+    STRAY.leg.setMatrixAt(n * 4 + k, DOG_B);
+    STRAY.leg.setColorAt(n * 4 + k, c.coat);
+  });
+}
+// stroking a calm cat: most purr and stay; the shy ones hiss and go
+function STRAY_actions(list) {
+  if (PL.state !== 'foot' || PL.indoor) return;
+  const me = playerXYZ();
+  for (const c of STRAY.list)
+    if (c.st === 'sit' && c.sit > 0.8 && Math.hypot(c.x - me.x, c.z - me.z) < 1.6) {
+      list.push({ label: 'Stroke the cat', run: () => STRAY_stroke(c), pri: 2 });
+      return;
+    }
+}
+function STRAY_stroke(c) {
+  const me = playerXYZ();
+  if (c.shy) {
+    sfx('hiss', 1);
+    STRAY_bolt(c, me.x, me.z);
+    return;
+  }
+  sfx('meow', 1);
+  c.calm = 6; // it lets you stand right by it a while
+  c.t = Math.max(c.t, 8);
+}

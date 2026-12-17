@@ -504,6 +504,7 @@ function BUS_passers() {
       p.vig ||
       p.buddy ||
       p.lead ||
+      p.dog || // (nobody takes a dog on the bus)
       p.kind === 'jog'
     )
       continue;

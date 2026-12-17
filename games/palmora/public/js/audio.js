@@ -849,6 +849,16 @@ function sfx(name, dist) {
       burst('lowpass', 220, 3.5, 0.5 * fall, t + rand(0, 0.4), UI_BUS.ambLP, 0, 60);
       burst('lowpass', 700, 0.6, 0.25 * fall, t, UI_BUS.ambLP);
       break;
+    case 'bark': {
+      // a dog's bark: a rough yelp falling away, a throaty burst under it; once or twice
+      const n = randi(1, 2);
+      for (let i = 0; i < n; i++) {
+        const w = t + i * rand(0.22, 0.3);
+        tone('sawtooth', rand(520, 640), rand(300, 360), 0.11, 0.06 * fall, w, UI_BUS.ambLP);
+        burst('bandpass', rand(700, 900), 0.08, 0.07 * fall, w, UI_BUS.ambLP, 2);
+      }
+      break;
+    }
     case 'flap':
       // a flock of pigeons going up: a clatter of wing claps, quickly fading as they get away
       for (let i = 0; i < 10; i++)

@@ -661,6 +661,7 @@ function playTick(rdt) {
     CW_update(dt);
     BRD_update(dt);
     BUS_update(dt);
+    DOG_update(dt);
     updateShells(dt, T);
     updateFX(dt);
     updatePAPI();

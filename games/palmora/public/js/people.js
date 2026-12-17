@@ -1728,6 +1728,17 @@ function buildHat(add, hat, col) {
     T(CYL(), TM(0, 0.085, 0.158, 0.32, 0, 0, [0.024, 0.016, 0.014]), 0x1d1f22, false);
     for (const s of [-1, 1])
       T(CAPG(0.005, 0.11), TM(s * 0.128, -0.03, 0.035, 0.32, 0, s * 0.12), 0x3a3528, false);
+    // and as modern ones are: a rail down either side for lights and a headset, and the rubber band round the
+    // crown, with the cover's velcro patch at the back
+    for (const s of [-1, 1])
+      T(
+        CYL(),
+        TM(s * 0.163, 0.018, -0.012, Math.PI / 2 - 0.1, 0, s * 0.14, [0.007, 0.1, 0.012]),
+        shadeHex(col, 0.62),
+        false,
+      );
+    T(TOR(0.156, 0.006), TM(0, 0.072, -0.008, Math.PI / 2 - 0.1, 0, 0, [1.02, 1.1, 1]), 0x2b2a22, false);
+    T(CYL(), TM(0, 0.11, -0.148, -0.75, 0, 0, [0.04, 0.004, 0.028]), shadeHex(col, 0.75), false);
   } else if (hat === 'fire') {
     // a firefighter's helmet: the high crown with its comb, the brim swept long and low at the back to shed
     // water off the neck, and the leather front shield

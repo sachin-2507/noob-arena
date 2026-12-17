@@ -2662,6 +2662,37 @@ function VEST_geo(body, hex) {
   const fz = D.prof(0.22) * zs + 0.03;
   for (const x of [-0.075, 0, 0.075]) parts.push({ g: WPN_BOX, m: M(x, 0.22, fz, 0.062, 0.09, 0.04), c: dk });
   parts.push({ g: WPN_BOX, m: M(0, 0.38, D.prof(0.38) * zs + 0.026, 0.11, 0.04, 0.01), c: col3(0xc9ccd2) });
+  /* the rest of what makes one read as a real modular carrier: the webbing (rows of strap stitched across the
+     front and back to hang pouches on), the magazines standing in their open-top pouches with the bungee
+     across, an admin pouch with its zip, the cummerbund's elastic at the sides, padding on the shoulders, a
+     back panel with the radio in its pouch and its whip antenna up past the shoulder, and the drag handle at
+     the top of the back */
+  const F = (y) => (D.prof(y) + 0.024) * zs, // the shell's front (and, negated, its back) at a height
+    X = (y) => (D.prof(y) + 0.024) * 0.97,
+    web = new THREE.Color(hex).multiplyScalar(0.68),
+    lt = new THREE.Color(hex).multiplyScalar(1.12),
+    BLK = col3(0x1f2022),
+    B = (x, y, z, w, h, d, c) => parts.push({ g: WPN_BOX, m: M(x, y, z, w, h, d), c });
+  for (const x of [-0.075, 0, 0.075]) {
+    for (const dx of [-0.014, 0.014]) B(x + dx, 0.28, fz - 0.004, 0.022, 0.03, 0.026, BLK); // two mags a pouch
+    B(x, 0.257, fz + 0.021, 0.064, 0.006, 0.004, BLK); // the bungee across their tops
+  }
+  for (const y of [0.31, 0.345]) B(0, y, F(y) + 0.004, 0.2, 0.012, 0.008, web);
+  B(0.06, 0.327, F(0.327) + 0.018, 0.075, 0.06, 0.024, dk); // the admin pouch over the webbing,
+  B(0.06, 0.352, F(0.352) + 0.031, 0.07, 0.004, 0.003, BLK); // its zip
+  const bp = F(0.3) + 0.032; // the back panel (stands proud of the shell)
+  B(0, 0.29, -bp + 0.016, 0.22, 0.24, 0.032, lt);
+  for (const y of [0.2, 0.24, 0.28, 0.32, 0.36]) B(0, y, -bp - 0.002, 0.22, 0.012, 0.006, web);
+  B(-0.065, 0.31, -bp - 0.025, 0.06, 0.11, 0.045, dk); // the radio's pouch on it,
+  B(-0.065, 0.375, -bp - 0.022, 0.024, 0.022, 0.024, BLK); // the radio's top and knob,
+  B(-0.075, 0.53, -bp - 0.018, 0.007, 0.3, 0.007, BLK); // and its whip antenna
+  B(0, 0.443, -F(0.43) - 0.018, 0.07, 0.014, 0.016, BLK); // the drag handle
+  for (const sx of [-1, 1]) {
+    for (const dx of [-0.032, 0.032]) B(dx, 0.432, -F(0.43) - 0.01, 0.012, 0.03, 0.02, BLK);
+    B(sx * (X(0.2) + 0.004), 0.2, 0, 0.008, 0.08, F(0.2) * 1.3, web); // the cummerbund,
+    for (const y of [0.18, 0.22]) B(sx * (X(0.2) + 0.009), y, 0, 0.004, 0.008, F(0.2) * 1.2, BLK); // its elastic
+    B(sx * 0.1, 0.535, 0, 0.08, 0.02, 0.27 * zs * 1.2, lt); // the shoulder pads
+  }
   VEST_GEO[key] = mergeParts(parts, true);
   shell.dispose();
   return VEST_GEO[key];

@@ -2323,6 +2323,16 @@ function TR_pose(p, dt, mode, spd, kind) {
     TR_mix(AR.g, -1.45, -0.1, w);
     TR_mix(AR.elbow, -0.15, null, w);
     TR_mix(AL.g, -0.3, 0.2, w);
+  } else if (k === 'fight') {
+    // fists up by the face; a punch goes straight out from the shoulder and comes back
+    const e = p.punchT >= 0 ? Math.sin(Math.PI * clamp(p.punchT / 0.34, 0, 1)) : 0,
+      r = p.punchSide > 0 ? e : 0,
+      l = p.punchSide < 0 ? e : 0;
+    TR_mix(AR.g, -0.95 - 0.6 * r, 0.35 - 0.25 * r, w);
+    TR_mix(AR.elbow, -2.05 + 1.95 * r, null, w);
+    TR_mix(AL.g, -0.95 - 0.6 * l, -0.35 + 0.25 * l, w);
+    TR_mix(AL.elbow, -2.05 + 1.95 * l, null, w);
+    hx = 0.12;
   } else if (k === 'aimgun') {
     // an officer's two-handed pistol stance: both arms out at you, the left hand cupping the right
     const up = p.aimP || 0;
@@ -2671,6 +2681,38 @@ function updatePeds(dt, fx, fz, threats) {
         spd = o.spd;
         mode = o.mode;
         faceH = o.faceH;
+      } else if (st === 'fight') {
+        // squared up to you after you hit them: in close with their guard up, throwing punches when in reach.
+        // They give it up when you pull a gun, get in a car, get away, or after a while
+        const pd = Math.hypot(fx - p.x, fz - p.z),
+          armed = typeof WPN !== 'undefined' && WPN.cur && !WPN_DEFS[WPN.cur].thrown;
+        pose = 'fight';
+        faceH = Math.atan2(fx - p.x, fz - p.z);
+        if (!plFoot || armed || pd > 20 || p.t > 15) {
+          p.state = 'flee';
+          p.thx = fx;
+          p.thz = fz;
+          p.t = 0;
+        } else if (pd > 1.0) {
+          tx = fx;
+          tz = fz;
+          spd = pd > 3 ? 4.4 : 1.7;
+          mode = spd > 3 ? 'run' : 'walk';
+        } else if ((p.punchCD = (p.punchCD || 0.5) - dt) <= 0 && !(p.punchT >= 0)) {
+          p.punchCD = rand(0.75, 1.3);
+          p.punchT = 0;
+          p.punchSide = -(p.punchSide || 1);
+        }
+        if (p.punchT >= 0) {
+          const was = p.punchT;
+          p.punchT += dt;
+          if (was < 0.12 && p.punchT >= 0.12 && pd < 1.45 && typeof hurt === 'function') {
+            hurt(Math.round(rand(5, 9)), 'Beaten up in a fight');
+            sfx('punch', pd);
+            CAM.shake = Math.min(1, CAM.shake + 0.12);
+          }
+          if (p.punchT > 0.34) p.punchT = -1;
+        }
       } else if (p.cop && st === 'block') {
         // at a roadblock (traffic.js): at the post behind the cars, facing the way you will come; firing when
         // you are in reach, and on foot and close they come for you

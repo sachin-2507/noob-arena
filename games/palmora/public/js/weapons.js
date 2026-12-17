@@ -1502,12 +1502,23 @@ function MEL_strike() {
     p.z += (dz / l) * 0.3;
   }
   if (!p.cop && !p.soldier && p.state !== 'knocked') {
+    // some put their fists up and come back at you (not with a gun in your hand); the rest run
+    if (p.fights === undefined) p.fights = Math.random() < 0.4;
     p.thx = PL.x;
     p.thz = PL.z;
-    p.state = 'flee';
+    if (p.state !== 'fight') p.state = p.fights ? 'fight' : 'flee';
     p.t = 0;
   }
-  WPN_alarm(p, p.x, p.z, true);
+  // people close by back off (a fist fight does not clear the street the way a gunshot does)
+  for (const q of PEDS) {
+    if (q === p || q.cop || q.soldier || q.state === 'knocked' || q.state === 'fight' || q.state === 'flee')
+      continue;
+    if (d2(q.x, q.z, p.x, p.z) > 10 * 10 || Math.random() < 0.5) continue;
+    q.thx = PL.x;
+    q.thz = PL.z;
+    q.state = 'flee';
+    q.t = 0;
+  }
   if (p.cop) WPN_crime(p.dead ? 4 : 2, p.dead ? 'Killed an officer' : 'Assaulted an officer');
   else if (p.dead) WPN_crime(3, 'Beat someone to death');
   else if (policeNear(p.x, p.z, 60)) WPN_crime(1, 'Assault');

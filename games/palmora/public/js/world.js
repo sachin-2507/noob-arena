@@ -2217,20 +2217,30 @@ function buildProps() {
   NIGHT.lampMat = LAMP_MAT;
   NIGHT.poolMat = POOL_MAT;
   // traffic lights: one post per corner with a lamp per approach
-  const tlPole = new THREE.InstancedMesh(
-    mergeGeos([
-      new THREE.CylinderGeometry(0.1, 0.12, 5, 6).translate(0, 2.5, 0),
-      new THREE.BoxGeometry(0.45, 1.3, 0.35).translate(0, 4.6, 0),
-    ]),
-    mat(0x2b2f33),
-    LIGHTS_TL.length * 4,
-  );
-  const bulbG = new THREE.IcosahedronGeometry(0.16, 0); // 20 triangles: a thousand of these are drawn every frame
+  // as a real signal head: three lenses stacked red over amber over green, each under a hood that shades it
+  // from the sun, facing the traffic it serves (local +z); only the lit lens glows (the bulb moves to it)
+  const TL_LENS = { r: 0.4, y: 0, g: -0.4 };
+  const hood = new THREE.CylinderGeometry(0.17, 0.17, 0.24, 4, 1, true, -Math.PI / 2, Math.PI)
+    .rotateX(-Math.PI / 2) // the half arc over the top of the lens
+    .translate(0, 0, 0.29);
+  const hoodIn = hood.clone().scale(-1, 1, 1); // the inside of the hood, wound the other way
+  hoodIn.computeVertexNormals();
+  const headParts = [
+    new THREE.CylinderGeometry(0.1, 0.12, 5, 6).translate(0, 2.5, 0),
+    new THREE.BoxGeometry(0.45, 1.3, 0.35).translate(0, 4.6, 0),
+  ];
+  for (const ly of Object.values(TL_LENS)) {
+    headParts.push(new THREE.CircleGeometry(0.14, 8).translate(0, 4.6 + ly, 0.178)); // the dark, unlit lens
+    headParts.push(hood.clone().translate(0, 4.6 + ly, 0), hoodIn.clone().translate(0, 4.6 + ly, 0));
+  }
+  const tlPole = new THREE.InstancedMesh(mergeGeos(headParts), mat(0x2b2f33), LIGHTS_TL.length * 4);
+  const bulbG = new THREE.IcosahedronGeometry(0.15, 0).scale(1, 1, 0.45); // 20 triangles: a thousand of these are drawn every frame
   const bulbs = new THREE.InstancedMesh(
     bulbG,
     new THREE.MeshBasicMaterial({ color: 0xffffff }),
     LIGHTS_TL.length * 4,
   );
+  TL.bulbs = bulbs;
   let k = 0;
   TL.list = [];
   for (const n of LIGHTS_TL) {
@@ -2242,22 +2252,25 @@ function buildProps() {
     ]) {
       const x = n.x + sx * (HW + 0.8),
         z = n.z + sz * (HW + 0.8);
+      // the head faces the way the bulb used to sit: -x/-z of the corner it stands on
+      const fx = ns ? 0 : -sx,
+        fz = ns ? -sz : 0;
       ps.set(x, CURB, z);
-      e.set(0, 0, 0);
+      e.set(0, Math.atan2(fx, fz), 0);
       q.setFromEuler(e);
       sc.set(1, 1, 1);
       m4.compose(ps, q, sc);
       tlPole.setMatrixAt(k, m4);
-      ps.set(x - (ns ? 0 : sx * 0.2), CURB + 4.6, z - (ns ? sz * 0.2 : 0));
-      m4.compose(ps, q, sc);
-      bulbs.setMatrixAt(k, m4);
-      TL.list.push({ node: n, ns, k });
+      const l = { node: n, ns, k, x: x + fx * 0.19, z: z + fz * 0.19, q: q.clone(), s: '' };
+      TL.list.push(l);
+      tlBulbAt(l, 'g');
+      l.s = ''; // so the first update colours every bulb
       addCol({ cx: x, cz: z, r: 0.15, y1: 5, noTop: true, noCam: true });
       k++;
     }
   }
   tlPole.castShadow = true;
-  TL.bulbs = bulbs;
+  bulbs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   W_split(tlPole, 600); // by area, so posts out of view are skipped (the bulbs keep one mesh: lights index into it)
   WORLD.add(bulbs);
   // shop signs and billboards
@@ -2419,15 +2432,32 @@ function W_cullFar() {
     m.visible = d < f;
   }
 }
+const TL_Y = { r: 0.4, y: 0, g: -0.4 },
+  TL_M4 = new THREE.Matrix4(),
+  TL_P = new V3(),
+  TL_S = new V3(1, 1, 1);
+// move a light's glowing bulb onto the lens of its state (red on top, amber in the middle, green below)
+function tlBulbAt(l, s) {
+  l.s = s;
+  TL_P.set(l.x, CURB + 4.6 + TL_Y[s], l.z);
+  TL_M4.compose(TL_P, l.q, TL_S);
+  TL.bulbs.setMatrixAt(l.k, TL_M4);
+}
 function updateTrafficLights(t) {
   W_cullFar();
   if (!TL.bulbs) return;
   const c = W_TLC;
+  let moved = false;
   for (const l of TL.list) {
     const s = lightState(l.node, l.ns, t);
+    if (s === l.s) continue;
+    tlBulbAt(l, s);
     c.set(s === 'g' ? 0x2bff88 : s === 'y' ? 0xffc21a : 0xff2a2a);
     TL.bulbs.setColorAt(l.k, c);
+    moved = true;
   }
+  if (!moved) return;
+  TL.bulbs.instanceMatrix.needsUpdate = true;
   TL.bulbs.instanceColor.needsUpdate = true;
 }
 

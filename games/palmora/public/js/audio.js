@@ -406,6 +406,28 @@ function sfx(name, dist) {
       if (!PL.indoor && inCity(PL.x, PL.z)) burst('bandpass', 900, 0.45, 0.14 * fall, t + 0.11, 0, 0.7, 300);
       tone('triangle', rand(3800, 4600), 0, 0.04, 0.02 * fall, t + rand(0.45, 0.6)); // the case lands
       break;
+    case 'smg':
+      // lighter and snappier than the pistol, fast enough to run together into a rattle
+      burst('highpass', 3200, 0.04, 0.6 * fall);
+      burst('lowpass', 1400, 0.15, 0.48 * fall, 0, 0, 0, 220);
+      tone('sine', 190, 70, 0.1, 0.28 * fall);
+      break;
+    case 'rifle':
+      // a rifle's sharper, heavier crack, rolling back off the buildings
+      burst('highpass', 3000, 0.05, 0.9 * fall);
+      burst('lowpass', 1500, 0.3, 0.8 * fall, 0, 0, 0, 150);
+      tone('sine', 170, 52, 0.22, 0.5 * fall);
+      if (!PL.indoor && inCity(PL.x, PL.z)) burst('bandpass', 1000, 0.5, 0.16 * fall, t + 0.12, 0, 0.7, 320);
+      break;
+    case 'shotgun':
+      // the deep boom, then the pump racked back and forward
+      burst('highpass', 2000, 0.06, 0.85 * fall);
+      burst('lowpass', 800, 0.55, 0.95 * fall, 0, 0, 0, 90);
+      tone('sine', 110, 38, 0.36, 0.7 * fall);
+      if (!PL.indoor && inCity(PL.x, PL.z)) burst('bandpass', 600, 0.6, 0.18 * fall, t + 0.14, 0, 0.7, 220);
+      burst('bandpass', 1800, 0.05, 0.3, t + 0.38, 0, 2);
+      burst('bandpass', 1250, 0.06, 0.32, t + 0.52, 0, 2);
+      break;
     case 'dry':
       tone('square', 1900, 0, 0.018, 0.05);
       burst('highpass', 3500, 0.02, 0.12);

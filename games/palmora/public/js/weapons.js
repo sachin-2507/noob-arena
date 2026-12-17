@@ -21,6 +21,70 @@ const WPN_DEFS = {
     max: 360,
     kick: 0.022,
     vdmg: 8, // damage to a vehicle
+    snd: 'shot',
+  },
+  smg: {
+    name: 'SMG',
+    blurb: 'Compact submachine gun · fully automatic · 30-round magazine',
+    price: 2800,
+    mag: 30,
+    dmg: 21,
+    rate: 0.075,
+    auto: true,
+    spread: 0.02,
+    bloom: 0.004,
+    range: 90,
+    reload: 1.8,
+    box: 60,
+    boxPrice: 70,
+    max: 600,
+    kick: 0.008,
+    vdmg: 5,
+    snd: 'smg',
+    long: true,
+  },
+  shotgun: {
+    name: 'Pump shotgun',
+    ammoName: 'Shotgun shells',
+    blurb: '12 gauge · 6 shells · deadly up close',
+    price: 3500,
+    mag: 6,
+    pellets: 8,
+    dmg: 15, // each pellet, less with distance
+    falloff: 26,
+    rate: 0.9,
+    spread: 0.032, // buckshot opens about 3 cm a metre
+    range: 48,
+    reload: 2.6,
+    box: 18,
+    boxPrice: 60,
+    max: 120,
+    kick: 0.06,
+    vdmg: 4,
+    snd: 'shotgun',
+    shell: true,
+    long: true,
+  },
+  rifle: {
+    name: 'Assault rifle',
+    ammoName: 'Rifle rounds',
+    blurb: '5.56 mm · fully automatic · 30-round magazine · long range',
+    price: 6500,
+    mag: 30,
+    dmg: 31,
+    rate: 0.11,
+    auto: true,
+    spread: 0.009,
+    bloom: 0.0025,
+    range: 170,
+    reload: 2.1,
+    box: 60,
+    boxPrice: 90,
+    max: 600,
+    kick: 0.013,
+    vdmg: 9,
+    snd: 'rifle',
+    long: true,
   },
 };
 const WPN_LIST = Object.keys(WPN_DEFS); // the order switching goes through, after bare hands
@@ -41,11 +105,13 @@ const WPN = {
   kick: 0,
   rec: 0, // recoil still to settle back out of the view
   hitT: 0,
+  bloom: 0, // spread a long burst has opened up
   helped: false,
 };
 const WPN_v = new V3(),
   WPN_o = new V3(),
   WPN_d = new V3(),
+  WPN_aim = new V3(),
   WPN_m = new V3();
 const WPN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.55 });
 const WPN_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -79,13 +145,63 @@ function WPN_model(id) {
     B(0.006, 0.02, 0.008, 0, 0.038, 0.05, dark); // trigger
     B(0.006, 0.009, 0.008, 0, 0.104, 0.128, dark); // front sight
     B(0.026, 0.009, 0.01, 0, 0.104, -0.038, dark); // rear sight
+  } else if (id === 'smg') {
+    const poly = 0x1e1f21,
+      steel = 0x2e3135;
+    B(0.044, 0.07, 0.3, 0, 0.062, 0.07, poly); // receiver
+    B(0.024, 0.012, 0.22, 0, 0.103, 0.06, steel); // top rail
+    B(0.03, 0.03, 0.08, 0, 0.066, 0.255, steel); // barrel shroud
+    B(0.014, 0.014, 0.006, 0, 0.066, 0.296, 0x0c0c0d);
+    B(0.032, 0.1, 0.044, 0, -0.008, -0.01, poly, 0.25); // grip
+    B(0.028, 0.17, 0.036, 0, -0.04, 0.085, steel, 0.08); // straight magazine ahead of the grip
+    B(0.012, 0.035, 0.2, 0.012, 0.06, -0.17, steel); // folding wire stock
+    B(0.012, 0.035, 0.2, -0.012, 0.06, -0.17, steel);
+    B(0.036, 0.09, 0.022, 0, 0.045, -0.28, poly); // butt plate
+    B(0.006, 0.02, 0.008, 0, 0.022, 0.04, 0x0c0c0d); // trigger
+  } else if (id === 'shotgun') {
+    const black = 0x1b1c1e,
+      steel = 0x3a3d42,
+      wood = 0x6b4428;
+    B(0.046, 0.065, 0.22, 0, 0.05, 0.06, black); // receiver
+    B(0.026, 0.026, 0.52, 0, 0.078, 0.42, steel); // barrel
+    B(0.024, 0.024, 0.4, 0, 0.044, 0.37, 0x2a2c2f); // magazine tube under it
+    B(0.044, 0.048, 0.17, 0, 0.042, 0.33, wood); // the pump
+    B(0.008, 0.01, 0.012, 0, 0.096, 0.67, 0xd8d8d0); // bead sight
+    B(0.016, 0.016, 0.006, 0, 0.078, 0.683, 0x0c0c0d);
+    B(0.038, 0.09, 0.05, 0, -0.008, -0.025, wood, 0.38); // wrist of the stock
+    B(0.042, 0.075, 0.28, 0, 0.03, -0.19, wood, -0.1); // stock
+    B(0.046, 0.13, 0.026, 0, 0.012, -0.335, 0x222222, -0.1); // recoil pad
+    B(0.006, 0.02, 0.008, 0, 0.018, 0.03, 0x0c0c0d); // trigger
+  } else if (id === 'rifle') {
+    const black = 0x202124,
+      grey = 0x2a2c2f,
+      steel = 0x34373b;
+    B(0.044, 0.052, 0.27, 0, 0.078, 0.09, black); // upper receiver
+    B(0.04, 0.04, 0.2, 0, 0.036, 0.05, grey); // lower
+    B(0.05, 0.056, 0.27, 0, 0.074, 0.36, grey); // handguard
+    B(0.018, 0.018, 0.2, 0, 0.078, 0.58, steel); // barrel
+    B(0.026, 0.026, 0.05, 0, 0.078, 0.7, 0x111214); // flash hider
+    B(0.01, 0.06, 0.02, 0, 0.125, 0.47, black); // front sight post
+    B(0.032, 0.036, 0.11, 0, 0.122, 0.09, 0x151618); // optic
+    B(0.034, 0.034, 0.004, 0, 0.122, 0.146, 0x3a5a7a); // its lens
+    B(0.028, 0.17, 0.05, 0, -0.04, 0.14, black, 0.28); // magazine, raked forward
+    B(0.03, 0.1, 0.045, 0, -0.01, -0.012, black, 0.3); // grip
+    B(0.04, 0.072, 0.25, 0, 0.056, -0.2, black); // stock
+    B(0.045, 0.125, 0.028, 0, 0.04, -0.33, 0x151618); // butt
+    B(0.006, 0.02, 0.008, 0, 0.012, 0.04, 0x0c0c0d); // trigger
   }
   const m = new THREE.Mesh(mergeParts(parts, true), WPN_MAT);
   m.castShadow = true;
-  m.userData.muzzle = new V3(0, 0.084, 0.15);
+  m.userData.muzzle = new V3(0, ...WPN_MUZZLE[id]);
   return m;
 }
-// the gun in the right hand: barrel down the forearm, grip across the fist
+const WPN_MUZZLE = {
+  pistol: [0.084, 0.15],
+  smg: [0.066, 0.31],
+  shotgun: [0.078, 0.7],
+  rifle: [0.078, 0.74],
+};
+// the gun's mesh (placed each frame by WPN_pose)
 function WPN_hold(id) {
   if (WPN.meshId === id && WPN.mesh) return WPN.mesh;
   if (WPN.mesh) {
@@ -94,10 +210,6 @@ function WPN_hold(id) {
   }
   WPN.mesh = id ? WPN_model(id) : null;
   WPN.meshId = id;
-  if (WPN.mesh) {
-    WPN.mesh.position.set(0, -RIG.fo - 0.05, 0.004);
-    WPN.mesh.rotation.x = Math.PI / 2;
-  }
   return WPN.mesh;
 }
 function WPN_muzzle(out) {
@@ -155,10 +267,112 @@ function WPN_reload() {
 }
 
 /* ---- keyboard, mouse and controller (touch uses the FIRE button, see input.js) ---- */
+/* ---- the weapon wheel: hold Q (or the controller's left bumper, or press and hold the weapon on the HUD);
+   time slows while it is open; move the mouse or the right stick towards a weapon (or tap it), let go to take
+   it. Weapons not bought yet show dimmed, so you know what the gun shop has ---- */
+const WPN_SLOTS = [null, ...WPN_LIST];
+const WPN_WHEEL = { open: false, by: null, sel: 0, ax: 0, ay: 0, built: false };
+function WPN_wheelOpen(by) {
+  if (WPN_WHEEL.open || STATE !== 'play' || IN.blocked || PL.state !== 'foot' || PL.indoor) return;
+  if (!S.guns.length) {
+    toast('No weapons yet. The gun shop is on the map.', 1800);
+    return;
+  }
+  const W = WPN_WHEEL;
+  W.open = true;
+  W.by = by;
+  W.ax = W.ay = 0;
+  W.sel = Math.max(0, WPN_SLOTS.indexOf(WPN.cur));
+  const el = $('UI_wheel'),
+    n = WPN_SLOTS.length,
+    R = innerWidth < 500 ? 96 : 116;
+  el.innerHTML =
+    '<div class="ring">' +
+    WPN_SLOTS.map((id, i) => {
+      const a = (i / n) * Math.PI * 2 - Math.PI / 2,
+        own = id === null || S.guns.includes(id);
+      const sub = !own ? 'Gun shop' : id ? String(WPN_ammo(id)) : '';
+      return `<button class="ws${own ? '' : ' locked'}" data-i="${i}" style="transform:translate(${(Math.cos(a) * R).toFixed(1)}px,${(Math.sin(a) * R).toFixed(1)}px)">${UI_icon(id || 'fist')}<small>${sub}</small></button>`;
+    }).join('') +
+    '<div class="wmid"><b></b><small></small></div></div>';
+  el.hidden = false;
+  WPN_wheelMark();
+  sfx('click');
+}
+function WPN_wheelMark() {
+  const el = $('UI_wheel'),
+    id = WPN_SLOTS[WPN_WHEEL.sel],
+    own = id === null || S.guns.includes(id);
+  el.querySelectorAll('.ws').forEach((b, i) => b.classList.toggle('on', i === WPN_WHEEL.sel));
+  el.querySelector('.wmid b').textContent = id ? WPN_DEFS[id].name : 'Hands';
+  el.querySelector('.wmid small').textContent = !id
+    ? 'Put your weapon away'
+    : own
+      ? `${WPN_ammo(id)} rounds`
+      : `${money(WPN_DEFS[id].price)} at the gun shop`;
+}
+function WPN_wheelClose(pick) {
+  if (!WPN_WHEEL.open) return;
+  WPN_WHEEL.open = false;
+  $('UI_wheel').hidden = true;
+  const id = WPN_SLOTS[WPN_WHEEL.sel];
+  if (pick && (id === null || S.guns.includes(id)) && id !== WPN.cur) WPN_select(id);
+}
+// each frame before you move: steer the pick with the mouse or stick (not the camera), and say whether
+// time should run slow
+function WPN_wheelTick() {
+  const W = WPN_WHEEL;
+  if (!W.open) return false;
+  if (STATE !== 'play' || PL.state !== 'foot' || PL.indoor) {
+    WPN_wheelClose(false);
+    return false;
+  }
+  let dx = IN.lx,
+    dy = IN.ly;
+  if (PAD.s && (Math.abs(PAD.s.rx) > 0.3 || Math.abs(PAD.s.ry) > 0.3)) {
+    dx = PAD.s.rx * 60;
+    dy = PAD.s.ry * 60;
+    W.ax = W.ay = 0;
+  }
+  IN.lx = IN.ly = 0;
+  W.ax += dx;
+  W.ay += dy;
+  const l = Math.hypot(W.ax, W.ay);
+  if (l > 70) {
+    W.ax *= 70 / l;
+    W.ay *= 70 / l;
+  }
+  if (l > 22) {
+    const n = WPN_SLOTS.length,
+      i = (Math.round(((Math.atan2(W.ay, W.ax) + Math.PI / 2) / (Math.PI * 2)) * n) + n) % n;
+    if (i !== W.sel) {
+      W.sel = i;
+      WPN_wheelMark();
+      sfx('click');
+    }
+  }
+  if (W.by === 'pad' && !(PAD.s && PAD.s.b[4] > 0.5)) WPN_wheelClose(true);
+  return W.open;
+}
+addEventListener('keyup', (e) => {
+  if (e.code === 'KeyQ' && WPN_WHEEL.by === 'key') WPN_wheelClose(true);
+});
+addEventListener('blur', () => WPN_wheelClose(false));
+(() => {
+  const el = $('UI_wheel');
+  if (!el) return;
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('.ws');
+    if (b) WPN_WHEEL.sel = +b.dataset.i;
+    WPN_wheelClose(!!b);
+  });
+})();
+
 addEventListener('keydown', (e) => {
   if (IN.blocked || e.repeat || STATE !== 'play') return;
+  if (e.code === 'KeyQ' && PL.state === 'foot') WPN_wheelOpen('key');
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-  if (e.code === 'KeyT') WPN_cycle(1);
+  else if (e.code === 'KeyT') WPN_cycle(1);
   else if (e.code === 'Digit1') WPN_select(null);
   else if (/^Digit[2-9]$/.test(e.code)) {
     const id = WPN_owned()[+e.code.slice(5) - 2];
@@ -343,76 +557,100 @@ function WPN_fire() {
   WPN.sinceShot = 0;
   WPN.kick = 1;
   const mz = WPN_muzzle(WPN_m);
-  // where the shot goes: the camera's aim, or the target's chest; a little spread, more when moving
+  // where the shot goes: the camera's aim, or the target's chest. The spread opens up when moving, firing
+  // from the hip and over a long burst
   const moving = Math.hypot(PL.vx, PL.vz) > 1;
-  const sp = d.spread * (moving ? 2.2 : 1) * (WPN.raise < 0.8 ? 2 : 1);
+  const sp = d.spread * (moving ? 1.8 : 1) * (WPN.raise < 0.8 ? 1.5 : 1) + WPN.bloom;
+  if (d.bloom) WPN.bloom = Math.min(d.bloom * 10, WPN.bloom + d.bloom);
   let t0;
-  const tg = WPN.target;
-  if (tg && WPN_valid(tg)) {
+  const tg = WPN_valid(WPN.target) ? WPN.target : null;
+  if (tg) {
     WPN_o.copy(mz);
-    WPN_d.set(tg.x, tg.y + 1.22, tg.z)
+    WPN_aim.set(tg.x, tg.y + 1.22, tg.z)
       .sub(mz)
       .normalize();
     t0 = 0.05;
   } else {
     WPN_o.copy(camera.position);
-    camera.getWorldDirection(WPN_d);
+    camera.getWorldDirection(WPN_aim);
     // skip whatever is between the camera and you
     t0 =
       Math.max(
         0,
-        (PL.x - WPN_o.x) * WPN_d.x + (PL.y + 1.3 - WPN_o.y) * WPN_d.y + (PL.z - WPN_o.z) * WPN_d.z,
+        (PL.x - WPN_o.x) * WPN_aim.x + (PL.y + 1.3 - WPN_o.y) * WPN_aim.y + (PL.z - WPN_o.z) * WPN_aim.z,
       ) + 0.35;
   }
-  WPN_d.x += rand(-sp, sp);
-  WPN_d.y += rand(-sp, sp);
-  WPN_d.z += rand(-sp, sp);
-  WPN_d.normalize();
-  const H = WPN_cast(WPN_o, WPN_d, t0, d.range);
-  // the bullet itself leaves the muzzle: something right in front of the barrel stops it first
-  if (H.kind !== null || !tg) {
-    const f = segBlock(mz.x, mz.y, mz.z, H.x, H.y, H.z);
-    if (f < 0.98) {
-      H.x = mz.x + (H.x - mz.x) * f;
-      H.y = mz.y + (H.y - mz.y) * f;
-      H.z = mz.z + (H.z - mz.z) * f;
-      H.kind = 'world';
-      H.obj = null;
+  // one bullet, or a shotgun's pellets; each stopped by whatever is in front of the barrel first
+  const n = d.pellets || 1;
+  let hitP = null,
+    hx = 0,
+    hz = 0;
+  for (let i = 0; i < n; i++) {
+    WPN_d.set(WPN_aim.x + rand(-sp, sp), WPN_aim.y + rand(-sp, sp), WPN_aim.z + rand(-sp, sp)).normalize();
+    const H = WPN_cast(WPN_o, WPN_d, t0, d.range);
+    if (H.kind !== null || !tg) {
+      const f = segBlock(mz.x, mz.y, mz.z, H.x, H.y, H.z);
+      if (f < 0.98) {
+        H.x = mz.x + (H.x - mz.x) * f;
+        H.y = mz.y + (H.y - mz.y) * f;
+        H.z = mz.z + (H.z - mz.z) * f;
+        H.kind = 'world';
+        H.obj = null;
+      }
     }
+    if (i < 3) WPN_tracer(mz, H);
+    WPN_impact(H, d);
+    if (H.kind === 'ped' && (!hitP || (H.obj.cop && !hitP.cop) || (H.obj.dead && !hitP.dead))) hitP = H.obj;
+    hx = H.x;
+    hz = H.z;
   }
-  // flash, smoke, the spent case and the tracer
-  const fx = WPN_d.x,
-    fz = WPN_d.z;
-  FX_spawn(FX_KIND.mflash, mz.x + fx * 0.04, mz.y, mz.z + fz * 0.04, 0, 0, 0);
+  // flash, smoke and the spent case (a shotgun's red shell flies out as the pump is worked)
+  const fx = WPN_aim.x,
+    fz = WPN_aim.z;
+  FX_spawn(FX_KIND.mflash, mz.x + fx * 0.04, mz.y, mz.z + fz * 0.04, 0, 0, 0).s = d.pellets
+    ? 1.7
+    : d.long
+      ? 1.25
+      : 1;
   FX_spawn(FX_KIND.gunsmoke, mz.x, mz.y, mz.z, fx * 0.8, 0.25, fz * 0.8);
   const rx = Math.cos(PL.h),
-    rz = -Math.sin(PL.h);
-  FX_spawn(FX_KIND.brass, mz.x - fx * 0.12, mz.y + 0.02, mz.z - fz * 0.12, -rx * 2.2, 2.4, -rz * 2.2).gy =
-    PL.y + 0.02;
-  WPN_tracer(mz, H);
-  sfx('shot');
-  CAM.shake = Math.min(1, CAM.shake + 0.07);
+    rz = -Math.sin(PL.h),
+    back = d.long ? 0.45 : 0.12;
+  const cs = FX_spawn(
+    d.shell ? FX_KIND.shell : FX_KIND.brass,
+    mz.x - fx * back,
+    mz.y + 0.02,
+    mz.z - fz * back,
+    -rx * 2.2,
+    2.4,
+    -rz * 2.2,
+  );
+  cs.gy = PL.y + 0.02;
+  if (d.shell) cs.wait = 0.4;
+  sfx(d.snd);
+  CAM.shake = Math.min(1, CAM.shake + (d.pellets ? 0.22 : d.long ? 0.05 : 0.07));
   // the muzzle climbs, then settles back on target (see updateWeapons)
-  if (!WPN.target) {
+  if (!tg) {
     const k = d.kick * (0.7 + Math.random() * 0.5);
     CAM.pitch -= k;
+    CAM.yaw += rand(-0.3, 0.3) * k;
     WPN.rec += k;
   }
-  WPN_impact(H, d);
-  WPN_alarm(H);
+  WPN_alarm(hitP, hx, hz);
   WPN_hud(true);
   if (WPN.mag[id] <= 0 && WPN_ammo(id) > 0) setTimeout(WPN_reload, 180);
 }
 function WPN_impact(H, d) {
   if (H.kind === 'ped') {
     const p = H.obj,
-      dmg = d.dmg * (H.head ? 3.2 : 1);
+      dmg = d.dmg * (H.head ? 3.2 : 1) * (d.falloff ? clamp(1.35 - H.t / d.falloff, 0.25, 1) : 1);
     p.hp = (p.hp === undefined ? 100 : p.hp) - dmg;
     WPN_flashHit();
     FX_burst('hit', H.x, H.y, H.z, 1.2, 5);
     if (p.hp <= 0) {
-      knockPed(p, WPN_d.x * 2.6, WPN_d.z * 2.6, 3);
-      p.vy = 0.6;
+      const f = d.pellets ? 5.5 : 2.6; // a shotgun blast throws them back
+      knockPed(p, WPN_d.x * f, WPN_d.z * f, d.pellets ? 6 : 3);
+      p.vy = d.pellets ? 1.6 : 0.6;
       p.down = 1e9; // they stay down
       p.dead = true;
       p.spin = 0;
@@ -460,22 +698,18 @@ function WPN_impact(H, d) {
   }
 }
 // gunfire empties the street; hitting someone, or shooting where the police can hear, is a crime
-function WPN_alarm(H) {
-  for (const p of PEDS) {
-    if (p.cop || p.state === 'knocked' || p.state === 'flee' || p.state === 'getup' || p.state === 'dodge')
+function WPN_alarm(p, hx, hz) {
+  for (const q of PEDS) {
+    if (q.cop || q.state === 'knocked' || q.state === 'flee' || q.state === 'getup' || q.state === 'dodge')
       continue;
-    const dd = d2(p.x, p.z, PL.x, PL.z);
-    if (dd > 38 * 38 && d2(p.x, p.z, H.x, H.z) > 14 * 14) continue;
-    p.thx = PL.x;
-    p.thz = PL.z;
-    p.state = dd < 12 * 12 && Math.random() < 0.5 ? 'cower' : 'flee';
-    p.t = 0;
+    const dd = d2(q.x, q.z, PL.x, PL.z);
+    if (dd > 38 * 38 && d2(q.x, q.z, hx, hz) > 14 * 14) continue;
+    q.thx = PL.x;
+    q.thz = PL.z;
+    q.state = dd < 12 * 12 && Math.random() < 0.5 ? 'cower' : 'flee';
+    q.t = 0;
   }
-  if (H.kind === 'ped')
-    WPN_crime(
-      H.obj.cop ? (H.obj.dead ? 4 : 3) : H.obj.dead ? 2 : 1,
-      H.obj.cop ? 'Shot an officer' : 'Shot someone',
-    );
+  if (p) WPN_crime(p.cop ? (p.dead ? 4 : 3) : p.dead ? 2 : 1, p.cop ? 'Shot an officer' : 'Shot someone');
   else if (policeNear(PL.x, PL.z, 70)) WPN_crime(1, 'Shots fired');
 }
 function WPN_crime(atLeast, why) {
@@ -525,38 +759,112 @@ function WPN_tracers(dt) {
   }
 }
 
-/* ---- the arms: both hands on the gun, pointing where you aim ---- */
-function WPN_mix(o, x, z, w) {
-  o.rotation.x += (x - o.rotation.x) * w;
-  if (z !== null) o.rotation.z += (z - o.rotation.z) * w;
+/* ---- the gun and the arms: the gun is placed where a real shooter holds it (a long gun's stock in the
+   shoulder, a pistol out in front of the chest, both following the aim; lowered, by the thigh or across the
+   body), and each arm is solved to reach it: a two-bone reach from the shoulder, the elbow bending towards
+   a pole (down and out). Everything is worked out in the spine's space, so the gun rides the body ---- */
+const WPN_IK = {
+  q: new THREE.Quaternion(),
+  q2: new THREE.Quaternion(),
+  m: new THREE.Matrix4(),
+  D: new V3(),
+  Dl: new V3(),
+  G: new V3(),
+  Gl: new V3(),
+  X: new V3(),
+  Y: new V3(),
+  Z: new V3(),
+  u: new V3(),
+  w: new V3(),
+  p: new V3(),
+  t: new V3(),
+  L: new V3(),
+  pole: new V3(),
+};
+function WPN_reach(arm, T, pole, wgt) {
+  const I = WPN_IK,
+    S = arm.g.position,
+    a = RIG.up,
+    b = RIG.fo + 0.05;
+  const dir = I.t.subVectors(T, S);
+  const d = clamp(dir.length(), 0.08, a + b - 0.002);
+  dir.normalize();
+  const phi = Math.acos(clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1));
+  const perp = I.p.copy(pole).addScaledVector(dir, -dir.dot(pole));
+  if (perp.lengthSq() < 1e-6) perp.set(0, -1, 0);
+  perp.normalize();
+  const u = I.u.copy(dir).multiplyScalar(Math.cos(phi)).addScaledVector(perp, Math.sin(phi));
+  // the forearm, from the elbow to the hand at T
+  const w = I.w.set(dir.x * d - u.x * a, dir.y * d - u.y * a, dir.z * d - u.z * a).normalize();
+  w.addScaledVector(u, -u.dot(w));
+  if (w.lengthSq() < 1e-6) w.copy(perp);
+  w.normalize();
+  // the shoulder turns its -y onto the upper arm and its +z (the side the elbow folds to) onto the forearm
+  I.Y.copy(u).negate();
+  I.Z.copy(w);
+  I.X.crossVectors(I.Y, I.Z);
+  I.m.makeBasis(I.X, I.Y, I.Z);
+  I.q.setFromRotationMatrix(I.m);
+  arm.g.quaternion.slerp(I.q, wgt);
+  const bend = Math.PI - Math.acos(clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1));
+  arm.elbow.rotation.x += (-bend - arm.elbow.rotation.x) * wgt;
+  arm.elbow.rotation.y *= 1 - wgt;
+  arm.elbow.rotation.z *= 1 - wgt;
 }
 function WPN_pose(P) {
+  const m = WPN.mesh;
+  if (!m) return;
   if (!WPN.cur || PL.state !== 'foot' || PL.para || PL.freefall || PL.swim) return;
-  const AR = P.armR,
-    AL = P.armL,
-    r = WPN.raise;
-  // lowered: the gun hangs by your thigh, pointing at the ground ahead
-  const low = 1 - r;
-  if (low > 0.01) {
-    WPN_mix(AR.g, -0.18, 0.06, low * 0.65);
-    WPN_mix(AR.elbow, -0.42, null, low * 0.65);
+  const I = WPN_IK,
+    d = WPN_DEFS[WPN.cur],
+    r = WPN.raise,
+    long = d.long,
+    sp = P.spine,
+    sx = P.armR.g.position.x, // the right shoulder (it is on -x)
+    sy = P.armR.g.position.y;
+  if (m.parent !== sp) sp.add(m);
+  P.root.updateMatrixWorld(true);
+  // the aim in the spine's space
+  sp.getWorldQuaternion(I.q2).invert();
+  const t = WPN_valid(WPN.target) ? WPN.target : null;
+  if (t) I.D.set(t.x - PL.x, t.y + 1.22 - (PL.y + 1.4), t.z - PL.z).normalize();
+  else camera.getWorldDirection(I.D);
+  I.D.applyQuaternion(I.q2);
+  // lowered and raised: where the grip is and which way the barrel points
+  if (long) {
+    I.Dl.set(0.3, -0.72, 0.62).normalize();
+    I.Gl.set(sx + 0.1, sy - 0.24, 0.16).addScaledVector(I.Dl, 0.33);
+    I.G.set(sx + 0.07, sy + 0.05, 0.04).addScaledVector(I.D, 0.33); // the butt in the shoulder pocket
+  } else {
+    I.Dl.set(0.05, -0.82, 0.57).normalize();
+    I.Gl.set(sx + 0.03, sy - 0.5, 0.1);
+    I.G.set(sx + 0.13, sy - 0.03, 0.02).addScaledVector(I.D, 0.47); // arms out, the gun under the eyes
   }
-  if (r <= 0.01) {
-    P.head.rotation.x = 0;
-    return;
+  I.D.lerp(I.Dl, 1 - r).normalize();
+  I.G.lerp(I.Gl, 1 - r);
+  // recoil: the gun jumps back and the muzzle up, then settles
+  const k = WPN.kick;
+  if (k > 0) {
+    I.G.addScaledVector(I.D, -k * (long ? 0.035 : 0.05));
+    I.D.y += k * (long ? 0.08 : 0.16);
+    I.D.normalize();
   }
-  // up: the shoulder follows the aim, the elbow nearly straight; the left hand cups the right
-  const t = WPN.target;
-  let pitch = CAM.pitch * 0.92 - 0.14;
-  if (t) pitch = Math.atan2(PL.y + 1.4 - (t.y + 1.22), Math.max(1, Math.hypot(t.x - PL.x, t.z - PL.z)));
-  pitch = clamp(pitch, -1.1, 1.1);
-  const k = WPN.kick * 0.22;
-  WPN_mix(AR.g, -Math.PI / 2 + pitch - k, 0.16, r);
-  WPN_mix(AR.elbow, -0.06 - k * 0.6, null, r);
-  WPN_mix(AL.g, -Math.PI / 2 + pitch + 0.08 - k, -0.5, r);
-  WPN_mix(AL.elbow, -0.14, null, r);
+  // the gun: +z down the barrel, +y up
+  I.Z.copy(I.D);
+  I.X.set(0, 1, 0).cross(I.Z).normalize();
+  I.Y.crossVectors(I.Z, I.X);
+  I.m.makeBasis(I.X, I.Y, I.Z);
+  m.quaternion.setFromRotationMatrix(I.m);
+  m.position.copy(I.G);
+  // the right hand on the grip; the left on the handguard (a long gun) or cupping the right (a pistol, raised)
+  I.pole.set(long ? -1 + 0.4 * (1 - r) : -0.45, -1, -0.35);
+  WPN_reach(P.armR, I.G, I.pole, 1);
+  if (long) I.L.copy(I.G).addScaledVector(I.D, 0.3).addScaledVector(I.Y, 0.015);
+  else I.L.copy(I.G).addScaledVector(I.X, 0.04).addScaledVector(I.Y, -0.025).addScaledVector(I.D, -0.015);
+  I.pole.set(0.7, -1, long ? 0 : -0.3);
+  WPN_reach(P.armL, I.L, I.pole, long ? 1 : r);
   // the head and eyes line up behind the sights
-  P.head.rotation.x = pitch * 0.5 * r;
+  P.head.rotation.x = r > 0.01 ? clamp(-Math.asin(clamp(I.D.y, -1, 1)), -1, 1) * 0.5 * r : 0;
 }
 
 /* ---- the HUD: the weapon and its rounds top right, a crosshair while aiming ---- */
@@ -574,7 +882,7 @@ function WPN_hud(force) {
   if (!id) el.innerHTML = `${UI_icon('fist')}<span class="nm">Hands</span>`;
   else {
     const left = WPN_ammo(id) - WPN.mag[id];
-    el.innerHTML = `${UI_icon('pistol')}<span class="am"><b>${WPN.reloadT > 0 ? '··' : WPN.mag[id]}</b><small>${Math.max(0, left)}</small></span>`;
+    el.innerHTML = `${UI_icon(id)}<span class="am"><b>${WPN.reloadT > 0 ? '··' : WPN.mag[id]}</b><small>${Math.max(0, left)}</small></span>`;
   }
   el.classList.toggle('empty', !!id && WPN_ammo(id) <= 0);
 }
@@ -613,6 +921,7 @@ function updateWeapons(dt) {
   WPN.cool -= dt;
   WPN.sinceShot += dt;
   WPN.kick = Math.max(0, WPN.kick - dt * 9);
+  WPN.bloom = Math.max(0, WPN.bloom - dt * 0.06);
   if (WPN.rec > 0) {
     const back = Math.min(WPN.rec, WPN.rec * dt * 7 + dt * 0.01);
     CAM.pitch += back;
@@ -623,8 +932,7 @@ function updateWeapons(dt) {
   const show = WPN.cur && PL.state === 'foot' && !PL.indoor && !PL.swim && STATE === 'play';
   const m = WPN_hold(WPN.cur);
   if (m) {
-    const hand = PL.P.armR.elbow;
-    if (m.parent !== hand) hand.add(m);
+    if (m.parent !== PL.P.spine) PL.P.spine.add(m);
     m.visible = !!show;
   }
   // a controller: the left trigger aims, the right fires; the bumpers switch weapons on foot
@@ -633,10 +941,11 @@ function updateWeapons(dt) {
   if (PAD.s && PL.state === 'foot' && !IN.blocked) {
     padAim = PAD.s.b[6] > 0.3;
     padFire = PAD.s.b[7] > 0.3;
-    if (PAD.hit && (PAD.hit[4] || PAD.hit[5])) WPN_cycle(PAD.hit[4] ? -1 : 1);
+    if (PAD.hit && PAD.hit[4]) WPN_wheelOpen('pad');
+    else if (PAD.hit && PAD.hit[5]) WPN_cycle(1);
   }
   const touchFire = !!touchHeld.fire;
-  const fire = (WPN.trig || padFire || touchFire) && !IN.blocked,
+  const fire = (WPN.trig || padFire || touchFire) && !IN.blocked && !WPN_WHEEL.open,
     aim = (WPN.aimHeld || padAim) && !IN.blocked;
   const want = ready && (aim || fire || WPN.sinceShot < 1.1) ? 1 : 0;
   WPN.raise = damp(WPN.raise, want, want ? (fire ? 22 : 12) : 6, dt);
@@ -671,24 +980,38 @@ function updateWeapons(dt) {
   } else if (fire && WPN.cool <= 0 && WPN.raise > 0.45) {
     // semi-automatic: one shot per pull with the mouse; held, a thumb or trigger fires at the gun's rate
     WPN_fire();
-    if (WPN.trig && IN.mode === 'kb') WPN.cool = Math.max(WPN.cool, WPN_DEFS[WPN.cur].rate * 1.4);
+    if (WPN.trig && IN.mode === 'kb' && !WPN_DEFS[WPN.cur].auto)
+      WPN.cool = Math.max(WPN.cool, WPN_DEFS[WPN.cur].rate * 1.4);
   }
   if (!WPN.helped && SET.help) {
     WPN.helped = true;
     toast(
       MOBILE
-        ? 'Hold FIRE to shoot: it aims at whoever is in front of you. Tap the gun (top right) to switch.'
-        : 'Right mouse to aim, left click to shoot, R reloads. T or 1/2 switches weapons.',
+        ? 'Hold FIRE to shoot: it aims at whoever is in front of you. Tap the gun (top right) to switch, hold it for all your weapons.'
+        : 'Right mouse to aim, left click to shoot, R reloads. Hold Q for the weapon wheel (or T to switch).',
       6000,
     );
   }
   WPN_hud(false);
 }
-// tapping the weapon on the HUD switches (touch)
+// the weapon on the HUD: a tap steps to the next, press and hold for the wheel
 (() => {
   const el = $('UI_wpn');
-  if (el)
-    el.addEventListener('click', () => {
-      if (STATE === 'play' && !IN.blocked) WPN_cycle(1);
-    });
+  if (!el) return;
+  let tm = null,
+    held = false;
+  el.addEventListener('pointerdown', () => {
+    held = false;
+    clearTimeout(tm);
+    tm = setTimeout(() => {
+      held = true;
+      WPN_wheelOpen('tap');
+    }, 380);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave'])
+    el.addEventListener(ev, () => clearTimeout(tm));
+  el.addEventListener('click', () => {
+    if (held) return;
+    if (STATE === 'play' && !IN.blocked) WPN_cycle(1);
+  });
 })();

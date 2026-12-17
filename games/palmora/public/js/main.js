@@ -592,6 +592,7 @@ function playTick(rdt) {
   } else if (BM.open && IN.pressed.map) closeMap();
   if (IN.pressed.mission && MS.cur && STATE === 'play') failMission('You quit');
   let dt = paused ? 0 : rdt;
+  if (!paused && WPN_wheelTick()) dt *= 0.3; // the weapon wheel slows time while you choose
   if (dt > 0 && STATE === 'play') dt *= updateJumps(dt);
   T += dt;
   const hours = (dt * 24) / DAY_SECONDS;

@@ -820,6 +820,79 @@ button.sw:active {
 #UI_xh.hit i {
   background: #ff5a4f;
 }
+#UI_wheel {
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.42) 0, rgba(0, 0, 0, 0.2) 170px, transparent 260px);
+  animation: fadeIn 0.12s;
+}
+#UI_wheel[hidden] {
+  display: none;
+}
+#UI_wheel .ring {
+  position: relative;
+  width: 0;
+  height: 0;
+}
+#UI_wheel .ws {
+  position: absolute;
+  left: -38px;
+  top: -38px;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: rgba(12, 20, 30, 0.75);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font: inherit;
+  font-weight: 800;
+  font-size: 11px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  transition:
+    background 0.1s,
+    box-shadow 0.1s;
+}
+#UI_wheel .ws .ic {
+  width: 36px;
+  height: 36px;
+}
+#UI_wheel .ws.on {
+  background: rgba(255, 166, 60, 0.9);
+  border-color: #fff;
+  color: #1b1b1b;
+  text-shadow: none;
+  box-shadow: 0 0 0 4px rgba(255, 190, 110, 0.35);
+}
+#UI_wheel .ws.locked {
+  opacity: 0.4;
+}
+#UI_wheel .wmid {
+  position: absolute;
+  left: -80px;
+  top: -24px;
+  width: 160px;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
+#UI_wheel .wmid b {
+  display: block;
+  font-size: 17px;
+}
+#UI_wheel .wmid small {
+  font-size: 12px;
+  opacity: 0.85;
+}
 #topL {
   position: absolute;
   top: max(10px, var(--st));

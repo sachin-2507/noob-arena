@@ -3748,7 +3748,7 @@ function shopItems(t, tabKey) {
   if (tabKey === 'ammo')
     return WPN_owned().map((id) => ({
       key: id,
-      name: `${WPN_DEFS[id].name} rounds ×${WPN_DEFS[id].box}`,
+      name: `${WPN_DEFS[id].ammoName || WPN_DEFS[id].name + ' rounds'} ×${WPN_DEFS[id].box}`,
       price: WPN_DEFS[id].boxPrice,
       ammo: true,
       sub: `You carry ${WPN_ammo(id)} of ${WPN_DEFS[id].max}`,

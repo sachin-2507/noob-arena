@@ -577,20 +577,59 @@ export function buildCity(engine, layout) {
   }
   {
     const T = PROP_TYPES.dumpster;
-    const g = new THREE.BoxGeometry(T.w, T.h * 0.85, T.d);
-    g.translate(0, T.h * 0.45, 0);
-    const lid = new THREE.BoxGeometry(T.w + 0.06, 0.08, T.d + 0.1);
-    lid.rotateX(-0.12);
-    lid.translate(0, T.h * 0.92, 0);
-    const legs = wheelSet(T.w / 2 - 0.2, [-T.d / 2 + 0.25, T.d / 2 - 0.25], 0.12, 0.08);
+    // a front-load commercial dumpster, as on a real back street (it was a box with a lid): the body drawn
+    // from its side profile, the front sloping in toward the bottom; a rolled rim round the top, two
+    // reinforcing ribs round the body, the steel fork pockets on both sides that the truck lifts it by, and
+    // two black plastic lids, one a little open; on casters
+    const B = 0.15,
+      H = 1.3,
+      hd = T.d / 2,
+      hw = T.w / 2;
+    const prof = new THREE.Shape();
+    [
+      [hd, B],
+      [hd, H],
+      [-hd, H],
+      [-hd, H * 0.58],
+      [-hd + 0.42, B],
+    ].forEach(([z, y], i) => (i ? prof.lineTo(z, y) : prof.moveTo(z, y)));
+    // extrude across the width, then turn so the profile's z is the prop's z
+    const body = new THREE.ExtrudeGeometry(prof, { depth: T.w, bevelEnabled: false })
+      .translate(0, 0, -hw)
+      .rotateY(-Math.PI / 2);
+    // depth of the body at height y (the front slopes in below 58% of the height)
+    const frontZ = (y) => (y >= H * 0.58 ? -hd : -hd + 0.42 * (1 - (y - B) / (H * 0.58 - B)));
+    const steel = [body];
+    steel.push(new THREE.BoxGeometry(T.w + 0.08, 0.07, T.d + 0.08).translate(0, H - 0.02, 0)); // rim
+    for (const y of [0.5, 0.92]) {
+      const fz = frontZ(y);
+      steel.push(new THREE.BoxGeometry(T.w + 0.05, 0.06, 0.05).translate(0, y, hd + 0.02)); // back rib
+      for (const sx of [-1, 1])
+        steel.push(
+          new THREE.BoxGeometry(0.05, 0.06, hd - fz + 0.04).translate(sx * (hw + 0.02), y, (hd + fz) / 2),
+        );
+    }
+    for (const sx of [-1, 1])
+      for (const z of [-0.32, 0.32])
+        steel.push(new THREE.BoxGeometry(0.14, 0.17, 0.3).translate(sx * (hw + 0.08), 0.72, z)); // fork pocket
+    const lids = mergeGeometries([
+      new THREE.BoxGeometry(hw - 0.03, 0.05, T.d + 0.1).rotateX(-0.06).translate(-hw / 2, H + 0.05, 0),
+      // the other lid propped open a little at the front
+      new THREE.BoxGeometry(hw - 0.03, 0.05, T.d + 0.1)
+        .translate(0, 0, -(T.d + 0.1) / 2)
+        .rotateX(0.22)
+        .translate(hw / 2, H + 0.05, (T.d + 0.1) / 2),
+    ]);
+    const legs = wheelSet(hw - 0.2, [-hd + 0.3, hd - 0.25], 0.12, 0.08);
     instance(
       byType.dumpster || [],
       [
         {
-          geo: mergeGeometries([g, lid]),
+          geo: mergeGeometries(steel.map((x) => (x.index ? x.toNonIndexed() : x))),
           mat: M.dumpster,
           color: (p) => [0x2d5a3a, 0x2a3d5c, 0x5a4a2a][p.id % 3],
         },
+        { geo: lids, mat: M.rubber },
         { geo: legs.tires, mat: M.rubber, shadow: false },
       ],
       { track: true },

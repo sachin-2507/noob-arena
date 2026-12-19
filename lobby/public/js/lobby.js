@@ -52,6 +52,13 @@ let last = loadLast();
 const pos = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const RECORD = {
+  'chameleon-hide': [
+    'chameleon-hide-save',
+    (j) =>
+      j.stats &&
+      pos(j.stats.rounds) &&
+      `${plural(pos(j.stats.wins), 'win')} · Best ${pos(j.stats.bestBlend)}% blend`,
+  ],
   'rail-rush': [
     'rail-rush-save-v1',
     (j) => pos(j.bestScore) && `Best ${plural(pos(j.bestScore), 'pt')} · ${pos(j.bestDist)} m`,

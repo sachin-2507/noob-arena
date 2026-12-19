@@ -8,6 +8,36 @@
    (a few short lines) and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'chameleon-hide',
+    name: 'Chameleon Hide',
+    url: 'https://chameleon-hide.noob-arena.workers.dev/',
+    path: '/play/chameleon-hide/',
+    img: '/img/chameleon-hide.jpg',
+    genre: '3D camo hide & seek',
+    cat: 'action',
+    pitch:
+      'Sample any wall, paint your body with matching colors and glossy or matte finishes, strike a pose and vanish in plain sight while the Hunter scans the room.',
+    tags: ['online', 'players:1–8', 'phone', 'pad', 'kb'],
+    added: '2026-12-19',
+    save: 'chameleon-hide-save',
+    about: {
+      goal: 'Chameleons: pick a body type, paint yourself onto walls/props/ceilings, drop clones, and farm Overlook Points! Hunters: spot fakes with your Paint Shotgun before ammo or time runs out.',
+      how: [
+        '4 Modes (Classic, Infection, Double, Reverse Chicken) & 4 Prop-Dense Maps (Grand Manor, Yellow Office, Metro Drain, Toy & Candy Loft).',
+        '3 Body Types (Standard, Cube, Chubby) & Wall/Ceiling Clinging: jump into any wall (Space / G) to climb up to the ceiling.',
+        'Paint Studio (F): hold Space for 3D Eyedropper, Glow Paint, Eraser, Rough/Metal, Right-Click+Drag brush resize, 3 See-Through Trace, V Shadows, and 12-Pose Wheel (R).',
+        'Clones (Q/X): place up to 2 copies earning 0.5× Overlook Points — if a Hunter shoots ANY clone, you are out too! Right-Click locks your body during Hunt; 1 whistles for bonus points.',
+        'Paint Shotgun (FPS/TPS with C): configurable shells (miss -1, hit +1, fleeing 0 cost; 0 shells = Hiders win!). Round end glows RED (Survived) and BLUE (Caught)!',
+      ],
+      controls: {
+        phone:
+          'Left joystick moves, drag looks. Buttons for Paint, Pose Wheel, Cling, Clone, Lock, Whistle, Jump, and Fire / FPS-TPS.',
+        pad: 'Left stick moves, right stick looks, triggers fire/paint, face buttons switch poses.',
+        kb: 'WASD move, Shift sprint/uncling, Space jump/wall-cling/3D Eyedropper, F Paint, R Pose Wheel, Q/X Clones, Right-Click Lock, 1 Whistle, 3 Trace, 4/5 Free Cam, C Hunter FPS/TPS, Esc pause.',
+      },
+    },
+  },
+  {
     id: 'squad-surge',
     name: 'Squad Surge',
     url: 'https://squad-surge.noob-arena.workers.dev/',

@@ -1,0 +1,13 @@
+{
+  "name": "chameleon-hide",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Paint-to-hide 3D multiplayer camouflage party game. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/chameleon-hide",
+    "deploy": "wrangler deploy"
+  }
+}

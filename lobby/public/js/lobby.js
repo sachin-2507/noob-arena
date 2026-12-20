@@ -99,6 +99,40 @@ const RECORD = {
       return n && `${plural(n, 'puzzle')} solved`;
     },
   ],
+  pool: [
+    'pool-save',
+    (j) => {
+      let w = 0;
+      if (j.stats && typeof j.stats === 'object')
+        for (const st of Object.values(j.stats)) w += pos(st && st.w);
+      return w && `${plural(w, 'win')}`;
+    },
+  ],
+  carrom: [
+    'carrom-save',
+    (j) => {
+      let w = 0;
+      if (j.stats && typeof j.stats === 'object')
+        for (const st of Object.values(j.stats)) w += pos(st && st.w);
+      return w && `${plural(w, 'win')}`;
+    },
+  ],
+  chess: [
+    'chess-save',
+    (j) => {
+      let w = 0;
+      if (j.stats && typeof j.stats === 'object')
+        for (const st of Object.values(j.stats)) w += pos(st && st.w);
+      return w && `${plural(w, 'win')}`;
+    },
+  ],
+  ludo: [
+    'ludo-save',
+    (j) =>
+      j.stats &&
+      pos(j.stats.games) &&
+      `${plural(pos(j.stats.wins), 'win')} · ${plural(pos(j.stats.games), 'game')}`,
+  ],
 };
 function record(id) {
   const r = RECORD[id];
@@ -216,7 +250,7 @@ function renderList() {
 }
 $('list').addEventListener(
   'error',
-  (e) => e.target.tagName === 'IMG' && e.target.closest('.gc').classList.add('noimg'),
+  (e) => e.target.tagName === 'IMG' && e.target.closest?.('.gc')?.classList.add('noimg'),
   true,
 );
 $('count').textContent = GAMES.length === 1 ? '1 game · more coming' : GAMES.length + ' games · more coming';
@@ -243,7 +277,7 @@ function vstep(d) {
   let best = null,
     bs = Infinity;
   for (const c of all) {
-    if (c === from) continue;
+    if (c === from || +c.dataset.i === cur) continue;
     const r = c.getBoundingClientRect(),
       dy = (r.top + r.height / 2 - ay) * d;
     if (dy < a.height * 0.5) continue; // not in a row below (or above)
@@ -342,11 +376,12 @@ function select(i, { focus = false, smooth = true, card: tapped = null } = {}) {
   $('play').dataset.id = g.id;
   $('play').setAttribute('aria-label', `Play ${g.name}`);
   $('play').innerHTML = `${PLAY}<span class="pl"><span>PLAY</span><small>${esc(g.name)}</small></span>`;
+  const solo = players(g) === '1';
   $('share').dataset.id = g.id;
-  $('share').setAttribute('aria-label', `Invite friends to ${g.name}`);
+  $('share').innerHTML = `${SHARE}${solo ? 'Share' : 'Invite'}`;
+  $('share').setAttribute('aria-label', solo ? `Share ${g.name}` : `Invite friends to ${g.name}`);
   $('infoBtn').setAttribute('aria-label', `About ${g.name}`);
 }
-$('share').innerHTML = `${SHARE}Invite`;
 if (back >= 0) cur = back;
 renderList();
 // back from a game through the back/forward cache: refresh "Played … ago", Continue playing and NEW badges
@@ -397,11 +432,13 @@ document
 
 /* ---- description sheet ---- */
 const sheet = $('sheet');
-function openSheet() {
+let sheetTrigger = null;
+function openSheet(trigger = null) {
   const g = GAMES[cur];
   if (!g) return;
+  sheetTrigger = trigger || document.activeElement;
   const a = g.about || {};
-  $('sArt').style.backgroundImage = `url("${g.img}")`;
+  $('sArt').style.backgroundImage = `url("${esc(g.img)}")`;
   const chips = [
     g.genre,
     players(g) && players(g) + pl(g),
@@ -414,11 +451,12 @@ function openSheet() {
     .filter(([k]) => DEVICE[k])
     .map(([k, v]) => `<div>${ICON[k]}<span><b>${DEVICE[k]}</b>${esc(v)}</span></div>`)
     .join('');
+  const solo = players(g) === '1';
   $('sBody').innerHTML = `<h2 id="sTitle">${esc(g.name)}</h2><div class="sh-chips">${chips}</div>
     <h3>The goal</h3><p>${esc(a.goal || g.pitch)}</p>
     ${a.how && a.how.length ? `<h3>How to play</h3><ol>${a.how.map((l) => `<li>${esc(l)}</li>`).join('')}</ol>` : ''}
     ${ctl ? `<h3>Controls</h3><div class="ctl">${ctl}</div>` : ''}
-    <div class="sh-acts"><a class="play" href="${esc(href(g))}" data-id="${esc(g.id)}">${PLAY}Play</a><button class="share" type="button" data-id="${esc(g.id)}" aria-label="Invite friends to ${esc(g.name)}">${SHARE}</button></div>`;
+    <div class="sh-acts"><a class="play" href="${esc(href(g))}" data-id="${esc(g.id)}">${PLAY}Play</a><button class="share" type="button" data-id="${esc(g.id)}" aria-label="${solo ? `Share ${esc(g.name)}` : `Invite friends to ${esc(g.name)}`}">${SHARE}</button></div>`;
   sheet.scrollTop = 0;
   if (sheet.showModal) {
     if (!sheet.open) sheet.showModal();
@@ -429,8 +467,8 @@ function closeSheet() {
   if (sheet.close) sheet.close();
   else sheet.removeAttribute('open');
 }
-$('infoBtn').addEventListener('click', openSheet);
-$('howBtn').addEventListener('click', openSheet);
+$('infoBtn').addEventListener('click', () => openSheet($('infoBtn')));
+$('howBtn').addEventListener('click', () => openSheet($('howBtn')));
 $('sClose').addEventListener('click', closeSheet);
 sheet.addEventListener('click', (e) => {
   // a click on the dimmed area outside the sheet closes it
@@ -438,7 +476,11 @@ sheet.addEventListener('click', (e) => {
   const r = sheet.getBoundingClientRect();
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeSheet();
 });
-sheet.addEventListener('close', () => $('infoBtn').focus({ preventScroll: true }));
+sheet.addEventListener('close', () => {
+  const target = sheetTrigger && document.contains(sheetTrigger) ? sheetTrigger : $('infoBtn');
+  target.focus({ preventScroll: true });
+  sheetTrigger = null;
+});
 
 /* ---- play and share ---- */
 document.addEventListener('click', async (e) => {
@@ -495,15 +537,47 @@ function tick() {
 }
 /** Bring the lobby up to date after time away: the clock (timers are slowed or frozen meanwhile), and
     Continue playing / "Played … ago" when a game was opened from another lobby tab, or always if forced. */
+function makeUuid() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const b = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function')
+    crypto.getRandomValues(b);
+  else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+function showVisits(d) {
+  if (!d || typeof d.visitors !== 'number') return;
+  $('visitsN').textContent = d.visitors.toLocaleString();
+  $('uniqN').textContent = (d.unique || 0).toLocaleString();
+  $('visits').hidden = false;
+}
+function syncVisits() {
+  fetch('/api/visits', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : Promise.reject()))
+    .then(showVisits)
+    .catch(() => {});
+}
 function refresh(force = false) {
   const was = JSON.stringify(last);
   last = loadLast();
   if (force || JSON.stringify(last) !== was) renderList();
+  else {
+    shown = '';
+    select(cur, { smooth: false });
+  }
   tick();
+  syncVisits();
 }
 tick();
 addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refresh());
-addEventListener('storage', (e) => e.key === 'lobby-last' && refresh());
+addEventListener('storage', (e) => {
+  if (!e.key || e.key === 'lobby-last' || GAMES.some((g) => g.save && e.key.startsWith(g.save))) {
+    refresh(true);
+  }
+});
 /* ---- visitors: each visit counts once (not again when you come back from a game);
    unique visitors: each device counts once, ever (a random id kept on the device) ---- */
 (function visitors() {
@@ -515,9 +589,8 @@ addEventListener('storage', (e) => e.key === 'lobby-last' && refresh());
   } catch (e) {}
   try {
     id = localStorage.getItem('na-visitor');
-    // a damaged id would never be counted (the server only takes UUIDs), so make a fresh one
-    if (!/^[a-f0-9-]{36}$/.test(id || '') && crypto.randomUUID)
-      localStorage.setItem('na-visitor', (id = crypto.randomUUID()));
+    // a damaged or missing id would never be counted (the server only takes UUIDs), so make a fresh one
+    if (!/^[a-f0-9-]{36}$/.test(id || '')) localStorage.setItem('na-visitor', (id = makeUuid()));
   } catch (e) {}
   fetch('/api/visit', {
     method: 'POST',
@@ -526,12 +599,7 @@ addEventListener('storage', (e) => e.key === 'lobby-last' && refresh());
     body: JSON.stringify({ id, visit }),
   })
     .then((r) => (r.ok ? r.json() : Promise.reject()))
-    .then((d) => {
-      if (typeof d.visitors !== 'number') return;
-      $('visitsN').textContent = d.visitors.toLocaleString();
-      $('uniqN').textContent = (d.unique || 0).toLocaleString();
-      $('visits').hidden = false;
-    })
+    .then(showVisits)
     .catch(() => {});
 })();
 addEventListener('offline', () => toast("You're offline. Games need the internet."));

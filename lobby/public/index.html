@@ -95,7 +95,7 @@
     <meta property="og:image" content="https://lobby.noob-arena.workers.dev/img/balloon-splash.jpg" />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23062a4a'/%3E%3Cellipse cx='32' cy='27' rx='15' ry='17' fill='%23ffd23f'/%3E%3Cpath d='M29 44h6l-3 4z' fill='%23ffd23f'/%3E%3Cpath d='M32 48c-3 4 3 6 0 10' stroke='%23fff' stroke-width='2' fill='none'/%3E%3Cellipse cx='26' cy='21' rx='4' ry='6' fill='%23fff' opacity='.55'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231a0b4d'/%3E%3Cellipse cx='32' cy='27' rx='15' ry='17' fill='%23ffd23f'/%3E%3Cpath d='M29 44h6l-3 4z' fill='%23ffd23f'/%3E%3Cpath d='M32 48c-3 4 3 6 0 10' stroke='%23fff' stroke-width='2' fill='none'/%3E%3Cellipse cx='26' cy='21' rx='4' ry='6' fill='%23fff' opacity='.55'/%3E%3C/svg%3E"
     />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -154,10 +154,12 @@
           <div class="list" id="list"></div>
         </section>
 
-        <section class="center" aria-hidden="true">
+        <section class="center" aria-label="Squad invite">
           <div class="squad">
-            <button class="slot" type="button" tabindex="-1" data-invite><span>+</span>Invite</button>
-            <div class="hero">
+            <button class="slot" type="button" data-invite aria-label="Invite friends to play">
+              <span>+</span>Invite
+            </button>
+            <div class="hero" aria-hidden="true">
               <div class="balloons">
                 <i class="bl a"></i><i class="bl b"></i><i class="bl c"></i>
                 <svg class="strings" viewBox="0 0 100 60" preserveAspectRatio="none">
@@ -169,9 +171,11 @@
               </div>
               <div class="ped"></div>
             </div>
-            <button class="slot" type="button" tabindex="-1" data-invite><span>+</span>Invite</button>
+            <button class="slot" type="button" data-invite aria-label="Invite friends to play">
+              <span>+</span>Invite
+            </button>
           </div>
-          <p class="tagline">Bring your <em>squad.</em></p>
+          <p class="tagline" aria-hidden="true">Bring your <em>squad.</em></p>
         </section>
 
         <section class="mode" aria-label="Selected game" aria-live="polite">

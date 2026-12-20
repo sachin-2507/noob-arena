@@ -65,17 +65,28 @@ export default {
         });
       return counter.fetch('https://visits/');
     }
-    const m = url.pathname.match(/^\/play\/([a-z0-9-]+)(\/.*)?$/);
+    const m = url.pathname.match(/^\/play\/([a-z0-9-]+)(\/.*)?$/i);
     if (!m) return env.ASSETS.fetch(request);
 
-    const binding = GAMES[m[1]] && env[GAMES[m[1]]];
+    const gameId = m[1].toLowerCase();
+    const binding = GAMES[gameId] && env[GAMES[gameId]];
     if (!binding) return new Response('Game not found', { status: 404 });
-    if (!m[2]) {
-      url.pathname += '/';
+    if (!m[2] || m[1] !== gameId) {
+      url.pathname = `/play/${gameId}${m[2] || '/'}`;
       return Response.redirect(url.toString(), 301);
     }
     const target = new URL(request.url);
     target.pathname = m[2];
-    return binding.fetch(new Request(target, request));
+    const res = await binding.fetch(new Request(target, request));
+    // Keep game-internal redirects (e.g. /index.html -> /) scoped under /play/<game>/
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location');
+      if (loc && loc.startsWith('/') && !loc.startsWith('//') && !loc.startsWith(`/play/${gameId}/`)) {
+        const headers = new Headers(res.headers);
+        headers.set('location', `/play/${gameId}${loc}`);
+        return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+      }
+    }
+    return res;
   },
 };

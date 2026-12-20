@@ -313,7 +313,7 @@ const GAMES = [
     cat: 'action',
     pitch:
       'A sunny city by the sea that is all yours. Drive, ride, sail and fly, shop for clothes and haircuts, buy cars and homes, take on missions and dodge the police.',
-    tags: ['phone', 'pad', 'kb'],
+    tags: ['players:1', 'phone', 'pad', 'kb'],
     added: '2026-12-15',
     save: 'palmora.',
     about: {

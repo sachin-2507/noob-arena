@@ -52,6 +52,13 @@ let last = loadLast();
 const pos = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const RECORD = {
+  'dead-sprint': [
+    'dead-sprint-save',
+    (j) =>
+      j.stats &&
+      pos(j.stats.runs) &&
+      `${plural(pos(j.stats.escapes), 'escape')} · ${plural(pos(j.stats.kills), 'kill')}`,
+  ],
   'chameleon-hide': [
     'chameleon-hide-save',
     (j) =>

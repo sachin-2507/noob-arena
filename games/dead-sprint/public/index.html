@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#090d16" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Dead Sprint" />
+    <meta
+      name="description"
+      content="3D open-world multiplayer Zombie Escape! Roam 160m districts, climb rooftop ramps, power 3 Evac Beacons in any order, and board the rescue chopper."
+    />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <title>Dead Sprint</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700;800;900&family=Fredoka:wght@600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="dangerVignette" aria-hidden="true"></div>
+    <div id="infectVignette" aria-hidden="true" hidden></div>
+    <div id="scopeOverlay" aria-hidden="true" hidden>
+      <div class="scopeRing"></div>
+      <div class="scopeH"></div>
+      <div class="scopeV"></div>
+    </div>
+    <div id="crosshair" hidden>
+      <span id="hitmarker" hidden></span>
+      <span id="hurtArc" hidden></span>
+      <svg id="reloadRing" viewBox="0 0 36 36" hidden>
+        <circle cx="18" cy="18" r="15" />
+      </svg>
+    </div>
+    <div id="waypointsLayer" aria-hidden="true"></div>
+    <div id="floatLayer" aria-hidden="true"></div>
+
+    <!-- Home -->
+    <section id="home" class="screen">
+      <div class="topBar">
+        <a id="lobbyLink" class="back" href="https://lobby.noob-arena.workers.dev/">&larr; All games</a>
+        <div class="statsChip" id="homeStats"></div>
+      </div>
+      <div class="homeBody">
+        <div class="logo">DEAD <span>SPRINT</span></div>
+        <p class="tagline">
+          Roam 160m open-world quarantine districts, climb rooftop ramps, activate 3 Evac Beacons in any
+          order, and race to the rescue chopper before the horde closes in.
+        </p>
+        <div class="menu">
+          <button id="bSolo" class="btn big hot">Play Solo (vs Horde)</button>
+          <button id="bOnline" class="btn big cool">Play with Friends</button>
+          <button id="bHow" class="btn">How to play</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Solo setup -->
+    <section id="solo" class="screen" hidden>
+      <div class="topBar">
+        <button class="back" data-go="home">&larr; Back</button>
+        <h2>Solo Evacuation</h2>
+        <span></span>
+      </div>
+      <div class="panel setupPanel">
+        <div class="mapGrid" id="soloMaps"></div>
+        <div class="optRow">
+          <span>Your role</span>
+          <div class="seg" data-solo="role">
+            <button data-v="human" aria-pressed="true">Survivor</button>
+            <button data-v="zombie">Zombie</button>
+          </div>
+        </div>
+        <div class="optRow">
+          <span>Difficulty</span>
+          <div class="seg" data-solo="diff">
+            <button data-v="easy">Easy</button>
+            <button data-v="normal" aria-pressed="true">Normal</button>
+            <button data-v="hard">Hard</button>
+          </div>
+        </div>
+        <button id="bStartSolo" class="btn big hot wide">Deploy Squad</button>
+      </div>
+    </section>
+
+    <!-- Online room -->
+    <section id="online" class="screen" hidden>
+      <div class="topBar">
+        <button class="back" id="onBack">&larr; Back</button>
+        <h2>Play with Friends</h2>
+        <span></span>
+      </div>
+      <div class="panel onPanel" id="onJoin">
+        <label class="optRow">
+          <span>Callsign</span>
+          <input id="onName" maxlength="14" placeholder="Runner" autocomplete="nickname" />
+        </label>
+        <button id="onCreate" class="btn big hot wide">Create a room</button>
+        <div class="or">or join with a code</div>
+        <div class="joinRow">
+          <input id="onCode" maxlength="8" placeholder="CODE" autocapitalize="characters" />
+          <button id="onJoinBtn" class="btn cool">Join</button>
+        </div>
+        <p id="onErr" class="note err"></p>
+      </div>
+      <div class="panel onPanel" id="onRoom" hidden>
+        <div class="roomHead">
+          <div>
+            <small>Room code</small>
+            <div id="onRoomCode" class="roomCode">-----</div>
+          </div>
+          <button id="onShare" class="btn small">Share link</button>
+        </div>
+        <ul id="onPlayers" class="playerList"></ul>
+        <div id="onHostOpts">
+          <div class="optRow">
+            <span>Map</span>
+            <select id="onMap">
+              <option value="city">Quarantine City</option>
+              <option value="docks">Harbor Lockdown</option>
+              <option value="forest">Pinewood Outbreak</option>
+            </select>
+          </div>
+          <div class="optRow">
+            <span>Difficulty</span>
+            <select id="onDiff">
+              <option value="easy">Easy</option>
+              <option value="normal" selected>Normal</option>
+              <option value="hard">Hard</option>
+            </select>
+          </div>
+          <button id="onStart" class="btn big hot wide">Start Evacuation</button>
+        </div>
+        <p id="onWait" class="note"></p>
+        <button id="onLeave" class="btn small">Leave room</button>
+      </div>
+    </section>
+
+    <!-- How to play -->
+    <section id="how" class="screen overlay" hidden>
+      <div class="panel menuPanel">
+        <h2>How to play</h2>
+        <ol class="howList">
+          <li>
+            <b>Explore &amp; Choose Your Route:</b> Roam freely across 160m open-world districts. Use your
+            <b>live minimap</b>, compass, and towering <b>sky-beams</b> to find the 3 Evac Beacons in any
+            order.
+          </li>
+          <li>
+            <b>Hold Beacons &amp; Climb Rooftops:</b> Step into a glowing beacon ring to charge it while
+            hordes swarm from every street. Sprint up glowing ramps onto rooftops for high-ground advantage!
+          </li>
+          <li>
+            <b>Weapons &amp; Gadgets:</b> Swap between <b>Pulse SMG (1)</b>, heavy-knockback
+            <b>Breacher Shotgun (2)</b>, long-range <b>Marksman Rifle (3 + Right-Click Scope)</b>,
+            <b>Cryo Grenade (G)</b>, <b>Flashlight (F)</b>, and <b>Full Map (M)</b>. Headshots deal 2× damage!
+          </li>
+          <li>
+            <b>Open-World Loot, Fuel Barrels &amp; Zombies:</b> Scavenge green <b>Medkits</b>, cyan
+            <b>Overcharge Ammo</b>, and gold <b>Speed Adrenaline</b> across alleys &amp; rooftops — and shoot
+            <b>red fuel barrels</b> to blast whole zombie packs! As a Zombie, track red prey markers with
+            <b>LMB Lunge Slash</b>, <b>Q Rage Surge</b>, and <b>Space High Leap</b>.
+          </li>
+          <li>
+            <b>Evac Chopper LZ:</b> Once all 3 beacons are online, sprint to the emerald <b>Helipad LZ</b>
+            and board before takeoff!
+          </li>
+        </ol>
+        <button class="btn big hot wide" data-go="home">Ready!</button>
+      </div>
+    </section>
+
+    <!-- Pause -->
+    <section id="pause" class="screen overlay" hidden>
+      <div class="panel menuPanel">
+        <h2>Paused</h2>
+        <label class="optRow">
+          <span>Sound Volume</span>
+          <input id="pVol" type="range" min="0" max="1" step="0.05" value="0.7" />
+        </label>
+        <label class="optRow">
+          <span>Mouse Sensitivity</span>
+          <input id="pSens" type="range" min="0.4" max="2.2" step="0.1" value="1" />
+        </label>
+        <button id="pResume" class="btn big hot wide">Resume</button>
+        <button id="pQuit" class="btn wide">Leave match</button>
+      </div>
+    </section>
+
+    <!-- Results -->
+    <section id="results" class="screen overlay" hidden>
+      <div class="panel resPanel">
+        <p id="rSub" class="resSub"></p>
+        <h2 id="rTitle">ESCAPED!</h2>
+        <div id="rBadges" class="badges"></div>
+        <table id="rTable" class="resTable"></table>
+        <div class="row">
+          <button id="rAgain" class="btn big hot">Play again</button>
+          <button id="rMenu" class="btn">Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Active HUD -->
+    <div id="hud" hidden>
+      <div class="hudTop">
+        <button id="bPause" class="pillBtn" aria-label="Pause">❚❚</button>
+        <div class="stageBox">
+          <div class="stagePips" id="hStagePips">
+            <span data-b="0">B1</span><span data-b="1">B2</span><span data-b="2">B3</span><i>→</i
+            ><span data-lz="1">LZ</span>
+          </div>
+          <div class="objLine">
+            <b id="hObj">POWER 3 BEACONS</b>
+            <em id="hTimer"></em>
+          </div>
+          <div class="compassLine" id="hCompass">NEXT: RADIO TOWER · 64m NW</div>
+        </div>
+        <div class="countsBox">
+          <span class="cnt human">🧑 <b id="hHumans">5</b></span>
+          <span class="cnt zomb">☣ <b id="hZombies">0</b></span>
+        </div>
+      </div>
+
+      <div class="minimapWrap">
+        <canvas id="minimap" width="160" height="160" aria-label="Tactical minimap"></canvas>
+        <button id="bFullMap" class="mapChip" type="button" title="Toggle Full Map (M)">M · MAP</button>
+      </div>
+
+      <div id="fullMapModal" class="fullMapModal" hidden>
+        <div class="fullMapCard">
+          <div class="fullMapHead">
+            <b id="fmTitle">QUARANTINE CITY</b>
+            <button id="fmClose" class="pillBtn" type="button">Close (M)</button>
+          </div>
+          <canvas id="fullMapCanvas" width="440" height="440"></canvas>
+          <div class="fullMapLegend">
+            <span><i style="background: #facc15"></i> Beacon</span>
+            <span><i style="background: #4ade80"></i> Online / LZ</span>
+            <span><i style="background: #22d3ee"></i> Squad &amp; Ramps</span>
+            <span><i style="background: #fb7185"></i> Zombies</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="eventBanner" class="eventBanner" hidden>
+        <b id="ebTitle">RUN!</b>
+        <span id="ebSub"></span>
+      </div>
+      <div id="killFeed" class="killFeed"></div>
+
+      <div id="aimHint" class="aimHint" hidden>Click to lock aim · M Map · Esc Pause</div>
+
+      <!-- Bottom-left vitals -->
+      <div class="vitals">
+        <div class="vRow">
+          <span>HP</span>
+          <div class="bar hp"><i id="hHpFill"></i></div>
+          <b id="hHpVal">100</b>
+        </div>
+        <div class="vRow">
+          <span>ST</span>
+          <div class="bar st"><i id="hStFill"></i></div>
+          <b id="hStVal">100</b>
+        </div>
+      </div>
+
+      <!-- Bottom-right weapon/ability bar -->
+      <div class="arsenal">
+        <div id="overchargePill" class="overchargePill" hidden>★ OVERCHARGE <b id="hOverVal">10s</b></div>
+        <div id="hHumanBar" class="wRow">
+          <button id="wSmg" class="wBtn active" type="button"><b>1</b> SMG</button>
+          <button id="wShot" class="wBtn" type="button"><b>2</b> Shotgun</button>
+          <button id="wRifle" class="wBtn" type="button"><b>3</b> Rifle</button>
+          <button id="wCryo" class="wBtn" type="button"><b>G</b> Cryo</button>
+          <button id="wFlash" class="wBtn active" type="button"><b>F</b> Light</button>
+          <div class="ammoBox"><b id="hAmmo">36</b><small id="hMag">/36</small></div>
+        </div>
+        <div id="hZombieBar" class="wRow" hidden>
+          <button id="zRage" class="wBtn zBtn" type="button"><b>Q</b> Rage Surge</button>
+          <span class="zTip">LMB Slash · Space Leap</span>
+        </div>
+      </div>
+
+      <div id="touchPad" hidden>
+        <div id="joyBase"><i id="joyKnob"></i></div>
+        <div class="touchBtns">
+          <button id="bFireTouch" class="pillBtn hot" type="button">FIRE</button>
+          <button id="bSwapTouch" class="pillBtn" type="button">SWAP</button>
+          <button id="bReloadTouch" class="pillBtn" type="button">RELOAD</button>
+          <button id="bCryoTouch" class="pillBtn accent" type="button">CRYO</button>
+          <button id="bJumpTouch" class="pillBtn" type="button">JUMP</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+    <pre id="dbgOverlay" class="dbgOverlay" hidden></pre>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <!-- module preloads: written by scripts/preload.mjs -->
+    <link rel="modulepreload" href="js/logic.js" />
+    <link rel="modulepreload" href="js/game.js" />
+    <link rel="modulepreload" href="js/maps.js" />
+    <link rel="modulepreload" href="js/models.js" />
+    <link rel="modulepreload" href="js/audio.js" />
+    <link rel="modulepreload" href="js/store.js" />
+    <link rel="modulepreload" href="js/net.js" />
+    <!-- /module preloads -->
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

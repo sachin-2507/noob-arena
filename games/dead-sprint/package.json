@@ -1,0 +1,13 @@
+{
+  "name": "dead-sprint",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fast-paced 3D multiplayer Zombie Escape game. Hold blast doors, knock back the horde, and board the rescue chopper.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/dead-sprint",
+    "deploy": "wrangler deploy"
+  }
+}

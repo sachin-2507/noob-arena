@@ -8,6 +8,35 @@
    (a few short lines) and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'dead-sprint',
+    name: 'Dead Sprint',
+    url: 'https://dead-sprint.noob-arena.workers.dev/',
+    path: '/play/dead-sprint/',
+    img: '/img/dead-sprint.jpg',
+    genre: 'Open-world zombie',
+    cat: 'action',
+    pitch:
+      'Roam 160m quarantine districts, climb rooftop ramps, power 3 Evac Beacons in any order, and race to the descending rescue chopper while hordes swarm from every street.',
+    tags: ['online', 'players:1–8', 'phone', 'pad', 'kb'],
+    added: '2026-12-20',
+    save: 'dead-sprint-save',
+    about: {
+      goal: 'Survivors: explore the open-world district, activate 3 Evac Beacons in any order, and reach the emerald Helipad LZ before the rescue chopper departs. Zombies: hunt down and infect the squad!',
+      how: [
+        '3 Open-World 160m × 160m Districts: Quarantine City, Harbor Lockdown, and Pinewood Outbreak.',
+        'Live 2D Tactical Minimap, compass bearing, and towering sky-beams guide you to every beacon, rooftop ramp, loot crate, and the Evac LZ.',
+        'Survivors wield Pulse SMG (1), Breacher Shotgun (2), Marksman Rifle (3), Cryo Grenade (G), and Flashlight (F). Headshots deal 2× damage!',
+        'Scavenge Medkits, Ammo refills, and Speed Adrenaline across streets and rooftops. Fallen teammates mutate into zombies!',
+        'Playable Zombies get Claw Slash, Q Rage Surge, and Space High Leap. Online rooms support up to 8 players.',
+      ],
+      controls: {
+        phone: 'Left joystick moves, drag looks. Buttons for Fire, Cryo, and Jump.',
+        pad: 'Left stick moves, right stick looks, RT fires, LB/RB swaps weapons, A jumps.',
+        kb: 'WASD move, Shift sprint, Space jump/leap, Mouse look, LMB fire/slash, RMB rifle scope, 1 SMG, 2 Shotgun, 3 Rifle, G Cryo, R reload, F flashlight, M full map, Q zombie rage, Esc pause.',
+      },
+    },
+  },
+  {
     id: 'chameleon-hide',
     name: 'Chameleon Hide',
     url: 'https://chameleon-hide.noob-arena.workers.dev/',

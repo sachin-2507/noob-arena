@@ -18,6 +18,14 @@ const DEV_HOST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const urlParams = new URLSearchParams(location.search);
 const urlSeed = urlParams.has('seed') ? parseInt(urlParams.get('seed'), 10) : null;
 const urlDebug = DEV_HOST && urlParams.has('debug');
+const urlForceTouch = urlParams.get('touch') === '1';
+
+let touchMode =
+  urlForceTouch ||
+  matchMedia('(pointer: coarse)').matches ||
+  matchMedia('(any-pointer: coarse)').matches ||
+  'ontouchstart' in window ||
+  navigator.maxTouchPoints > 0;
 
 const debugErrors = [];
 if (DEV_HOST) {
@@ -62,7 +70,8 @@ function showBanner(title, sub = '') {
   $('ebSub').textContent = sub;
   $('eventBanner').hidden = false;
   clearTimeout(bannerT);
-  bannerT = setTimeout(() => ($('eventBanner').hidden = true), 2300);
+  const compact = touchMode || innerWidth < 700 || innerHeight < 500;
+  bannerT = setTimeout(() => ($('eventBanner').hidden = true), compact ? 1850 : 2300);
 }
 
 function pushKillFeed(txt) {
@@ -70,8 +79,9 @@ function pushKillFeed(txt) {
   el.className = 'kfLine';
   el.textContent = txt;
   $('killFeed').appendChild(el);
-  while ($('killFeed').children.length > 4) $('killFeed').firstChild.remove();
-  setTimeout(() => el.remove(), 3500);
+  const maxLines = touchMode || innerWidth < 700 || innerHeight < 500 ? 2 : 4;
+  while ($('killFeed').children.length > maxLines) $('killFeed').firstChild.remove();
+  setTimeout(() => el.remove(), 3200);
 }
 
 let hitT = 0;
@@ -110,6 +120,7 @@ function toggleFullMap(force) {
   fullMapOpen = typeof force === 'boolean' ? force : !fullMapOpen;
   $('fullMapModal').hidden = !fullMapOpen;
   game.setFullMapOpen(fullMapOpen);
+  if (fullMapOpen) resetTouchUi();
   if (game.mode === 'match' && !game.paused && game.stagePhase !== 'over') {
     $('crosshair').hidden = fullMapOpen;
   }
@@ -128,14 +139,12 @@ function renderWaypoints(list) {
     return;
   }
   layer.innerHTML = list
-    .map(
-      (w) =>
-        `<div class="wpTag" style="left:${w.x}px;top:${w.y}px;color:${w.color};opacity:${
-          w.offscreen ? '0.82' : '1'
-        }"><span class="wpDiamond" style="background:${w.color}"></span><span class="wpLabel">${esc(
-          w.label,
-        )} ${w.sub ? `${esc(w.sub)} · ` : ''}${w.dist}m</span></div>`,
-    )
+    .map((w) => {
+      const op = typeof w.opacity === 'number' ? w.opacity.toFixed(2) : w.offscreen ? '0.82' : '1';
+      return `<div class="wpTag${w.compact ? ' compact' : ''}" style="left:${w.x}px;top:${w.y}px;color:${w.color};opacity:${op}"><span class="wpDiamond" style="background:${w.color}"></span><span class="wpLabel">${esc(
+        w.label,
+      )} ${w.sub ? `${esc(w.sub)} · ` : ''}${w.dist}m</span></div>`;
+    })
     .join('');
 }
 
@@ -144,6 +153,7 @@ function showScreen(id) {
   $('hud').hidden = id !== null;
   $('crosshair').hidden = id !== null;
   if (id !== null) {
+    resetTouchUi();
     $('waypointsLayer').innerHTML = '';
     $('scopeOverlay').hidden = true;
     toggleFullMap(false);
@@ -453,9 +463,14 @@ const game = new Game($('stage'), {
     $('scopeOverlay').hidden = !on;
   },
   onPointerLock(locked) {
-    const isCoarse = matchMedia('(pointer: coarse)').matches;
     $('aimHint').hidden =
-      locked || isCoarse || game.mode !== 'match' || game.paused || fullMapOpen || game.stagePhase === 'over';
+      locked ||
+      touchMode ||
+      innerWidth < 760 ||
+      game.mode !== 'match' ||
+      game.paused ||
+      fullMapOpen ||
+      game.stagePhase === 'over';
   },
   onToggleFullMap: () => toggleFullMap(),
   onDanger(intensity) {
@@ -516,13 +531,36 @@ const game = new Game($('stage'), {
       $('wShot').classList.toggle('active', h.weapon === 'shotgun');
       $('wRifle').classList.toggle('active', h.weapon === 'rifle');
       $('wFlash').classList.toggle('active', !!h.flashlight);
-      $('wCryo').textContent = h.cryoCool > 0 ? `G ${h.cryoCool}s` : 'G Cryo';
+      $('wCryo').innerHTML = h.cryoCool > 0 ? `<b>G</b> ${h.cryoCool}s` : '<b>G</b> Cryo';
       $('wCryo').disabled = h.cryoCool > 0;
       $('hAmmo').textContent = h.reloading ? '...' : String(h.ammo);
       $('hMag').textContent = `/${h.mag}`;
     } else {
-      $('zRage').textContent = h.rageCool > 0 ? `Q ${h.rageCool}s` : 'Q Rage Surge';
+      $('zRage').innerHTML = h.rageCool > 0 ? `<b>Q</b> ${h.rageCool}s` : '<b>Q</b> Rage Surge';
       $('zRage').disabled = h.rageCool > 0;
+      $('zTip').textContent = touchMode ? 'Hold SLASH · RAGE · LEAP' : 'LMB Slash · Space Leap';
+    }
+    if (touchMode) {
+      const fireBtn = $('bFireTouch');
+      const jumpBtn = $('bJumpTouch');
+      const cryoBtn = $('bCryoTouch');
+      const rldBtn = $('bReloadTouch');
+      const adsBtn = $('bAdsTouch');
+      fireBtn.textContent = isZ ? 'SLASH' : 'FIRE';
+      fireBtn.classList.toggle('zMode', isZ);
+      jumpBtn.textContent = isZ ? 'LEAP' : 'JUMP';
+      cryoBtn.classList.toggle('zMode', isZ);
+      if (isZ) {
+        cryoBtn.textContent = h.rageCool > 0 ? `${h.rageCool}s` : 'RAGE';
+        cryoBtn.disabled = h.rageCool > 0;
+      } else {
+        cryoBtn.textContent = h.cryoCool > 0 ? `${h.cryoCool}s` : 'CRYO';
+        cryoBtn.disabled = h.cryoCool > 0;
+      }
+      rldBtn.hidden = isZ;
+      rldBtn.classList.toggle('reloading', !!h.reloading);
+      adsBtn.hidden = isZ || h.weapon !== 'rifle';
+      adsBtn.classList.toggle('active', !!game.adsHeld);
     }
     const ring = $('reloadRing');
     if (ring) {
@@ -794,6 +832,7 @@ $('wCryo').onclick = () => game.throwCryo();
 $('wFlash').onclick = () => game.toggleFlashlight();
 $('zRage').onclick = () => game.triggerRage();
 $('bFullMap').onclick = () => toggleFullMap(true);
+$('minimap').onclick = () => toggleFullMap(true);
 $('fmClose').onclick = () => toggleFullMap(false);
 
 addEventListener('keydown', (e) => {
@@ -812,52 +851,201 @@ addEventListener('keydown', (e) => {
   }
 });
 
-// Touch controls
-if (matchMedia('(pointer: coarse)').matches) {
-  $('touchPad').hidden = false;
+// Pro Multi-Touch Mobile FPS Controls (strict pointerId separation + aim-while-firing + auto-sprint)
+let joyPtrId = null;
+let joyCenter = { x: 0, y: 0 };
+let lookPtrId = null;
+let lookLast = { x: 0, y: 0 };
+let firePtrId = null;
+let fireLast = { x: 0, y: 0 };
+
+function resetTouchUi() {
+  joyPtrId = null;
+  lookPtrId = null;
+  firePtrId = null;
   const base = $('joyBase');
   const knob = $('joyKnob');
-  let active = false;
-  base.addEventListener('pointerdown', (e) => {
-    active = true;
-    base.setPointerCapture?.(e.pointerId);
-  });
-  base.addEventListener('pointermove', (e) => {
-    if (!active) return;
-    const r = base.getBoundingClientRect();
-    const dx = Math.max(-32, Math.min(32, e.clientX - r.left - r.width / 2));
-    const dy = Math.max(-32, Math.min(32, e.clientY - r.top - r.height / 2));
-    knob.style.transform = `translate(${dx}px, ${dy}px)`;
-    game.joy.x = dx / 32;
-    game.joy.y = dy / 32;
-  });
-  const end = () => {
-    active = false;
-    knob.style.transform = '';
-    game.joy.x = 0;
-    game.joy.y = 0;
-  };
-  base.addEventListener('pointerup', end);
-  base.addEventListener('pointercancel', end);
-  $('bFireTouch').addEventListener('pointerdown', () => {
-    game.firing = true;
-    game.performPrimaryAction();
-  });
-  $('bFireTouch').addEventListener('pointerup', () => (game.firing = false));
-  const touchWeapons = ['smg', 'shotgun', 'rifle'];
-  $('bSwapTouch').onclick = () => {
-    const idx = (touchWeapons.indexOf(game.weapon) + 1) % touchWeapons.length;
-    game.switchWeapon(touchWeapons[idx]);
-  };
-  $('bReloadTouch').onclick = () => game.startReload();
-  $('bCryoTouch').onclick = () => game.throwCryo();
-  $('bJumpTouch').onclick = () => {
-    const me = game.getLocal();
-    if (me && me.grounded) {
-      me.vy = 8.4;
-      me.grounded = false;
+  if (base) {
+    base.classList.remove('active', 'sprinting');
+    base.style.transform = '';
+  }
+  if (knob) knob.style.transform = '';
+  $('bFireTouch')?.classList.remove('pressed');
+  game.clearInputs();
+}
+
+function applyTouchMode(on) {
+  touchMode = !!on;
+  document.body.classList.toggle('touch-mode', touchMode);
+  $('touchPad').hidden = !touchMode;
+  $('fmClose').textContent = touchMode ? 'Close' : 'Close (M)';
+  game.setTouchMode(touchMode);
+  if (touchMode) $('aimHint').hidden = true;
+}
+
+{
+  const touchPad = $('touchPad');
+  const lookZone = $('touchLookZone');
+  const leftZone = $('touchLeftZone');
+  const joyBase = $('joyBase');
+  const joyKnob = $('joyKnob');
+  const fireBtn = $('bFireTouch');
+  const jumpBtn = $('bJumpTouch');
+  const cryoBtn = $('bCryoTouch');
+  const reloadBtn = $('bReloadTouch');
+  const adsBtn = $('bAdsTouch');
+
+  touchPad.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // 1. Left Thumbstick (floating within left zone, circular clamp, auto-sprint on full forward tilt)
+  const MAX_JOY_R = 40;
+  const updateJoyFromPoint = (clientX, clientY) => {
+    let dx = clientX - joyCenter.x;
+    let dy = clientY - joyCenter.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > MAX_JOY_R) {
+      dx = (dx / dist) * MAX_JOY_R;
+      dy = (dy / dist) * MAX_JOY_R;
     }
+    joyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    const nx = dx / MAX_JOY_R;
+    const ny = dy / MAX_JOY_R;
+    const mag = Math.hypot(nx, ny);
+    const sprinting = mag > 0.78 && ny < -0.55;
+    joyBase.classList.toggle('sprinting', sprinting);
+    game.setMoveStick(nx, ny, sprinting);
   };
+
+  leftZone.addEventListener('pointerdown', (e) => {
+    if (joyPtrId !== null) return;
+    e.stopPropagation();
+    e.preventDefault();
+    joyPtrId = e.pointerId;
+    leftZone.setPointerCapture?.(e.pointerId);
+    const br = joyBase.getBoundingClientRect();
+    const restCx = br.left + br.width / 2;
+    const restCy = br.top + br.height / 2;
+    // Allow subtle floating shift toward where the thumb lands while keeping stick inside zone
+    const shiftX = Math.max(-28, Math.min(34, e.clientX - restCx));
+    const shiftY = Math.max(-34, Math.min(24, e.clientY - restCy));
+    joyBase.style.transform = `translate(${shiftX.toFixed(1)}px, ${shiftY.toFixed(1)}px)`;
+    joyBase.classList.add('active');
+    joyCenter = { x: restCx + shiftX, y: restCy + shiftY };
+    updateJoyFromPoint(e.clientX, e.clientY);
+  });
+
+  leftZone.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== joyPtrId) return;
+    e.preventDefault();
+    updateJoyFromPoint(e.clientX, e.clientY);
+  });
+
+  const endJoy = (e) => {
+    if (e && e.pointerId !== joyPtrId) return;
+    joyPtrId = null;
+    joyBase.classList.remove('active', 'sprinting');
+    joyBase.style.transform = '';
+    joyKnob.style.transform = '';
+    game.setMoveStick(0, 0, false);
+  };
+  leftZone.addEventListener('pointerup', endJoy);
+  leftZone.addEventListener('pointercancel', endJoy);
+  leftZone.addEventListener('lostpointercapture', endJoy);
+
+  // 2. Open-Screen Camera Look Pad (smooth drag aiming, NEVER shoots bullets!)
+  lookZone.addEventListener('pointerdown', (e) => {
+    if (lookPtrId !== null) return;
+    e.preventDefault();
+    lookPtrId = e.pointerId;
+    lookLast = { x: e.clientX, y: e.clientY };
+    lookZone.setPointerCapture?.(e.pointerId);
+  });
+
+  lookZone.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== lookPtrId) return;
+    e.preventDefault();
+    const dx = e.clientX - lookLast.x;
+    const dy = e.clientY - lookLast.y;
+    lookLast = { x: e.clientX, y: e.clientY };
+    game.applyLookDelta(dx, dy, 1.0);
+  });
+
+  const endLook = (e) => {
+    if (e && e.pointerId !== lookPtrId) return;
+    lookPtrId = null;
+  };
+  lookZone.addEventListener('pointerup', endLook);
+  lookZone.addEventListener('pointercancel', endLook);
+  lookZone.addEventListener('lostpointercapture', endLook);
+
+  // 3. Right-Thumb FIRE / SLASH Button (supports simultaneous aim-while-firing!)
+  fireBtn.addEventListener('pointerdown', (e) => {
+    if (firePtrId !== null) return;
+    e.stopPropagation();
+    e.preventDefault();
+    firePtrId = e.pointerId;
+    fireLast = { x: e.clientX, y: e.clientY };
+    fireBtn.setPointerCapture?.(e.pointerId);
+    fireBtn.classList.add('pressed');
+    game.setFiring(true);
+  });
+
+  fireBtn.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== firePtrId) return;
+    e.preventDefault();
+    const dx = e.clientX - fireLast.x;
+    const dy = e.clientY - fireLast.y;
+    fireLast = { x: e.clientX, y: e.clientY };
+    game.applyLookDelta(dx, dy, 0.85);
+  });
+
+  const endFire = (e) => {
+    if (e && e.pointerId !== firePtrId) return;
+    firePtrId = null;
+    fireBtn.classList.remove('pressed');
+    game.setFiring(false);
+  };
+  fireBtn.addEventListener('pointerup', endFire);
+  fireBtn.addEventListener('pointercancel', endFire);
+  fireBtn.addEventListener('lostpointercapture', endFire);
+
+  // 4. Instant-response Action Arc Buttons (Jump/Leap, Cryo/Rage, Reload, Rifle Scope)
+  jumpBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    game.jump();
+  });
+  cryoBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const me = game.getLocal();
+    if (me && me.role === 'zombie') game.triggerRage();
+    else game.throwCryo();
+  });
+  reloadBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    game.startReload();
+  });
+  adsBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    game.toggleAds();
+  });
+
+  // Auto-enable touch controls if a real touch gesture occurs on a hybrid device
+  addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType === 'touch' && !touchMode) applyTouchMode(true);
+    },
+    { passive: true },
+  );
+  addEventListener('blur', resetTouchUi);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) resetTouchUi();
+  });
+  applyTouchMode(touchMode);
 }
 
 if (DEV_HOST) {

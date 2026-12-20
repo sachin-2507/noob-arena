@@ -164,18 +164,18 @@
           </li>
           <li>
             <b>Weapons &amp; Gadgets:</b> Swap between <b>Pulse SMG (1)</b>, heavy-knockback
-            <b>Breacher Shotgun (2)</b>, long-range <b>Marksman Rifle (3 + Right-Click Scope)</b>,
+            <b>Breacher Shotgun (2)</b>, long-range <b>Marksman Rifle (3 + Scope)</b>,
             <b>Cryo Grenade (G)</b>, <b>Flashlight (F)</b>, and <b>Full Map (M)</b>. Headshots deal 2× damage!
           </li>
           <li>
-            <b>Open-World Loot, Fuel Barrels &amp; Zombies:</b> Scavenge green <b>Medkits</b>, cyan
-            <b>Overcharge Ammo</b>, and gold <b>Speed Adrenaline</b> across alleys &amp; rooftops — and shoot
-            <b>red fuel barrels</b> to blast whole zombie packs! As a Zombie, track red prey markers with
-            <b>LMB Lunge Slash</b>, <b>Q Rage Surge</b>, and <b>Space High Leap</b>.
+            <b>Desktop &amp; Mobile Controls:</b> On desktop use <b>WASD + Shift</b> to sprint,
+            <b>Mouse</b> to aim/shoot, and <b>Right-Click</b> to scope. On phones use the
+            <b>Left Stick</b> (push full forward to auto-sprint), <b>drag anywhere</b> to look around, and
+            hold <b>FIRE</b> (drag while firing to track zombies!).
           </li>
           <li>
-            <b>Evac Chopper LZ:</b> Once all 3 beacons are online, sprint to the emerald <b>Helipad LZ</b>
-            and board before takeoff!
+            <b>Evac Chopper LZ:</b> Scavenge Medkits, Overcharge, and Speed boosts, blast red fuel barrels,
+            and sprint to the emerald <b>Helipad LZ</b> once all 3 beacons are online!
           </li>
         </ol>
         <button class="btn big hot wide" data-go="home">Ready!</button>
@@ -191,7 +191,7 @@
           <input id="pVol" type="range" min="0" max="1" step="0.05" value="0.7" />
         </label>
         <label class="optRow">
-          <span>Mouse Sensitivity</span>
+          <span>Look Sensitivity</span>
           <input id="pSens" type="range" min="0.4" max="2.2" step="0.1" value="1" />
         </label>
         <button id="pResume" class="btn big hot wide">Resume</button>
@@ -236,7 +236,9 @@
 
       <div class="minimapWrap">
         <canvas id="minimap" width="160" height="160" aria-label="Tactical minimap"></canvas>
-        <button id="bFullMap" class="mapChip" type="button" title="Toggle Full Map (M)">M · MAP</button>
+        <button id="bFullMap" class="mapChip" type="button" title="Toggle Full Map (M)">
+          <span class="deskOnly">M · </span>MAP
+        </button>
       </div>
 
       <div id="fullMapModal" class="fullMapModal" hidden>
@@ -277,31 +279,46 @@
         </div>
       </div>
 
-      <!-- Bottom-right weapon/ability bar -->
+      <!-- Weapon/ability bar -->
       <div class="arsenal">
         <div id="overchargePill" class="overchargePill" hidden>★ OVERCHARGE <b id="hOverVal">10s</b></div>
         <div id="hHumanBar" class="wRow">
           <button id="wSmg" class="wBtn active" type="button"><b>1</b> SMG</button>
-          <button id="wShot" class="wBtn" type="button"><b>2</b> Shotgun</button>
-          <button id="wRifle" class="wBtn" type="button"><b>3</b> Rifle</button>
-          <button id="wCryo" class="wBtn" type="button"><b>G</b> Cryo</button>
-          <button id="wFlash" class="wBtn active" type="button"><b>F</b> Light</button>
+          <button id="wShot" class="wBtn" type="button">
+            <b>2</b> <span class="wLong">Shotgun</span><span class="wShort">SG</span>
+          </button>
+          <button id="wRifle" class="wBtn" type="button">
+            <b>3</b> <span class="wLong">Rifle</span><span class="wShort">RF</span>
+          </button>
+          <button id="wCryo" class="wBtn deskOnly" type="button"><b>G</b> Cryo</button>
+          <button id="wFlash" class="wBtn active" type="button" aria-label="Toggle Flashlight">
+            <b>F</b> <span class="wLong">Light</span><span class="wShort">🔦</span>
+          </button>
           <div class="ammoBox"><b id="hAmmo">36</b><small id="hMag">/36</small></div>
         </div>
         <div id="hZombieBar" class="wRow" hidden>
-          <button id="zRage" class="wBtn zBtn" type="button"><b>Q</b> Rage Surge</button>
-          <span class="zTip">LMB Slash · Space Leap</span>
+          <button id="zRage" class="wBtn zBtn deskOnly" type="button"><b>Q</b> Rage Surge</button>
+          <span id="zTip" class="zTip">LMB Slash · Space Leap</span>
         </div>
       </div>
 
+      <!-- Pro Multi-Touch Mobile FPS Controls -->
       <div id="touchPad" hidden>
-        <div id="joyBase"><i id="joyKnob"></i></div>
-        <div class="touchBtns">
-          <button id="bFireTouch" class="pillBtn hot" type="button">FIRE</button>
-          <button id="bSwapTouch" class="pillBtn" type="button">SWAP</button>
-          <button id="bReloadTouch" class="pillBtn" type="button">RELOAD</button>
-          <button id="bCryoTouch" class="pillBtn accent" type="button">CRYO</button>
-          <button id="bJumpTouch" class="pillBtn" type="button">JUMP</button>
+        <div id="touchLookZone" aria-label="Drag to look around"></div>
+        <div id="touchLeftZone" aria-label="Movement thumbstick">
+          <div id="joyBase">
+            <span id="joySprintTag">SPRINT</span>
+            <i id="joyKnob"></i>
+          </div>
+        </div>
+        <div id="touchRightCluster">
+          <button id="bAdsTouch" class="tBtn tAds" type="button" hidden aria-label="Toggle Scope">
+            SCOPE
+          </button>
+          <button id="bJumpTouch" class="tBtn tJump" type="button" aria-label="Jump">JUMP</button>
+          <button id="bCryoTouch" class="tBtn tCryo" type="button" aria-label="Cryo Grenade">CRYO</button>
+          <button id="bReloadTouch" class="tBtn tReload" type="button" aria-label="Reload">↻</button>
+          <button id="bFireTouch" class="tBtn tFire" type="button" aria-label="Fire">FIRE</button>
         </div>
       </div>
     </div>

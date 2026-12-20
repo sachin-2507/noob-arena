@@ -137,8 +137,13 @@ export class Game {
 
     this.keys = new Set();
     this.joy = { x: 0, y: 0 };
+    this.touchMode = false;
+    this.touchSprint = false;
+    this.sprinting = false;
+    this.aspect = 1.6;
     this.firing = false;
     this.dragging = false;
+    this.mousePtrId = null;
     this.lastPtr = { x: 0, y: 0 };
     this.sens = 1.0;
 
@@ -158,11 +163,71 @@ export class Game {
     this.sens = clamp(Number(v) || 1.0, 0.35, 2.5);
   }
 
+  setTouchMode(on) {
+    this.touchMode = !!on;
+    if (this.touchMode) {
+      this.exitPointerLock();
+      this.cb.onPointerLock?.(false);
+    }
+  }
+
+  setMoveStick(x, y, sprinting = false) {
+    this.joy.x = clamp(Number(x) || 0, -1, 1);
+    this.joy.y = clamp(Number(y) || 0, -1, 1);
+    this.touchSprint = !!sprinting;
+  }
+
+  applyLookDelta(dx, dy, mult = 1) {
+    if (this.mode !== 'match' || this.paused || this.fullMapOpen) return;
+    const sensMult = (this.ads > 0.5 ? 0.52 : 1.0) * mult;
+    this.yaw -= dx * 0.0058 * this.sens * sensMult;
+    this.pitch = clamp(this.pitch - dy * 0.0046 * this.sens * sensMult, -1.15, 1.15);
+    this.swayX = clamp(this.swayX - dx * 0.0005, -0.04, 0.04);
+    this.swayY = clamp(this.swayY - dy * 0.0004, -0.03, 0.03);
+  }
+
+  setFiring(on) {
+    const next = !!on;
+    if (next && (this.mode !== 'match' || this.paused || this.fullMapOpen)) return;
+    this.firing = next;
+    if (next) this.performPrimaryAction();
+  }
+
+  jump() {
+    if (this.mode !== 'match' || this.paused || this.fullMapOpen || this.stagePhase === 'over') return;
+    const me = this.getLocal();
+    if (!me || me.escaped || me.respawnT > 0 || !me.grounded) return;
+    me.vy = me.role === 'zombie' ? 11.0 : 8.8;
+    me.grounded = false;
+  }
+
+  toggleAds() {
+    if (this.mode !== 'match' || this.paused || this.fullMapOpen || this.stagePhase === 'over') return;
+    const me = this.getLocal();
+    if (!me || me.role !== 'human' || this.weapon !== 'rifle' || this.reloadT > 0) {
+      this.adsHeld = false;
+      return;
+    }
+    this.adsHeld = !this.adsHeld;
+    sfx.click();
+  }
+
+  clearInputs() {
+    this.keys.clear();
+    this.joy.x = 0;
+    this.joy.y = 0;
+    this.touchSprint = false;
+    this.sprinting = false;
+    this.firing = false;
+    this.adsHeld = false;
+    this.dragging = false;
+    this.mousePtrId = null;
+  }
+
   setFullMapOpen(on) {
     this.fullMapOpen = !!on;
     if (on) {
-      this.firing = false;
-      this.adsHeld = false;
+      this.clearInputs();
       this.cb.onScope?.(false);
       this.exitPointerLock();
     }
@@ -333,8 +398,8 @@ export class Game {
     this.swayX = 0;
     this.swayY = 0;
     this.shake = 0;
-    this.fov = 74;
-    this.camera.fov = 74;
+    this.fov = this.aspect < 0.85 ? 82 : 74;
+    this.camera.fov = this.fov;
     this.camera.updateProjectionMatrix();
     this.adsHeld = false;
     this.ads = 0;
@@ -351,8 +416,7 @@ export class Game {
     this.streakT = 0;
     this.dmgDealt = 0;
     this.infections = 0;
-    this.keys.clear();
-    this.firing = false;
+    this.clearInputs();
 
     this.map = buildOpenWorldMap(this.scene, this.mapMeta.id);
     this.scene.add(this.fxGroup);
@@ -421,8 +485,12 @@ export class Game {
     this.cb.onBanner?.(
       isZ ? 'HUNT THE SQUAD!' : this.mapMeta.name.toUpperCase(),
       isZ
-        ? 'Track red prey markers · LMB lunge slash · Q Rage · Space leap'
-        : 'Power 3 Evac Beacons in any order · Shoot red fuel barrels!',
+        ? this.touchMode
+          ? 'Track red prey · Hold SLASH · RAGE · LEAP'
+          : 'Track red prey markers · LMB lunge slash · Q Rage · Space leap'
+        : this.touchMode
+          ? 'Power 3 Beacons · Drag screen to aim · Hold FIRE'
+          : 'Power 3 Evac Beacons in any order · Shoot red fuel barrels!',
     );
     this.emitHud();
   }
@@ -475,8 +543,7 @@ export class Game {
 
   setPaused(on) {
     this.paused = !!on;
-    this.firing = false;
-    this.adsHeld = false;
+    this.clearInputs();
     if (on) {
       this.exitPointerLock();
       this.cb.onScope?.(false);
@@ -484,7 +551,7 @@ export class Game {
   }
 
   tryPointerLock() {
-    if (matchMedia('(pointer: coarse)').matches) return;
+    if (this.touchMode || matchMedia('(pointer: coarse)').matches) return;
     const dom = this.renderer.domElement;
     if (!dom.requestPointerLock || document.pointerLockElement === dom) return;
     try {
@@ -519,10 +586,7 @@ export class Game {
       if (!me || me.escaped || me.respawnT > 0 || this.stagePhase === 'over') return;
       if (k === ' ') {
         e.preventDefault();
-        if (me.grounded) {
-          me.vy = me.role === 'zombie' ? 11.0 : 8.8;
-          me.grounded = false;
-        }
+        this.jump();
       } else if (me.role === 'human') {
         if (k === '1') this.switchWeapon('smg');
         else if (k === '2') this.switchWeapon('shotgun');
@@ -537,6 +601,9 @@ export class Game {
     this._onKeyUp = (e) => this.keys.delete(e.key.toLowerCase());
     this._onPointerDown = (e) => {
       if (this.mode !== 'match' || this.paused || this.fullMapOpen) return;
+      // Touch input is handled exclusively by the multi-touch FPS controls in #touchPad!
+      if (e.pointerType === 'touch' || this.touchMode) return;
+      this.mousePtrId = e.pointerId;
       this.lastPtr = { x: e.clientX, y: e.clientY };
       if (e.button === 0) {
         this.tryPointerLock();
@@ -555,6 +622,7 @@ export class Game {
     };
     this._onPointerMove = (e) => {
       if (this.mode !== 'match' || this.paused || this.fullMapOpen) return;
+      if (e.pointerType === 'touch' || this.touchMode) return;
       const sensMult = this.ads > 0.5 ? 0.52 : 1.0;
       if (document.pointerLockElement === dom) {
         const mx = e.movementX || 0;
@@ -565,20 +633,27 @@ export class Game {
         this.swayY = clamp(this.swayY - my * 0.00045, -0.03, 0.03);
         return;
       }
-      if (this.dragging) {
+      if (this.dragging && (this.mousePtrId === null || e.pointerId === this.mousePtrId)) {
         const dx = e.clientX - this.lastPtr.x;
         const dy = e.clientY - this.lastPtr.y;
         this.yaw -= dx * 0.006 * this.sens * sensMult;
         this.pitch = clamp(this.pitch - dy * 0.005 * this.sens * sensMult, -1.15, 1.15);
         this.swayX = clamp(this.swayX - dx * 0.0006, -0.04, 0.04);
         this.swayY = clamp(this.swayY - dy * 0.0005, -0.03, 0.03);
+        this.lastPtr = { x: e.clientX, y: e.clientY };
       }
-      this.lastPtr = { x: e.clientX, y: e.clientY };
     };
     this._onPointerUp = (e) => {
+      if (e.pointerType === 'touch' || this.touchMode) return;
+      if (this.mousePtrId !== null && e.pointerId !== this.mousePtrId) return;
       if (e.button === 2) this.adsHeld = false;
       this.firing = false;
       this.dragging = false;
+      this.mousePtrId = null;
+    };
+    this._onBlur = () => this.clearInputs();
+    this._onVisChange = () => {
+      if (document.hidden) this.clearInputs();
     };
     this._onContext = (e) => {
       if (this.mode === 'match') e.preventDefault();
@@ -589,6 +664,9 @@ export class Game {
     dom.addEventListener('pointerdown', this._onPointerDown);
     addEventListener('pointermove', this._onPointerMove);
     addEventListener('pointerup', this._onPointerUp);
+    addEventListener('pointercancel', this._onPointerUp);
+    addEventListener('blur', this._onBlur);
+    document.addEventListener('visibilitychange', this._onVisChange);
     dom.addEventListener('contextmenu', this._onContext);
   }
 
@@ -598,7 +676,15 @@ export class Game {
     this.flashlightOn = !this.flashlightOn;
     this.flashlight.visible = this.flashlightOn;
     sfx.click();
-    this.cb.onToast?.(this.flashlightOn ? 'Flashlight ON (F)' : 'Flashlight OFF (F)');
+    this.cb.onToast?.(
+      this.touchMode
+        ? this.flashlightOn
+          ? 'Flashlight ON'
+          : 'Flashlight OFF'
+        : this.flashlightOn
+          ? 'Flashlight ON (F)'
+          : 'Flashlight OFF (F)',
+    );
   }
 
   switchWeapon(id) {
@@ -869,9 +955,43 @@ export class Game {
     let hitHead = false;
     let firstTracerEnd = null;
 
+    // Gentle mobile aim-assist: pulls crosshair center slightly toward a visible zombie/barrel
+    // inside a tight 0.075 NDC cone (~4% screen width) so phone gunplay feels crisp and fair.
+    let aimOffX = 0;
+    let aimOffY = 0;
+    if (this.touchMode) {
+      let bestScore = 0.075;
+      const checkAimTarget = (wx, wy, wz) => {
+        const pt = new V3(wx, wy, wz);
+        const dist = origin.distanceTo(pt);
+        if (dist < 0.8 || dist > w.range) return;
+        const proj = pt.clone().project(this.camera);
+        if (proj.z > 1) return;
+        const ndcD = Math.hypot(proj.x, proj.y);
+        if (ndcD < bestScore && this.hasLineOfSight(origin, pt)) {
+          bestScore = ndcD;
+          aimOffX = proj.x * 0.72;
+          aimOffY = proj.y * 0.72;
+        }
+      };
+      for (const z of this.zombies) {
+        if (z.hp > 0) checkAimTarget(z.x, (z.y || 0) + 1.15, z.z);
+      }
+      for (const a of this.actors.values()) {
+        if (a.role === 'zombie' && a.id !== me.id && a.respawnT <= 0) {
+          checkAimTarget(a.x, (a.y || 0) + 1.15, a.z);
+        }
+      }
+      if (this.map) {
+        for (const b of this.map.barrels) {
+          if (b.active) checkAimTarget(b.x, 0.65, b.z);
+        }
+      }
+    }
+
     for (let i = 0; i < w.pellets; i++) {
-      const sx = (Math.random() - 0.5) * spread * 2;
-      const sy = (Math.random() - 0.5) * spread * 2;
+      const sx = aimOffX + (Math.random() - 0.5) * spread * 2;
+      const sy = aimOffY + (Math.random() - 0.5) * spread * 2;
       this.raycaster.setFromCamera({ x: sx, y: sy }, this.camera);
       this.raycaster.far = w.range;
       const hits = this.raycaster.intersectObjects(targets, false);
@@ -1688,6 +1808,7 @@ export class Game {
       equipT: this.equipT,
       ads: this.ads,
     });
+    this.updateViewmodelFraming(me);
 
     if (this.stagePhase !== 'start' && this.stagePhase !== 'over') {
       const aliveHumans = [...this.actors.values()].filter((a) => a.role === 'human' && !a.escaped).length;
@@ -1738,13 +1859,21 @@ export class Game {
         (this.keys.has('a') || this.keys.has('arrowleft') ? 1 : 0) +
         this.joy.x;
     const moving = Math.abs(f) > 0.05 || Math.abs(s) > 0.05;
-    const wantsSprint = this.keys.has('shift') && moving && this.ads < 0.3;
+    const wantsSprint = (this.keys.has('shift') || this.touchSprint) && moving && this.ads < 0.3;
     const sprinting = wantsSprint && (this.stamina > 5 || this.boostT > 0);
+    this.sprinting = sprinting;
     if (sprinting && this.boostT <= 0) this.stamina = Math.max(0, this.stamina - 15 * dt);
     else this.stamina = Math.min(100, this.stamina + 26 * dt);
 
+    const baseFov = this.aspect < 0.85 ? 82 : 74;
     const targetFov =
-      this.ads > 0.05 ? 74 - this.ads * 34 : this.boostT > 0 || this.rageT > 0 ? 85 : sprinting ? 81 : 74;
+      this.ads > 0.05
+        ? baseFov - this.ads * 34
+        : this.boostT > 0 || this.rageT > 0
+          ? baseFov + 10
+          : sprinting
+            ? baseFov + 7
+            : baseFov;
     this.fov = damp(this.fov, targetFov, 11, dt);
     if (Math.abs(this.camera.fov - this.fov) > 0.05) {
       this.camera.fov = this.fov;
@@ -2101,40 +2230,74 @@ export class Game {
     );
   }
 
+  updateViewmodelFraming(me) {
+    if (!this.vm || !this.vm.root) return;
+    const isPortrait = this.aspect < 0.85;
+    if (!isPortrait) {
+      this.vm.root.position.set(0, 0, 0);
+      this.vm.root.scale.set(1, 1, 1);
+      return;
+    }
+    const t = clamp((0.85 - this.aspect) / 0.42, 0, 1);
+    const isZ = me && me.role === 'zombie';
+    if (isZ) {
+      // Pull symmetric claws inward & forward so both hands stay framed on narrow portrait screens
+      this.vm.root.position.set(0, -0.02 * t, -0.14 * t);
+      this.vm.root.scale.set(1 - 0.36 * t, 1, 1);
+    } else {
+      const adsRelax = 1 - clamp(this.ads || 0, 0, 1);
+      this.vm.root.position.set(-0.14 * t * adsRelax, -0.03 * t * adsRelax, -0.17 * t * adsRelax);
+      this.vm.root.scale.set(1, 1, 1);
+    }
+  }
+
   getScreenWaypoints() {
     if (!this.map || this.stagePhase === 'over' || this.fullMapOpen) return [];
     const me = this.getLocal();
     const px = me ? me.x : this.mapMeta.spawn.x;
     const pz = me ? me.z : this.mapMeta.spawn.z;
+    const w = this.container.clientWidth || innerWidth;
+    const h = this.container.clientHeight || innerHeight;
+    const narrow = w < 700 || h < 500;
+    const padX = narrow ? 58 : 78;
+    const topY = w < 700 && h >= 500 ? 164 : h < 500 ? 58 : 88;
+    const botY = h < 500 ? h - 72 : w < 700 ? h - 224 : h - 104;
     const list = [];
-    const pad = 42;
+
     const pushWp = (id, label, wx, wy, wz, color, sub = '') => {
       const p = this.projectToScreen(new V3(wx, wy, wz));
       let x = p.x;
       let y = p.y;
-      const offscreen = p.behind || x < pad || x > p.w - pad || y < pad || y > p.h - pad;
+      const offscreen = p.behind || x < padX || x > p.w - padX || y < topY || y > botY;
       if (p.behind) {
         x = p.w - x;
-        y = p.h - pad;
+        y = botY;
       }
-      x = clamp(x, pad, p.w - pad);
-      y = clamp(y, 76, p.h - 90);
+      x = clamp(x, padX, Math.max(padX, p.w - padX));
+      y = clamp(y, topY, Math.max(topY, botY));
+      const centerDist = Math.hypot(x - p.w / 2, y - p.h / 2);
+      const opacity = centerDist < 72 ? 0.24 : offscreen ? 0.78 : 0.96;
       list.push({
         id,
-        label,
+        label: narrow ? label.split(' ')[0] : label,
         sub,
         x: Math.round(x),
         y: Math.round(y),
         dist: Math.round(Math.hypot(wx - px, wz - pz)),
         color,
         offscreen,
+        opacity,
+        compact: narrow,
       });
     };
 
-    // Zombie players see live PREY markers on all alive humans!
+    // Zombie players see live PREY markers (nearest 2 on mobile to keep screen clean!)
     if (me && me.role === 'zombie') {
-      for (const a of this.actors.values()) {
-        if (a.role !== 'human' || a.escaped) continue;
+      const humans = [...this.actors.values()]
+        .filter((a) => a.role === 'human' && !a.escaped)
+        .sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz));
+      const shown = narrow ? humans.slice(0, 2) : humans;
+      for (const a of shown) {
         pushWp(`prey_${a.id}`, a.name.toUpperCase(), a.x, (a.y || 0) + 2.5, a.z, '#ff2e55', 'PREY');
       }
       return list;
@@ -2142,10 +2305,16 @@ export class Game {
 
     if (this.stagePhase === 'extract') {
       const lz = this.mapMeta.lz;
-      pushWp('lz', 'EVAC CHOPPER', lz.x, 4.8, lz.z, '#4ade80', 'BOARD NOW');
+      pushWp('lz', 'EVAC LZ', lz.x, 4.8, lz.z, '#4ade80', narrow ? '' : 'BOARD NOW');
     } else {
-      for (const b of this.beacons) {
-        if (b.state === 'online') continue;
+      const pending = this.beacons.filter((b) => b.state !== 'online');
+      pending.sort((a, b) => {
+        if (a.state === 'charging' && b.state !== 'charging') return -1;
+        if (b.state === 'charging' && a.state !== 'charging') return 1;
+        return Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz);
+      });
+      const shown = narrow ? pending.slice(0, 1) : pending;
+      for (const b of shown) {
         const pct = Math.round((b.progress / Math.max(1, b.holdSec)) * 100);
         pushWp(
           `b${b.id}`,
@@ -2249,14 +2418,17 @@ export class Game {
   resize() {
     const w = this.container.clientWidth || innerWidth;
     const h = this.container.clientHeight || innerHeight;
+    this.aspect = w / Math.max(1, h);
     this.renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
+    this.camera.aspect = this.aspect;
     this.camera.updateProjectionMatrix();
-    this.vmCam.aspect = w / h;
+    this.vmCam.fov = this.aspect < 0.85 ? clamp(70 + (0.85 - this.aspect) * 32, 70, 84) : 70;
+    this.vmCam.aspect = this.aspect;
     this.vmCam.updateProjectionMatrix();
-    this.showCam.aspect = w / h;
+    this.showCam.aspect = this.aspect;
     this.showCam.updateProjectionMatrix();
+    this.updateViewmodelFraming(this.getLocal());
   }
 
   getDebugState() {
@@ -2301,6 +2473,10 @@ export class Game {
             weapon: me.role === 'zombie' ? 'claws' : this.weapon,
             ammo: me.role === 'zombie' ? 0 : this.ammo[this.weapon] || 0,
             stamina: Math.round(this.stamina),
+            sprinting: !!this.sprinting,
+            firing: !!this.firing,
+            touchMode: !!this.touchMode,
+            joy: { x: +this.joy.x.toFixed(2), y: +this.joy.y.toFixed(2) },
             boostT: +this.boostT.toFixed(1),
             overchargeT: +this.overchargeT.toFixed(1),
             rageT: +this.rageT.toFixed(1),
@@ -2325,6 +2501,9 @@ export class Game {
     removeEventListener('keyup', this._onKeyUp);
     removeEventListener('pointermove', this._onPointerMove);
     removeEventListener('pointerup', this._onPointerUp);
+    removeEventListener('pointercancel', this._onPointerUp);
+    removeEventListener('blur', this._onBlur);
+    document.removeEventListener('visibilitychange', this._onVisChange);
     this.cleanupMatch();
     this.vm.dispose();
     this.showChopper.dispose();

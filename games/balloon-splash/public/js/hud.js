@@ -271,7 +271,7 @@ function updHUD(dt) {
       cd.style.background = 'none';
       $('abk').textContent =
         inputMode === 'pad' ? padLabel(SET.pad.ability) : isTouch() ? 'Q' : keyLabel(SET.kb.ability);
-      $('tAb').textContent = p.ability ? AB[p.ability].n.split(' ')[0] : 'Q';
+      $('tAb').textContent = p.ability ? AB[p.ability].n.split(' ')[0] : 'Skill';
     }
     let pr = '';
     if (inputMode === 'kb' && !locked && !noLock && state === 'play')

@@ -534,13 +534,22 @@ const MAIN_threats = [],
 function frame(now) {
   requestAnimationFrame(frame);
   const rawMs = now - last;
-  const rdt = Math.min(0.05, rawMs / 1000);
+  // below 20 pictures a second the city takes several steps per picture (up to a fifth of a second), so a slow
+  // phone plays at the right speed; it used to go in slow motion. A long stall is still dropped.
+  const rdt = rawMs > 1000 ? 0.05 : Math.min(0.2, rawMs / 1000);
   last = now;
   pollInput(rdt);
   UI_padNav(rdt);
   if (STATE === 'play' && !SHOP.open && !PHONE.open && !BM.open) autoQualityTick(rawMs);
-  if (STATE === 'play' || STATE === 'dead') playTick(rdt);
-  else menuTick(rdt);
+  if (STATE === 'play' || STATE === 'dead') {
+    let left = rdt;
+    do {
+      const d = Math.min(0.05, left);
+      left -= d;
+      playTick(d);
+      if (left > 0.003) endInputFrame(); // a press or a look around counts once, not in every step
+    } while (left > 0.003 && (STATE === 'play' || STATE === 'dead'));
+  } else menuTick(Math.min(0.05, rdt));
   renderer.render(scene, camera);
   endInputFrame();
 }

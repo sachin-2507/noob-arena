@@ -144,6 +144,22 @@ exportCanvas.width = EXPORT_SIZE;
 exportCanvas.height = EXPORT_SIZE;
 const exportCtx = exportCanvas.getContext('2d');
 
+/** A small picture of a paint canvas that always fits: the room drops any message over 64 KB. */
+function exportImage(source, maxLen) {
+  exportCtx.drawImage(source, 0, 0, EXPORT_SIZE, EXPORT_SIZE);
+  let url = '';
+  for (const q of [0.68, 0.5, 0.32, 0.18, 0.08]) {
+    for (const type of ['image/webp', 'image/jpeg']) {
+      const u = exportCanvas.toDataURL(type, q);
+      // (Safari cannot write WebP and hands back a PNG)
+      if (!u.startsWith(`data:${type}`)) continue;
+      if (u.length <= maxLen) return u;
+      url = u;
+    }
+  }
+  return url;
+}
+
 function makeCapsuleLathe(rTop, rBot, bodyLen, capRTop, capRBot, radialSegs = 22) {
   const pts = [];
   const half = bodyLen * 0.5;
@@ -384,6 +400,7 @@ export function createChameleonAvatar({
   let cachedAvg = [245, 245, 245];
   let avgDirty = true;
   let hasCustomSkin = false;
+  let importSeq = 0; // pictures decode out of order: only the latest skin may land
 
   const tag = isLocal || isClone ? null : makeNameTag(name, '#e2e8f0');
   if (tag) {
@@ -646,28 +663,20 @@ export function createChameleonAvatar({
       syncMaterialState();
     },
     exportSkin() {
-      exportCtx.drawImage(canvas, 0, 0, EXPORT_SIZE, EXPORT_SIZE);
-      try {
-        const webp = exportCanvas.toDataURL('image/webp', 0.68);
-        if (webp && webp.length < 48000) return webp;
-      } catch {}
-      return exportCanvas.toDataURL('image/jpeg', 0.64);
+      return exportImage(canvas, 34000);
     },
     exportGlow() {
       if (!hasGlowPaint) return null;
-      exportCtx.drawImage(glowCanvas, 0, 0, EXPORT_SIZE, EXPORT_SIZE);
-      try {
-        const webp = exportCanvas.toDataURL('image/webp', 0.6);
-        if (webp && webp.length < 36000) return webp;
-      } catch {}
-      return null;
+      return exportImage(glowCanvas, 24000);
     },
     importSkin(dataUrl, rough, metal, glowUrl = null) {
+      const seq = ++importSeq;
       if (typeof rough === 'number') mat.roughness = clamp(rough, 0.05, 1);
       if (typeof metal === 'number') mat.metalness = clamp(metal, 0, 1);
       if (dataUrl && typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
         const img = new Image();
         img.onload = () => {
+          if (seq !== importSeq) return;
           ctx.clearRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
           ctx.drawImage(img, 0, 0, ATLAS_SIZE, ATLAS_SIZE);
           hasCustomSkin = true;
@@ -679,6 +688,7 @@ export function createChameleonAvatar({
       if (glowUrl && typeof glowUrl === 'string' && glowUrl.startsWith('data:image/')) {
         const gImg = new Image();
         gImg.onload = () => {
+          if (seq !== importSeq) return;
           glowCtx.clearRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
           glowCtx.drawImage(gImg, 0, 0, ATLAS_SIZE, ATLAS_SIZE);
           hasGlowPaint = true;
@@ -947,6 +957,9 @@ export function createHunterAvatar({ name = 'Hunter' } = {}) {
       lArm.rotation.x = -s * 0.7;
     },
     dispose() {
+      group.traverse((o) => {
+        if (o.isMesh) o.geometry.dispose();
+      });
       dark.dispose();
       accent.dispose();
       shotgunMat.dispose();

@@ -135,6 +135,8 @@ body.scrolled .top {
   font: 400 19px/1 'Titan One';
   letter-spacing: 0.5px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .me small {
   display: block;
@@ -1293,8 +1295,17 @@ button {
   .me b {
     font-size: 16px;
   }
-  .clock {
-    font-size: 16px;
+}
+/* the smallest phones (and larger ones once the counts are long): one count, so the name keeps its room */
+@media (max-width: 374px) {
+  .visits .uq {
+    display: none;
+  }
+}
+@media (max-width: 340px) {
+  .me b {
+    font-size: 14px;
+    letter-spacing: 0;
   }
 }
 /* phones and small tablets held upright: the selected game on top, then one row per category (each

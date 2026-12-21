@@ -19,7 +19,9 @@ export class Net {
     const ws = new WebSocket(url);
     this.ws = ws;
 
+    // (a socket we already left can still report: its news must not touch the one in use now)
     ws.onopen = () => {
+      if (this.ws !== ws) return;
       this.connected = true;
       this.pingTimer = setInterval(() => {
         if (this.ws && this.ws.readyState === 1) this.ws.send('{"t":"ping"}');
@@ -27,6 +29,7 @@ export class Net {
     };
 
     ws.onmessage = (ev) => {
+      if (this.ws !== ws) return;
       let msg;
       try {
         msg = JSON.parse(ev.data);
@@ -58,8 +61,13 @@ export class Net {
       }
     };
 
-    ws.onerror = () => this.h.onError?.('Connection error — check the room code.');
+    ws.onerror = () => {
+      if (this.ws === ws && !this.connected)
+        this.h.onError?.('Could not join: the room is full or you are offline.');
+    };
     ws.onclose = () => {
+      if (this.ws !== ws) return;
+      this.ws = null;
       const was = this.connected;
       this.connected = false;
       clearInterval(this.pingTimer);

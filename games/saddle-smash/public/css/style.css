@@ -761,6 +761,18 @@ body[data-input='touch'] #map {
   #posN {
     font-size: 40px;
   }
+  /* the news lines small, and "Final lap!" below them, not across them */
+  #feed {
+    gap: 3px;
+  }
+  #feed div {
+    padding: 2px 10px;
+    font-size: 12px;
+  }
+  #msg {
+    top: 45%;
+    font-size: 30px;
+  }
   body[data-input='touch'] #tbtns {
     grid-template-columns: repeat(3, 54px);
     grid-template-rows: repeat(2, 54px);

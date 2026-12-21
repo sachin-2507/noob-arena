@@ -21,6 +21,7 @@ import {
   rgbToHex,
   canChameleonEdit,
   evaluateRoundOutcome,
+  shuffle,
   resolveShotAmmo,
   overlookTick,
 } from './logic.js';
@@ -30,6 +31,8 @@ import { sfx } from './audio.js';
 import { recordRound } from './store.js';
 
 const V3 = THREE.Vector3;
+const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
+const BURST_COLORS = ['#ff4f79', '#facc15', '#22d3ee', '#a855f7', '#22c55e'];
 
 function makeStudioEnv(renderer) {
   try {
@@ -140,8 +143,7 @@ export class Game {
     this.revealList = [];
     this.revealIdx = 0;
     this.revealOrbit = 0;
-    this.revealFreeCam = false;
-    this.showcaseTimer = 0;
+    this.showcaseTime = 5.5;
 
     // Camera & controls
     this.yaw = 0;
@@ -183,13 +185,16 @@ export class Game {
     // Input state
     this.keys = new Set();
     this.joy = { x: 0, y: 0 };
+    this.ptrId = null; // the one pointer that steers the camera or paints
+    this.pinch = null;
     this.draggingOrbit = false;
     this.hunterDragCandidate = false;
     this.hunterMovedDist = 0;
     this.paintingStroke = false;
     this.lastPtr = { x: 0, y: 0 };
-    this.lastPtrDown = { x: 0, y: 0 };
     this.sens = 1.0;
+    this.letGo = false; // the game itself let go of the mouse
+    this.lockFails = 0;
 
     // Gameplay feedback
     this.ammo = 8;
@@ -209,6 +214,8 @@ export class Game {
     this.splats = [];
     this.fxGroup = new THREE.Group();
     this.scene.add(this.fxGroup);
+    this.burstGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+    this.burstMats = BURST_COLORS.map((color) => new THREE.MeshBasicMaterial({ color }));
 
     // 3D surface-projected brush ring cursor (visible only in Paint Mode)
     this.brushCursor = new THREE.Group();
@@ -251,6 +258,18 @@ export class Game {
 
     this.lastFrame = performance.now();
     this.raf = requestAnimationFrame((t) => this.loop(t));
+    // a hidden tab gets no frames: online, keep the match going from a timer, or a host who looks away freezes it
+    this.bgTimer = setInterval(() => {
+      const late = (performance.now() - this.lastFrame) / 1000;
+      if (this.mode !== 'match' || !this.isOnline || late < 0.25) return;
+      this.lastFrame = performance.now();
+      this.advance(Math.min(late, 2));
+    }, 200);
+  }
+
+  advance(sec) {
+    for (let left = sec; left > 1e-4 && this.mode === 'match'; left -= 0.05)
+      this.updateMatch(Math.min(0.05, left));
   }
 
   /* ---------- showroom ---------- */
@@ -343,25 +362,18 @@ export class Game {
     this.revealList = [];
     this.revealIdx = 0;
     this.revealOrbit = 0;
-    this.revealFreeCam = false;
     this.paintZoom = 3.1;
     this.elapsed = 0;
     this.lastCountSec = -1;
-    this.paintMode = false;
-    this.screenLock = false;
-    this.seeThrough = false;
+    this.closeTools();
     this.xray = false;
     this.nameplatesOn = true;
-    this.freeCam = false;
-    this.camoCheck = false;
-    this.poseWheelOpen = false;
     this.shadowsPreview = true;
     this.renderer.shadowMap.enabled = true;
     this.tool = 'brush';
     this.prevPaintTool = 'brush';
     this.brushPattern = 'solid';
     this.glowPaint = false;
-    this.brushOpacity = 0.95;
     this.rough = 1.0;
     this.metal = 0.0;
     this.committedFinish = { rough: 1.0, metal: 0.0 };
@@ -382,24 +394,21 @@ export class Game {
     this.lastBotsSend = -10;
     this.lastPaintUV = null;
     this.lastPaintPart = null;
-    this.keys.clear();
+    this.releaseInput();
+    this.joy = { x: 0, y: 0 };
 
-    this.cb.onPaintMode?.(false);
-    this.cb.onScreenLock?.(false);
     this.cb.onTool?.('brush');
     this.cb.onPose?.('stand');
-    this.cb.onPoseWheel?.(false);
+    this.cb.onTilt?.(0, 0, 0);
     this.cb.onGlow?.(false);
     this.cb.onShadows?.(true);
-    this.cb.onSpaceDropper?.(false);
     this.cb.onFinishReset?.(1.0, 0);
-    if (this.brushCursor) this.brushCursor.visible = false;
 
     this.map = buildMap(this.scene, this.mapMeta.id);
     this.map.setBoothOpen(false);
     this.scene.add(this.fxGroup);
 
-    const spots = this.map.hideSpots.slice().sort(() => this.rng() - 0.5);
+    const spots = shuffle(this.map.hideSpots, this.rng);
     let spotIdx = 0;
     let hiderSpawnIdx = 0;
 
@@ -418,14 +427,12 @@ export class Game {
       avatar.group.rotation.y = sp.rotY || 0;
       this.scene.add(avatar.group);
 
-      if (!isHunter && avatar.tag && localIsHunter) {
-        avatar.tag.visible = false;
-      }
-
       const actor = {
         id: entry.id,
         name: entry.name,
         role: isHunter ? 'hunter' : 'chameleon',
+        startRole: isHunter ? 'hunter' : 'chameleon',
+        outOfAmmo: false,
         kind: entry.kind,
         bodyType,
         avatar,
@@ -438,16 +445,18 @@ export class Game {
         pose: 'stand',
         caught: false,
         stuck: null, // null | 'wall' | 'ceiling'
+        wallN: { x: 0, z: 1 }, // the way out of the wall it clings to
         tiltRoll: 0, // -180..180 deg
         tiltPitch: 0, // -90..90 deg
         taunts: 0,
-        whistleBonus: 0,
         whistleBoostT: 0,
         overlookPts: 0,
         survivedSec: 0,
         moving: false,
         walkPhase: Math.random() * 6,
         suspicion: new Map(),
+        aiLook: null, // what a hunter bot is walking up to: { id, t }
+        aiCleared: new Map(), // looked at and let go, until when
         aiSpot: !isHunter && entry.kind === 'bot' ? spots[spotIdx++ % spots.length] : null,
         aiPainted: false,
         aiTarget: null,
@@ -468,24 +477,34 @@ export class Game {
       };
       this.actors.set(actor.id, actor);
       if (isLocal) {
-        this.yaw = isHunter ? sp.rotY || Math.PI * 0.75 : 0;
+        this.yaw = isHunter ? sp.rotY || Math.PI * 0.75 : this.openYaw(sp.x, sp.z);
         this.pitch = isHunter ? 0.05 : 0.25;
         if (isHunter && avatar.body) avatar.body.visible = false;
-        if (avatar.tag) avatar.tag.visible = false;
       }
     }
 
-    this.fpShotgun.group.visible = localIsHunter && !this.hunterThirdPerson;
+    // online, the first person still in the match runs the bots and the phases (the room's host, until they leave)
+    this.hostId = [...this.actors.values()].find((a) => a.kind !== 'bot')?.id || this.localId;
+    this.syncTags();
+    this.fpShotgun.group.visible = localIsHunter;
     this.blindfoldOn = localIsHunter && !this.explore;
     this.cb.onBlindfold?.(this.blindfoldOn);
     this.cb.onPhase?.(this.phase, this.getLocal()?.role || 'chameleon', this.isHost, this.isOnline);
     this.emitHud();
     if (this.explore) {
-      this.cb.onToast?.('Free Paint mode! F Paint · R Poses · Space (hold) Eyedropper · 3 Trace.');
+      this.cb.onToast?.(
+        this.touch
+          ? 'Free Paint! No hunter, no clock. Tap Paint and try things out.'
+          : 'Free Paint mode! F Paint · R Poses · Space (hold) Eyedropper · 3 Trace.',
+      );
     } else if (this.matchMode === 'double') {
       this.cb.onToast?.('DOUBLE MODE: Everyone hides first — then EVERYONE hunts!');
     } else if (this.getLocal()?.role === 'chameleon') {
-      this.cb.onToast?.('Hide & Paint! F Paint · R Poses · Space into wall/ceiling to cling · Q Clone.');
+      this.cb.onToast?.(
+        this.touch
+          ? 'Find a spot, strike a pose and paint yourself to match it!'
+          : 'Hide & Paint! F Paint · R Poses · Space into a wall to cling · Q Clone.',
+      );
     } else {
       this.cb.onToast?.('Chameleons are hiding! Blindfold lifts when the timer hits 0.');
     }
@@ -505,44 +524,73 @@ export class Game {
     }
     for (const p of this.particles) this.fxGroup.remove(p.mesh);
     this.particles = [];
-    for (const b of this.beams) this.fxGroup.remove(b.mesh);
+    for (const f of [...this.beams, ...this.splats]) {
+      this.fxGroup.remove(f.mesh);
+      f.mesh.geometry.dispose();
+      f.mesh.material.dispose();
+    }
     this.beams = [];
-    for (const s of this.splats) this.fxGroup.remove(s.mesh);
     this.splats = [];
+    this.revealList = [];
     this.fpShotgun.group.visible = false;
     if (this.brushCursor) this.brushCursor.visible = false;
   }
 
   leaveMatch() {
-    this.paintMode = false;
-    this.screenLock = false;
-    this.seeThrough = false;
+    if (this.isOnline && this.mode === 'match') this.cb.onSend?.({ t: 'quit' });
+    this.closeTools();
     this.xray = false;
-    this.freeCam = false;
-    this.poseWheelOpen = false;
-    this.camoCheck = false;
-    if (this.brushCursor) this.brushCursor.visible = false;
-    this.renderer.domElement.style.cursor = '';
     this.blindfoldOn = false;
-    this.cb.onCamoCheck?.(false);
-    this.cb.onPaintMode?.(false);
-    this.cb.onScreenLock?.(false);
-    this.cb.onPoseWheel?.(false);
     this.cb.onBlindfold?.(false);
     this.cb.onDanger?.(0);
     this.cleanupMatch();
     this.mode = 'showroom';
     this.paused = false;
+    this.isOnline = false;
+  }
+
+  /** Puts every hider tool away: the studio and its previews, pose wheel, body lock, free camera. */
+  closeTools() {
+    this.paintMode = false;
+    this.camoCheck = false;
+    this.poseWheelOpen = false;
+    this.screenLock = false;
+    this.freeCam = false;
+    this.holdingSpaceDropper = false;
+    this.paintingStroke = false;
+    this.resizingBrush = false;
+    if (this.seeThrough) this.getLocal()?.avatar.setSeeThrough?.(false);
+    this.seeThrough = false;
+    if (this.brushCursor) this.brushCursor.visible = false;
+    this.renderer.domElement.style.cursor = '';
+    this.cb.onCamoCheck?.(false);
+    this.cb.onPaintMode?.(false);
+    this.cb.onScreenLock?.(false);
+    this.cb.onPoseWheel?.(false);
+    this.cb.onSpaceDropper?.(false);
   }
 
   removePlayer(id) {
     const a = this.actors.get(id);
-    if (!a) return;
+    // (after the round everyone stays on show for the answers)
+    if (!a || a.kind !== 'remote' || this.phase === 'over') return;
     this.scene.remove(a.avatar.group);
     a.avatar.dispose();
     this.actors.delete(id);
+    this.revealList = this.revealList.filter((x) => x !== a);
     this.clearAllClones(id, true);
     this.cb.onToast?.(`${a.name} left the match.`);
+    this.hostId = [...this.actors.values()].find((x) => x.kind !== 'bot')?.id || this.localId;
+    if (!this.isHost && this.hostId === this.localId) {
+      // the bots and the clock are this player's to run now, from where they stood
+      this.isHost = true;
+      for (const b of this.actors.values()) {
+        if (b.kind !== 'bot' || b.role !== 'chameleon') continue;
+        b.blend = b.maxBlend;
+        if (b.avatar.hasCustomSkin) b.aiPainted = true;
+      }
+      this.cb.onPhase?.(this.phase, this.getLocal()?.role || 'chameleon', true, true);
+    }
     this.checkRoundEnd();
   }
 
@@ -561,48 +609,84 @@ export class Game {
         a.avatar.group.position.set(a.x, a.y, a.z);
         a.avatar.group.rotation.y = a.rotY;
       }
-      if (!a.aiPainted) {
-        a.aiPainted = true;
-        const bg = this.sampleBgBehind(a);
-        const q = clamp(this.diff.aiCamo + (this.rng() - 0.5) * 0.14, 0.55, 0.92);
-        a.avatar.autoCamoPaint(bg, q);
-        const poseObj = POSES.find((p) => p.id === a.pose) || POSES[0];
-        a.blend = blendScore({
-          bodyRgb: a.avatar.averageRgb(),
-          bgRgb: bg.rgb,
-          bodyRough: a.avatar.finish.rough,
-          bgRough: bg.rough,
-          bodyMetal: a.avatar.finish.metal,
-          bgMetal: bg.metal,
-          speed: 0,
-          compactness: poseObj.compactness,
-        });
-        if (a.blend > (a.maxBlend || 0)) a.maxBlend = a.blend;
-        if (this.isOnline && this.isHost) {
-          this.cb.onSend?.({
-            t: 'bskin',
-            id: a.id,
-            d: a.avatar.exportSkin(),
-            rg: +a.avatar.finish.rough.toFixed(2),
-            mt: +a.avatar.finish.metal.toFixed(2),
-          });
-        }
-      }
+      this.paintBot(a);
     }
   }
 
+  /** A bot paints itself like the wall behind it, once, and shows everyone. */
+  paintBot(a) {
+    const bg = this.sampleBgBehind(a);
+    if (!a.aiPainted) {
+      a.aiPainted = true;
+      const q = clamp(this.diff.aiCamo + (Math.random() - 0.5) * 0.14, 0.55, 0.92);
+      a.aiSkill = q;
+      a.avatar.autoCamoPaint(bg, q);
+      if (this.isOnline && this.isHost) {
+        this.cb.onSend?.({
+          t: 'bskin',
+          id: a.id,
+          d: a.avatar.exportSkin(),
+          rg: +a.avatar.finish.rough.toFixed(2),
+          mt: +a.avatar.finish.metal.toFixed(2),
+        });
+      }
+    }
+    // (the score looks at the average color, where a bot's blotches cancel out: a sloppy painter must not score like a master)
+    a.blend = Math.min(this.blendOf(a, bg, 0), Math.round((a.aiSkill || 0.8) * 100) + 3);
+    a.maxBlend = Math.max(a.maxBlend || 0, a.blend);
+  }
+
+  blendOf(a, bg, speed) {
+    return blendScore({
+      bodyRgb: a.avatar.averageRgb(),
+      bgRgb: bg.rgb,
+      bodyRough: a.avatar.finish.rough,
+      bgRough: bg.rough,
+      bodyMetal: a.avatar.finish.metal,
+      bgMetal: bg.metal,
+      speed,
+      compactness: (POSES.find((p) => p.id === a.pose) || POSES[0]).compactness,
+    });
+  }
+
   skipHidePhase() {
-    if (this.mode !== 'match' || this.phase !== 'hide') return;
-    if (!this.isHost && this.isOnline) return;
+    if (this.mode === 'match' && this.phase === 'hide' && this.isHost) this.endHide();
+  }
+
+  /** The host ends hiding time: on to the disguise parade (Reverse Chicken) or straight to the hunt. */
+  endHide() {
     this.flushLocalSkin();
     this.snapUnpaintedBots();
     if (this.matchMode === 'chicken') {
-      this.setPhase('showcase', 5.5);
-      if (this.isOnline) this.cb.onSend?.({ t: 'phase', p: 'showcase', tm: 5.5 });
-    } else {
-      this.setPhase('hunt', this.huntTime);
-      if (this.isOnline) this.cb.onSend?.({ t: 'phase', p: 'hunt', tm: this.huntTime });
-    }
+      const hiders = [...this.actors.values()].filter((a) => a.role === 'chameleon').length;
+      const tm = Math.max(5.5, hiders * 2);
+      if (this.isOnline) this.cb.onSend?.({ t: 'phase', p: 'showcase', tm });
+      this.setPhase('showcase', tm);
+    } else this.startHunt();
+  }
+
+  startHunt() {
+    // Double: everyone's disguise stays exactly where the host says, or players would hunt in different places
+    const decoys =
+      this.matchMode === 'double'
+        ? [...this.actors.values()].map((a) => {
+            const far = a.kind === 'remote';
+            return [
+              a.id,
+              +(far ? a.targetX : a.x).toFixed(2),
+              +((far ? a.targetY : a.y) || 0).toFixed(2),
+              +(far ? a.targetZ : a.z).toFixed(2),
+              +(far ? a.targetRotY : a.rotY).toFixed(2),
+              a.pose,
+              Math.round(a.tiltRoll || 0),
+              Math.round(a.tiltPitch || 0),
+              a.stuck || '',
+              Math.round(a.maxBlend || a.blend || 80),
+            ];
+          })
+        : null;
+    if (this.isOnline) this.cb.onSend?.({ t: 'phase', p: 'hunt', tm: this.huntTime, d: decoys });
+    this.setPhase('hunt', this.huntTime, decoys);
   }
 
   getLocal() {
@@ -617,7 +701,32 @@ export class Game {
 
   setPaused(on) {
     this.paused = !!on;
+    this.releaseInput();
     if (on) this.exitPointerLock();
+  }
+
+  /** Lets go of every key, button and finger. */
+  releaseInput() {
+    this.keys.clear();
+    this.ptrId = null;
+    this.pinch = null;
+    this.hunterDragCandidate = false;
+    this.draggingOrbit = false;
+    this.resizingBrush = false;
+    this.endStroke();
+    if (this.holdingSpaceDropper) {
+      this.holdingSpaceDropper = false;
+      this.cb.onSpaceDropper?.(false);
+    }
+  }
+
+  endStroke() {
+    if (!this.paintingStroke) return;
+    this.paintingStroke = false;
+    this.lastPaintUV = null;
+    this.lastPaintPart = null;
+    this.skinDirty = true;
+    this.flushLocalSkin();
   }
 
   /* ---------- Clones / Decoys (Q place up to 2, X clear all) ---------- */
@@ -685,10 +794,15 @@ export class Game {
       stuck: snap.stuck || null,
       isDoubleBody,
       caught: false,
-      caughtBy: null,
       maxBlend: Math.round(maxBlend || 0),
       overlookPts: 0,
     });
+  }
+
+  dropClone(c) {
+    this.scene.remove(c.avatar.group);
+    c.avatar.dispose();
+    this.clones = this.clones.filter((x) => x !== c);
   }
 
   clearAllClones(ownerId = null, silent = false) {
@@ -733,6 +847,10 @@ export class Game {
       }
       const k = e.key.toLowerCase();
       this.keys.add(k);
+      // Space must not press the last button clicked, and Ctrl (climb down) with A, S or D is a browser shortcut
+      if (k === ' ' || k === 'tab' || (e.ctrlKey && 'asdf'.includes(k))) e.preventDefault();
+      // a key held down repeats: that must not flick things on and off
+      if (e.repeat && k !== '[' && k !== ']') return;
 
       const me = this.getLocal();
       if (!me) return;
@@ -784,7 +902,7 @@ export class Game {
           else this.placeClone();
         } else if (k === 'x' && !this.paintMode) {
           this.clearAllClones();
-        } else if (k === 'g') {
+        } else if (k === 'g' && !this.paintMode) {
           this.toggleWallStick();
         } else if (k === 'v' && this.paintMode) {
           this.toggleShadowsPreview();
@@ -814,7 +932,7 @@ export class Game {
           me.tiltPitch = 0;
           this.cb.onTilt?.(me.rotY, 0, 0);
           this.cb.onToast?.('Released from surface.');
-        } else if (k === 'control' && !me.stuck) {
+        } else if (k === 'z' && !me.stuck && !this.freeCam) {
           this.setPose(me.pose === 'crouch' ? 'stand' : 'crouch');
         } else if (k === ' ') {
           e.preventDefault();
@@ -828,9 +946,7 @@ export class Game {
         }
       } else if (me.role === 'hunter') {
         if (k === 'c') {
-          this.hunterThirdPerson = !this.hunterThirdPerson;
-          if (me.avatar.body) me.avatar.body.visible = this.hunterThirdPerson;
-          this.fpShotgun.group.visible = !this.hunterThirdPerson;
+          this.toggleHunterView();
         } else if (k === 'f' && this.allowScan) {
           this.triggerPing();
         } else if (k === ' ') {
@@ -857,10 +973,23 @@ export class Game {
       if (this.mode !== 'match' || this.paused) return;
       const me = this.getLocal();
       if (!me) return;
+      const painting = this.paintMode && me.role === 'chameleon' && !me.caught;
+      // one finger steers or paints; the others are on the stick and the buttons (or pinch to zoom while painting)
+      if (this.ptrId !== null && this.ptrId !== e.pointerId) {
+        if (painting && e.pointerType === 'touch' && !this.pinch) {
+          this.endStroke();
+          this.draggingOrbit = false;
+          const d = Math.hypot(e.clientX - this.lastPtr.x, e.clientY - this.lastPtr.y);
+          this.pinch = { a: { ...this.lastPtr }, b: { x: e.clientX, y: e.clientY }, id: e.pointerId };
+          this.pinch.d0 = Math.max(20, d);
+          this.pinch.z0 = this.paintZoom;
+        }
+        return;
+      }
+      this.ptrId = e.pointerId;
       this.lastPtr = { x: e.clientX, y: e.clientY };
-      this.lastPtrDown = { x: e.clientX, y: e.clientY };
 
-      if (this.paintMode && me.role === 'chameleon' && !me.caught) {
+      if (painting) {
         if (e.button === 1 || (e.button === 0 && e.altKey)) {
           e.preventDefault();
           this.draggingOrbit = true;
@@ -868,29 +997,15 @@ export class Game {
           e.preventDefault();
           this.resizingBrush = true;
         } else if (e.button === 0) {
-          if (this.holdingSpaceDropper || this.tool === 'dropper') {
-            this.pickColorAtClient(e.clientX, e.clientY);
-          } else if (this.tool === 'fillPart') {
-            this.fillPartAtClient(e.clientX, e.clientY);
-          } else {
-            me.avatar.saveUndo(this.committedFinish.rough, this.committedFinish.metal);
-            this.committedFinish = { rough: this.rough, metal: this.metal };
-            this.paintingStroke = true;
-            this.lastPaintUV = null;
-            this.lastPaintPart = null;
-            this.paintAtClient(e.clientX, e.clientY);
-          }
+          // a drag beside the body turns the camera
+          if (!this.paintDown(e.clientX, e.clientY)) this.draggingOrbit = true;
         }
         return;
       }
 
       if (me.role === 'chameleon' && !me.caught && e.button === 2) {
         e.preventDefault();
-        this.screenLock = !this.screenLock;
-        this.cb.onScreenLock?.(this.screenLock);
-        this.cb.onToast?.(
-          this.screenLock ? 'Screen Lock ON — body frozen, orbit freely!' : 'Screen Lock OFF — free to move.',
-        );
+        this.toggleScreenLock();
         return;
       }
 
@@ -900,7 +1015,10 @@ export class Game {
           return;
         }
         this.draggingOrbit = true;
-        if (e.button === 0) {
+        // a mouse aims freely once it is captured (that first click is not a shot); a finger, or a mouse the
+        // browser will not capture, drags to look and taps to fire
+        if (e.pointerType === 'mouse' && dom.requestPointerLock && this.lockFails < 2) this.tryPointerLock();
+        else if (e.button === 0) {
           this.hunterDragCandidate = true;
           this.hunterMovedDist = 0;
         }
@@ -910,16 +1028,38 @@ export class Game {
       this.draggingOrbit = true;
     };
 
+    const letGoOf = (button) => {
+      if (button === 2) this.resizingBrush = false;
+      else if (button === 1) this.draggingOrbit = false;
+      else {
+        if (this.hunterDragCandidate && this.hunterMovedDist < 6) this.shootShotgun();
+        this.hunterDragCandidate = false;
+        this.draggingOrbit = false;
+        this.endStroke();
+      }
+    };
+
     this._onPointerMove = (e) => {
       if (this.mode !== 'match' || this.paused) return;
-      const domLocked = document.pointerLockElement === dom;
-      if (domLocked) {
-        const dx = e.movementX || 0;
-        const dy = e.movementY || 0;
-        this.yaw -= dx * 0.0028 * this.sens;
-        this.pitch = clamp(this.pitch - dy * 0.0025 * this.sens, -1.25, 1.25);
+      // a second mouse button pressed or let go while another is held comes as a move, not as down or up
+      if (e.pointerType === 'mouse' && e.button >= 0 && e.button <= 2) {
+        if (!(e.buttons & [1, 4, 2][e.button])) letGoOf(e.button);
+        else if (e.target === dom) this._onPointerDown(e);
         return;
       }
+      if (document.pointerLockElement === dom) {
+        this.look(e.movementX || 0, e.movementY || 0);
+        return;
+      }
+      if (this.pinch && (e.pointerId === this.pinch.id || e.pointerId === this.ptrId)) {
+        const pt = e.pointerId === this.pinch.id ? this.pinch.b : this.pinch.a;
+        pt.x = e.clientX;
+        pt.y = e.clientY;
+        const d = Math.max(20, Math.hypot(this.pinch.a.x - this.pinch.b.x, this.pinch.a.y - this.pinch.b.y));
+        this.paintZoom = clamp((this.pinch.z0 * this.pinch.d0) / d, 1.8, 6.2);
+        return;
+      }
+      if (this.ptrId !== null ? e.pointerId !== this.ptrId : e.pointerType !== 'mouse') return;
       const dx = e.clientX - this.lastPtr.x;
       const dy = e.clientY - this.lastPtr.y;
       this.lastPtr = { x: e.clientX, y: e.clientY };
@@ -940,31 +1080,35 @@ export class Game {
       }
       if (this.draggingOrbit) {
         if (this.hunterDragCandidate) this.hunterMovedDist += Math.hypot(dx, dy);
-        this.yaw -= dx * 0.006 * this.sens;
-        const me = this.getLocal();
-        const minP = me?.role === 'hunter' ? -1.15 : -0.55;
-        this.pitch = clamp(
-          this.pitch + dy * (me?.role === 'hunter' ? -0.005 : 0.005) * this.sens,
-          minP,
-          1.25,
-        );
+        this.look(dx * 2.1, dy * 2);
       }
     };
 
     this._onPointerUp = (e) => {
-      if (this.hunterDragCandidate && this.hunterMovedDist < 6 && e.button === 0) {
-        this.shootShotgun();
+      if (this.pinch && (e.pointerId === this.pinch.id || e.pointerId === this.ptrId)) {
+        this.pinch = null;
+        this.ptrId = null;
+        return;
       }
-      this.hunterDragCandidate = false;
-      this.draggingOrbit = false;
+      if (e.pointerId !== this.ptrId) return;
+      this.ptrId = null;
+      if (e.type === 'pointercancel') this.hunterDragCandidate = false;
+      letGoOf(0);
       this.resizingBrush = false;
-      if (this.paintingStroke) {
-        this.paintingStroke = false;
-        this.lastPaintUV = null;
-        this.lastPaintPart = null;
-        this.skinDirty = true;
-        this.flushLocalSkin();
+    };
+
+    this._onBlur = () => this.releaseInput();
+
+    // Esc (or switching away) frees the mouse without a key press: that is a pause
+    this._onPtrLock = () => {
+      if (document.pointerLockElement === dom) {
+        this.lockFails = 0;
+        this.draggingOrbit = false;
+        return;
       }
+      const own = this.letGo;
+      this.letGo = false;
+      if (!own && this.mode === 'match' && !this.paused && this.phase !== 'over') this.cb.onLockLost?.();
     };
 
     this._onWheel = (e) => {
@@ -984,8 +1128,60 @@ export class Game {
     dom.addEventListener('pointerdown', this._onPointerDown);
     addEventListener('pointermove', this._onPointerMove);
     addEventListener('pointerup', this._onPointerUp);
+    addEventListener('pointercancel', this._onPointerUp);
+    addEventListener('blur', this._onBlur);
+    document.addEventListener('pointerlockchange', this._onPtrLock);
     dom.addEventListener('wheel', this._onWheel, { passive: false });
     dom.addEventListener('contextmenu', this._onContext);
+  }
+
+  /** Turns the view by a mouse move (or its like from a finger or a stick). */
+  look(dx, dy) {
+    const me = this.getLocal();
+    // behind a hider the camera swings round the body; everyone else looks through their own eyes
+    const eyes = this.freeCam || this.spectating || me?.role === 'hunter';
+    this.yaw -= dx * 0.0028 * this.sens;
+    this.pitch = clamp(this.pitch + dy * (eyes ? -0.0025 : 0.0025) * this.sens, eyes ? -1.25 : -0.55, 1.25);
+  }
+
+  onOwnBody(cx, cy) {
+    this.raycaster.setFromCamera(this.ndcFromClient(cx, cy), this.camera);
+    return this.raycaster.intersectObjects(this.getLocal().avatar.meshes, false).length > 0;
+  }
+
+  /** The brush (or the tool in hand) goes down here. False when there is no body under it. */
+  paintDown(x, y) {
+    const me = this.getLocal();
+    if (this.holdingSpaceDropper || this.tool === 'dropper') this.pickColorAtClient(x, y);
+    else if (!this.onOwnBody(x, y)) return false;
+    else if (this.tool === 'fillPart') this.fillPartAtClient(x, y);
+    else {
+      me.avatar.saveUndo(this.committedFinish.rough, this.committedFinish.metal);
+      this.committedFinish = { rough: this.rough, metal: this.metal };
+      this.paintingStroke = true;
+      this.lastPaintUV = null;
+      this.lastPaintPart = null;
+      this.paintAtClient(x, y);
+    }
+    return true;
+  }
+
+  toggleScreenLock() {
+    const me = this.getLocal();
+    if (!me || me.role !== 'chameleon' || me.caught || this.phase === 'over') return;
+    this.screenLock = !this.screenLock;
+    this.cb.onScreenLock?.(this.screenLock);
+    this.cb.onToast?.(
+      this.screenLock ? 'Locked: your body holds still while you look around.' : 'Unlocked: free to move.',
+    );
+  }
+
+  toggleHunterView() {
+    const me = this.getLocal();
+    if (!me || me.role !== 'hunter' || this.phase === 'over') return;
+    this.hunterThirdPerson = !this.hunterThirdPerson;
+    if (me.avatar.body) me.avatar.body.visible = this.hunterThirdPerson;
+    this.fpShotgun.group.visible = !this.hunterThirdPerson;
   }
 
   updateBrushCursor(cx, cy) {
@@ -1049,13 +1245,8 @@ export class Game {
 
   toggleXRayOrTrace() {
     const me = this.getLocal();
-    if (
-      this.phase === 'over' ||
-      this.spectating ||
-      !me ||
-      me.caught ||
-      (me.role === 'hunter' && this.matchMode !== 'double')
-    ) {
+    // (never for a hunter still looking: it shows everyone through the walls)
+    if (this.phase === 'over' || this.spectating || !me || me.caught) {
       this.xray = !this.xray;
       for (const a of this.actors.values()) {
         if (a.role === 'chameleon' && a.avatar.setXRay) {
@@ -1085,11 +1276,12 @@ export class Game {
 
   toggleFreeCam() {
     const me = this.getLocal();
-    if (!me) return;
+    if (!me || (me.role === 'hunter' && this.phase !== 'over')) return;
     this.freeCam = !this.freeCam;
+    this.pitch = 0;
     if (this.freeCam) {
       this.freePos.copy(this.camera.position);
-      this.cb.onToast?.('Free Camera ON (5) — WASD + Space/Ctrl to fly!');
+      this.cb.onToast?.('Free camera on: move to fly the way you look.');
     } else {
       this.cb.onToast?.('Free Camera OFF');
     }
@@ -1097,15 +1289,18 @@ export class Game {
 
   toggleTeammateTags() {
     this.nameplatesOn = !this.nameplatesOn;
-    const me = this.getLocal();
+    this.syncTags();
+  }
+
+  /** Names over heads: never one's own, and never a hider's while a hunter is looking. */
+  syncTags() {
+    const hunting = this.getLocal()?.role === 'hunter' && this.phase !== 'over';
     for (const a of this.actors.values()) {
-      if (a.id !== this.localId && a.avatar.tag) {
-        if (me?.role === 'hunter' && this.phase === 'hunt' && a.role === 'chameleon') {
-          a.avatar.tag.visible = false;
-        } else {
-          a.avatar.tag.visible = this.nameplatesOn;
-        }
-      }
+      if (!a.avatar.tag) continue;
+      a.avatar.tag.visible =
+        this.nameplatesOn &&
+        (a.id !== this.localId || this.phase === 'over') &&
+        !(hunting && a.role === 'chameleon');
     }
   }
 
@@ -1125,7 +1320,7 @@ export class Game {
     sfx.pose();
   }
 
-  toggleWallStick(autoFromJump = false) {
+  toggleWallStick(autoFromJump = false, reach = autoFromJump ? 0.65 : 0.95) {
     const me = this.getLocal();
     if (!me || me.role !== 'chameleon' || me.caught || this.isHiderFrozen(me)) return false;
     if (me.stuck && !autoFromJump) {
@@ -1146,13 +1341,13 @@ export class Game {
     for (const d of dirs) {
       this.raycaster.set(origin, d);
       const hits = this.raycaster.intersectObjects(this.map.paintables, false);
-      if (hits.length && hits[0].distance < (autoFromJump ? 0.65 : 0.95)) {
+      if (hits.length && hits[0].distance < reach) {
         const ny = Math.abs(hits[0].face?.normal?.y || 0);
         if (ny < 0.4 && (!best || hits[0].distance < best.distance)) best = hits[0];
       }
     }
     if (!best) {
-      if (!autoFromJump) this.cb.onToast?.('Move right next to a wall/pillar to cling (G).');
+      if (!autoFromJump) this.cb.onToast?.('Move right next to a wall or pillar to cling.');
       return false;
     }
     const worldNormal = best.face
@@ -1161,6 +1356,7 @@ export class Game {
     if (worldNormal) {
       me.x = best.point.x + worldNormal.x * 0.14;
       me.z = best.point.z + worldNormal.z * 0.14;
+      me.wallN = { x: worldNormal.x, z: worldNormal.z };
       me.rotY = Math.atan2(worldNormal.x, worldNormal.z);
     }
     me.stuck = 'wall';
@@ -1168,9 +1364,28 @@ export class Game {
     me.grounded = true;
     sfx.pose();
     if (!autoFromJump) {
-      this.cb.onToast?.('Clinging flush! Space climbs to ceiling · [ ] tilts angle · Shift releases.');
+      this.cb.onToast?.('Clinging! Move forward or back to climb. A full wall leads up to the ceiling.');
     }
     return true;
+  }
+
+  /** Is the wall a clinging hider holds still there at this height? (Shelves and toy blocks end.) */
+  wallBehind(me, y) {
+    this.raycaster.set(new V3(me.x, y + 1.0, me.z), new V3(-me.wallN.x, 0, -me.wallN.z));
+    const h = this.raycaster.intersectObjects(this.map.paintables, false)[0];
+    return !!h && h.distance < 0.6;
+  }
+
+  /** AI hunters near a whistle come and look. */
+  hearWhistle(x, z) {
+    if (!this.isHost) return;
+    for (const a of this.actors.values()) {
+      if (a.kind !== 'bot' || a.role !== 'hunter' || Math.hypot(a.x - x, a.z - z) > 14) continue;
+      a.aiLook = null;
+      a.aiCleared.clear();
+      a.aiTarget = { x: x + (Math.random() - 0.5) * 3, z: z + (Math.random() - 0.5) * 3 };
+      a.aiWait = 1.6;
+    }
   }
 
   triggerWhistle() {
@@ -1185,10 +1400,10 @@ export class Game {
       if (a.role === 'hunter' && Math.hypot(a.x - me.x, a.z - me.z) <= 14) nearHunter = true;
     }
     const bonus = nearHunter ? 250 : 50;
-    me.whistleBonus = (me.whistleBonus || 0) + bonus;
     me.overlookPts = (me.overlookPts || 0) + bonus;
     this.overlookPts = me.overlookPts;
     sfx.whistle();
+    this.hearWhistle(me.x, me.z);
     this.cb.onOverlook?.(bonus, this.overlookPts, nearHunter ? 'DARE WHISTLE' : 'WHISTLE');
     this.cb.onToast?.(`Chameleon Whistle! +${bonus} pts (6s ×1.5 Overlook boost!)`);
     if (this.isOnline) {
@@ -1202,13 +1417,17 @@ export class Game {
     if (!dom.requestPointerLock) return;
     try {
       const p = dom.requestPointerLock();
-      if (p && p.catch) p.catch(() => {});
-    } catch {}
+      if (p && p.catch) p.catch(() => this.lockFails++);
+    } catch {
+      this.lockFails++;
+    }
   }
 
   exitPointerLock() {
     try {
-      if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+      if (!document.pointerLockElement || !document.exitPointerLock) return;
+      this.letGo = true;
+      document.exitPointerLock();
     } catch {}
   }
 
@@ -1563,7 +1782,9 @@ export class Game {
         }
       } else if (mapHits.length && mapHits[0].distance <= pelletMaxDist) {
         if (ox === 0 || oy === 0) {
-          this.spawnSplat(mapHits[0].point, mapHits[0].face?.normal, '#ff4f79');
+          const h = mapHits[0];
+          const n = h.face?.normal.clone().transformDirection(h.object.matrixWorld);
+          this.spawnSplat(h.point, n, '#ff4f79');
         }
       }
     }
@@ -1596,14 +1817,7 @@ export class Game {
       this.spawnBurst(hitPoint, 26);
       sfx.ko();
       if (hitClone.isDoubleBody) {
-        me.catches++;
-        this.catches++;
-        hitClone.caught = true;
-        hitClone.caughtBy = me.name;
-        hitClone.avatar.group.visible = false;
-        this.cb.onKillFeed?.(`${me.name} found ${hitClone.ownerName}'s disguise!`);
-        this.cb.onToast?.(`Found ${hitClone.ownerName}'s disguise! (+1 shell)`);
-        if (this.clones.filter((c) => c.isDoubleBody && !c.caught).length <= 1) this.checkRoundEnd();
+        this.findDecoy(hitClone, me);
       } else {
         const owner = this.actors.get(hitClone.ownerId);
         this.clearAllClones(hitClone.ownerId, true);
@@ -1652,10 +1866,11 @@ export class Game {
       this.cb.onToast?.('Missed a fleeing Chameleon — 0 ammo spent!');
     } else if (!this.ammoUnlimited && this.ammo === 0) {
       this.hunterFailed = true;
-      this.cb.onBanner?.('Hunter Out of Ammo!', 'Chameleons win the round!');
-      this.cb.onToast?.('Out of shotgun ammo! Chameleons win!');
+      me.outOfAmmo = true;
       if (this.isOnline) this.cb.onSend?.({ t: 'hfail' });
       this.checkRoundEnd();
+      if (this.phase === 'hunt')
+        this.cb.onBanner?.('Out of Ammo!', 'The other hunters carry on. Watch where they look.');
     } else if (!this.ammoUnlimited) {
       this.cb.onToast?.(`Missed! ${this.ammo}/${this.ammoLimit} shells left.`);
     }
@@ -1680,10 +1895,27 @@ export class Game {
     );
   }
 
+  /** Double: a hidden disguise is found. Its owner plays on; everyone else hears about it. */
+  findDecoy(c, hunter, fromNet = false) {
+    if (!c || c.caught || this.phase !== 'hunt') return;
+    c.caught = true;
+    c.avatar.group.visible = false;
+    hunter.catches++;
+    if (hunter.id === this.localId) this.catches++;
+    this.spawnBurst(new V3(c.x, (c.y || 0) + 1.0, c.z), 22);
+    sfx.ko();
+    this.cb.onKillFeed?.(`${hunter.name} found ${c.ownerName}'s disguise!`);
+    if (hunter.id === this.localId) this.cb.onToast?.(`Found ${c.ownerName}'s disguise! (+1 shell)`);
+    else if (c.ownerId === this.localId) this.cb.onToast?.(`${hunter.name} found your disguise!`);
+    if (this.isOnline && !fromNet) this.cb.onSend?.({ t: 'decoy', id: c.ownerId, by: hunter.id });
+    this.checkRoundEnd();
+  }
+
   catchActor(victim, hunter, fromNet = false) {
-    if (!victim || victim.caught) return;
+    if (!victim || victim.caught || victim.role !== 'chameleon' || this.phase !== 'hunt') return;
     victim.caught = true;
     this.clearAllClones(victim.id, true);
+    if (victim.id === this.localId) this.closeTools();
     if (hunter) {
       hunter.catches++;
       if (hunter.id === this.localId) this.catches++;
@@ -1699,28 +1931,31 @@ export class Game {
       victim.avatar = newAvatar;
       victim.role = 'hunter';
       victim.caught = false;
-      victim.avatar.group.position.set(victim.x, 0, victim.z);
+      victim.stuck = null;
+      victim.tiltRoll = 0;
+      victim.tiltPitch = 0;
+      victim.vy = 0;
+      victim.avatar.group.position.set(victim.x, victim.y || 0, victim.z);
       this.scene.add(newAvatar.group);
-      this.cb.onToast?.(`${victim.name} was INFECTED — now a Hunter!`);
+      this.syncTags();
+      this.cb.onKillFeed?.(`${victim.name} was infected and hunts now!`);
       if (victim.id === this.localId) {
-        this.paintMode = false;
+        this.cb.onBanner?.('Infected!', 'You are a hunter now. Find the others.');
+        this.pitch = 0;
         this.ammo = this.ammoUnlimited ? 99 : this.ammoLimit;
         this.fpShotgun.group.visible = !this.hunterThirdPerson;
         if (victim.avatar.body) victim.avatar.body.visible = this.hunterThirdPerson;
-        this.cb.onPaintMode?.(false);
         this.cb.onPhase?.(this.phase, 'hunter', this.isHost, this.isOnline);
       }
     } else {
       victim.avatar.group.visible = false;
       const byName = hunter ? hunter.name : 'Hunter';
       this.cb.onKillFeed?.(`${byName} found ${victim.name}`);
-      this.cb.onToast?.(`${victim.name} was caught by ${byName}!`);
       if (victim.id === this.localId) {
         this.cb.onBanner?.("You've Been Found!", `Caught by ${byName}`);
-        this.paintMode = false;
         this.spectating = true;
-        this.specPos.set(victim.x, 3.8, victim.z + 3.5);
-        this.cb.onPaintMode?.(false);
+        this.pitch = -0.3;
+        this.specPos.set(victim.x, 3.8, clamp(victim.z + 3.5, -16.5, 16.5));
       }
     }
 
@@ -1758,12 +1993,8 @@ export class Game {
   }
 
   spawnBurst(pos, count = 24) {
-    const cols = ['#ff4f79', '#facc15', '#22d3ee', '#a855f7', '#22c55e'];
     for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(0.16, 0.16, 0.16),
-        new THREE.MeshBasicMaterial({ color: cols[i % cols.length] }),
-      );
+      const m = new THREE.Mesh(this.burstGeo, this.burstMats[i % this.burstMats.length]);
       m.position.copy(pos);
       this.fxGroup.add(m);
       this.particles.push({
@@ -1778,75 +2009,120 @@ export class Game {
 
   /* ---------- networking ---------- */
   applyNetMsg(from, m) {
-    if (this.mode !== 'match') return;
+    if (this.mode !== 'match' || !this.isOnline) return;
     const a = this.actors.get(from);
-    if (m.t === 'st' && a && a.kind === 'remote') {
-      a.targetX = m.x;
-      a.targetY = typeof m.y === 'number' ? m.y : 0;
-      a.targetZ = m.z;
-      a.targetRotY = m.r;
+    if (!a || a.kind !== 'remote') return; // someone still in the room's lobby
+    const fromHost = from === this.hostId;
+    if (m.t === 'st') {
+      a.targetX = num(m.x, a.targetX);
+      a.targetY = num(m.y, 0);
+      a.targetZ = num(m.z, a.targetZ);
+      a.targetRotY = num(m.r, a.targetRotY);
       a.pose = m.p || 'stand';
       a.moving = !!m.mv;
-      if (typeof m.tr === 'number') a.tiltRoll = m.tr;
-      if (typeof m.tp === 'number') a.tiltPitch = m.tp;
-      if (m.st !== undefined) a.stuck = m.st || null;
-      if (typeof m.mb === 'number' && m.mb > (a.maxBlend || 0)) a.maxBlend = m.mb;
-      if (typeof m.ov === 'number' && m.ov > (a.overlookPts || 0)) a.overlookPts = m.ov;
-    } else if (m.t === 'skin' && a && a.role === 'chameleon' && a.avatar.importSkin) {
-      a.avatar.importSkin(m.d, m.rg, m.mt, m.g || null);
-    } else if (m.t === 'bskin' && !this.isHost) {
+      a.tiltRoll = num(m.tr, a.tiltRoll);
+      a.tiltPitch = num(m.tp, a.tiltPitch);
+      a.stuck = a.role === 'chameleon' && (m.st === 'wall' || m.st === 'ceiling') ? m.st : null;
+      a.blend = num(m.b, a.blend);
+      a.maxBlend = Math.max(a.maxBlend || 0, num(m.mb));
+      a.overlookPts = Math.max(a.overlookPts || 0, num(m.ov));
+    } else if (m.t === 'skin') {
+      // (in Double the body it belongs to may already be standing there as a disguise)
+      const av =
+        a.role === 'chameleon'
+          ? a.avatar
+          : this.clones.find((c) => c.isDoubleBody && c.ownerId === from)?.avatar;
+      av?.importSkin(m.d, m.rg, m.mt, m.g || null);
+    } else if (m.t === 'bskin' && fromHost) {
       const bot = this.actors.get(m.id);
-      if (bot && bot.role === 'chameleon' && bot.avatar.importSkin) {
+      if (bot?.kind === 'bot' && bot.role === 'chameleon')
         bot.avatar.importSkin(m.d, m.rg, m.mt, m.g || null);
-      }
-    } else if (m.t === 'clone' && a) {
-      this.spawnClone({ id: m.id, ownerId: from, x: m.x, y: m.y, z: m.z, rotY: m.r, snap: m.snap });
-    } else if (m.t === 'cclr' && a) {
-      this.clearAllClones(from, true);
-    } else if (m.t === 'bots' && !this.isHost && Array.isArray(m.l)) {
-      for (const [id, x, y, z, r, pose, mv, caught, mb] of m.l) {
+    } else if (m.t === 'clone') {
+      const mine = this.clones.filter((c) => c.ownerId === from && !c.isDoubleBody);
+      if (a.role !== 'chameleon' || a.caught || mine.length >= 2 || !m.snap) return;
+      this.spawnClone({
+        id: String(m.id),
+        ownerId: from,
+        x: num(m.x),
+        y: num(m.y),
+        z: num(m.z),
+        rotY: num(m.r),
+        snap: m.snap,
+      });
+    } else if (m.t === 'cclr') {
+      for (const c of this.clones.filter((c) => c.ownerId === from && !c.isDoubleBody)) this.dropClone(c);
+    } else if (m.t === 'bots' && fromHost && Array.isArray(m.l)) {
+      for (const [id, x, y, z, rot, pose, mv, caught, mb, ov] of m.l) {
         const bot = this.actors.get(id);
         if (!bot || bot.kind !== 'bot') continue;
-        bot.targetX = x;
-        bot.targetY = y;
-        bot.targetZ = z;
-        bot.targetRotY = r;
+        bot.targetX = num(x, bot.targetX);
+        bot.targetY = num(y);
+        bot.targetZ = num(z, bot.targetZ);
+        bot.targetRotY = num(rot, bot.targetRotY);
         bot.pose = pose || 'stand';
         bot.moving = !!mv;
-        if (typeof mb === 'number' && mb > (bot.maxBlend || 0)) bot.maxBlend = mb;
+        bot.maxBlend = Math.max(bot.maxBlend || 0, num(mb));
+        bot.overlookPts = Math.max(bot.overlookPts || 0, num(ov));
         if (caught && !bot.caught) this.catchActor(bot, null, true);
       }
     } else if (m.t === 'beam') {
-      this.spawnBeam(new V3(m.sx, m.sy, m.sz), new V3(m.ex, m.ey, m.ez), m.col || '#ff4f79');
+      this.spawnBeam(
+        new V3(num(m.sx), num(m.sy), num(m.sz)),
+        new V3(num(m.ex), num(m.ey), num(m.ez)),
+        m.col === '#22d3ee' ? '#22d3ee' : '#ff4f79',
+      );
       sfx.shotgun();
-    } else if (m.t === 'catch') {
-      const victim = this.actors.get(m.target);
-      const hunter = m.by ? this.actors.get(m.by) : null;
-      if (victim && !victim.caught) this.catchActor(victim, hunter, true);
-    } else if (m.t === 'phase' && !this.isHost) {
-      this.setPhase(m.p, m.tm);
+    } else if (m.t === 'catch' || m.t === 'decoy') {
+      const hunter = this.actors.get(m.by);
+      // a player speaks for their own shots, the host for the bots'
+      if (!hunter || hunter.role !== 'hunter' || !(hunter === a || (fromHost && hunter.kind === 'bot')))
+        return;
+      if (m.t === 'catch') this.catchActor(this.actors.get(m.target), hunter, true);
+      else
+        this.findDecoy(
+          this.clones.find((c) => c.isDoubleBody && c.ownerId === m.id),
+          hunter,
+          true,
+        );
+    } else if (m.t === 'phase' && fromHost) {
+      this.flushLocalSkin();
+      if (m.p === 'showcase' || m.p === 'hunt') this.setPhase(m.p, num(m.tm, this.huntTime), m.d);
     } else if (m.t === 'whistle') {
       sfx.whistle();
+      const x = num(m.x);
+      const z = num(m.z);
+      this.hearWhistle(x, z);
       const me = this.getLocal();
-      if (me && me.role === 'hunter') this.cb.onToast?.('You heard a Chameleon whistle nearby!');
+      if (me?.role === 'hunter' && this.phase === 'hunt') {
+        const d = Math.hypot(x - me.x, z - me.z);
+        this.cb.onToast?.(
+          d < 7 ? 'A whistle, very close!' : d < 14 ? 'A whistle, somewhere near.' : 'A whistle, far away.',
+        );
+      }
     } else if (m.t === 'hfail') {
-      this.hunterFailed = true;
+      a.outOfAmmo = true;
       this.checkRoundEnd();
+    } else if (m.t === 'quit') {
+      this.removePlayer(from);
     }
   }
 
-  setPhase(next, timerVal) {
+  setPhase(next, timerVal, decoys = null) {
+    if (this.phase === 'over' || this.phase === next) return;
     this.phase = next;
     this.phaseTimer = timerVal;
     this.lastCountSec = -1;
 
     if (next === 'showcase') {
       // Reverse Chicken Race: show Hunters the finished painted avatars before the hunt!
-      this.cb.onToast?.('REVERSE CHICKEN: Memorize their painted disguises!');
-      if (this.paintMode) this.togglePaintMode(false);
+      this.cb.onBanner?.('Reverse Chicken', 'Memorize every disguise. You see the paint, not the place!');
+      this.closeTools();
+      this.blindfoldOn = false;
+      this.cb.onBlindfold?.(false);
+      this.fpShotgun.group.visible = false;
       this.revealList = [...this.actors.values()].filter((a) => a.role === 'chameleon');
-      this.revealIdx = 0;
-      this.revealOrbit = 0;
+      this.revealIdx = -1;
+      this.showcaseTime = Math.max(1, timerVal);
     }
 
     if (next === 'hunt') {
@@ -1856,6 +2132,7 @@ export class Game {
       this.poseWheelOpen = false;
       this.cb.onPoseWheel?.(false);
       if (this.paintMode) this.togglePaintMode(false);
+      if (this.matchMode !== 'double') this.revealList = [];
       sfx.horn();
       const meStart = this.getLocal();
       this.cb.onBanner?.(
@@ -1863,31 +2140,41 @@ export class Game {
         this.matchMode === 'double'
           ? 'Find everyone else’s hidden disguises!'
           : meStart?.role === 'hunter'
-            ? 'Scan every prop, wall & ceiling — watch your ammo!'
-            : 'Stay unseen & earn Overlook points!',
+            ? 'Check every prop, wall and ceiling. Mind your ammo!'
+            : 'Stay unseen and earn Overlook points!',
       );
 
       if (this.matchMode === 'double') {
-        // Ensure every bot finished painting before freezing decoys!
-        this.snapUnpaintedBots();
+        const placed = new Map((Array.isArray(decoys) ? decoys : []).map((d) => [d[0], d]));
         const all = [...this.actors.values()];
         const ringR = 2.4;
+        this.closeTools();
         all.forEach((a, idx) => {
-          const snap = a.avatar.cloneSnapshot();
+          const [, x, y, z, rot, pose, roll, tilt, stuck, blend] = placed.get(a.id) || [];
+          a.doubleBlend = num(blend, Math.round(a.maxBlend || a.blend || 80));
           this.spawnClone({
             id: `${a.id}_dbl`,
             ownerId: a.id,
             ownerName: a.name,
-            x: a.x,
-            y: a.y || 0,
-            z: a.z,
-            rotY: a.rotY,
-            snap,
+            x: num(x, a.x),
+            y: num(y, a.y || 0),
+            z: num(z, a.z),
+            rotY: num(rot, a.rotY),
+            snap: {
+              ...a.avatar.cloneSnapshot(),
+              pose: pose || a.pose,
+              tiltRoll: num(roll, a.tiltRoll || 0),
+              tiltPitch: num(tilt, a.tiltPitch || 0),
+              stuck: stuck === undefined ? a.stuck : stuck || null,
+            },
             isDoubleBody: true,
-            maxBlend: Math.round(a.maxBlend || a.blend || 80),
+            maxBlend: a.doubleBlend,
           });
-          a.doubleBlend = Math.round(a.maxBlend || a.blend || 80);
           a.pose = 'stand';
+          a.stuck = null;
+          a.tiltRoll = 0;
+          a.tiltPitch = 0;
+          a.vy = 0;
           const hunterAv = createHunterAvatar({ name: a.name });
           this.scene.remove(a.avatar.group);
           a.avatar.dispose();
@@ -1897,15 +2184,18 @@ export class Game {
           const sx = this.map.hunterSpawn.x + Math.cos(ang) * ringR;
           const sz = this.map.hunterSpawn.z + Math.sin(ang) * ringR;
           const res = resolveCircleAABB(sx, sz, 0.3, this.map.colliders, this.mapMeta.bounds, 0);
-          a.x = res.x;
-          a.z = res.z;
-          a.y = 0;
+          a.x = a.targetX = res.x;
+          a.z = a.targetZ = res.z;
+          a.y = a.targetY = 0;
+          a.rotY = a.targetRotY = this.map.hunterSpawn.rotY + Math.PI;
           a.avatar.group.position.set(a.x, 0, a.z);
           this.scene.add(hunterAv.group);
         });
         const me = this.getLocal();
         if (me) {
           this.ammo = this.ammoUnlimited ? 99 : this.ammoLimit;
+          this.yaw = this.map.hunterSpawn.rotY;
+          this.pitch = 0;
           if (me.avatar.body) me.avatar.body.visible = this.hunterThirdPerson;
           this.fpShotgun.group.visible = !this.hunterThirdPerson;
         }
@@ -1914,26 +2204,23 @@ export class Game {
         const me = this.getLocal();
         if (me && me.role === 'hunter') {
           this.fpShotgun.group.visible = !this.hunterThirdPerson;
-          this.cb.onToast?.('GO HUNT! Shotguns hot — 0 ammo = Hiders win!');
+          this.cb.onToast?.('Go! Run out of shells and the chameleons win.');
         } else {
-          this.cb.onToast?.('HUNT STARTED! Right-Click locks your body, 1 whistles, or run!');
+          this.cb.onToast?.('The hunt is on! Hold still, whistle for points, or run for it.');
           this.flushLocalSkin();
         }
       }
 
-      const meNow = this.getLocal();
-      for (const a of this.actors.values()) {
-        if (a.role === 'chameleon' && a.avatar.tag) {
-          a.avatar.tag.visible = meNow?.role !== 'hunter' && a.id !== this.localId;
-        }
-      }
+      this.syncTags();
     }
     this.cb.onPhase?.(this.phase, this.getLocal()?.role || 'chameleon', this.isHost, this.isOnline);
+    // someone may have left while the others hid
+    if (next === 'hunt') this.checkRoundEnd();
   }
 
-  nextReveal() {
+  nextReveal(step = 1) {
     if (!this.revealList.length) return;
-    this.revealIdx = (this.revealIdx + 1) % this.revealList.length;
+    this.revealIdx = (this.revealIdx + step + this.revealList.length) % this.revealList.length;
     this.revealOrbit = 0;
     const cur = this.revealList[this.revealIdx];
     this.cb.onRevealFocus?.({
@@ -1947,18 +2234,7 @@ export class Game {
   }
 
   prevReveal() {
-    if (!this.revealList.length) return;
-    this.revealIdx = (this.revealIdx - 1 + this.revealList.length) % this.revealList.length;
-    this.revealOrbit = 0;
-    const cur = this.revealList[this.revealIdx];
-    this.cb.onRevealFocus?.({
-      index: this.revealIdx,
-      count: this.revealList.length,
-      name: cur.name,
-      blend: Math.round(cur.maxBlend || 0),
-      overlook: Math.round(cur.overlookPts || 0),
-      caught: cur.caught,
-    });
+    this.nextReveal(-1);
   }
 
   checkRoundEnd() {
@@ -1970,31 +2246,42 @@ export class Game {
         ? dblDecoys.filter((c) => !c.caught).length
         : hiders.filter((a) => !a.caught).length;
 
-    const outcome =
-      this.phase === 'hunt'
-        ? evaluateRoundOutcome({
-            mode: this.matchMode,
-            aliveCount,
-            timeLeft: this.phaseTimer,
-            hunterAmmo: this.hunterFailed ? 0 : this.ammo,
-            ammoLimited: !this.ammoUnlimited,
-          })
-        : { over: false, winner: null, reason: '' };
+    const hunters = [...this.actors.values()].filter((a) => a.role === 'hunter');
+    const double = this.matchMode === 'double';
+    // (bots never run dry)
+    const armed = this.ammoUnlimited || hunters.some((a) => a.kind === 'bot' || !a.outOfAmmo);
+    let outcome = { over: false, winner: null, reason: '' };
+    if (!double && !hunters.length)
+      outcome = { over: true, winner: 'chameleon', reason: 'The hunter left. Chameleons win!' };
+    else if (!double && !hiders.length)
+      outcome = {
+        over: true,
+        winner: 'hunter',
+        reason: this.matchMode === 'infection' ? 'Everyone was infected!' : 'Nobody left to find.',
+      };
+    else if (this.phase === 'hunt') {
+      outcome = evaluateRoundOutcome({
+        mode: this.matchMode,
+        // Double ends with one disguise left: its owner has nothing more to find
+        aliveCount: double && dblDecoys.length > 1 ? aliveCount - 1 : aliveCount,
+        timeLeft: this.phaseTimer,
+        hunterAmmo: armed ? 1 : 0,
+      });
+      if (double && !armed) outcome.over = true;
+    }
 
     if (outcome.over) {
       this.phase = 'over';
+      this.paused = false;
       this.exitPointerLock();
-      this.paintMode = false;
-      this.screenLock = false;
-      this.seeThrough = false;
-      this.freeCam = false;
+      this.releaseInput();
+      this.closeTools();
       this.blindfoldOn = false;
-      this.poseWheelOpen = false;
       this.fpShotgun.group.visible = false;
-      this.cb.onPaintMode?.(false);
-      this.cb.onScreenLock?.(false);
-      this.cb.onPoseWheel?.(false);
       this.cb.onBlindfold?.(false);
+      this.cb.onDanger?.(0);
+      const mine = this.getLocal();
+      if (mine?.role === 'hunter' && mine.avatar.body) mine.avatar.body.visible = true;
 
       if (this.matchMode === 'double') {
         for (const c of dblDecoys) {
@@ -2079,9 +2366,10 @@ export class Game {
       for (const h of hiders) {
         h.avatar.setSeeThrough?.(false);
         h.avatar.group.visible = true;
-        if (h.avatar.tag) h.avatar.tag.visible = true;
         h.avatar.setRevealGlow?.(h.caught ? 'caught' : 'survived');
       }
+      this.nameplatesOn = true;
+      this.syncTags();
       this.revealList = hiders
         .slice()
         .sort((a, b) =>
@@ -2091,20 +2379,24 @@ export class Game {
       this.revealOrbit = 0;
       const hunterWon = outcome.winner === 'hunter';
       const me = this.getLocal();
-      const won = me ? (me.role === 'hunter' ? hunterWon : !me.caught) : false;
+      // (a hider turned hunter by infection was caught all the same)
+      const won = !!me && (me.startRole === 'hunter' ? hunterWon : me.role === 'chameleon' && !me.caught);
+      const infected = me?.startRole === 'chameleon' && me.role === 'hunter';
+      const totalHiders = this.startHiders().length;
       const stats = scoreRound({
-        role: me?.role || 'chameleon',
-        caught: !!me?.caught,
+        role: me?.startRole || 'chameleon',
+        caught: !!me?.caught || infected,
         survivedSec: me?.survivedSec || 0,
         maxBlend: this.maxBlend,
         overlookPts: me?.overlookPts || 0,
-        whistleBonus: me?.whistleBonus || 0,
         catches: this.catches,
         timeLeft: Math.max(0, this.phaseTimer),
-        totalHiders: Math.max(1, hiders.length),
+        totalHiders: Math.max(1, totalHiders),
         taunts: me?.taunts || 0,
         hunterFailed: this.hunterFailed,
       });
+      // the infected keep what they earned hiding, and are paid for their finds as well
+      if (infected) stats.points += this.catches * 220;
       recordRound({
         won,
         catches: this.catches,
@@ -2119,7 +2411,7 @@ export class Game {
         won,
         role: me?.role || 'chameleon',
         aliveCount,
-        totalHiders: hiders.length,
+        totalHiders,
         timeLeft: Math.max(0, this.phaseTimer),
         maxBlend: me?.role === 'hunter' ? topHiderBlend : Math.round(this.maxBlend),
         overlookPts: Math.round(me?.overlookPts || 0),
@@ -2139,6 +2431,7 @@ export class Game {
         rows: [...this.actors.values()].map((a) => ({
           name: a.name,
           role: a.role,
+          infected: a.startRole === 'chameleon' && a.role === 'hunter',
           caught: a.caught,
           overlook: Math.round(a.overlookPts || 0),
           blend: Math.round(a.maxBlend || 0),
@@ -2152,8 +2445,9 @@ export class Game {
   loop(now) {
     this.raf = requestAnimationFrame((t) => this.loop(t));
     this.frame++;
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrame) / 1000));
-    this.lastFrame = now;
+    const gap = Math.max(0.001, (now - this.lastFrame) / 1000);
+    const dt = Math.min(0.05, gap);
+    this.lastFrame = Math.max(now, this.lastFrame);
 
     if (this.mode === 'showroom') {
       this.updateShowroom(dt);
@@ -2162,7 +2456,13 @@ export class Game {
       return;
     }
 
-    if (!this.paused) this.updateMatch(dt);
+    // a slow phone takes several steps a frame instead of playing in slow motion (online, where everyone shares
+    // the clock, it catches up on longer gaps too, and never pauses)
+    if (!this.paused || this.isOnline) {
+      this.advance(Math.min(gap, this.isOnline ? 1 : 0.15));
+      this.emitHud();
+    }
+    if (this.phase === 'showcase' && this.revealList.length) return this.renderShowcase(dt);
     this.updateCamera(dt);
     this.renderer.autoClear = false;
     this.renderer.clear();
@@ -2171,6 +2471,35 @@ export class Game {
       this.renderer.clearDepth();
       this.renderer.render(this.vmScene, this.vmCam);
     }
+  }
+
+  /** Reverse Chicken: every painted hider takes a turn on the studio stage, so hunters learn the paint, not the place. */
+  renderShowcase(dt) {
+    const n = this.revealList.length;
+    const i = clamp(Math.floor((1 - this.phaseTimer / this.showcaseTime) * n), 0, n - 1);
+    const a = this.revealList[i];
+    if (i !== this.revealIdx) {
+      this.revealIdx = i;
+      this.revealOrbit = 0;
+      this.cb.onKillFeed?.(`Disguise ${i + 1} of ${n}`);
+    }
+    this.revealOrbit += dt * 3;
+    const { group, tag } = a.avatar;
+    const at = group.position.clone();
+    const turn = group.rotation.y;
+    const named = tag?.visible;
+    this.showAvatar.group.visible = false;
+    this.showScene.add(group);
+    group.position.set(-0.4, 0, 0);
+    group.rotation.y = this.revealOrbit;
+    if (tag) tag.visible = false;
+    this.renderer.autoClear = true;
+    this.renderer.render(this.showScene, this.showCam);
+    this.scene.add(group);
+    group.position.copy(at);
+    group.rotation.y = turn;
+    if (tag) tag.visible = named;
+    this.showAvatar.group.visible = true;
   }
 
   updateShowroom(dt) {
@@ -2216,18 +2545,9 @@ export class Game {
       }
       if (this.phaseTimer <= 0) {
         if (this.phase === 'hide' && this.isHost) {
-          this.flushLocalSkin();
-          this.snapUnpaintedBots();
-          if (this.matchMode === 'chicken') {
-            this.setPhase('showcase', 5.5);
-            if (this.isOnline) this.cb.onSend?.({ t: 'phase', p: 'showcase', tm: 5.5 });
-          } else {
-            this.setPhase('hunt', this.huntTime);
-            if (this.isOnline) this.cb.onSend?.({ t: 'phase', p: 'hunt', tm: this.huntTime });
-          }
+          this.endHide();
         } else if (this.phase === 'showcase' && this.isHost) {
-          this.setPhase('hunt', this.huntTime);
-          if (this.isOnline) this.cb.onSend?.({ t: 'phase', p: 'hunt', tm: this.huntTime });
+          this.startHunt();
         } else if (this.phase === 'hunt') {
           this.phaseTimer = 0;
           this.checkRoundEnd();
@@ -2239,9 +2559,9 @@ export class Game {
     if (me && !me.caught) {
       this.updateLocalPlayer(me, dt);
     } else if (this.freeCam) {
-      this.updateFreeCam(dt);
+      this.fly(this.freePos, dt);
     } else if (this.spectating) {
-      this.updateSpectator(dt);
+      this.fly(this.specPos, dt);
     }
 
     // Live Overlook Points (`見逃しポイント`) tick every 0.25s during Hunt!
@@ -2254,6 +2574,8 @@ export class Game {
         for (const a of this.actors.values()) {
           if (a.whistleBoostT > 0) a.whistleBoostT = Math.max(0, a.whistleBoostT - stepDt);
           if (a.role !== 'chameleon' || a.caught || a.moving) continue;
+          // each player counts their own points, the host the bots'; the rest arrive over the network
+          if (a.kind === 'remote' || (a.kind === 'bot' && !this.isHost)) continue;
           let earned = 0;
           let bestHunterName = '';
           let bestHunterGain = 0;
@@ -2358,9 +2680,10 @@ export class Game {
 
     // Heartbeat tension when playing Chameleon near Hunter
     if (me && me.role === 'chameleon' && !me.caught && this.phase === 'hunt') {
-      const hunter = [...this.actors.values()].find((a) => a.role === 'hunter');
-      if (hunter) {
-        const d = Math.hypot(hunter.x - me.x, hunter.z - me.z);
+      let d = Infinity;
+      for (const a of this.actors.values())
+        if (a.role === 'hunter') d = Math.min(d, Math.hypot(a.x - me.x, a.z - me.z));
+      if (d < Infinity) {
         if (d < 12) {
           const intensity = clamp(1 - d / 12, 0.1, 1);
           this.heartbeatT -= dt;
@@ -2383,8 +2706,6 @@ export class Game {
       p.life -= dt;
       if (p.life <= 0) {
         this.fxGroup.remove(p.mesh);
-        p.mesh.geometry.dispose();
-        p.mesh.material.dispose();
         this.particles.splice(i, 1);
       } else {
         p.vy -= 16 * dt;
@@ -2432,6 +2753,7 @@ export class Game {
           tr: Math.round(me.tiltRoll || 0),
           tp: Math.round(me.tiltPitch || 0),
           st: me.stuck || '',
+          b: Math.round(me.blend || 0),
           mb: Math.round(me.maxBlend || 0),
           ov: Math.round(me.overlookPts || 0),
         });
@@ -2451,6 +2773,7 @@ export class Game {
             a.moving ? 1 : 0,
             a.caught ? 1 : 0,
             Math.round(a.maxBlend || 0),
+            Math.round(a.overlookPts || 0),
           ]);
         }
         if (botList.length) this.cb.onSend?.({ t: 'bots', l: botList });
@@ -2459,8 +2782,6 @@ export class Game {
         this.flushLocalSkin();
       }
     }
-
-    this.emitHud();
   }
 
   sampleBgBehind(actor) {
@@ -2485,31 +2806,28 @@ export class Game {
     return sampleSurfaceAtHit(best);
   }
 
-  updateFreeCam(dt) {
-    const f =
-      (this.keys.has('w') || this.keys.has('arrowup') ? 1 : 0) -
-      (this.keys.has('s') || this.keys.has('arrowdown') ? 1 : 0);
-    const s =
-      (this.keys.has('d') || this.keys.has('arrowright') ? 1 : 0) -
-      (this.keys.has('a') || this.keys.has('arrowleft') ? 1 : 0);
-    const u = (this.keys.has(' ') ? 1 : 0) - (this.keys.has('control') ? 1 : 0);
+  /** Where the keys and the stick push: forward and to the side, each -1 to 1. */
+  moveInput() {
+    const k = this.keys;
+    const f = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
+    const s = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
+    return { f: clamp(f - this.joy.y, -1, 1), s: clamp(s + this.joy.x, -1, 1) };
+  }
+
+  /** Flying (free camera, or watching after being found): forward goes where you look. */
+  fly(pos, dt) {
+    const { f, s } = this.moveInput();
+    const k = this.keys;
+    const u = (k.has(' ') ? 1 : 0) - (k.has('z') || k.has('shift') ? 1 : 0);
     const spd = 8 * dt;
-    this.freePos.x = clamp(
-      this.freePos.x + (-Math.sin(this.yaw) * f + Math.cos(this.yaw) * s) * spd,
-      -17,
-      17,
-    );
-    this.freePos.z = clamp(
-      this.freePos.z + (-Math.cos(this.yaw) * f - Math.sin(this.yaw) * s) * spd,
-      -17,
-      17,
-    );
-    this.freePos.y = clamp(this.freePos.y + u * spd, 0.5, (this.map?.ceilingY || 4.8) - 0.4);
+    pos.x = clamp(pos.x + (-Math.sin(this.yaw) * f + Math.cos(this.yaw) * s) * spd, -17, 17);
+    pos.z = clamp(pos.z + (-Math.cos(this.yaw) * f - Math.sin(this.yaw) * s) * spd, -17, 17);
+    pos.y = clamp(pos.y + (u + Math.sin(this.pitch) * f) * spd, 0.5, (this.map?.ceilingY || 4.8) - 0.4);
   }
 
   updateLocalPlayer(me, dt) {
     if (this.freeCam) {
-      this.updateFreeCam(dt);
+      this.fly(this.freePos, dt);
       me.moving = false;
       return;
     }
@@ -2519,15 +2837,7 @@ export class Game {
       if (turn) this.yaw += turn * 2.1 * dt;
     }
 
-    const fIn =
-      (this.keys.has('w') || this.keys.has('arrowup') ? 1 : 0) -
-      (this.keys.has('s') || this.keys.has('arrowdown') ? 1 : 0) -
-      this.joy.y;
-    const sIn =
-      (this.keys.has('d') || this.keys.has('arrowright') ? 1 : 0) -
-      (this.keys.has('a') || this.keys.has('arrowleft') ? 1 : 0) +
-      this.joy.x;
-
+    const { f: fIn, s: sIn } = this.moveInput();
     const movingIntent = Math.abs(fIn) > 0.05 || Math.abs(sIn) > 0.05;
     if (this.screenLock && me.role === 'chameleon' && this.keys.has('shift') && movingIntent) {
       this.screenLock = false;
@@ -2539,15 +2849,14 @@ export class Game {
     let speed = 0;
     const ceilMax = (this.map?.ceilingY || 4.8) - 1.35;
 
-    if (frozen) {
+    if (frozen && me.stuck) {
       me.moving = false;
-      me.vy = 0;
     } else if (me.stuck && me.role === 'chameleon') {
       me.moving = false;
       me.vy = 0;
       me.grounded = true;
       if (!this.paintMode && !this.holdingSpaceDropper) {
-        const up = (this.keys.has(' ') ? 1 : 0) - (this.keys.has('control') ? 1 : 0);
+        const up = (this.keys.has(' ') ? 1 : 0) - (this.keys.has('z') ? 1 : 0);
         if (me.stuck === 'ceiling') {
           // Crawl horizontally flush across the ceiling with WASD!
           if (Math.abs(fIn) > 0.05 || Math.abs(sIn) > 0.05) {
@@ -2558,27 +2867,35 @@ export class Game {
             let vx = fwdX * fIn + rgtX * sIn;
             let vz = fwdZ * fIn + rgtZ * sIn;
             const len = Math.hypot(vx, vz) || 1;
-            me.x = clamp(
+            // (walls that reach the ceiling stop a crawl like any other)
+            const { x, z } = this.mapMeta.bounds;
+            const at = resolveCircleAABB(
               me.x + (vx / len) * 3.8 * dt,
-              -this.mapMeta.bounds.x + 0.6,
-              this.mapMeta.bounds.x - 0.6,
-            );
-            me.z = clamp(
               me.z + (vz / len) * 3.8 * dt,
-              -this.mapMeta.bounds.z + 0.6,
-              this.mapMeta.bounds.z - 0.6,
+              0.3,
+              this.map.colliders,
+              { x: x - 0.3, z: z - 0.3 },
+              me.y,
             );
+            me.x = at.x;
+            me.z = at.z;
             me.rotY = dampAngle(me.rotY, Math.atan2(vx, vz), 10, dt);
+            me.moving = true;
+            speed = 3.8;
           }
           if (up < 0) {
-            me.y = clamp((me.y || 0) - 2.6 * dt, 0.0, ceilMax);
-            me.stuck = 'wall';
+            // down the wall if there is one at hand, or else a drop
+            me.stuck = null;
+            me.grounded = false;
+            this.toggleWallStick(true, 1.1);
           }
-        } else if (up) {
-          me.y = clamp((me.y || 0) + up * 2.6 * dt, 0.0, ceilMax);
-          if (me.y >= ceilMax - 0.08) {
+        } else {
+          const climb = clamp(up + (Math.abs(fIn) > 0.3 ? fIn : 0), -1, 1);
+          const y = clamp((me.y || 0) + climb * 2.6 * dt, 0.0, ceilMax);
+          if (climb && (climb < 0 || this.wallBehind(me, y))) me.y = y;
+          if (climb > 0 && me.y >= ceilMax - 0.08) {
             me.stuck = 'ceiling';
-            this.cb.onToast?.('Ceiling Cling! Flat on ceiling — WASD crawls · Ctrl drops · Shift releases.');
+            this.cb.onToast?.('On the ceiling! Move to crawl. Cling again to drop.');
           }
         }
       }
@@ -2639,45 +2956,16 @@ export class Game {
     }
 
     if (me.role === 'chameleon') {
-      const bg = this.sampleBgBehind(me);
-      const poseObj = POSES.find((p) => p.id === me.pose) || POSES[0];
-      const bs = blendScore({
-        bodyRgb: me.avatar.averageRgb(),
-        bgRgb: bg.rgb,
-        bodyRough: me.avatar.finish.rough,
-        bgRough: bg.rough,
-        bodyMetal: me.avatar.finish.metal,
-        bgMetal: bg.metal,
-        speed: speed + (me.grounded ? 0 : 3),
-        compactness: poseObj.compactness,
-      });
+      // (looking behind the body is a ray through the whole room: eight times a second is plenty)
+      this.blendT = (this.blendT || 0) - dt;
+      if (this.blendT > 0) return;
+      this.blendT = 0.12;
+      const bs = this.blendOf(me, this.sampleBgBehind(me), speed + (me.grounded ? 0 : 3));
       this.lastBlend = bs;
       me.blend = bs;
       if (bs > this.maxBlend) this.maxBlend = bs;
       if (bs > me.maxBlend) me.maxBlend = bs;
     }
-  }
-
-  updateSpectator(dt) {
-    const f =
-      (this.keys.has('w') || this.keys.has('arrowup') ? 1 : 0) -
-      (this.keys.has('s') || this.keys.has('arrowdown') ? 1 : 0);
-    const s =
-      (this.keys.has('d') || this.keys.has('arrowright') ? 1 : 0) -
-      (this.keys.has('a') || this.keys.has('arrowleft') ? 1 : 0);
-    const u = (this.keys.has(' ') ? 1 : 0) - (this.keys.has('shift') ? 1 : 0);
-    const spd = 8.5 * dt;
-    this.specPos.x = clamp(
-      this.specPos.x + (-Math.sin(this.yaw) * f + Math.cos(this.yaw) * s) * spd,
-      -16.5,
-      16.5,
-    );
-    this.specPos.z = clamp(
-      this.specPos.z + (-Math.cos(this.yaw) * f - Math.sin(this.yaw) * s) * spd,
-      -16.5,
-      16.5,
-    );
-    this.specPos.y = clamp(this.specPos.y + u * spd, 1.0, (this.map?.ceilingY || 4.8) - 0.4);
   }
 
   moveAiToward(a, tx, tz, spd, dt) {
@@ -2728,35 +3016,25 @@ export class Game {
       a.moving = false;
       a.rotY = dampAngle(a.rotY, spot.rotY, 8, dt);
       a.pose = spot.pose || 'stand';
-      if (!a.aiPainted) {
-        a.aiPainted = true;
-        const bg = this.sampleBgBehind(a);
-        const q = clamp(this.diff.aiCamo + (Math.random() - 0.5) * 0.14, 0.55, 0.92);
-        a.avatar.autoCamoPaint(bg, q);
-        if (this.isOnline && this.isHost) {
-          this.cb.onSend?.({
-            t: 'bskin',
-            id: a.id,
-            d: a.avatar.exportSkin(),
-            rg: +a.avatar.finish.rough.toFixed(2),
-            mt: +a.avatar.finish.metal.toFixed(2),
-          });
-        }
-      }
-      const bg = this.sampleBgBehind(a);
-      const poseObj = POSES.find((p) => p.id === a.pose) || POSES[0];
-      a.blend = blendScore({
-        bodyRgb: a.avatar.averageRgb(),
-        bgRgb: bg.rgb,
-        bodyRough: a.avatar.finish.rough,
-        bgRough: bg.rough,
-        bodyMetal: a.avatar.finish.metal,
-        bgMetal: bg.metal,
-        speed: 0,
-        compactness: poseObj.compactness,
-      });
-      if (a.blend > a.maxBlend) a.maxBlend = a.blend;
+      // (once it faces the way it will stay: the paint copies what is behind it)
+      if (!a.aiPainted && Math.abs(Math.sin((a.rotY - spot.rotY) / 2)) < 0.05) this.paintBot(a);
     }
+  }
+
+  /** How exposed something at (x, y, z) is to this hunter's eyes, or null when it cannot be seen at all. */
+  aiSees(a, x, y, z, range, minDot) {
+    const dx = x - a.x;
+    const dz = z - a.z;
+    const dist = Math.hypot(dx, dz);
+    const dot = (dx * Math.sin(a.rotY) + dz * Math.cos(a.rotY)) / Math.max(0.01, dist);
+    const up = y + 0.9 - 1.4;
+    // nobody looks straight up: a hider right overhead is out of view
+    if (dist > range || dot < minDot || up > dist * 1.1) return null;
+    const dir = new V3(dx, up, dz);
+    const len = dir.length();
+    this.raycaster.set(new V3(a.x, 1.4, a.z), dir.normalize());
+    const wall = this.raycaster.intersectObjects(this.map.paintables, false)[0];
+    return wall && wall.distance < len - 0.5 ? null : len;
   }
 
   updateAiHunter(a, dt) {
@@ -2765,23 +3043,39 @@ export class Game {
       a.avatar.setAlert('');
       return;
     }
-    if (!a.aiTarget || Math.hypot(a.aiTarget.x - a.x, a.aiTarget.z - a.z) < 2.3) {
-      a.aiWait -= dt;
-      a.aiSweepPhase += dt * 1.9;
-      a.rotY += Math.sin(a.aiSweepPhase) * dt * 1.1;
-      if (a.aiWait <= 0) {
-        const pool = this.map.hideSpots;
-        a.aiTarget = pool[Math.floor(Math.random() * pool.length)];
-        a.aiWait = 0.9 + Math.random() * 1.5;
-      }
-      a.moving = false;
-    } else {
-      const stuck = this.moveAiToward(a, a.aiTarget.x, a.aiTarget.z, 4.6 * this.diff.aiSpeed, dt);
-      if (stuck) {
-        const pool = this.map.hideSpots;
-        a.aiTarget = pool[Math.floor(Math.random() * pool.length)];
+    const near = !a.aiTarget || Math.hypot(a.aiTarget.x - a.x, a.aiTarget.z - a.z) < 2.3;
+    const wander = () => {
+      // mostly the good hiding places, sometimes anywhere at all
+      const { x, z } = this.mapMeta.bounds;
+      const pool = this.map.hideSpots;
+      a.aiTarget =
+        Math.random() < 0.7
+          ? pool[Math.floor(Math.random() * pool.length)]
+          : { x: (Math.random() - 0.5) * 1.8 * x, z: (Math.random() - 0.5) * 1.8 * z };
+      a.aiWait = 0.6 + Math.random() * 1.2;
+    };
+    const look = a.aiLook;
+    if (look) {
+      // something looked odd: walk up, stare at it, then shoot (below) or let it go for a while
+      look.t -= near ? dt : dt * 0.35;
+      if (look.t <= 0) {
+        a.aiCleared.set(look.id, this.elapsed + 22);
+        a.suspicion.set(look.id, 0);
+        a.aiLook = null;
+        wander();
       }
     }
+    if (near) {
+      a.moving = false;
+      if (look) a.rotY = dampAngle(a.rotY, Math.atan2(a.aiTarget.x - a.x, a.aiTarget.z - a.z), 7, dt);
+      else {
+        a.aiWait -= dt;
+        a.aiSweepPhase += dt * 1.9;
+        a.rotY += Math.sin(a.aiSweepPhase) * dt * 1.6;
+        if (a.aiWait <= 0) wander();
+      }
+    } else if (this.moveAiToward(a, a.aiTarget.x, a.aiTarget.z, 4.6 * this.diff.aiSpeed, dt) && !look)
+      wander();
 
     // Soft separation from other Hunters so AI Hunters never clip inside the player's FPS camera!
     for (const other of this.actors.values()) {
@@ -2796,79 +3090,45 @@ export class Game {
       }
     }
 
-    const hOrigin = new V3(a.x, 1.4, a.z);
-    const hFwd = new V3(Math.sin(a.rotY), 0, Math.cos(a.rotY));
+    const eye = new V3(a.x, 1.4, a.z);
     let maxSusp = 0;
-
-    // In Double mode, AI Hunters scan and shoot other players' Double decoys too!
-    if (this.matchMode === 'double') {
-      for (const c of this.clones) {
-        if (!c.isDoubleBody || c.caught || c.ownerId === a.id) continue;
-        const dx = c.x - a.x;
-        const dz = c.z - a.z;
-        const dist = Math.hypot(dx, dz);
-        let s = a.suspicion.get(c.id) || 0;
-        const dot = (dx * hFwd.x + dz * hFwd.z) / Math.max(0.01, dist);
-        if (dist < 14 && dot > 0.45) {
-          this.raycaster.set(hOrigin, new V3(dx / dist, 0, dz / dist));
-          const wallHits = this.raycaster.intersectObjects(this.map.paintables, false);
-          const blocked = wallHits.length && wallHits[0].distance < dist - 0.5;
-          if (!blocked) {
-            s +=
-              aiDetectChance({ blend: c.maxBlend || 80, dist, maxDist: 14, moving: false, dt }) *
-              this.diff.aiDetect;
-          } else {
-            s -= dt * 0.25;
-          }
-        } else {
-          s -= dt * 0.18;
-        }
-        s = clamp(s, 0, 1.2);
-        a.suspicion.set(c.id, s);
-        if (s > maxSusp) maxSusp = s;
-        if (s >= 1.0) {
-          a.suspicion.set(c.id, 0);
-          c.caught = true;
-          c.caughtBy = a.name;
-          c.avatar.group.visible = false;
-          a.catches++;
-          this.spawnBeam(hOrigin.clone(), new V3(c.x, (c.y || 0) + 1.0, c.z), '#ff4f79');
-          this.spawnBurst(new V3(c.x, (c.y || 0) + 1.0, c.z), 22);
-          this.cb.onKillFeed?.(`${a.name} found ${c.ownerName}'s disguise!`);
-          this.checkRoundEnd();
-          break;
-        }
-      }
-      a.avatar.setAlert(maxSusp > 0.72 ? '!' : maxSusp > 0.3 ? '?' : '');
-      return;
-    }
-    for (const h of this.actors.values()) {
-      if (h.role !== 'chameleon' || h.caught) continue;
-      const dx = h.x - a.x;
-      const dz = h.z - a.z;
-      const dist = Math.hypot(dx, dz);
+    const double = this.matchMode === 'double';
+    // hiders in the open, or in Double the disguises everyone left behind
+    const prey = double
+      ? this.clones.filter((c) => c.isDoubleBody && !c.caught && c.ownerId !== a.id)
+      : [...this.actors.values()].filter((h) => h.role === 'chameleon' && !h.caught);
+    for (const h of prey) {
       let s = a.suspicion.get(h.id) || 0;
-      const dot = (dx * hFwd.x + dz * hFwd.z) / Math.max(0.01, dist);
-      if (dist < 16 && dot > 0.3) {
-        this.raycaster.set(hOrigin, new V3(dx / dist, 0, dz / dist));
-        const wallHits = this.raycaster.intersectObjects(this.map.paintables, false);
-        const blocked = wallHits.length && wallHits[0].distance < dist - 0.5;
-        if (!blocked) {
-          s +=
-            aiDetectChance({ blend: h.blend, dist, maxDist: 16, moving: h.moving, dt }) * this.diff.aiDetect;
-        } else {
-          s -= dt * 0.25;
+      const range = double ? 14 : 16;
+      const dist = this.aiSees(a, h.x, h.y || 0, h.z, range, double ? 0.45 : 0.3);
+      if (dist === null) s -= dt * 0.2;
+      else {
+        const blend = double ? h.maxBlend || 80 : h.blend || 0;
+        // up close every flaw in the paint shows
+        const close = dist < 4.5 ? 2 : 1;
+        s +=
+          aiDetectChance({ blend, dist, maxDist: range, moving: !!h.moving, dt }) *
+          this.diff.aiDetect *
+          close;
+        if (!a.aiLook && (s > 0.25 || dist < 4) && this.elapsed > (a.aiCleared.get(h.id) || 0)) {
+          a.aiLook = { id: h.id, t: 1 + Math.random() * 3 };
+          a.aiTarget = { x: h.x, z: h.z };
         }
-      } else {
-        s -= dt * 0.18;
       }
       s = clamp(s, 0, 1.2);
       a.suspicion.set(h.id, s);
       if (s > maxSusp) maxSusp = s;
       if (s >= 1.0) {
         a.suspicion.set(h.id, 0);
-        this.spawnBeam(hOrigin.clone(), new V3(h.x, (h.y || 0) + 1.0, h.z), '#ff4f79');
-        this.catchActor(h, a, false);
+        a.aiLook = null;
+        a.aiTarget = null;
+        const at = new V3(h.x, (h.y || 0) + 1.0, h.z);
+        this.spawnBeam(eye, at, '#ff4f79');
+        if (this.isOnline)
+          this.cb.onSend?.({ t: 'beam', sx: eye.x, sy: eye.y, sz: eye.z, ex: at.x, ey: at.y, ez: at.z });
+        sfx.shotgun();
+        if (double) this.findDecoy(h, a);
+        else this.catchActor(h, a);
         break;
       }
     }
@@ -2881,7 +3141,7 @@ export class Game {
     if (!me) return;
     const ceilMax = (this.map?.ceilingY || 4.8) - 0.35;
 
-    if ((this.phase === 'over' || this.phase === 'showcase') && this.revealList.length && !this.freeCam) {
+    if (this.phase === 'over' && this.revealList.length && !this.freeCam) {
       const target = this.revealList[this.revealIdx % this.revealList.length];
       this.revealOrbit += dt * 0.65;
       const dist = 4.4;
@@ -3004,6 +3264,28 @@ export class Game {
     this.camera.lookAt(tx, targetY, tz);
   }
 
+  /** The direction with the most room in front, so nobody starts with their nose against a sofa. */
+  openYaw(x, z) {
+    let best = 0;
+    let far = 0;
+    this.map.group.updateMatrixWorld(true);
+    for (let i = 0; i < 8; i++) {
+      const yaw = (i * Math.PI) / 4;
+      this.raycaster.set(new V3(x, 0.4, z), new V3(-Math.sin(yaw), 0, -Math.cos(yaw)));
+      const d = this.raycaster.intersectObjects(this.map.paintables, false)[0]?.distance ?? 30;
+      if (d > far) {
+        far = d;
+        best = yaw;
+      }
+    }
+    return best;
+  }
+
+  /** Everyone who began the round hiding, those infected since included. */
+  startHiders() {
+    return [...this.actors.values()].filter((a) => a.startRole === 'chameleon');
+  }
+
   emitHud() {
     const me = this.getLocal();
     const dblDecoys = this.clones.filter((c) => c.isDoubleBody);
@@ -3012,15 +3294,13 @@ export class Game {
         ? dblDecoys.filter((c) => !c.caught).length
         : [...this.actors.values()].filter((a) => a.role === 'chameleon' && !a.caught).length;
     const total =
-      this.matchMode === 'double' && this.phase !== 'hide'
-        ? dblDecoys.length
-        : [...this.actors.values()].filter((a) => a.role === 'chameleon').length;
+      this.matchMode === 'double' && this.phase !== 'hide' ? dblDecoys.length : this.startHiders().length;
     const myClones = me ? this.clones.filter((c) => c.ownerId === me.id && !c.isDoubleBody).length : 0;
     const hiderActors = [...this.actors.values()].filter((a) => a.role === 'chameleon');
     const hiderIcons =
       this.matchMode === 'double' && this.phase !== 'hide'
         ? dblDecoys.map((c) => ({ name: c.ownerName, caught: !!c.caught }))
-        : hiderActors.map((a) => ({ name: a.name, caught: !!a.caught }));
+        : this.startHiders().map((a) => ({ name: a.name, caught: a.caught || a.role === 'hunter' }));
     const hunterCount = [...this.actors.values()].filter((a) => a.role === 'hunter').length;
     const missedRank = hiderActors
       .slice()
@@ -3038,6 +3318,7 @@ export class Game {
       missedRank,
       nameplatesOn: this.nameplatesOn,
       xrayOn: this.xray,
+      canPeek: this.phase === 'over' || this.spectating || me?.role !== 'hunter',
       shadowsOn: this.shadowsPreview,
       role: me?.role || 'chameleon',
       caught: !!me?.caught,
@@ -3056,8 +3337,16 @@ export class Game {
       allowScan: this.allowScan,
       pingCool: Math.ceil(this.pingCool),
       paintMode: this.paintMode,
-      canSkipHide: this.phase === 'hide' && (!this.isOnline || this.isHost),
+      canSkipHide: this.phase === 'hide' && this.isHost,
     });
+  }
+
+  /** The paint panel covers part of the screen: show the body in the middle of what is left (dx, dy in pixels). */
+  setViewShift(dx, dy) {
+    const w = this.container.clientWidth || innerWidth;
+    const h = this.container.clientHeight || innerHeight;
+    if (dx || dy) this.camera.setViewOffset(w, h, -dx, -dy, w, h);
+    else this.camera.clearViewOffset();
   }
 
   resize() {
@@ -3297,6 +3586,12 @@ export class Game {
     removeEventListener('keyup', this._onKeyUp);
     removeEventListener('pointermove', this._onPointerMove);
     removeEventListener('pointerup', this._onPointerUp);
+    removeEventListener('pointercancel', this._onPointerUp);
+    removeEventListener('blur', this._onBlur);
+    document.removeEventListener('pointerlockchange', this._onPtrLock);
+    clearInterval(this.bgTimer);
+    this.burstGeo.dispose();
+    for (const m of this.burstMats) m.dispose();
     this.renderer.domElement.removeEventListener('wheel', this._onWheel);
     this.cleanupMatch();
     this.fpShotgun.dispose();

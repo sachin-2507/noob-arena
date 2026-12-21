@@ -311,7 +311,7 @@ function pollInput(dt) {
   H.jump = k('Space') || !!touchHeld.jump;
   H.horn = k('KeyH') || !!touchHeld.horn;
   H.up = k('ShiftLeft') || k('ShiftRight') || k('Space') || !!touchHeld.up;
-  H.down = k('KeyZ') || k('ControlLeft') || !!touchHeld.down;
+  H.down = k('KeyZ') || !!touchHeld.down;
   H.yawL = k('KeyQ') || !!touchHeld.yawL;
   H.yawR = k('KeyE') || !!touchHeld.yawR;
   H.gas = !!touchHeld.gas;

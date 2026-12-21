@@ -189,6 +189,9 @@ h4 {
   display: grid;
   grid-template-columns: minmax(320px, 1fr) minmax(300px, 380px);
   align-items: center;
+  align-content: safe center;
+  overflow-y: auto;
+  touch-action: pan-y;
   padding: 6vh 7vw;
   background:
     linear-gradient(90deg, rgba(3, 5, 8, 0.82) 0%, rgba(3, 5, 8, 0.25) 55%, rgba(3, 5, 8, 0.7) 100%),
@@ -654,7 +657,10 @@ header .ping {
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  place-items: safe center;
+  overflow-y: auto;
+  touch-action: pan-y;
+  padding: 12px 0;
   background: rgba(3, 5, 8, 0.55);
   backdrop-filter: blur(6px);
 }
@@ -711,10 +717,15 @@ header .ping {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center; /* too tall for a phone on its side: start at the top and scroll */
+  overflow-y: auto;
+  touch-action: pan-y;
   gap: 14px;
   background: radial-gradient(ellipse at center, rgba(3, 5, 8, 0.55), rgba(3, 5, 8, 0.94));
-  padding: 20px;
+  padding: 20px 20px calc(20px + var(--safe-b));
+}
+.results-screen > * {
+  flex: none;
 }
 .res-k {
   font-size: 12px;
@@ -1486,7 +1497,7 @@ header .ping {
 @media (max-width: 900px) {
   .title-screen {
     grid-template-columns: 1fr;
-    align-content: center;
+    align-content: safe center;
     gap: 30px;
   }
   .select-grid,
@@ -1518,6 +1529,37 @@ header .ping {
     max-width: 300px;
   }
 }
+/* phones: the boss bar beside my health bar instead of across it */
+@media (max-width: 900px) {
+  .boss {
+    top: 58px;
+    left: 250px;
+    right: 26px;
+    width: auto;
+    transform: none;
+  }
+}
+/* a phone held upright: the pause button in the corner, off the mission text; the boss bar under my health */
+@media (max-width: 600px) {
+  .t-pause {
+    left: auto;
+    right: 14px;
+    transform: none;
+    padding: 10px 16px;
+  }
+  .obj {
+    left: 18px;
+    max-width: calc(100vw - 100px);
+  }
+  .me {
+    left: 18px;
+  }
+  .boss {
+    top: 172px;
+    left: 18px;
+    right: 18px;
+  }
+}
 
 /* ---------------------------------------------------------------- controller focus + lobby link */
 a.btn {
@@ -1533,4 +1575,30 @@ a.btn.ghost {
 }
 .paused .prompt {
   display: none;
+}
+
+/* a phone on its side: smaller results, so more of them fit before scrolling */
+@media (max-height: 500px) {
+  .title-screen {
+    padding: 14px 5vw;
+    gap: 24px;
+  }
+  .results-screen {
+    gap: 6px;
+    padding-top: 12px;
+  }
+  .results-screen h1 {
+    font-size: 34px;
+  }
+  .stars span {
+    font-size: 34px;
+  }
+  .res-table td {
+    padding: 4px 12px;
+  }
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  .title-screen {
+    grid-template-columns: 1fr minmax(260px, 340px);
+  }
 }

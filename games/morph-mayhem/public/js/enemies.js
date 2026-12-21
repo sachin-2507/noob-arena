@@ -328,6 +328,16 @@ function updateBot(b, dt) {
       }
       break;
   }
+  // blocked by a crate, a bench or a lamp: walk round it for a moment (one side, then the other)
+  if (b.detour > 0) {
+    b.detour -= dt;
+    if (b.state === 'chase') {
+      const l = Math.max(0.7, Math.hypot(wantX, wantZ)),
+        an = Math.atan2(wantX, wantZ) + b.side * 1.9;
+      wantX = Math.sin(an) * l;
+      wantZ = Math.cos(an) * l;
+    }
+  }
   if (b.state === 'air' || b.state === 'stagger' || b.state === 'getup' || b.state === 'strike') {
     const k = Math.exp(-(b.pos.y > 0 ? 0.8 : 6) * dt);
     b.vel.x *= k;
@@ -338,10 +348,23 @@ function updateBot(b, dt) {
     b.vel.z += (wantZ * spd - b.vel.z) * a;
   }
   if (b.state !== 'drop') {
+    const x0 = b.pos.x,
+      z0 = b.pos.z;
     b.pos.x += b.vel.x * dt;
     b.pos.z += b.vel.z * dt;
     if (b.state === 'air') b.pos.y = Math.max(0, b.pos.y + b.vel.y * dt);
     collideWorld(b.pos, b.radius);
+    if (b.state === 'chase') {
+      const want = Math.hypot(b.vel.x, b.vel.z) * dt,
+        got = Math.hypot(b.pos.x - x0, b.pos.z - z0);
+      b.blocked =
+        want > dt && got < want * 0.4 ? (b.blocked || 0) + dt : Math.max(0, (b.blocked || 0) - dt * 2);
+      if (b.blocked > 0.35) {
+        b.blocked = 0;
+        b.detour = rand(0.7, 1.1);
+        b.side = b.side ? -b.side : Math.random() < 0.5 ? 1 : -1;
+      }
+    }
     // push the player out of the way a little
     const dx = P.pos.x - b.pos.x,
       dz = P.pos.z - b.pos.z,

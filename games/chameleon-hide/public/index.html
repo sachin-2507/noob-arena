@@ -155,6 +155,14 @@
           <button id="onShare" class="btn small">Share link</button>
         </div>
         <ul id="onPlayers" class="playerList"></ul>
+        <div class="optRow">
+          <span>Your body</span>
+          <div class="seg" data-me="bodyType">
+            <button data-v="standard" aria-pressed="true">Standard</button>
+            <button data-v="cube">Cube</button>
+            <button data-v="chubby">Chubby</button>
+          </div>
+        </div>
         <div id="onHostOpts">
           <div class="optRow">
             <span>Map</span>
@@ -221,16 +229,15 @@
         <ol class="howList">
           <li>
             <b>Hide &amp; Paint:</b> Choose <b>Standard</b>, <b>Cube</b>, or <b>Chubby</b> body. Jump into any
-            wall (<b>Space</b> or <b>G</b>) to cling &amp; climb all the way to the <b>ceiling</b> (<b
-              >Ctrl</b
-            >
-            down, <b>Shift</b> release).
+            wall (<b>Space</b> or <b>G</b>) to cling, then climb with <b>W</b> and <b>S</b>, all the way to
+            the <b>ceiling</b>. <b>Shift</b> lets go.
           </li>
           <li>
             <b>Paint Studio (F / E / Tab):</b> Hold <b>Space</b> to use the <b>3D Eyedropper</b>,
-            <b>Left-Click</b> to paint, <b>Right-Click + drag</b> to resize brush, <b>Middle / Alt+Drag</b> to
-            orbit. Toggle <b>Glow Paint</b> for lights, <b>Eraser</b> to fix strokes, <b>3</b> for
-            <b>See-Through Trace</b>, <b>V</b> for shadows, and <b>4/5</b> for <b>Free Cam</b>.
+            <b>Left-Click</b> to paint, <b>Right-Click + drag</b> to resize brush,
+            <b>drag beside your body</b> to turn. Toggle <b>Glow Paint</b> for lights, <b>Eraser</b> to fix
+            strokes, <b>3</b> for <b>See-Through Trace</b>, <b>V</b> for shadows, and <b>4/5</b> for
+            <b>Free Cam</b>.
           </li>
           <li>
             <b>Poses (R Wheel) &amp; Clones (Q / X):</b> Press <b>R</b> for 12 poses. Drop up to 2 clones with
@@ -255,7 +262,16 @@
     <!-- Pause -->
     <section id="pause" class="screen overlay" hidden>
       <div class="panel menuPanel">
-        <h2>Paused</h2>
+        <h2 id="pauseTitle">Paused</h2>
+        <p id="pauseNote" class="note" hidden>The match goes on while you are here.</p>
+        <label class="optRow">
+          <span>Sound</span>
+          <input id="setSound" type="range" min="0" max="1" step="0.05" />
+        </label>
+        <label class="optRow">
+          <span>Look speed</span>
+          <input id="setSens" type="range" min="0.4" max="2.2" step="0.1" />
+        </label>
         <button id="pResume" class="btn big hot wide">Resume</button>
         <button id="pQuit" class="btn wide">Leave match</button>
       </div>
@@ -346,7 +362,7 @@
       <!-- Bottom-center Cling keybind pills (matching official game) -->
       <div id="clingHints" class="clingHints" hidden>
         <span class="ckItem"><kbd class="green">SHIFT</kbd> Detach</span>
-        <span class="ckItem"><kbd>CTRL</kbd> Move Down</span>
+        <span class="ckItem"><kbd>Z</kbd> Move Down</span>
         <span class="ckItem"><kbd>SPACE</kbd> Move Up</span>
       </div>
 
@@ -379,7 +395,7 @@
       <!-- 12-Pose Wheel + 3D Angle & Tilt Controls (R) -->
       <div id="poseWheel" class="poseWheel" hidden>
         <div class="pwHead">
-          <b>Select Pose &amp; Angle (R)</b>
+          <b>Select Pose &amp; Angle</b>
           <button id="pwClose" class="miniBtn" type="button">Done</button>
         </div>
         <div class="poseGrid" id="hPoses"></div>
@@ -527,7 +543,7 @@
         <button id="pkShadow" class="pkItem pkBtn on" type="button">
           <kbd class="green">V</kbd> <span id="pkShadowLbl">Shadow ON</span>
         </button>
-        <div class="pkItem"><kbd>MMB / Alt</kbd> <span>Rotate · Wheel Zoom</span></div>
+        <div class="pkItem"><kbd>Drag beside you</kbd> <span>Rotate · Wheel Zoom</span></div>
       </div>
 
       <!-- Touch joystick + Jump -->
@@ -553,6 +569,7 @@
       </button>
     </div>
 
+    <div id="padCursor" aria-hidden="true" hidden></div>
     <div id="toast" class="toast" hidden></div>
     <button id="bExitCamoCheck" class="pillBtn hot camoCheckExit" hidden>← Back to Paint (C)</button>
     <pre id="dbgOverlay" class="dbgOverlay" hidden></pre>

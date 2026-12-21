@@ -4447,9 +4447,8 @@ function updateParked(fx, fz) {
 }
 // build every car model ahead of time, a little at a time, so a model's first appearance does not stutter
 (function () {
-  const ids = Object.keys(VDEFS).filter(
-    (k) => VDEFS[k].kind === 'car' && !VDEFS[k].tank && !VDEFS[k].truck && !VDEFS[k].fireTruck,
-  );
+  // (those with a body shape; the bus slipped in here once, and it stopped the lot)
+  const ids = Object.keys(VDEFS).filter((k) => VDEFS[k].kind === 'car' && VDEFS[k].body);
   // then the ones built their own way (in tank.js): the fire engine and its wheels, the army's truck, tank and
   // jet; and every helicopter (the police one arrives in a chase, and its first build was a hitch)
   const more = [

@@ -185,7 +185,8 @@
     <!-- Pause -->
     <section id="pause" class="screen overlay" hidden>
       <div class="panel menuPanel">
-        <h2>Paused</h2>
+        <h2 id="pauseTitle">Paused</h2>
+        <p id="pauseNote" class="note" hidden>The match goes on while you are here.</p>
         <label class="optRow">
           <span>Sound Volume</span>
           <input id="pVol" type="range" min="0" max="1" step="0.05" value="0.7" />
@@ -332,6 +333,7 @@
     <link rel="modulepreload" href="js/game.js" />
     <link rel="modulepreload" href="js/maps.js" />
     <link rel="modulepreload" href="js/models.js" />
+    <link rel="modulepreload" href="js/bake.js" />
     <link rel="modulepreload" href="js/audio.js" />
     <link rel="modulepreload" href="js/store.js" />
     <link rel="modulepreload" href="js/net.js" />

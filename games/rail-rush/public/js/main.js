@@ -461,6 +461,13 @@ function updateTrainAlert(p, flipped) {
   $('trainAlertText').textContent = 'EXPRESS IN YOUR LANE!';
 }
 
+/** Change a HUD text only when it's different: this runs every step. */
+function put(id, v) {
+  const el = $(id);
+  const s = String(v);
+  if (el.textContent !== s) el.textContent = s;
+}
+let chipsShown = null;
 function updateRun(dt) {
   if (hitstop > 0) {
     hitstop -= dt;
@@ -691,22 +698,22 @@ function updateRun(dt) {
   if (state.portals.length > 8) state.portals = state.portals.filter((x) => x.z > cutoff && !x.triggered);
 
   // Update HUD
-  $('scoreVal').textContent = Math.floor(state.score).toLocaleString();
-  $('multBadge').textContent = `×${mult}`;
-  $('runCoins').textContent = state.runCoins;
-  $('biomeTag').textContent = state.gravityTimer > 0 ? 'Neon Flip' : biomeAt(p.z).current.name;
-  $('speedVal').textContent = `${Math.round(spd * 3.6)} km/h`;
-  $('distVal').textContent = `${Math.floor(p.z)} m`;
+  put('scoreVal', Math.floor(state.score).toLocaleString());
+  put('multBadge', `×${mult}`);
+  put('runCoins', state.runCoins);
+  put('biomeTag', state.gravityTimer > 0 ? 'Neon Flip' : biomeAt(p.z).current.name);
+  put('speedVal', `${Math.round(spd * 3.6)} km/h`);
+  put('distVal', `${Math.floor(p.z)} m`);
 
   updateTrainAlert(p, world.isFlipped());
 
   const odWrap = $('odFill').parentElement.parentElement;
   if (p.overdrive > 0) {
-    $('odTitle').textContent = `SMASH! ${p.overdrive.toFixed(1)}s`;
+    put('odTitle', `SMASH! ${p.overdrive.toFixed(1)}s`);
     $('odFill').style.width = `${(p.overdrive / OVERDRIVE_DUR) * 100}%`;
     odWrap.classList.add('hot');
   } else {
-    $('odTitle').textContent = 'OVERDRIVE';
+    put('odTitle', 'OVERDRIVE');
     $('odFill').style.width = `${state.odCharge}%`;
     odWrap.classList.remove('hot');
   }
@@ -719,13 +726,16 @@ function updateRun(dt) {
   if (state.sneakersTimer > 0)
     chips.push(`<span class="chip">Sneakers ${Math.ceil(state.sneakersTimer)}s</span>`);
   if (state.x2Timer > 0) chips.push(`<span class="chip">2× ${Math.ceil(state.x2Timer)}s</span>`);
-  $('timers').innerHTML = chips.join('');
+  const chipHtml = chips.join('');
+  if (chipHtml !== chipsShown) $('timers').innerHTML = chipsShown = chipHtml;
 
   const bb = $('boardBtn');
   bb.classList.toggle('active', p.board > 0);
   bb.classList.toggle('cd', state.boardCd > 0 && p.board <= 0);
-  $('boardSub').textContent =
-    p.board > 0 ? `${Math.ceil(p.board)}s` : state.boardCd > 0 ? `${Math.ceil(state.boardCd)}s` : 'READY';
+  put(
+    'boardSub',
+    p.board > 0 ? `${Math.ceil(p.board)}s` : state.boardCd > 0 ? `${Math.ceil(state.boardCd)}s` : 'READY',
+  );
 
   if (p.stumble > 0) $('flash').classList.add('danger');
   else $('flash').classList.remove('danger');
@@ -1055,13 +1065,21 @@ showScreen('menu');
 
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+  const gone = (now - lastTs) / 1000;
+  const dt = Math.min(0.05, Math.max(0.001, gone));
   lastTs = now;
   input.pollGamepad();
   pollMenuPad(dt);
 
   if (phase === 'play') {
-    updateRun(dt);
+    // a slow phone (under 20 frames a second) takes several steps per picture, so the run keeps its real
+    // speed there; it used to go in slow motion. A long stall is still dropped.
+    let left = gone < 1 ? Math.min(0.2, gone) : 0;
+    while (left > 0.05 && phase === 'play') {
+      updateRun(0.05);
+      left -= 0.05;
+    }
+    if (phase === 'play') updateRun(Math.max(0.001, left));
     audio.tickBgm(dt, true, state.player.overdrive > 0 || state.gravityTimer > 0);
   } else if (phase === 'countdown') {
     resumeCountdown -= dt;

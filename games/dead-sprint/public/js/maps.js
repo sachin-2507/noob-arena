@@ -5,6 +5,7 @@
 // Plus shootable explosive red fuel barrels, solidMeshes for bullet wall occlusion, and wide trap-free ramps!
 import { MAPS_META, ROAD_X, ROAD_Z, mulberry } from './logic.js';
 import { createRescueChopper } from './models.js';
+import { bake } from './bake.js';
 
 function makeTex(w, h, draw, rx = 1, ry = 1) {
   const c = document.createElement('canvas');
@@ -362,7 +363,7 @@ export function buildOpenWorldMap(scene, mapId = 'city') {
   // Lighting
   const amb = new THREE.AmbientLight('#dbeafe', theme.amb);
   const hemi = new THREE.HemisphereLight('#c7d2fe', '#0f172a', 0.62);
-  const moonLight = new THREE.DirectionalLight('#e2e8f0', 0.86);
+  const moonLight = track(new THREE.DirectionalLight('#e2e8f0', 0.86)); // (frees its shadow map)
   moonLight.position.set(55, 85, -45);
   moonLight.castShadow = true;
   moonLight.shadow.mapSize.set(1024, 1024);
@@ -1325,6 +1326,14 @@ export function buildOpenWorldMap(scene, mapId = 'city') {
     group.add(pg);
     pickups.push({ x: px, z: pz, y: py, kind, mesh: pg, active: true, respawn: 0 });
   }
+
+  // the scenery never moves: one draw call per material (it was over four hundred on the city map)
+  const moving = new Set([chopper.group, lighthouseBeam, waterMesh, lzRing, lzBeam, ...fireOrbs]);
+  for (const b of barrels) moving.add(b.group);
+  for (const p of pickups) moving.add(p.mesh);
+  for (const s of sirenLights) moving.add(s.sRed).add(s.sBlue);
+  for (const b of beacons) moving.add(b.dish).add(b.beam).add(b.progRing);
+  for (const g of bake(group, moving)) track(g);
 
   scene.add(group);
 

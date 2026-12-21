@@ -1263,3 +1263,18 @@ body.editing #hud {
     transition: none !important;
   }
 }
+/* a phone held upright: the clock and score between the map and the pause button, not across the map */
+@media (orientation: portrait) and (max-width: 520px) {
+  #top {
+    left: calc(128px + var(--sl));
+    right: 108px; /* the pause button starts 102 px from the right on a 375 px phone */
+    transform: none;
+  }
+  #goal {
+    font-size: 12px;
+    white-space: normal;
+  }
+  #feed {
+    top: calc(132px + var(--st));
+  }
+}

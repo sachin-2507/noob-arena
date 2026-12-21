@@ -29,6 +29,63 @@ import { recordRun } from './store.js';
 
 const V3 = THREE.Vector3;
 
+/* Every spark, splat and blast fragment: one instanced mesh and one draw call for all of them (each was its own
+   mesh, geometry and material: a barrel going off in a horde made a couple of hundred at once). */
+const SPARK_MAX = 320;
+class Sparks {
+  constructor(scene) {
+    this.mesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.14, 0.14, 0.14),
+      new THREE.MeshBasicMaterial(),
+      SPARK_MAX,
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    this.list = [];
+    this.m = new THREE.Matrix4();
+    this.c = new THREE.Color();
+    this.mesh.setColorAt(0, this.c); // makes the colour buffer before the first burst
+    scene.add(this.mesh);
+  }
+  add(pos, color, count) {
+    for (let i = 0; i < count; i++) {
+      if (this.list.length >= SPARK_MAX) this.list.shift();
+      this.list.push({
+        x: pos.x,
+        y: pos.y,
+        z: pos.z,
+        vx: (Math.random() - 0.5) * 8.5,
+        vy: 2.2 + Math.random() * 4.8,
+        vz: (Math.random() - 0.5) * 8.5,
+        life: 0.48 + Math.random() * 0.25,
+        color,
+      });
+    }
+  }
+  update(dt) {
+    if (!this.list.length && !this.mesh.count) return;
+    this.list = this.list.filter((s) => (s.life -= dt) > 0);
+    this.list.forEach((s, i) => {
+      s.vy -= 16 * dt;
+      s.x += s.vx * dt;
+      s.y = Math.max(0.08, s.y + s.vy * dt);
+      s.z += s.vz * dt;
+      const k = Math.min(1, s.life / 0.45);
+      this.m.makeScale(k, k, k).setPosition(s.x, s.y, s.z);
+      this.mesh.setMatrixAt(i, this.m);
+      this.mesh.setColorAt(i, this.c.set(s.color));
+    });
+    this.mesh.count = this.list.length;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor.needsUpdate = true;
+  }
+  clear() {
+    this.list.length = 0;
+    this.mesh.count = 0;
+  }
+}
+const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
+
 export class Game {
   constructor(container, callbacks = {}) {
     if (THREE.ColorManagement) THREE.ColorManagement.legacyMode = false;
@@ -81,7 +138,12 @@ export class Game {
     this.rng = Math.random;
     this.isOnline = false;
     this.isHost = true;
+    this.hostId = 'me';
     this.localId = 'me';
+    this.order = [];
+    this.finished = false;
+    this.danger = 0;
+    this.winded = false;
 
     this.actors = new Map();
     this.zombies = [];
@@ -91,6 +153,7 @@ export class Game {
     this.fx = [];
     this.fxGroup = new THREE.Group();
     this.scene.add(this.fxGroup);
+    this.sparks = new Sparks(this.scene);
 
     this.beacons = [];
     this.stagePhase = 'start';
@@ -143,12 +206,11 @@ export class Game {
     this.aspect = 1.6;
     this.firing = false;
     this.dragging = false;
-    this.mousePtrId = null;
     this.lastPtr = { x: 0, y: 0 };
     this.sens = 1.0;
 
-    this.lastStateSend = 0;
-    this.lastWorldSend = 0;
+    this.lastStateSend = -1;
+    this.lastWorldSend = -1;
     this.lastFrame = performance.now();
 
     this.initShowroom();
@@ -157,6 +219,18 @@ export class Game {
     this._onResize = () => this.resize();
     addEventListener('resize', this._onResize);
     this.raf = requestAnimationFrame((t) => this.loop(t));
+    // a hidden tab gets no frames: online, keep the match going from a timer, or a host who looks away freezes it
+    this.bgTimer = setInterval(() => {
+      const late = (performance.now() - this.lastFrame) / 1000;
+      if (this.mode !== 'match' || !this.isOnline || late < 0.25) return;
+      this.lastFrame = performance.now();
+      this.advance(Math.min(late, 2));
+    }, 200);
+  }
+
+  advance(sec) {
+    for (let left = sec; left > 1e-4 && this.mode === 'match'; left -= 0.05)
+      this.updateMatch(Math.min(0.05, left));
   }
 
   setSensitivity(v) {
@@ -221,7 +295,6 @@ export class Game {
     this.firing = false;
     this.adsHeld = false;
     this.dragging = false;
-    this.mousePtrId = null;
   }
 
   setFullMapOpen(on) {
@@ -368,6 +441,11 @@ export class Game {
     this.isOnline = !!cfg.online;
     this.isHost = cfg.isHost !== undefined ? cfg.isHost : true;
     this.localId = cfg.localId || 'me';
+    this.order = cfg.players.filter((p) => p.kind !== 'bot').map((p) => p.id);
+    this.hostId = this.isHost ? this.localId : this.order[0];
+    this.finished = false;
+    this.danger = 0;
+    this.winded = false;
     this.diff = DIFFS[cfg.diff] || DIFFS.normal;
     this.mapMeta = MAPS_META.find((m) => m.id === cfg.mapId) || MAPS_META[0];
     this.seed = Number.isFinite(cfg.seed) ? cfg.seed : null;
@@ -377,6 +455,8 @@ export class Game {
     this.stagePhase = 'start';
     this.stageTimer = 3.5;
     this.elapsed = 0;
+    this.lastStateSend = this.lastWorldSend = -1; // (kept from the last match, they held back the first updates)
+    this.zSeq = 0;
     this.spawnTimer = 1.0;
     this.alarmCool = 0;
     this.chopperCool = 0;
@@ -515,10 +595,14 @@ export class Game {
       d.model.dispose();
     }
     this.dying = [];
-    for (const g of this.grenades) this.fxGroup.remove(g.mesh);
+    for (const g of [...this.grenades, ...this.fx]) {
+      this.fxGroup.remove(g.mesh);
+      g.mesh.geometry.dispose();
+      g.mesh.material.dispose();
+    }
     this.grenades = [];
-    for (const f of this.fx) this.fxGroup.remove(f.mesh);
     this.fx = [];
+    this.sparks.clear();
     if (this.map) {
       this.map.dispose();
       this.map = null;
@@ -562,14 +646,21 @@ export class Game {
 
   exitPointerLock() {
     try {
-      if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+      if (document.pointerLockElement && document.exitPointerLock) {
+        this.letGo = true;
+        document.exitPointerLock();
+      }
     } catch {}
   }
 
   bindInput() {
     const dom = this.renderer.domElement;
     this._onPtrLock = () => {
-      this.cb.onPointerLock?.(document.pointerLockElement === dom);
+      const locked = document.pointerLockElement === dom;
+      this.cb.onPointerLock?.(locked);
+      const own = this.letGo;
+      this.letGo = false;
+      if (!locked && !own && this.mode === 'match' && !this.paused && !this.finished) this.cb.onLockLost?.();
     };
     this._onKeyDown = (e) => {
       if (this.mode !== 'match' || this.paused) return;
@@ -577,6 +668,8 @@ export class Game {
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       const k = e.key.toLowerCase();
       this.keys.add(k);
+      // a key held down repeats: that must not flick the map or the flashlight on and off (jumping may repeat)
+      if (e.repeat && k !== ' ') return;
       if (k === 'm') {
         this.cb.onToggleFullMap?.();
         return;
@@ -599,30 +692,25 @@ export class Game {
       }
     };
     this._onKeyUp = (e) => this.keys.delete(e.key.toLowerCase());
-    this._onPointerDown = (e) => {
+    // Mouse events, not pointer events: with one mouse button held, pressing another sends no pointerdown, so
+    // the rifle could not fire while scoped in
+    this._onMouseDown = (e) => {
       if (this.mode !== 'match' || this.paused || this.fullMapOpen) return;
       // Touch input is handled exclusively by the multi-touch FPS controls in #touchPad!
-      if (e.pointerType === 'touch' || this.touchMode) return;
-      this.mousePtrId = e.pointerId;
+      if (this.touchMode) return;
       this.lastPtr = { x: e.clientX, y: e.clientY };
+      this.dragging = true;
       if (e.button === 0) {
         this.tryPointerLock();
         this.firing = true;
-        this.dragging = true;
         this.performPrimaryAction();
       } else if (e.button === 2) {
         const me = this.getLocal();
-        if (me && me.role === 'human' && this.weapon === 'rifle') {
-          this.adsHeld = true;
-        }
-        this.dragging = true;
-      } else {
-        this.dragging = true;
+        if (me && me.role === 'human' && this.weapon === 'rifle') this.adsHeld = true;
       }
     };
-    this._onPointerMove = (e) => {
-      if (this.mode !== 'match' || this.paused || this.fullMapOpen) return;
-      if (e.pointerType === 'touch' || this.touchMode) return;
+    this._onMouseMove = (e) => {
+      if (this.mode !== 'match' || this.paused || this.fullMapOpen || this.touchMode) return;
       const sensMult = this.ads > 0.5 ? 0.52 : 1.0;
       if (document.pointerLockElement === dom) {
         const mx = e.movementX || 0;
@@ -633,7 +721,7 @@ export class Game {
         this.swayY = clamp(this.swayY - my * 0.00045, -0.03, 0.03);
         return;
       }
-      if (this.dragging && (this.mousePtrId === null || e.pointerId === this.mousePtrId)) {
+      if (this.dragging) {
         const dx = e.clientX - this.lastPtr.x;
         const dy = e.clientY - this.lastPtr.y;
         this.yaw -= dx * 0.006 * this.sens * sensMult;
@@ -643,13 +731,11 @@ export class Game {
         this.lastPtr = { x: e.clientX, y: e.clientY };
       }
     };
-    this._onPointerUp = (e) => {
-      if (e.pointerType === 'touch' || this.touchMode) return;
-      if (this.mousePtrId !== null && e.pointerId !== this.mousePtrId) return;
+    this._onMouseUp = (e) => {
+      if (this.touchMode) return;
       if (e.button === 2) this.adsHeld = false;
-      this.firing = false;
-      this.dragging = false;
-      this.mousePtrId = null;
+      if (e.button === 0) this.firing = false;
+      if (!e.buttons) this.dragging = false;
     };
     this._onBlur = () => this.clearInputs();
     this._onVisChange = () => {
@@ -661,10 +747,9 @@ export class Game {
     document.addEventListener('pointerlockchange', this._onPtrLock);
     addEventListener('keydown', this._onKeyDown);
     addEventListener('keyup', this._onKeyUp);
-    dom.addEventListener('pointerdown', this._onPointerDown);
-    addEventListener('pointermove', this._onPointerMove);
-    addEventListener('pointerup', this._onPointerUp);
-    addEventListener('pointercancel', this._onPointerUp);
+    dom.addEventListener('mousedown', this._onMouseDown);
+    addEventListener('mousemove', this._onMouseMove);
+    addEventListener('mouseup', this._onMouseUp);
     addEventListener('blur', this._onBlur);
     document.addEventListener('visibilitychange', this._onVisChange);
     dom.addEventListener('contextmenu', this._onContext);
@@ -769,9 +854,10 @@ export class Game {
     this.spawnBurst(pos, '#38bdf8', 20);
 
     const owner = this.actors.get(ownerId);
-    for (const z of this.zombies) {
-      const d = Math.hypot(z.x - pos.x, z.z - pos.z);
-      if (d <= WEAPONS.cryo.radius) {
+    const near = (e) =>
+      Math.hypot(e.x - pos.x, e.z - pos.z) <= WEAPONS.cryo.radius && Math.abs((e.y || 0) - pos.y) < 4.5;
+    for (const z of this.zombies.slice()) {
+      if (near(z)) {
         const kb = computeKnockback({
           impulse: WEAPONS.cryo.knockback,
           kbResist: ZOMBIE_TYPES[z.type].kbResist,
@@ -788,7 +874,7 @@ export class Game {
     }
     for (const a of this.actors.values()) {
       if (a.role !== 'zombie' || a.respawnT > 0) continue;
-      if (Math.hypot(a.x - pos.x, a.z - pos.z) <= WEAPONS.cryo.radius) {
+      if (near(a)) {
         const kb = computeKnockback({
           impulse: WEAPONS.cryo.knockback,
           kbResist: 0.9,
@@ -800,13 +886,15 @@ export class Game {
         a.kbZ += kb.vz;
         a.freezeT = WEAPONS.cryo.slowSec;
         a.model.setFrozen?.(true);
-        this.damageZombieActor(a, WEAPONS.cryo.dmg, owner, false, new V3(a.x, (a.y || 0) + 1.4, a.z));
+        if (this.runs(a))
+          this.damageZombieActor(a, WEAPONS.cryo.dmg, owner, false, new V3(a.x, (a.y || 0) + 1.4, a.z));
       }
     }
   }
 
-  detonateBarrel(barrel, attacker) {
+  detonateBarrel(barrel, attacker, fromNet = false) {
     if (!barrel || !barrel.active) return;
+    if (this.isOnline && !fromNet) this.cb.onSend?.({ t: 'bar', i: this.map.barrels.indexOf(barrel) });
     barrel.active = false;
     barrel.group.visible = false;
     barrel.respawn = 28;
@@ -860,13 +948,15 @@ export class Game {
         });
         a.kbX += kb.vx;
         a.kbZ += kb.vz;
-        this.damageZombieActor(a, 180, attacker, false, new V3(a.x, (a.y || 0) + 1.4, a.z));
+        if (this.runs(a)) this.damageZombieActor(a, 180, attacker, false, new V3(a.x, (a.y || 0) + 1.4, a.z));
         blasted++;
       }
     }
     if (attacker && attacker.id === this.localId) {
       this.cb.onToast?.(
-        blasted > 0 ? `BOOM! Barrel blasted ${blasted} zombies!` : 'BOOM! Fuel Barrel detonated!',
+        blasted > 0
+          ? `BOOM! Barrel blasted ${blasted} ${blasted === 1 ? 'zombie' : 'zombies'}!`
+          : 'BOOM! Fuel Barrel detonated!',
       );
     }
   }
@@ -1032,7 +1122,7 @@ export class Game {
           });
           z.kbX += kb.vx;
           z.kbZ += kb.vz;
-          this.damageZombie(z, dmg, me, isHead, h.point);
+          this.damageZombie(z, dmg, me, isHead, h.point, kb);
           this.spawnBurst(h.point, isHead ? '#facc15' : '#4ade80', isHead ? 8 : 4);
           hitAny = true;
           if (isHead) hitHead = true;
@@ -1051,9 +1141,11 @@ export class Game {
               dirZ: fwd.z,
               frozen: a.freezeT > 0,
             });
-            a.kbX += kb.vx;
-            a.kbZ += kb.vz;
-            this.damageZombieActor(a, dmg, me, isHead, h.point);
+            if (this.runs(a)) {
+              a.kbX += kb.vx;
+              a.kbZ += kb.vz;
+            }
+            this.damageZombieActor(a, dmg, me, isHead, h.point, kb);
             this.spawnBurst(h.point, isHead ? '#facc15' : '#4ade80', isHead ? 8 : 4);
             hitAny = true;
             if (isHead) hitHead = true;
@@ -1118,7 +1210,12 @@ export class Game {
       const dx = a.x - me.x;
       const dz = a.z - me.z;
       const dist = Math.hypot(dx, dz);
-      if (dist <= 3.6) {
+      // (not somebody up on a roof or on the far side of a wall)
+      if (
+        dist <= 3.6 &&
+        Math.abs((a.y || 0) - (me.y || 0)) < 2.2 &&
+        this.hasLineOfSight(new V3(me.x, (me.y || 0) + 1.2, me.z), new V3(a.x, (a.y || 0) + 1.2, a.z))
+      ) {
         const dot = (dx * fwdX + dz * fwdZ) / Math.max(0.01, dist);
         if (dot > 0.28) {
           this.damageHuman(a, 36, me, me);
@@ -1129,108 +1226,162 @@ export class Game {
     }
   }
 
-  damageZombie(z, dmg, attacker, isHead = false, hitPoint = null) {
+  /** Does this device decide what happens to this actor? Players look after themselves, the host after bots. */
+  runs(a) {
+    return a.id === this.localId || (a.kind === 'bot' && this.isHost);
+  }
+
+  floatDamage(dmg, isHead, hitPoint) {
+    if (!hitPoint) return;
+    const pt = this.projectToScreen(hitPoint.clone().add(new V3(0, 0.35, 0)));
+    if (pt.behind) return;
+    this.cb.onFloatText?.({
+      x: pt.x + (Math.random() - 0.5) * 18,
+      y: pt.y,
+      text: isHead ? `CRIT ${dmg}!` : String(dmg),
+      head: isHead,
+    });
+  }
+
+  /** kb: only for a direct shot. Online the host owns the horde: a guest shows the hit and reports the shot
+      (blasts need no report: the host sees the same grenade or barrel go off). */
+  damageZombie(z, dmg, attacker, isHead = false, hitPoint = null, kb = null) {
     if (!z || z.hp <= 0) return;
-    z.hp -= dmg;
     z.flashT = 0.08;
     z.model.setHitFlash(true);
     if (attacker && attacker.id === this.localId) {
       this.dmgDealt += dmg;
-      if (hitPoint) {
-        const pt = this.projectToScreen(hitPoint.clone().add(new V3(0, 0.35, 0)));
-        if (!pt.behind) {
-          this.cb.onFloatText?.({
-            x: pt.x + (Math.random() - 0.5) * 18,
-            y: pt.y,
-            text: isHead ? `CRIT ${dmg}!` : String(dmg),
-            head: isHead,
-          });
-        }
-      }
+      this.floatDamage(dmg, isHead, hitPoint);
     }
+    if (!this.isHost) {
+      if (kb && attacker && attacker.id === this.localId)
+        this.cb.onSend?.({
+          t: 'hit',
+          to: this.hostId,
+          z: z.id,
+          d: dmg,
+          h: isHead ? 1 : 0,
+          kx: +kb.vx.toFixed(1),
+          kz: +kb.vz.toFixed(1),
+        });
+      return;
+    }
+    z.hp -= dmg;
     if (z.hp <= 0) {
-      this.spawnBurst(new V3(z.x, (z.y || 0) + 1.1, z.z), ZOMBIE_TYPES[z.type].color, 15);
-      // Smooth 0.42s death fall-over ragdoll animation instead of 1-frame pop-out!
-      if (z.model.hpGroup) z.model.hpGroup.visible = false;
-      this.dying.push({
-        model: z.model,
-        life: 0.42,
-        maxLife: 0.42,
-        kbX: z.kbX * 0.25,
-        kbZ: z.kbZ * 0.25,
-      });
-      this.zombies = this.zombies.filter((x) => x !== z);
-      if (attacker && attacker.id === this.localId) {
-        this.kills++;
-        this.streak = this.streakT > 0 ? this.streak + 1 : 1;
-        this.streakT = 4.2;
-        sfx.kill();
-        const streakLabel =
-          this.streak >= 4
-            ? ' · UNSTOPPABLE!'
-            : this.streak === 3
-              ? ' · TRIPLE KILL!'
-              : this.streak === 2
-                ? ' · DOUBLE KILL!'
-                : '';
-        this.cb.onKillFeed?.(
-          `Eliminated ${ZOMBIE_TYPES[z.type].name}${isHead ? ' (HEADSHOT!)' : ''}${streakLabel}`,
-        );
-      }
+      this.dropZombie(z);
+      if (this.isOnline)
+        this.cb.onSend?.({
+          t: 'kill',
+          z: z.id,
+          k: z.type,
+          h: isHead ? 1 : 0,
+          by: attacker ? attacker.id : '',
+        });
+      if (attacker && attacker.id === this.localId) this.creditKill(z.type, isHead);
     }
   }
 
-  damageZombieActor(a, dmg, attacker, isHead = false, hitPoint = null) {
+  /** The zombie falls over and is gone. */
+  dropZombie(z) {
+    z.hp = 0;
+    this.spawnBurst(new V3(z.x, (z.y || 0) + 1.1, z.z), ZOMBIE_TYPES[z.type].color, 15);
+    // Smooth 0.42s death fall-over ragdoll animation instead of 1-frame pop-out!
+    if (z.model.hpGroup) z.model.hpGroup.visible = false;
+    this.dying.push({
+      model: z.model,
+      life: 0.42,
+      maxLife: 0.42,
+      kbX: z.kbX * 0.25,
+      kbZ: z.kbZ * 0.25,
+    });
+    this.zombies = this.zombies.filter((x) => x !== z);
+  }
+
+  creditKill(type, isHead) {
+    this.kills++;
+    this.streak = this.streakT > 0 ? this.streak + 1 : 1;
+    this.streakT = 4.2;
+    sfx.kill();
+    const streakLabel =
+      this.streak >= 4
+        ? ' · UNSTOPPABLE!'
+        : this.streak === 3
+          ? ' · TRIPLE KILL!'
+          : this.streak === 2
+            ? ' · DOUBLE KILL!'
+            : '';
+    this.cb.onKillFeed?.(
+      `Eliminated ${ZOMBIE_TYPES[type]?.name || 'zombie'}${isHead ? ' (HEADSHOT!)' : ''}${streakLabel}`,
+    );
+  }
+
+  damageZombieActor(a, dmg, attacker, isHead = false, hitPoint = null, kb = null) {
     if (!a || a.role !== 'zombie' || a.respawnT > 0) return;
-    a.hp -= dmg;
     a.flashT = 0.08;
     a.model.setHitFlash?.(true);
+    if (attacker && attacker.id === this.localId) {
+      this.dmgDealt += dmg;
+      this.floatDamage(dmg, isHead, hitPoint);
+    }
+    if (!this.runs(a)) {
+      // another player's zombie: their device takes the damage off
+      this.cb.onSend?.({
+        t: 'dmg',
+        to: a.id,
+        d: dmg,
+        kx: kb ? +kb.vx.toFixed(1) : 0,
+        kz: kb ? +kb.vz.toFixed(1) : 0,
+      });
+      return;
+    }
+    a.hp -= dmg;
     if (a.id === this.localId) {
       this.lastHurtT = this.elapsed;
       sfx.hurt();
       this.shake = Math.max(this.shake, 0.18);
-      this.cb.onDanger?.(clamp(1 - a.hp / a.maxHp, 0.2, 0.9));
-    }
-    if (attacker && attacker.id === this.localId) {
-      this.dmgDealt += dmg;
-      if (hitPoint) {
-        const pt = this.projectToScreen(hitPoint.clone().add(new V3(0, 0.35, 0)));
-        if (!pt.behind) {
-          this.cb.onFloatText?.({
-            x: pt.x + (Math.random() - 0.5) * 18,
-            y: pt.y,
-            text: isHead ? `CRIT ${dmg}!` : String(dmg),
-            head: isHead,
-          });
-        }
-      }
+      this.danger = Math.max(this.danger, 0.6);
     }
     if (a.hp <= 0) {
       a.hp = 0;
       a.respawnT = 4.0;
       a.model.group.visible = false;
       this.spawnBurst(new V3(a.x, (a.y || 0) + 1.1, a.z), '#4ade80', 14);
-      if (attacker && attacker.id === this.localId) {
-        this.kills++;
-        sfx.kill();
-        this.cb.onKillFeed?.(`Downed infected ${a.name}!`);
-      }
+      if (this.isOnline) this.cb.onSend?.({ t: 'down', id: a.id, by: attacker ? attacker.id : '' });
+      if (attacker && attacker.id === this.localId) this.creditDown(a);
       if (a.id === this.localId) {
         this.cb.onBanner?.('DOWNED!', 'Respawning as Zombie in 4s...');
       }
     }
   }
 
+  creditDown(a) {
+    this.kills++;
+    sfx.kill();
+    this.cb.onKillFeed?.(`Downed infected ${a.name}!`);
+  }
+
   damageHuman(target, dmg, attacker, sourcePos = null) {
-    if (!target || target.role !== 'human' || target.escaped) return;
+    if (!target || target.role !== 'human' || target.escaped || this.finished) return;
     if (target.id === this.localId && this.spawnGraceT > 0) return;
-    target.hp = Math.max(0, target.hp - dmg);
     target.model.setHitFlash?.(true);
     setTimeout(() => target.model?.setHitFlash?.(false), 90);
+    if (!this.runs(target)) {
+      // another player: their device takes the damage off (and turns them when it is too much)
+      this.cb.onSend?.({
+        t: 'dmg',
+        to: target.id,
+        d: dmg,
+        by: attacker ? attacker.id : '',
+        sx: sourcePos ? +num(sourcePos.x).toFixed(1) : target.x,
+        sz: sourcePos ? +num(sourcePos.z).toFixed(1) : target.z,
+      });
+      return;
+    }
+    target.hp = Math.max(0, target.hp - dmg);
     if (target.id === this.localId) {
       sfx.hurt();
       this.shake = Math.max(this.shake, 0.3);
-      this.cb.onDanger?.(clamp(1 - target.hp / target.maxHp, 0.25, 0.95));
+      this.danger = Math.max(this.danger, 0.7);
       if (sourcePos) {
         const dx = sourcePos.x - target.x;
         const dz = sourcePos.z - target.z;
@@ -1240,6 +1391,7 @@ export class Game {
     }
     if (target.hp <= 0) {
       if (attacker && attacker.id === this.localId) this.infections++;
+      if (this.isOnline) this.cb.onSend?.({ t: 'inf', id: target.id, by: attacker ? attacker.id : '' });
       this.infectActor(target, attacker ? attacker.name : 'Horde');
     }
   }
@@ -1250,6 +1402,7 @@ export class Game {
     target.hp = 180;
     target.maxHp = 180;
     target.respawnT = 0;
+    target.freezeT = 0;
     const isLocal = target.id === this.localId;
     this.scene.remove(target.model.group);
     target.model.dispose();
@@ -1286,13 +1439,16 @@ export class Game {
     }
 
     const r = this.rng();
-    const type = typeOverride || (r < 0.2 ? 'brute' : r < 0.45 ? 'leaper' : 'runner');
+    this.addZombie(typeOverride || (r < 0.2 ? 'brute' : r < 0.45 ? 'leaper' : 'runner'), sx, sz);
+  }
+
+  addZombie(type, sx, sz, id = `z${++this.zSeq}`) {
     const def = ZOMBIE_TYPES[type];
     const model = createZombieModel({ type });
     model.group.position.set(sx, 0, sz);
     this.scene.add(model.group);
-    this.zombies.push({
-      id: `z${++this.zSeq}`,
+    const z = {
+      id,
       type,
       model,
       x: sx,
@@ -1311,7 +1467,13 @@ export class Game {
       steerSide: this.rng() < 0.5 ? 1 : -1,
       steerT: 0,
       walkPhase: this.rng() * 6,
-    });
+      targetX: sx,
+      targetY: 0,
+      targetZ: sz,
+      targetRotY: 0,
+    };
+    this.zombies.push(z);
+    return z;
   }
 
   spawnTracer(start, end, color = '#22d3ee') {
@@ -1329,47 +1491,72 @@ export class Game {
   }
 
   spawnBurst(pos, color = '#4ade80', count = 10) {
-    for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(0.14, 0.14, 0.14),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.94 }),
-      );
-      m.position.copy(pos);
-      this.fxGroup.add(m);
-      this.fx.push({
-        mesh: m,
-        vx: (Math.random() - 0.5) * 8.5,
-        vy: 2.2 + Math.random() * 4.8,
-        vz: (Math.random() - 0.5) * 8.5,
-        life: 0.48 + Math.random() * 0.25,
-        maxLife: 0.73,
-      });
-    }
+    this.sparks.add(pos, color, count);
   }
 
+  /** Every message comes from another player's browser, so each number is checked before use. */
   applyNetMsg(from, m) {
-    if (this.mode !== 'match') return;
+    if (this.mode !== 'match' || !this.isOnline || !m) return;
     const a = this.actors.get(from);
-    if (m.t === 'st' && a && a.kind === 'remote') {
-      a.targetX = m.x;
-      a.targetY = m.y || 0;
-      a.targetZ = m.z;
-      a.targetRotY = m.r;
+    if (!a || a.kind !== 'remote') return;
+    const me = this.getLocal();
+    if (m.t === 'st') {
+      a.targetX = num(m.x, a.targetX);
+      a.targetY = num(m.y, a.targetY);
+      a.targetZ = num(m.z, a.targetZ);
+      a.targetRotY = num(m.r, a.targetRotY);
       a.moving = !!m.mv;
-      a.hp = m.hp;
       if (m.role === 'zombie' && a.role === 'human') this.infectActor(a, 'Horde');
-    } else if (m.t === 'world' && !this.isHost) {
-      this.stagePhase = m.phase || this.stagePhase;
-      this.stageTimer = typeof m.timer === 'number' ? m.timer : this.stageTimer;
-      if (Array.isArray(m.beacons)) {
-        for (let i = 0; i < Math.min(this.beacons.length, m.beacons.length); i++) {
-          this.beacons[i].state = m.beacons[i].s;
-          this.beacons[i].progress = m.beacons[i].p;
-        }
+      a.hp = clamp(num(m.hp, a.hp), 0, a.maxHp);
+      a.respawnT = m.dn ? 1 : 0;
+      if (m.esc && !a.escaped) this.boardChopper(a);
+    } else if (m.t === 'world') {
+      if (from === this.hostId && !this.isHost && !this.finished) this.applyWorld(m);
+    } else if (m.t === 'over') {
+      if (from === this.hostId && !this.isHost)
+        this.finishRound({
+          winner: m.w === 'humans' ? 'humans' : 'zombies',
+          reason: String(m.r || '').slice(0, 80),
+        });
+    } else if (m.t === 'hit') {
+      const z = this.isHost && this.zombies.find((it) => it.id === m.z);
+      if (!z) return;
+      z.kbX += clamp(num(m.kx), -20, 20);
+      z.kbZ += clamp(num(m.kz), -20, 20);
+      this.damageZombie(z, clamp(num(m.d), 0, 200), a, !!m.h);
+    } else if (m.t === 'kill') {
+      if (from !== this.hostId) return;
+      const z = this.zombies.find((it) => it.id === m.z);
+      if (z) this.dropZombie(z);
+      if (m.by === this.localId) this.creditKill(m.k, !!m.h);
+    } else if (m.t === 'dmg') {
+      if (!me) return;
+      const d = clamp(num(m.d), 0, 200);
+      const by = this.actors.get(m.by) || null;
+      if (me.role === 'human') this.damageHuman(me, d, by, { x: num(m.sx, me.x), z: num(m.sz, me.z) });
+      else if (me.respawnT <= 0) {
+        me.kbX += clamp(num(m.kx), -20, 20);
+        me.kbZ += clamp(num(m.kz), -20, 20);
+        this.damageZombieActor(me, d, a);
       }
+    } else if (m.t === 'down') {
+      if (m.by === this.localId) this.creditDown(a);
+    } else if (m.t === 'inf') {
+      const by = this.actors.get(m.by);
+      if (m.by === this.localId) this.infections++;
+      this.infectActor(a, by ? by.name : 'Horde');
+    } else if (m.t === 'bar') {
+      this.detonateBarrel(this.map?.barrels[m.i], a, true);
     } else if (m.t === 'shot') {
-      this.spawnTracer(new V3(m.sx, m.sy, m.sz), new V3(m.ex, m.ey, m.ez), m.c || '#22d3ee');
+      const v = [m.sx, m.sy, m.sz, m.ex, m.ey, m.ez];
+      if (v.every(Number.isFinite))
+        this.spawnTracer(
+          new V3(v[0], v[1], v[2]),
+          new V3(v[3], v[4], v[5]),
+          /^#[0-9a-f]{6}$/i.test(m.c) ? m.c : '#22d3ee',
+        );
     } else if (m.t === 'cryo') {
+      if (![m.x, m.y, m.z, m.vx, m.vy, m.vz].every(Number.isFinite) || this.grenades.length > 24) return;
       const mesh = new THREE.Mesh(
         new THREE.CylinderGeometry(0.11, 0.11, 0.24, 10),
         new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
@@ -1380,11 +1567,91 @@ export class Game {
     }
   }
 
+  /** A guest follows the host's picture of the match: the phase, the beacons and the whole horde. */
+  applyWorld(m) {
+    if (Array.isArray(m.beacons))
+      this.beacons.forEach((b, i) => {
+        const s = m.beacons[i];
+        if (!s || !['idle', 'charging', 'online'].includes(s.s)) return;
+        const was = b.state;
+        b.state = s.s;
+        b.progress = clamp(num(s.p, b.progress), 0, b.holdSec);
+        if (was === 'idle' && b.state !== 'idle') this.stageEvent({ type: 'beacon_started', ...b });
+        if (was !== 'online' && b.state === 'online') this.stageEvent({ type: 'beacon_online', ...b });
+      });
+    this.stageTimer = Math.max(0, num(m.timer, this.stageTimer));
+    if (['start', 'roam', 'extract'].includes(m.phase) && m.phase !== this.stagePhase) {
+      this.stagePhase = m.phase;
+      if (m.phase === 'roam') this.stageEvent('horde_released');
+      if (m.phase === 'extract') this.stageEvent('extract_started');
+    }
+    if (!Array.isArray(m.z)) return;
+    const types = Object.keys(ZOMBIE_TYPES);
+    const seen = new Set();
+    for (const s of m.z.slice(0, 40)) {
+      if (!Array.isArray(s) || !types[s[1]] || !s.slice(2, 7).every(Number.isFinite)) continue;
+      const id = String(s[0]);
+      seen.add(id);
+      let z = this.zombies.find((it) => it.id === id);
+      if (!z) {
+        z = this.addZombie(types[s[1]], s[2], s[4], id);
+        z.y = s[3];
+      }
+      z.targetX = s[2];
+      z.targetY = s[3];
+      z.targetZ = s[4];
+      z.targetRotY = s[5];
+      z.hp = Math.max(1, (s[6] / 100) * z.maxHp);
+      const frozen = !!s[7];
+      if (frozen !== z.freezeT > 0) z.model.setFrozen(frozen);
+      z.freezeT = frozen ? 1 : 0;
+    }
+    for (const z of this.zombies.slice()) if (!seen.has(z.id)) this.dropZombie(z);
+  }
+
+  /** Somebody left the match (or the room). If they were running the horde, the next player in the list, the same
+      one on every device, takes it over from where the last snapshot left it. */
+  playerLeft(id) {
+    const a = this.actors.get(id);
+    if (this.mode !== 'match' || !this.isOnline || !a || a.kind !== 'remote') return;
+    this.scene.remove(a.model.group);
+    a.model.dispose();
+    this.actors.delete(id);
+    this.order = this.order.filter((x) => x !== id);
+    if (!this.finished) this.cb.onKillFeed?.(`${a.name} left the match`);
+    if (id === this.hostId) {
+      this.hostId = this.order[0] || this.localId;
+      if (this.hostId === this.localId) this.takeOver();
+    }
+  }
+
+  takeOver() {
+    if (this.isHost) return;
+    this.isHost = true;
+    this.hostId = this.localId;
+    for (const z of this.zombies) {
+      z.vy = z.kbX = z.kbZ = 0;
+      if (z.freezeT > 0) z.freezeT = WEAPONS.cryo.slowSec / 2;
+      // its own numbers from here on, clear of the old host's
+      this.zSeq = Math.max(this.zSeq, parseInt(z.id.slice(1), 10) || 0);
+    }
+    if (this.stagePhase === 'start' && this.stageTimer <= 0) this.stageTimer = 0.5;
+  }
+
+  /** The connection dropped: carry on alone rather than freeze. */
+  goSolo() {
+    if (this.mode !== 'match' || !this.isOnline) return;
+    for (const a of [...this.actors.values()]) if (a.kind === 'remote') this.playerLeft(a.id);
+    this.takeOver();
+    this.isOnline = false;
+  }
+
   loop(now) {
     this.raf = requestAnimationFrame((t) => this.loop(t));
     this.frame++;
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrame) / 1000));
-    this.lastFrame = now;
+    const gap = Math.max(0.001, (now - this.lastFrame) / 1000);
+    const dt = Math.min(0.05, gap);
+    this.lastFrame = Math.max(now, this.lastFrame);
 
     if (this.mode === 'showroom') {
       this.elapsed += dt;
@@ -1408,12 +1675,17 @@ export class Game {
       return;
     }
 
-    if (!this.paused) this.updateMatch(dt);
+    // a slow phone takes several steps a frame instead of playing in slow motion (online, where everyone shares
+    // the clock, it catches up on longer gaps too)
+    if (!this.paused || this.isOnline) {
+      this.advance(Math.min(gap, this.isOnline ? 1 : 0.15));
+      this.emitHud();
+    }
     this.updateCamera(dt);
     this.renderer.autoClear = false;
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
-    if (this.vm.root.visible && this.stagePhase !== 'over') {
+    if (this.vm.root.visible && !this.finished && !this.getLocal()?.escaped) {
       this.renderer.clearDepth();
       this.renderer.render(this.vmScene, this.vmCam);
     }
@@ -1468,11 +1740,9 @@ export class Game {
       this.firing &&
       !this.fullMapOpen &&
       me &&
-      me.role === 'human' &&
-      WEAPONS[this.weapon]?.auto &&
-      !me.escaped
+      (me.role === 'zombie' || (WEAPONS[this.weapon]?.auto && this.reloadT <= 0))
     ) {
-      this.fireWeapon(me);
+      this.performPrimaryAction();
     }
 
     // Open-World Objective State Machine (authoritative on host / solo)
@@ -1502,49 +1772,19 @@ export class Game {
       this.stageTimer = next.timer;
       this.beacons = next.beacons;
 
-      for (const ev of next.events) {
-        if (ev === 'horde_released') {
-          for (let i = 0; i < 10; i++) {
-            const b = this.beacons[i % this.beacons.length];
-            this.spawnZombieNear(b.x, b.z, 8, 28, i === 0 ? 'brute' : null);
-          }
-          sfx.growl();
-          this.cb.onBanner?.('HORDE ACTIVE!', 'Roam freely & power all 3 Evac Beacons!');
-        } else if (ev && ev.type === 'beacon_started') {
-          sfx.alarm();
-          sfx.growl();
-          this.cb.onBanner?.(`CHARGING ${ev.label}!`, 'Hold position — horde incoming!');
-          const b = this.beacons.find((x) => x.id === ev.id);
-          if (b) {
-            for (let i = 0; i < 4; i++) {
-              this.spawnZombieNear(b.x, b.z, 22, 34, i === 0 ? 'leaper' : null);
-            }
-          }
-        } else if (ev && ev.type === 'beacon_online') {
-          sfx.beaconOnline();
-          for (const a of this.actors.values()) {
-            if (a.role === 'human' && !a.escaped) a.hp = Math.min(a.maxHp, a.hp + 25);
-          }
-          const done = this.beacons.filter((x) => x.state === 'online').length;
-          this.cb.onKillFeed?.(`${ev.label} ONLINE (${done}/${this.beacons.length})! +25 HP`);
-          if (done < this.beacons.length) {
-            this.cb.onBanner?.(`${ev.label} ONLINE!`, `${this.beacons.length - done} beacons left!`);
-          }
-        } else if (ev === 'extract_started') {
-          sfx.alarm();
-          this.cb.onBanner?.('CHOPPER INBOUND!', 'Sprint to the Green Evac LZ before takeoff!');
-          for (let i = 0; i < 5; i++) {
-            this.spawnZombieNear(this.mapMeta.lz.x, this.mapMeta.lz.z, 24, 38, i === 0 ? 'brute' : null);
-          }
-        }
-      }
+      for (const ev of next.events) this.stageEvent(ev);
 
       if (this.stagePhase === 'roam' || this.stagePhase === 'extract') {
         this.spawnTimer -= dt;
         const chargingAny = this.beacons.some((b) => b.state === 'charging');
         if (this.spawnTimer <= 0) {
           this.spawnTimer = (chargingAny || this.stagePhase === 'extract' ? 2.2 : 3.6) * this.diff.spawnRate;
-          const anchor = me && !me.escaped ? me : this.mapMeta.spawn;
+          // around you; online (or once you are out) around any survivor still in the field
+          const left = [...this.actors.values()].filter((a) => a.role === 'human' && !a.escaped);
+          const anchor =
+            !this.isOnline && me && !me.escaped
+              ? me
+              : left[Math.floor(this.rng() * left.length)] || this.mapMeta.spawn;
           this.spawnZombieNear(anchor.x, anchor.z, 26, 46);
         }
       }
@@ -1601,7 +1841,8 @@ export class Game {
           me.role === 'human' &&
           !me.escaped &&
           Math.abs((me.y || 0) - (p.y || 0)) < 1.8 &&
-          Math.hypot(me.x - p.x, me.z - p.z) < 1.8
+          Math.hypot(me.x - p.x, me.z - p.z) < 1.8 &&
+          (p.kind !== 'heal' || me.hp < me.maxHp) // a medkit is left for when you need it
         ) {
           p.active = false;
           p.mesh.visible = false;
@@ -1638,7 +1879,7 @@ export class Game {
           me.x = this.mapMeta.spawn.x + 12;
           me.z = this.mapMeta.spawn.z - 8;
           me.y = 0;
-          this.cb.onDanger?.(0);
+          this.danger = 0;
           this.cb.onToast?.('Respawned! Back on the hunt!');
         }
       } else {
@@ -1660,6 +1901,14 @@ export class Game {
       if (a.freezeT > 0) {
         a.freezeT -= dt;
         if (a.freezeT <= 0) a.model.setFrozen?.(false);
+      }
+      if (a.kind === 'remote' && a.respawnT > 0) {
+        // down, until their own device brings them back
+        a.model.group.visible = false;
+        a.x = a.targetX;
+        a.y = a.targetY;
+        a.z = a.targetZ;
+        continue;
       }
       if (a.id !== this.localId && a.respawnT > 0) {
         a.respawnT -= dt;
@@ -1684,18 +1933,15 @@ export class Game {
         a.z = damp(a.z, a.targetZ, 12, dt);
         a.rotY = dampAngle(a.rotY, a.targetRotY, 12, dt);
       }
+      // (another player boards when their own device says so)
       if (
         this.stagePhase === 'extract' &&
         a.role === 'human' &&
+        this.runs(a) &&
         Math.hypot(a.x - lz.x, a.z - lz.z) <= lz.radius
       ) {
-        a.escaped = true;
-        a.model.group.visible = false;
-        this.cb.onKillFeed?.(`${a.name} boarded the chopper!`);
-        if (a.id === this.localId) {
-          this.cb.onBanner?.('ESCAPED!', 'You made it onto the rescue chopper!');
-          sfx.win();
-        }
+        this.boardChopper(a);
+        continue;
       }
       a.model.group.position.set(a.x, a.y || 0, a.z);
       a.model.group.rotation.y = a.rotY;
@@ -1709,7 +1955,7 @@ export class Game {
 
     // Update AI Zombies + soft zombie-zombie separation so hordes fan out organically!
     for (const z of this.zombies) this.updateZombie(z, dt);
-    for (let i = 0; i < this.zombies.length; i++) {
+    for (let i = 0; this.isHost && i < this.zombies.length; i++) {
       const a = this.zombies[i];
       for (let j = i + 1; j < this.zombies.length; j++) {
         const b = this.zombies[j];
@@ -1789,14 +2035,9 @@ export class Game {
         const t = f.life / f.maxLife;
         if (f.mesh.material) f.mesh.material.opacity = t;
         if (f.grow) f.mesh.scale.setScalar(1 + (1 - t) * 0.25);
-        if (f.vx !== undefined) {
-          f.vy -= 16 * dt;
-          f.mesh.position.x += f.vx * dt;
-          f.mesh.position.y = Math.max(0.08, f.mesh.position.y + f.vy * dt);
-          f.mesh.position.z += f.vz * dt;
-        }
       }
     }
+    this.sparks.update(dt);
 
     this.vm.update({
       recoil: this.recoil,
@@ -1810,7 +2051,8 @@ export class Game {
     });
     this.updateViewmodelFraming(me);
 
-    if (this.stagePhase !== 'start' && this.stagePhase !== 'over') {
+    // (also when the chopper leaves: the timer has already set the phase to 'over'. Online the host decides)
+    if (this.stagePhase !== 'start' && !this.finished && this.isHost) {
       const aliveHumans = [...this.actors.values()].filter((a) => a.role === 'human' && !a.escaped).length;
       const extractedHumans = [...this.actors.values()].filter((a) => a.escaped).length;
       const outcome = evaluateEscapeOutcome({
@@ -1818,9 +2060,18 @@ export class Game {
         extractedHumans,
         stagePhase: this.stagePhase,
       });
-      if (outcome.over) this.finishRound(outcome);
+      if (outcome.over) {
+        if (this.isOnline) this.cb.onSend?.({ t: 'over', w: outcome.winner, r: outcome.reason });
+        this.finishRound(outcome);
+      }
     }
 
+    // the red edge: a flash when hurt, then a glow that stays while health is low and goes as it comes back
+    const low = me && !me.escaped && !this.finished ? clamp((0.45 - me.hp / me.maxHp) * 1.6, 0, 0.72) : 0;
+    this.danger = me && me.respawnT > 0 ? 0.6 : damp(this.danger, low, 5, dt);
+    this.cb.onDanger?.(this.danger < 0.02 ? 0 : this.danger);
+
+    if (this.finished) return;
     if (this.isOnline && me && this.elapsed - this.lastStateSend > 1 / 15) {
       this.lastStateSend = this.elapsed;
       this.cb.onSend?.({
@@ -1832,19 +2083,73 @@ export class Game {
         mv: me.moving ? 1 : 0,
         hp: Math.round(me.hp),
         role: me.role,
+        esc: me.escaped ? 1 : 0,
+        dn: me.respawnT > 0 ? 1 : 0,
       });
     }
-    if (this.isOnline && this.isHost && this.elapsed - this.lastWorldSend > 0.18) {
+    if (this.isOnline && this.isHost && this.elapsed - this.lastWorldSend > 0.1) {
       this.lastWorldSend = this.elapsed;
       this.cb.onSend?.({
         t: 'world',
         phase: this.stagePhase,
         timer: +this.stageTimer.toFixed(1),
         beacons: this.beacons.map((b) => ({ s: b.state, p: +b.progress.toFixed(1) })),
+        z: this.zombies.map((z) => [
+          z.id,
+          Object.keys(ZOMBIE_TYPES).indexOf(z.type),
+          +z.x.toFixed(2),
+          +z.y.toFixed(2),
+          +z.z.toFixed(2),
+          +z.rotY.toFixed(2),
+          Math.ceil((z.hp / z.maxHp) * 100),
+          z.freezeT > 0 ? 1 : 0,
+        ]),
       });
     }
+  }
 
-    this.emitHud();
+  /** Something happened in the match: the sound and the message for everyone, and on the host the horde it wakes. */
+  stageEvent(ev) {
+    const spawn = (...args) => this.isHost && this.spawnZombieNear(...args);
+    if (ev === 'horde_released') {
+      for (let i = 0; i < 10; i++) {
+        const b = this.beacons[i % this.beacons.length];
+        spawn(b.x, b.z, 8, 28, i === 0 ? 'brute' : null);
+      }
+      sfx.growl();
+      this.cb.onBanner?.('HORDE ACTIVE!', 'Roam freely & power all 3 Evac Beacons!');
+    } else if (ev.type === 'beacon_started') {
+      sfx.alarm();
+      sfx.growl();
+      this.cb.onBanner?.(`CHARGING ${ev.label}!`, 'Hold position — horde incoming!');
+      const b = this.beacons.find((x) => x.id === ev.id);
+      if (b) for (let i = 0; i < 4; i++) spawn(b.x, b.z, 22, 34, i === 0 ? 'leaper' : null);
+    } else if (ev.type === 'beacon_online') {
+      sfx.beaconOnline();
+      for (const a of this.actors.values())
+        if (a.role === 'human' && !a.escaped && this.runs(a)) a.hp = Math.min(a.maxHp, a.hp + 25);
+      const done = this.beacons.filter((x) => x.state === 'online').length;
+      const left = this.beacons.length - done;
+      this.cb.onKillFeed?.(`${ev.label} ONLINE (${done}/${this.beacons.length})! +25 HP`);
+      if (left > 0)
+        this.cb.onBanner?.(`${ev.label} ONLINE!`, `${left} ${left === 1 ? 'beacon' : 'beacons'} left!`);
+    } else if (ev === 'extract_started') {
+      sfx.alarm();
+      this.cb.onBanner?.('CHOPPER INBOUND!', 'Sprint to the Green Evac LZ before takeoff!');
+      const lz = this.mapMeta.lz;
+      for (let i = 0; i < 5; i++) spawn(lz.x, lz.z, 24, 38, i === 0 ? 'brute' : null);
+    }
+  }
+
+  boardChopper(a) {
+    a.escaped = true;
+    a.model.group.visible = false;
+    this.cb.onKillFeed?.(`${a.name} boarded the chopper!`);
+    if (a.id === this.localId) {
+      this.adsHeld = false;
+      this.cb.onBanner?.('ESCAPED!', 'You made it onto the rescue chopper!');
+      sfx.win();
+    }
   }
 
   updateLocalPlayer(me, dt) {
@@ -1860,7 +2165,9 @@ export class Game {
         this.joy.x;
     const moving = Math.abs(f) > 0.05 || Math.abs(s) > 0.05;
     const wantsSprint = (this.keys.has('shift') || this.touchSprint) && moving && this.ads < 0.3;
-    const sprinting = wantsSprint && (this.stamina > 5 || this.boostT > 0);
+    if (this.stamina <= 1) this.winded = true;
+    else if (this.stamina >= 25) this.winded = false;
+    const sprinting = wantsSprint && (!this.winded || this.boostT > 0);
     this.sprinting = sprinting;
     if (sprinting && this.boostT <= 0) this.stamina = Math.max(0, this.stamina - 15 * dt);
     else this.stamina = Math.min(100, this.stamina + 26 * dt);
@@ -1883,7 +2190,10 @@ export class Game {
     const boostMult = this.boostT > 0 ? 1.35 : 1.0;
     const adsMult = this.ads > 0.4 ? 0.6 : 1.0;
     const baseSpd =
-      (me.role === 'zombie' ? (this.rageT > 0 ? 10.8 : 8.2) : sprinting ? 9.9 : 7.1) * boostMult * adsMult;
+      (me.role === 'zombie' ? (this.rageT > 0 ? 10.8 : 8.2) : sprinting ? 9.9 : 7.1) *
+      boostMult *
+      adsMult *
+      (me.freezeT > 0 ? WEAPONS.cryo.slowMult : 1);
     if (moving) {
       const fx = -Math.sin(this.yaw);
       const fz = -Math.cos(this.yaw);
@@ -1954,8 +2264,15 @@ export class Game {
     const res = resolveCircleAABB(nx, nz, radius, this.map.colliders, this.map.bounds, ent.y, this.map.ramps);
     const moved = Math.hypot(res.x - prevX, res.z - prevZ);
     if (moved < spd * dt * 0.32 && ent.steerT <= 0) {
+      // blocked: go along the wall one way, then the other, further each time (always the same distance took
+      // them to and fro in front of a wide building for good)
+      if (Math.hypot(prevX - (ent.jamX ?? 1e9), prevZ - (ent.jamZ ?? 1e9)) > 14) {
+        ent.jams = 0;
+        ent.jamX = prevX;
+        ent.jamZ = prevZ;
+      }
       ent.steerSide = -ent.steerSide;
-      ent.steerT = 0.9;
+      ent.steerT = 0.9 + Math.min(4, ent.jams++) * 0.8;
     }
     ent.x = res.x;
     ent.z = res.z;
@@ -1972,7 +2289,37 @@ export class Game {
       phase: this.stagePhase,
     });
     const dist = Math.hypot(obj.x - a.x, obj.z - a.z);
-    if (dist > 4.2) {
+    // zombies closing in: back away from them (shooting all the while), drifting towards the objective. They
+    // used to stand and be clawed, and a whole squad was gone in half a minute
+    let ax = 0;
+    let az = 0;
+    let closest = Infinity;
+    const fear = (e) => {
+      const dx = a.x - e.x;
+      const dz = a.z - e.z;
+      const d = Math.max(0.3, Math.hypot(dx, dz));
+      if (d > 6.5) return;
+      closest = Math.min(closest, d);
+      ax += dx / (d * d);
+      az += dz / (d * d);
+    };
+    for (const z of this.zombies) if (z.freezeT <= 0) fear(z);
+    for (const o of this.actors.values()) if (o.role === 'zombie' && o.respawnT <= 0) fear(o);
+    // (on the way to the chopper, only from what is right on them)
+    if (closest < (this.stagePhase === 'extract' ? 2.2 : 3.6)) {
+      const l = Math.hypot(ax, az) || 1;
+      const k = dist > 1 ? 3.2 / dist : 0;
+      const dir = this.stepSteeredActor(
+        a,
+        a.x + (ax / l) * 6 + (obj.x - a.x) * k,
+        a.z + (az / l) * 6 + (obj.z - a.z) * k,
+        this.diff.botBack,
+        0.42,
+        dt,
+      );
+      a.rotY = Math.atan2(dir.ux, dir.uz);
+      a.moving = true;
+    } else if (dist > 4.2) {
       const dir = this.stepSteeredActor(a, obj.x, obj.z, 7.1, 0.42, dt);
       a.rotY = Math.atan2(dir.ux, dir.uz);
       a.moving = true;
@@ -2002,27 +2349,22 @@ export class Game {
       const eye = new V3(a.x, a.y + 1.35, a.z);
       let bestTarget = null;
       let bestIsActor = false;
-      let bestD = 34;
-
-      for (const z of this.zombies) {
-        const d = Math.hypot(z.x - a.x, z.z - a.z);
-        if (d < bestD && this.hasLineOfSight(eye, new V3(z.x, (z.y || 0) + 1.2, z.z))) {
-          bestD = d;
-          bestTarget = z;
-          bestIsActor = false;
-        }
+      const near = [];
+      for (const z of this.zombies) near.push([Math.hypot(z.x - a.x, z.z - a.z), z, false]);
+      for (const act of this.actors.values())
+        if (act.role === 'zombie' && act.respawnT <= 0)
+          near.push([Math.hypot(act.x - a.x, act.z - a.z), act, true]);
+      near.sort((p, q) => p[0] - q[0]);
+      for (const [d, e, isActor] of near.slice(0, 6)) {
+        if (d > 34) break;
+        if (!this.hasLineOfSight(eye, new V3(e.x, (e.y || 0) + 1.2, e.z))) continue;
+        bestTarget = e;
+        bestIsActor = isActor;
+        break;
       }
-      for (const act of this.actors.values()) {
-        if (act.role !== 'zombie' || act.respawnT > 0) continue;
-        const d = Math.hypot(act.x - a.x, act.z - a.z);
-        if (d < bestD && this.hasLineOfSight(eye, new V3(act.x, (act.y || 0) + 1.2, act.z))) {
-          bestD = d;
-          bestTarget = act;
-          bestIsActor = true;
-        }
-      }
+      if (!bestTarget) a.fireCool = 0.2;
       if (bestTarget) {
-        a.fireCool = 0.5 + this.rng() * 0.25;
+        a.fireCool = 0.55 + this.rng() * 0.25;
         a.rotY = Math.atan2(bestTarget.x - a.x, bestTarget.z - a.z);
         const kb = computeKnockback({
           impulse: 3.8,
@@ -2035,7 +2377,7 @@ export class Game {
         bestTarget.kbZ = (bestTarget.kbZ || 0) + kb.vz;
         this.spawnTracer(eye, new V3(bestTarget.x, (bestTarget.y || 0) + 1.2, bestTarget.z), '#38bdf8');
         if (bestIsActor) this.damageZombieActor(bestTarget, 14, a, false);
-        else this.damageZombie(bestTarget, 16, a, false);
+        else this.damageZombie(bestTarget, this.diff.botDmg, a, false);
       }
     }
   }
@@ -2083,8 +2425,23 @@ export class Game {
       if (z.flashT <= 0) z.model.setHitFlash(z.freezeT > 0);
     }
     if (z.freezeT > 0) {
-      z.freezeT -= dt;
+      if (this.isHost) z.freezeT -= dt; // (a guest hears it from the host)
       if (z.freezeT <= 0) z.model.setFrozen(false);
+    }
+    if (!this.isHost) {
+      const dx = z.targetX - z.x,
+        dz = z.targetZ - z.z;
+      const k = Math.hypot(dx, dz) > 12 ? 60 : 11;
+      z.x = damp(z.x, z.targetX, k, dt);
+      z.y = damp(z.y, z.targetY, k, dt);
+      z.z = damp(z.z, z.targetZ, k, dt);
+      z.rotY = dampAngle(z.rotY, z.targetRotY, 11, dt);
+      const me = this.getLocal();
+      if (me && me.role === 'human' && this.growlCool <= 0 && Math.hypot(me.x - z.x, me.z - z.z) < 12) {
+        this.growlCool = 4.2 + Math.random() * 3.0;
+        sfx.growl();
+      }
+      return this.poseZombie(z, dt);
     }
     if (z.atkCool > 0) z.atkCool -= dt;
     if (z.leapCool > 0) z.leapCool -= dt;
@@ -2144,7 +2501,10 @@ export class Game {
       z.y = res.floorY;
       z.vy = 0;
     }
+    this.poseZombie(z, dt);
+  }
 
+  poseZombie(z, dt) {
     z.model.group.position.set(z.x, z.y, z.z);
     z.model.group.rotation.y = z.rotY;
     z.walkPhase += dt * 10;
@@ -2153,7 +2513,8 @@ export class Game {
   }
 
   finishRound(outcome) {
-    if (this.stagePhase === 'over') return;
+    if (this.finished) return;
+    this.finished = true;
     this.stagePhase = 'over';
     this.exitPointerLock();
     this.firing = false;
@@ -2186,6 +2547,7 @@ export class Game {
       reason: outcome.reason,
       escaped,
       role: me?.role || 'human',
+      online: this.isOnline,
       kills: this.kills,
       dmgDealt: Math.round(this.dmgDealt),
       infections: this.infections,
@@ -2499,9 +2861,9 @@ export class Game {
     removeEventListener('resize', this._onResize);
     removeEventListener('keydown', this._onKeyDown);
     removeEventListener('keyup', this._onKeyUp);
-    removeEventListener('pointermove', this._onPointerMove);
-    removeEventListener('pointerup', this._onPointerUp);
-    removeEventListener('pointercancel', this._onPointerUp);
+    removeEventListener('mousemove', this._onMouseMove);
+    removeEventListener('mouseup', this._onMouseUp);
+    clearInterval(this.bgTimer);
     removeEventListener('blur', this._onBlur);
     document.removeEventListener('visibilitychange', this._onVisChange);
     this.cleanupMatch();

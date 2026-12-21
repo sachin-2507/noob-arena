@@ -660,6 +660,50 @@ button.sw:active {
     height 0.3s,
     opacity 0.3s;
 }
+/* sneaking into the army base: how near they are to seeing you */
+#UI_sneak {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 14px;
+  background: rgba(12, 20, 30, 0.55);
+}
+#UI_sneak[hidden] {
+  display: none;
+}
+#UI_sneak .ic {
+  width: 18px;
+  height: 18px;
+  opacity: 0.75;
+}
+#UI_sneak b {
+  display: block;
+  width: 70px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+#UI_sneak i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #ffd23f;
+  transition: width 0.12s linear;
+}
+#UI_sneak.seen .ic {
+  opacity: 1;
+  color: #ff5a46;
+}
+#UI_sneak.seen i {
+  background: #ff5a46;
+}
+/* crouched: the button lit, saying STAND */
+#touch.crouched .tb.crouch {
+  background: rgba(40, 110, 200, 0.55);
+  border-color: rgba(150, 200, 255, 0.85);
+}
 #wanted.active {
   height: 26px;
   opacity: 1;

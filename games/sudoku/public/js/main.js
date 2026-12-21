@@ -753,6 +753,7 @@ addEventListener('keydown', (e) => {
     moveSel(move);
     return;
   }
+  if (e.altKey || ((e.ctrlKey || e.metaKey) && k.toLowerCase() !== 'z')) return; // Ctrl+1, Alt+2: the browser's
   const digit = /^Digit([1-9])$/.exec(e.code)?.[1] || /^Numpad([1-9])$/.exec(e.code)?.[1];
   if (digit) {
     e.preventDefault();

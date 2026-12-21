@@ -37,7 +37,7 @@ export class Visits extends DurableObject {
     if (request.method === 'POST') {
       let body = {};
       try {
-        body = await request.json();
+        body = (await request.json()) || {};
       } catch (e) {} // older lobby pages send no body: just a visit
       if (body.visit !== false) await st.put('n', ++n);
       if (
@@ -51,6 +51,13 @@ export class Visits extends DurableObject {
     return Response.json({ visitors: n, unique: u }, { headers: { 'cache-control': 'no-store' } });
   }
 }
+
+// a mistyped or old game link: a way back (the home-screen app has no address bar or Back button)
+const NOT_FOUND = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Game not found - Noob Arena</title>
+<body style="margin:0;min-height:100vh;display:grid;place-content:center;gap:18px;text-align:center;background:#1a0b4d;color:#fff;font:700 18px system-ui">
+<div>That game isn't here.</div>
+<a href="/" style="padding:14px 26px;border-radius:14px;background:#ffc400;color:#3a2600;text-decoration:none">See all games</a>`;
 
 export default {
   async fetch(request, env) {
@@ -70,7 +77,11 @@ export default {
 
     const gameId = m[1].toLowerCase();
     const binding = GAMES[gameId] && env[GAMES[gameId]];
-    if (!binding) return new Response('Game not found', { status: 404 });
+    if (!binding)
+      return new Response(NOT_FOUND, {
+        status: 404,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      });
     if (!m[2] || m[1] !== gameId) {
       url.pathname = `/play/${gameId}${m[2] || '/'}`;
       return Response.redirect(url.toString(), 301);

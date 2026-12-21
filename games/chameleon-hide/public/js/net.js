@@ -28,14 +28,15 @@ export class Net {
     this.ws = ws;
 
     ws.onopen = () => {
+      if (this.ws !== ws) return;
       clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => {
         if (ws.readyState === WebSocket.OPEN) ws.send('{"t":"ping"}');
-      }, 15000);
+      }, 12000);
     };
 
     ws.onmessage = (ev) => {
-      if (ev.data === '{"t":"pong"}') return;
+      if (this.ws !== ws || ev.data === '{"t":"pong"}') return;
       let msg = null;
       try {
         msg = JSON.parse(ev.data);
@@ -59,25 +60,24 @@ export class Net {
         this.host = msg.host || this.host;
         this.peers.delete(msg.id);
         this.handlers.leave?.(msg);
-      } else if (msg.f && msg.m) {
+      } else if (msg.f && msg.m && typeof msg.m === 'object') {
         this.handlers.msg?.(msg.f, msg.m);
       }
     };
 
+    // (a refused join closes without ever opening a room: say why it may have failed)
     ws.onclose = () => {
+      if (this.ws !== ws) return;
       clearInterval(this.pingTimer);
-      const wasOpen = this.ws === ws;
-      if (wasOpen) {
-        this.ws = null;
-        this.id = null;
-        this.host = null;
-        this.peers.clear();
-        this.handlers.status?.('closed', 'Disconnected from room.');
-      }
-    };
-
-    ws.onerror = () => {
-      this.handlers.status?.('closed', 'Could not join room (may be full or unreachable).');
+      const joined = !!this.id;
+      this.ws = null;
+      this.id = null;
+      this.host = null;
+      this.peers.clear();
+      this.handlers.status?.(
+        'closed',
+        joined ? 'Connection lost.' : 'Could not join: the room is full or you are offline.',
+      );
     };
   }
 

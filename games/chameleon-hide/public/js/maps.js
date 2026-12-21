@@ -603,7 +603,7 @@ export function buildMap(scene, mapId = 'manor') {
 
     const amb = new THREE.AmbientLight('#fff4e6', 0.72);
     const hemi = new THREE.HemisphereLight('#fff0d6', '#c7b09d', 0.55);
-    const sun = new THREE.DirectionalLight('#ffe8cc', 0.42);
+    const sun = track(new THREE.DirectionalLight('#ffe8cc', 0.42)); // (frees its shadow map)
     sun.position.set(4, 18, 4);
     sun.castShadow = true;
     sun.shadow.bias = -0.0015;
@@ -760,7 +760,7 @@ export function buildMap(scene, mapId = 'manor') {
 
     const amb = new THREE.AmbientLight('#fff9db', 0.75);
     const hemi = new THREE.HemisphereLight('#fff7cc', '#cfc493', 0.52);
-    const sun = new THREE.DirectionalLight('#fff2b2', 0.36);
+    const sun = track(new THREE.DirectionalLight('#fff2b2', 0.36)); // (frees its shadow map)
     sun.position.set(2, 18, 2);
     sun.castShadow = true;
     sun.shadow.bias = -0.0015;
@@ -785,7 +785,7 @@ export function buildMap(scene, mapId = 'manor') {
     addShell(ceilingY, wallMat, ceilMat);
 
     // Maze-like office partitions + pillars (Backrooms vibe!)
-    const partMat = mat({ map: track(yellowWallpaperTex(2, 1)), roughness: 0.88, baseColor: '#cfc27a' });
+    const partMat = mat({ map: track(yellowWallpaperTex(2, 1)), roughness: 0.88 });
     addBox(8.5, ceilingY, 0.7, -8.5, ceilingY / 2, -6.5, partMat, { baseColor: '#cfc27a' });
     addBox(0.7, ceilingY, 8.5, 4.5, ceilingY / 2, -8.0, partMat, { baseColor: '#cfc27a' });
     addBox(9.0, ceilingY, 0.7, 5.5, ceilingY / 2, 2.5, partMat, { baseColor: '#cfc27a' });
@@ -913,7 +913,7 @@ export function buildMap(scene, mapId = 'manor') {
 
     const amb = new THREE.AmbientLight('#cbd5e1', 0.62);
     const hemi = new THREE.HemisphereLight('#93c5fd', '#475569', 0.52);
-    const sun = new THREE.DirectionalLight('#bae6fd', 0.44);
+    const sun = track(new THREE.DirectionalLight('#bae6fd', 0.44)); // (frees its shadow map)
     sun.position.set(4, 18, -4);
     sun.castShadow = true;
     sun.shadow.bias = -0.0015;
@@ -1085,7 +1085,7 @@ export function buildMap(scene, mapId = 'manor') {
 
     const amb = new THREE.AmbientLight('#fff8eb', 0.72);
     const hemi = new THREE.HemisphereLight('#fff6d6', '#d6c6b8', 0.55);
-    const sun = new THREE.DirectionalLight('#fff4d8', 0.38);
+    const sun = track(new THREE.DirectionalLight('#fff4d8', 0.38)); // (frees its shadow map)
     sun.position.set(-4, 20, 4);
     sun.castShadow = true;
     sun.shadow.bias = -0.0015;

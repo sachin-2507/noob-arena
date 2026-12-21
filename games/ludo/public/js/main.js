@@ -419,7 +419,7 @@ function updatePanels() {
     if (left) sub = 'Left the game';
     else if (place >= 0) sub = `Finished ${MEDALS[place]}`;
     else if (G.offline?.has(c)) sub = 'Reconnecting…';
-    else if (turn) sub = c === G.me ? (s.phase === 'roll' ? 'Your turn: roll!' : 'Pick a token') : 'Playing…';
+    else if (turn) sub = c === G.me ? (s.phase === 'roll' ? 'Your turn!' : 'Pick a token') : 'Playing…';
     else if (G.bots.has(c)) sub = 'Bot';
     else if (c === G.me) sub = 'You';
     const home = s.tokens[c] ? s.tokens[c].filter((p) => p === HOME).length : 0;
@@ -532,7 +532,7 @@ addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   if (cur === 'game' && $('pause').hidden && $('over').hidden) {
     if (e.code === 'Space' || e.code === 'Enter') {
-      act();
+      if (!e.repeat) act(); // holding the key must not play the whole turn by itself
       e.preventDefault();
     } else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') cycle(-1);
     else if (e.code === 'ArrowRight' || e.code === 'ArrowDown') cycle(1);

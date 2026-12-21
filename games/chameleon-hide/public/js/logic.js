@@ -21,6 +21,16 @@ export function mulberry(a) {
   };
 }
 
+/** A shuffled copy: the same order in every browser for the same random numbers. */
+export function shuffle(list, rnd = Math.random) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const newCode = (rnd = Math.random) =>
   Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(rnd() * CODE_CHARS.length)]).join('');
@@ -529,7 +539,7 @@ export function evaluateRoundOutcome({
   if (aliveCount <= 0) {
     return {
       over: true,
-      winner: mode === 'double' ? 'hunter' : 'hunter',
+      winner: 'hunter',
       reason: mode === 'infection' ? 'Everyone was infected!' : 'All Chameleons caught!',
     };
   }

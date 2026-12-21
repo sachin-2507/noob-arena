@@ -191,7 +191,9 @@ function played(id) {
 // way (its own link, a bookmark) it counts as played too
 let back = -1;
 try {
-  const r = document.referrer && new URL(document.referrer);
+  // (only on arriving: after a reload the browser still names that game, but the player may have picked another)
+  const nav = performance.getEntriesByType('navigation')[0];
+  const r = (!nav || nav.type === 'navigate') && document.referrer && new URL(document.referrer);
   const m = r && r.origin === location.origin && r.pathname.match(/^\/play\/([\w-]+)\//);
   back = m ? GAMES.findIndex((g) => g.id === m[1]) : -1;
   if (back >= 0 && !last[GAMES[back].id]) played(GAMES[back].id);
@@ -226,7 +228,11 @@ const card = (i, eager, recent) => {
 };
 const group = (c, name, ids, eager) =>
   `<div class="grp" data-c="${c}"><h3>${esc(name)}<small><span class="vh">, </span>${ids.length}<span class="vh"> ${ids.length === 1 ? 'game' : 'games'}</span></small></h3><div class="lane">${ids.map((i, k) => card(i, eager && k < 3, c === 'recent')).join('')}</div></div>`;
+/** What the list and the card say about every game: they are drawn again only when this changes. */
+const facts = () => JSON.stringify(GAMES.map((g) => [last[g.id], isNew(g), record(g.id)]));
+let drawn = '';
 function renderList() {
+  drawn = facts();
   const recent = GAMES.map((g, i) => i)
     .filter((i) => last[GAMES[i].id])
     .sort((a, b) => last[GAMES[b].id] - last[GAMES[a].id])
@@ -386,7 +392,7 @@ if (back >= 0) cur = back;
 renderList();
 // back from a game through the back/forward cache: refresh "Played … ago", Continue playing and NEW badges
 // (and the clock: its timer was frozen while the page was away, so it showed the time the game was opened)
-addEventListener('pageshow', (e) => e.persisted && refresh(true));
+addEventListener('pageshow', (e) => e.persisted && refresh());
 
 $('list').addEventListener('click', (e) => {
   const c = e.target.closest('.gc[data-i]');
@@ -535,8 +541,6 @@ function tick() {
   for (const a of document.querySelectorAll('.ago')) a.textContent = `Played ${ago(+a.dataset.t)}`;
   clockT = setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
 }
-/** Bring the lobby up to date after time away: the clock (timers are slowed or frozen meanwhile), and
-    Continue playing / "Played … ago" when a game was opened from another lobby tab, or always if forced. */
 function makeUuid() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const b = new Uint8Array(16);
@@ -560,23 +564,34 @@ function syncVisits() {
     .then(showVisits)
     .catch(() => {});
 }
-function refresh(force = false) {
-  const was = JSON.stringify(last);
+/** Bring the lobby up to date after time away: the clock (timers are slowed or frozen meanwhile), and
+    Continue playing, records and NEW badges if a game was played meanwhile. The list keeps its place and
+    the focus; when nothing changed it is left alone. */
+function refresh() {
   last = loadLast();
-  if (force || JSON.stringify(last) !== was) renderList();
-  else {
-    shown = '';
-    select(cur, { smooth: false });
+  if (facts() !== drawn) {
+    const list = $('list'),
+      lane = (c) => list.querySelector(`.grp[data-c="${c}"] .lane`);
+    const top = list.scrollTop,
+      lefts = [...list.querySelectorAll('.grp')].map((g) => [g.dataset.c, lane(g.dataset.c).scrollLeft]);
+    const f = document.activeElement?.closest?.('.gc[data-i]'),
+      fc = f && f.closest('.grp').dataset.c;
+    renderList();
+    list.scrollTop = top;
+    for (const [c, x] of lefts) if (lane(c)) lane(c).scrollLeft = x;
+    if (f) lane(fc)?.querySelector(`.gc[data-i="${f.dataset.i}"]`)?.focus({ preventScroll: true });
   }
   tick();
-  syncVisits();
 }
 tick();
-addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refresh());
+addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  refresh();
+  syncVisits();
+});
 addEventListener('storage', (e) => {
-  if (!e.key || e.key === 'lobby-last' || GAMES.some((g) => g.save && e.key.startsWith(g.save))) {
-    refresh(true);
-  }
+  // (a game open in another tab saves every few seconds)
+  if (!e.key || e.key === 'lobby-last' || GAMES.some((g) => g.save && e.key.startsWith(g.save))) refresh();
 });
 /* ---- visitors: each visit counts once (not again when you come back from a game);
    unique visitors: each device counts once, ever (a random id kept on the device) ---- */

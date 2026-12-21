@@ -1584,7 +1584,7 @@ function SOLD_think(p, dt) {
     if ((p.losT = (p.losT || 0) - dt) <= 0) {
       p.losT = rand(0.25, 0.4);
       // (a smoke grenade's cloud hides you as well as a wall: they make for where they last saw you)
-      const my = me.y + (PL.veh ? 0.9 : 1.2);
+      const my = me.y + PLR_tgtY();
       p.los =
         pd < 95 &&
         segBlock(p.x, p.y + 1.5, p.z, me.x, my, me.z) >= 1 &&
@@ -1692,7 +1692,7 @@ function SOLD_pose(p, dt) {
   P.root.updateMatrixWorld(true);
   sp.getWorldQuaternion(I.q2).invert();
   const me = SOLD_me;
-  if (r > 0.01) I.D.set(me.x - p.x, me.y + (PL.veh ? 0.9 : 1.2) - (p.y + 1.4), me.z - p.z).normalize();
+  if (r > 0.01) I.D.set(me.x - p.x, me.y + PLR_tgtY() - (p.y + 1.4), me.z - p.z).normalize();
   else I.D.set(Math.sin(p.h), 0, Math.cos(p.h));
   I.D.applyQuaternion(I.q2);
   I.Dl.set(0.3, -0.72, 0.62).normalize();
@@ -1738,7 +1738,19 @@ function FORT_update(dt) {
   const inside = FORT_inside(me.x, me.z, me.y) && PL.state !== 'dead' && !PL.indoor,
     wasIn = FT.wasIn;
   FT.wasIn = inside;
-  if (inside) {
+  // crouched, with no alarm up and under four stars: sneaking. Nobody knows you are there until a soldier sees
+  // you (or a searchlight finds you): then the alarm goes up. Stand up inside, though, and you are seen
+  const sneak = inside && PL.crouch && FT.alert <= 0 && WANTED.level < 4;
+  if (sneak) FT_sneak(dt, me, !wasIn);
+  else if (FT.sneak) {
+    FT_sneakEnd();
+    // stood up in there: seen at once
+    if (inside && FT.alert <= 0 && WANTED.level < 4) {
+      FT.reT = 0;
+      toast('Seen! The alarm is up.', 2400);
+    }
+  }
+  if (inside && !sneak) {
     if (!wasIn && WANTED.level < 4) toast('Restricted area: you are trespassing on an army base', 3600);
     // four stars from the moment you are in, and for as long as you stay
     if (!wasIn || (WANTED.level < 4 && (FT.reT -= dt) <= 0)) {
@@ -1788,10 +1800,11 @@ function FORT_update(dt) {
     }
   }
   for (const p of FT.soldiers) {
-    // one of them hurt (or worse): the whole base is up
+    // one of them hurt (or worse): the whole base is up. Not for one taken down from behind without a sound
+    // while you are sneaking about (FT_sneak has the others raise it if they come across the body)
     if (p.hp < 100 && !p.hit) {
       p.hit = true;
-      FT.alert = Math.max(FT.alert, 25);
+      if (!(FT.sneak && p.dead && p.hush)) FT.alert = Math.max(FT.alert, 25);
     }
     if (p.dead && p.rifle.parent === p.P.spine) {
       // the rifle falls beside them
@@ -1997,6 +2010,96 @@ function TWR_lamps() {
     [FT.X0 + 5, FT.Z0 + 5],
     [FT.X1 - 5, FT.Z0 + 5],
   ].map(([x, z]) => ({ x: x + (x < -600 ? 1.6 : -1.6), y: 8.45, z: z + (z < -900 ? 1.6 : -1.6) }));
+}
+/* ---- sneaking in: each soldier sees out to 38 m by day and 16 at night, in front of them and a little to the
+   sides (only right beside them behind), at your crouched height past whatever is in the way; a searchlight's
+   pool on you is seen at once from its tower. Seen, the meter fills (quicker the closer they are); out of sight
+   it drains. Full: spotted, and the alarm goes up ---- */
+function FT_sneak(dt, me, first) {
+  if (!FT.sneak) {
+    FT.sneak = true;
+    FT.sus = FT.see = FT.sneakT = 0;
+    if (first)
+      toast(
+        'Sneaking into Fort Palmora. Stay out of sight: if a soldier spots you, the alarm goes up.',
+        4200,
+      );
+  }
+  // who can see you (looked for a few times a second)
+  if ((FT.sneakT -= dt) <= 0) {
+    FT.sneakT = 0.15;
+    const r = FT_sneakSee(me);
+    if (r < 0) {
+      FT_sneakEnd();
+      toast('They found the body! The alarm is up.', 2800);
+      FT.alert = 20;
+      WPN_crime(4, 'Trespassing on Fort Palmora');
+      return;
+    }
+    FT.see = r;
+  }
+  FT.sus = clamp(FT.sus + (FT.see > 0 ? FT.see : -0.3) * dt, 0, 1);
+  FT_sneakHud(FT.see > 0);
+  if (FT.sus >= 1) {
+    FT_sneakEnd();
+    toast('Spotted! The alarm is up.', 2600);
+    FT.alert = 20;
+    WPN_crime(4, 'Trespassing on Fort Palmora');
+  }
+}
+// how fast you are being made out (0: nobody sees you); -1 when one of them has come across a body
+function FT_sneakSee(me) {
+  const night = NIGHTF > 0.5,
+    R = night ? 16 : 38,
+    ty = me.y + PLR_tgtY();
+  let see = 0;
+  for (const p of FT.soldiers) {
+    if (p.dead || p.state === 'knocked' || p.state === 'getup') continue;
+    const dx = me.x - p.x,
+      dz = me.z - p.z,
+      d = Math.hypot(dx, dz);
+    if (d > R) continue;
+    const front = (dx * Math.sin(p.h) + dz * Math.cos(p.h)) / (d || 1);
+    if (front < -0.25 && d > 3) continue;
+    const ey = (p.y || 0) + 1.6;
+    if (segBlock(p.x, ey, p.z, me.x, ty, me.z) < 1 || SMK_blocks(p.x, ey, p.z, me.x, ty, me.z)) continue;
+    see = Math.max(see, 0.45 + 1.6 * (1 - d / R));
+  }
+  // one of theirs lying where a soldier can see them: they raise the alarm
+  for (const b of FT.soldiers) {
+    if (!b.dead) continue;
+    for (const p of FT.soldiers) {
+      if (p.dead || p.state === 'knocked') continue;
+      const dx = b.x - p.x,
+        dz = b.z - p.z,
+        d = Math.hypot(dx, dz);
+      if (d > R * 0.6 || (dx * Math.sin(p.h) + dz * Math.cos(p.h)) / (d || 1) < 0.2) continue;
+      if (segBlock(p.x, (p.y || 0) + 1.6, p.z, b.x, (b.y || 0) + 0.3, b.z) >= 1) return -1;
+    }
+  }
+  // a searchlight's pool on you, with a clear line from its tower
+  if (TWR.beam && TWR.beam.visible)
+    for (let i = 0; i < 4; i++) {
+      const a = TWR.aim[i],
+        l = TWR.L[i];
+      if (Math.hypot(me.x - a.x, me.z - a.z) > 2.8) continue;
+      if (segBlock(l.x, l.y - 3, l.z, me.x, ty, me.z) >= 1) see = Math.max(see, 2.5);
+    }
+  return see;
+}
+function FT_sneakEnd() {
+  FT.sneak = false;
+  FT.sus = 0;
+  FT_sneakHud(false, true);
+}
+// the meter under the money: an eye, and how near they are to seeing you
+function FT_sneakHud(seen, off) {
+  const el = $('UI_sneak');
+  if (!el) return;
+  el.hidden = !!off;
+  if (off) return;
+  el.classList.toggle('seen', seen);
+  el.querySelector('i').style.width = Math.round(FT.sus * 100) + '%';
 }
 function TWR_update(dt, me, dBase) {
   TWR.t += dt;
@@ -2392,7 +2495,8 @@ const GANG_SAY = {
     'You lost? This is Viper ground.',
     'Nothing to see here. Move.',
   ],
-  mad: ['You picked the wrong corner!', 'Vipers! Light him up!', 'Big mistake, man. Big mistake.'],
+  // (said to you, whichever build you chose: nothing that takes you for a man or a woman)
+  mad: ['You picked the wrong corner!', "Vipers! Light 'em up!", 'Big mistake, friend. Big mistake.'],
 };
 function GANG_spots() {
   const S = [];
@@ -2550,7 +2654,7 @@ function GANG_think(p, dt) {
     COP_gun(p, true);
     if ((p.losT = (p.losT || 0) - dt) <= 0) {
       p.losT = rand(0.25, 0.4);
-      const my = me.y + (PL.veh ? 0.9 : 1.2);
+      const my = me.y + PLR_tgtY();
       p.los =
         pd < 75 &&
         segBlock(p.x, p.y + 1.45, p.z, me.x, my, me.z) >= 1 &&
@@ -2886,7 +2990,7 @@ function TURF_update(dt) {
     if (!w.from.length) w.from.push({ x: s.x + 50, z: s.z });
     w.q = w.left = TURF_WAVES()[w.wave - 1];
     w.spawnT = 0;
-    if (w.wave > 1) say('Dock Viper', pick(['Take it back!', 'There he is! Get him!', 'Vipers, move!']), 2.4);
+    if (w.wave > 1) say('Dock Viper', pick(['Take it back!', 'There! Get them!', 'Vipers, move!']), 2.4);
     TURF_obj();
   }
 }

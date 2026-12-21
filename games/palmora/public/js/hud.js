@@ -75,6 +75,11 @@ const UI_ICONS = {
   // a smoke canister with its cloud rising off the top
   smoke:
     'M9 10h6v10a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zM10 8h4v2h-4zM14 8.6l2.6 1.4M9 13.5h6M8 6a2.4 2.4 0 0 1 4.3-1.6A2.2 2.2 0 0 1 16.4 6',
+  // an eye, open
+  eye: 'M2 12c2.5-4.3 6-6.5 10-6.5s7.5 2.2 10 6.5c-2.5 4.3-6 6.5-10 6.5S4.5 16.3 2 12zM12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6z',
+  // someone crouched low, side on: the head forward, the back bent, knees bent under
+  crouch:
+    'M14.5 4.5a2 2 0 1 1 0 4a2 2 0 1 1 0-4zM13 9.5l-4 3.5 1 4.5M9 13l3.5 1.5 3 6M10 17.5l-3.5 3M13 10l3.5 2.5',
   // a block of plastic explosive with the receiver taped on top and its antenna
   charge: 'M3 12.5h18v5H3zM9 10h6v2.5H9zM13.5 10V4.5M7.5 12v5.5M16.5 12v5.5M11 11.2h1',
   // the detonator: a box held in the hand, its antenna and the big button
@@ -1281,7 +1286,7 @@ function setPrompt(a) {
   el.classList.add('show');
   const b = $('tAct');
   b.hidden = false;
-  const short = a.label.length > 22 ? a.label.split(':')[0].split('·')[0].slice(0, 22) : a.label;
+  const short = a.label.length > 22 ? a.label.split(':')[0].split('·')[0].trim() : a.label;
   b.innerHTML = UI_icon(a.key === 'enter' ? 'door' : 'hand') + `<span>${esc(short)}</span>`;
 }
 function flashHurt() {
@@ -1434,6 +1439,7 @@ function renderPhone() {
       ? `<table class="stats keys">
       <tr><td>Move</td><td>Drag on the left side, past the ring to run</td></tr>
       <tr><td>Look</td><td>Drag on the right side</td></tr>
+      <tr><td>Crouch</td><td>CROUCH button: slow, but hard to see</td></tr>
       <tr><td>Get in or out</td><td>IN/OUT button</td></tr>
       <tr><td>Use, shop, talk</td><td>The orange button that appears</td></tr>
       <tr><td>Drive</td><td>GAS, BRAKE, stick to steer, DRIFT for the handbrake</td></tr>
@@ -1445,6 +1451,7 @@ function renderPhone() {
       <tr><td>Move / steer</td><td>WASD</td><td>Left stick</td></tr>
       <tr><td>Look</td><td>Mouse</td><td>Right stick</td></tr>
       <tr><td>Sprint / jump</td><td>Shift / Space</td><td>X / A</td></tr>
+      <tr><td>Crouch, sneak</td><td>Z</td><td>B</td></tr>
       <tr><td>Climb a low wall</td><td>Space at the wall</td><td>A</td></tr>
       <tr><td>Get in or out</td><td>F</td><td>Y</td></tr>
       <tr><td>Use, shop, talk</td><td>E</td><td>D-pad left/right</td></tr>

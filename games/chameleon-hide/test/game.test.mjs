@@ -23,7 +23,9 @@ import {
   evaluateRoundOutcome,
   resolveShotAmmo,
   overlookTick,
+  shuffle,
 } from '../public/js/logic.js';
+import { clean } from '../public/js/store.js';
 
 test('hexToRgb and rgbToHex round-trip cleanly', () => {
   for (const hex of ['#000000', '#ffffff', '#ff4f79', '#23e5ff', '#1b2c3d']) {
@@ -272,4 +274,22 @@ test('evaluateRoundOutcome handles 0-ammo defeat, all caught, infection, and tim
     winner: 'chameleon',
     reason: 'Time expired — Chameleons survived!',
   });
+});
+
+test('shuffle keeps every item and is the same for the same seed', () => {
+  const list = [1, 2, 3, 4, 5, 6, 7, 8];
+  const a = shuffle(list, mulberry(7));
+  assert.deepEqual(a, shuffle(list, mulberry(7)));
+  assert.deepEqual([...a].sort(), list);
+  assert.deepEqual(list, [1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
+test('clean() repairs old or damaged saves', () => {
+  const fresh = clean(null);
+  assert.deepEqual(clean('nonsense'), fresh);
+  assert.deepEqual(clean({ settings: 5, stats: null, name: 7 }), fresh);
+  const s = clean({ settings: { sound: 9, sens: NaN }, stats: { rounds: 4.7, bestBlend: 300, wins: -2 } });
+  assert.equal(s.settings.sound, 1);
+  assert.equal(s.settings.sens, fresh.settings.sens);
+  assert.deepEqual(s.stats, { rounds: 4, wins: 0, catches: 0, escapes: 0, bestBlend: 100 });
 });

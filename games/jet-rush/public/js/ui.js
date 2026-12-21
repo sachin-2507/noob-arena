@@ -782,7 +782,7 @@ export function renderRoom(r) {
         ? r.players.length < 2
           ? 'Share the code. Friends can join from their phone or computer.'
           : ''
-        : `Waiting for the host to start (${TRACKS.find((t) => t.id === r.opts.track)?.name || ''}, ${r.opts.laps} laps).`;
+        : `Waiting for the host to start (${TRACKS.find((t) => t.id === r.opts.track)?.name || ''}, ${r.opts.laps} ${r.opts.laps === 1 ? 'lap' : 'laps'}).`;
 }
 
 /* ---------- pause and results ---------- */

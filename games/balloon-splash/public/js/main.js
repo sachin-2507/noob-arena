@@ -221,6 +221,59 @@ function uiTick(now) {
   const sh = portrait && now < rotT;
   if (r.hidden === sh) r.hidden = !sh;
 }
+/** Everything that moves, one step on: the match clock, otters, balloons, loot and the network. */
+function worldStep(rdt) {
+  time += rdt;
+  const wdt = slowOwner ? rdt * 0.3 : rdt;
+  // online the match keeps running while someone has the pause menu open
+  const live = state === 'play' || (state === 'paused' && NET.on);
+  if (live && isHost()) {
+    matchT -= rdt;
+    if (matchT <= 0) {
+      const w = [...chars].filter((c) => c.active).sort((a, b) => b.kos - a.kos || a.deaths - b.deaths)[0];
+      send({ t: 'end', w: w.id });
+      endMatch(w);
+    }
+  } else if (live) matchT = Math.max(0, matchT - rdt);
+  for (const c of chars) updateChar(c, c === slowOwner ? rdt : wdt, rdt);
+  if (state !== 'play' && state !== 'paused' && isHost())
+    for (const b of bots)
+      if (!b.active && bots.indexOf(b) < clamp(10 - chars.filter((c) => c.kind !== 'bot').length, 4, 9))
+        spawnFar(b);
+  if (slowT > 0) {
+    slowT -= rdt;
+    if (slowT <= 0) slowOwner = null;
+  }
+  sep();
+  updBalloons(wdt);
+  updAbilities(wdt);
+  updLoot(wdt);
+  updBalls(wdt);
+  updHydrants(wdt);
+  updDrops(wdt);
+  updDecals(rdt);
+  updRipples(wdt);
+  for (const p of pads) {
+    p.wob = Math.max(0, p.wob - rdt * 2);
+    const s = 1 + Math.sin(time * 30) * 0.18 * p.wob;
+    p.mesh.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
+  }
+  for (let i = 0; i < (LOWFX ? 2 : 3); i++) {
+    const a = Math.random() * 6.28;
+    drop(
+      FTN.x + Math.cos(a) * 0.1,
+      FTN.y + 3.2, // the jet off the bowl's finial
+      FTN.z + Math.sin(a) * 0.3,
+      Math.cos(a) * (1.2 + Math.random() * 0.8),
+      4 + Math.random() * 2,
+      Math.sin(a) * (1.2 + Math.random() * 0.8),
+      0.04 + Math.random() * 0.03,
+      0xd6f1ff,
+      1.6,
+    );
+  }
+  netTick(rdt);
+}
 let last = performance.now(),
   lastRaf = 0;
 setInterval(() => {
@@ -233,7 +286,8 @@ function frame(now, bg) {
     lastRaf = now;
   }
   if (innerWidth !== vw || innerHeight !== vh) fitView();
-  let rdt = Math.min((now - last) / 1000, bg ? 0.1 : 0.05);
+  const gone = (now - last) / 1000;
+  const rdt = Math.min(gone, bg ? 0.1 : 0.05);
   last = now;
   if (rdt <= 0) return;
   if (!bg) {
@@ -244,54 +298,14 @@ function frame(now, bg) {
     gyroTick(rdt);
   }
   if (state !== 'paused' || NET.on) {
-    time += rdt;
-    const wdt = slowOwner ? rdt * 0.3 : rdt;
-    // online the match keeps running while someone has the pause menu open
-    const live = state === 'play' || (state === 'paused' && NET.on);
-    if (live && isHost()) {
-      matchT -= rdt;
-      if (matchT <= 0) {
-        const w = [...chars].filter((c) => c.active).sort((a, b) => b.kos - a.kos || a.deaths - b.deaths)[0];
-        send({ t: 'end', w: w.id });
-        endMatch(w);
-      }
-    } else if (live) matchT = Math.max(0, matchT - rdt);
-    for (const c of chars) updateChar(c, c === slowOwner ? rdt : wdt, rdt);
-    if (state !== 'play' && state !== 'paused' && isHost())
-      for (const b of bots)
-        if (!b.active && bots.indexOf(b) < clamp(10 - chars.filter((c) => c.kind !== 'bot').length, 4, 9))
-          spawnFar(b);
-    if (slowT > 0) {
-      slowT -= rdt;
-      if (slowT <= 0) slowOwner = null;
-    }
-    sep();
-    updBalloons(wdt);
-    updAbilities(wdt);
-    updLoot(wdt);
-    updBalls(wdt);
-    updHydrants(wdt);
-    updDrops(wdt);
-    updDecals(rdt);
-    updRipples(wdt);
-    for (const p of pads) {
-      p.wob = Math.max(0, p.wob - rdt * 2);
-      const s = 1 + Math.sin(time * 30) * 0.18 * p.wob;
-      p.mesh.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
-    }
-    for (let i = 0; i < (LOWFX ? 2 : 3); i++) {
-      const a = Math.random() * 6.28;
-      drop(
-        FTN.x + Math.cos(a) * 0.1,
-        FTN.y + 3.2, // the jet off the bowl's finial
-        FTN.z + Math.sin(a) * 0.3,
-        Math.cos(a) * (1.2 + Math.random() * 0.8),
-        4 + Math.random() * 2,
-        Math.sin(a) * (1.2 + Math.random() * 0.8),
-        0.04 + Math.random() * 0.03,
-        0xd6f1ff,
-        1.6,
-      );
+    worldStep(rdt);
+    // a slow phone (under 20 frames a second) takes several steps per picture, so it plays at the same
+    // speed as everyone else; it used to go in slow motion. A long stall is still dropped.
+    let left = bg || gone > 1 ? 0 : Math.min(0.2, gone) - rdt;
+    while (left > 0.003 && (state === 'play' || NET.on)) {
+      const d = Math.min(0.05, left);
+      left -= d;
+      worldStep(d);
     }
     ftnSheetTex.offset.y = (time * 0.9) % 1; // the fountain's falling sheet flows down
     const wa = water.geometry.attributes.position,
@@ -303,7 +317,6 @@ function frame(now, bg) {
     }
     wa.needsUpdate = true;
     if (((time * 60) | 0) % 3 === 0) water.geometry.computeVertexNormals();
-    netTick(rdt);
   }
   if (state === 'menu') {
     const p = player;

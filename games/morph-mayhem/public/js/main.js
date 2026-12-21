@@ -314,11 +314,42 @@ function menuCamera(t) {
 }
 
 /* ---------- main loop ---------- */
+function stepGame(dt) {
+  if (game.state === 'dial') {
+    updateDial();
+    dt *= 0.12; // time slows down while picking a form
+  } else if (inp.down.morph && P.state !== 'dead') openDial();
+  else if (inp.quick && canMorph() && P.unlocked.includes(FORM_IDS[inp.quick - 1]))
+    startMorph(FORM_IDS[inp.quick - 1]);
+  if (FX.slow > 0) {
+    FX.slow -= dt;
+    dt *= FX.slowScale;
+  }
+  if (FX.hitstop > 0) {
+    FX.hitstop -= dt;
+    dt *= 0.05;
+  }
+  game.time += dt;
+  if (P.state !== 'dead' && !(game.boss && game.boss.state === 'dying')) game.clock += dt;
+  updatePlayer(dt);
+  updateBots(dt);
+  updateBoss(dt);
+  updateShots(dt);
+  updatePickups(dt);
+  updateWaves(dt);
+  updateTimers(dt);
+  updateFx(dt);
+  updateWorld(dt, game.time);
+  ambienceTick(dt);
+  updateCamera(dt);
+  updateHud(dt);
+}
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   if (game.state === 'play') adaptTick(now - last);
-  let dt = Math.min(0.05, (now - last) / 1000);
+  const gone = (now - last) / 1000;
+  const dt = Math.min(0.05, Math.max(0, gone));
   last = now;
   readMove();
   if (inp.down.pause) {
@@ -340,34 +371,16 @@ function frame(now) {
     updateFx(dt);
     updateWorld(dt, game.time);
   } else if (game.state === 'play' || game.state === 'dial') {
-    if (game.state === 'dial') {
-      updateDial();
-      dt *= 0.12; // time slows down while picking a form
-    } else if (inp.down.morph && P.state !== 'dead') openDial();
-    else if (inp.quick && canMorph() && P.unlocked.includes(FORM_IDS[inp.quick - 1]))
-      startMorph(FORM_IDS[inp.quick - 1]);
-    if (FX.slow > 0) {
-      FX.slow -= dt;
-      dt *= FX.slowScale;
+    stepGame(dt);
+    // a slow phone (under 20 frames a second) takes several steps per picture, so the fight keeps its real
+    // speed there; it used to go in slow motion. A long stall is still dropped.
+    let left = gone < 1 ? Math.min(0.2, gone) - dt : 0;
+    while (left > 0.003 && (game.state === 'play' || game.state === 'dial')) {
+      endFrameInput(); // a press counts once, in the first step
+      const d = Math.min(0.05, left);
+      left -= d;
+      stepGame(d);
     }
-    if (FX.hitstop > 0) {
-      FX.hitstop -= dt;
-      dt *= 0.05;
-    }
-    game.time += dt;
-    if (P.state !== 'dead' && !(game.boss && game.boss.state === 'dying')) game.clock += dt;
-    updatePlayer(dt);
-    updateBots(dt);
-    updateBoss(dt);
-    updateShots(dt);
-    updatePickups(dt);
-    updateWaves(dt);
-    updateTimers(dt);
-    updateFx(dt);
-    updateWorld(dt, game.time);
-    ambienceTick(dt);
-    updateCamera(dt);
-    updateHud(dt);
   } else if (game.state === 'paused' || game.state === 'over') {
     updateFx(game.state === 'over' ? dt : 0);
     if (game.state === 'over') {

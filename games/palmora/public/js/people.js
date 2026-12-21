@@ -1962,6 +1962,30 @@ function animPerson(P, dt, mode, spd) {
         GAIT_STAND +
         4 * f * (1 - f) * lerp(0.03, 0.05, sp);
     }
+  } else if (mode === 'crouch') {
+    /* crouched low, as anyone keeping out of sight is: the knees well bent, the weight forward over the feet,
+       the back bent over them and the hands held ready in front; moving, short careful steps, the hips kept
+       low and level (the foot that is down holds them up, so it stays on the ground) */
+    const mv = sstep(0.12, 0.6, spd),
+      v = Math.min(spd, 2);
+    P.ph = (P.ph + dt * Math.PI * (1.3 + v * 0.8) * mv) % (Math.PI * 2);
+    const s = Math.sin(P.ph) * mv,
+      c = Math.cos(P.ph) * mv,
+      // (the feet are fixed to the shins: a knee folded further would stand them on their toe tips)
+      thL = 1.12 + s * 0.3,
+      thR = 1.12 - s * 0.3,
+      knL = 1.66 + Math.max(0, c) * 0.32,
+      knR = 1.66 + Math.max(0, -c) * 0.32;
+    set(L.g, -thL);
+    set(R.g, -thR);
+    set(L.knee, knL);
+    set(R.knee, knR);
+    set(AL.g, -0.42 - s * 0.12, 0.14);
+    set(AR.g, -0.42 + s * 0.12, -0.14);
+    set(AL.elbow, -0.95);
+    set(AR.elbow, -0.95);
+    set(P.spine, 0.74);
+    bodyY = Math.max(GAIT_reach(thL, knL), GAIT_reach(thR, knR)) - GAIT_STAND;
   } else if (mode === 'swim' && spd < 0.9) {
     // treading water, as people really do: upright, the water at the collarbones and the head and neck
     // out, legs kicking slowly in turn and the hands sculling to and fro just under the surface (the crawl
@@ -2583,7 +2607,9 @@ function TR_scare(p, v, tca) {
     p.vx = -uz * side * 5.5;
     p.vz = ux * side * 5.5;
     p.state = 'dodge';
-  } else p.state = Math.random() < 0.55 ? 'flee' : 'cower';
+  } else if (p.soldier || p.gang) return;
+  // (a soldier or a Viper only jumps out of the way at the last moment, and never cowers)
+  else p.state = Math.random() < 0.55 ? 'flee' : 'cower';
   if (Math.random() < (p.state === 'dodge' ? 0.5 : 0.25))
     PED_voice(p, p.state === 'dodge' ? 'gasp' : 'scream');
   p.t = 0;
@@ -2789,7 +2815,7 @@ function updatePeds(dt, fx, fz, threats) {
       p.z += p.vz * dt;
       p.h += wrapA(Math.atan2(p.vx, p.vz) - p.h) * Math.min(1, dt * 10);
       if (p.t > 0.5) {
-        p.state = Math.random() < 0.5 ? 'cower' : 'flee';
+        p.state = p.soldier ? 'alert' : p.gang ? 'gang' : Math.random() < 0.5 ? 'cower' : 'flee';
         p.t = 0;
       }
     } else {

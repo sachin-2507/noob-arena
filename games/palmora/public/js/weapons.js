@@ -1271,6 +1271,17 @@ function WPN_alarm(p, hx, hz, quiet) {
       continue;
     const dd = d2(q.x, q.z, PL.x, PL.z);
     if (dd > 38 * 38 && d2(q.x, q.z, hx, hz) > 14 * 14) continue;
+    // the armed never cower: soldiers answer gunfire as the fort tells them (fort.js), and gunfire of yours by a
+    // gang's corner sets the corner on you at once ('flee' is how GANG_think hears of it). Crouching for a few
+    // seconds first, as a passer-by does, had a Viper or a soldier sit out the start of the fight
+    if (q.soldier) continue;
+    if (q.gang) {
+      if (!quiet && q.state === 'gang') {
+        q.state = 'flee';
+        q.t = 0;
+      }
+      continue;
+    }
     q.thx = PL.x;
     q.thz = PL.z;
     q.state = dd < 12 * 12 && Math.random() < 0.5 ? 'cower' : 'flee';
@@ -2432,6 +2443,8 @@ function MEL_stab(p, dx, dz, l) {
     q.t = 0;
   }
   if (LAW_ok(p)) return;
+  // a soldier taken down while you sneak about the base: nobody knows, until another comes across the body (fort.js)
+  if (quiet && p.soldier && FT.sneak) return;
   if (p.cop) WPN_crime(p.dead ? 4 : 2, p.dead ? 'Killed an officer' : 'Assaulted an officer');
   else if (p.dead && (!quiet || policeNear(p.x, p.z, 40))) WPN_crime(3, 'Stabbed someone to death');
   else if (p.dead) WIT_report(p.x, p.z, 'Murder', p);
@@ -2691,13 +2704,19 @@ function COP_gun(p, on) {
 // how likely a round is to hit: worse further off, at speed, and with you on the ground
 function COP_chance(d, base) {
   const spd = PL.veh ? PL.veh.speed : Math.hypot(PL.vx, PL.vz);
-  return base * clamp(1.15 - d / 30, 0.2, 1) * clamp(1 - spd / 14, 0.3, 1) * (PL.knock > 0 ? 0.6 : 1);
+  // (crouched: a smaller target, more of you behind whatever you are crouched behind)
+  return (
+    base *
+    clamp(1.15 - d / 30, 0.2, 1) *
+    clamp(1 - spd / 14, 0.3, 1) *
+    (PL.knock > 0 ? 0.6 : PL.crouch && !PL.veh ? 0.7 : 1)
+  );
 }
 // one round from (ox, oy, oz) at you
 function COP_shoot(ox, oy, oz, k, dmg, why = 'Shot by the police', snd = 'shot') {
   const me = playerXYZ(),
     veh = PL.veh;
-  COP_t.set(me.x, me.y + (veh ? 0.9 : PL.knock > 0 ? 0.4 : 1.2), me.z);
+  COP_t.set(me.x, me.y + PLR_tgtY(), me.z);
   // firing into smoke, at where you were last seen: blind
   if (SMK.list.length && SMK_blocks(ox, oy, oz, COP_t.x, COP_t.y, COP_t.z)) k *= 0.15;
   let hit = Math.random() < k;
@@ -2757,7 +2776,7 @@ function COP_fight(p, pd, dt) {
   const me = playerXYZ();
   if ((p.losT = (p.losT || 0) - dt) <= 0) {
     p.losT = rand(0.25, 0.4);
-    p.los = segBlock(p.x, p.y + 1.45, p.z, me.x, me.y + 1.2, me.z) >= 1;
+    p.los = segBlock(p.x, p.y + 1.45, p.z, me.x, me.y + PLR_tgtY(), me.z) >= 1;
   }
   if (!p.los) return false;
   // close in on someone unarmed: go for the cuffs

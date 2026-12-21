@@ -1,6 +1,6 @@
 // Noob Arena lobby service worker: keeps the lobby opening fast and lets it
 // open even with a bad connection. Games (/play/...) and the visitor count (/api/...) always use the network.
-const V = 'lobby-v40'; // bump when the files below change
+const V = 'lobby-v41'; // bump when the files below change
 const SHELL = [
   '/',
   '/css/lobby.css',
@@ -58,6 +58,18 @@ self.addEventListener('activate', (e) => {
       .then(() => self.clients.claim()),
   );
 });
+// keep a copy of a response for next time. The copy is taken at once: after a wait the page may already be
+// reading the original, and copying it then fails
+function keep(e, key, r) {
+  const copy = r.clone();
+  e.waitUntil(
+    caches
+      .open(V)
+      .then((c) => c.put(key, copy))
+      .catch(() => {}),
+  );
+  return r;
+}
 self.addEventListener('fetch', (e) => {
   const req = e.request,
     url = new URL(req.url);
@@ -72,10 +84,8 @@ self.addEventListener('fetch', (e) => {
     // newest lobby when online, saved copy when offline
     e.respondWith(
       fetch(req)
-        .then((r) => {
-          if (r.ok && !r.redirected) caches.open(V).then((c) => c.put('/', r.clone()));
-          return r;
-        })
+        // (only the lobby page itself: a picture opened on its own must not become the offline lobby)
+        .then((r) => (r.ok && !r.redirected && url.pathname === '/' ? keep(e, '/', r) : r))
         .catch(() => caches.match('/')),
     );
     return;
@@ -83,10 +93,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     caches.match(req).then((hit) => {
       const net = fetch(req)
-        .then((r) => {
-          if (r.ok) caches.open(V).then((c) => c.put(req, r.clone()));
-          return r;
-        })
+        .then((r) => (r.ok ? keep(e, req, r) : r))
         .catch(() => hit || new Response('', { status: 503, statusText: 'Offline' }));
       if (hit) e.waitUntil(net);
       return hit || net;

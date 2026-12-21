@@ -894,9 +894,16 @@ body {
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 6px 10px;
+  width: max-content;
   max-width: calc(100vw - 24px);
   overflow-x: auto;
+  scrollbar-width: none;
   pointer-events: auto;
+}
+
+.camoBar .pillBtn {
+  flex: none;
+  white-space: nowrap;
 }
 
 .frozenBar {
@@ -1486,6 +1493,8 @@ body {
   top: 120px;
   left: 50%;
   transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
   background: rgba(15, 23, 42, 0.92);
   color: var(--text);
   border: 1px solid var(--cool);
@@ -1502,13 +1511,223 @@ body {
   .mapGrid {
     grid-template-columns: 1fr;
   }
-  .paintStudio {
-    width: 224px;
-    top: 56px;
-  }
   .missedRank,
   .rightToggles,
   .modeBadge {
     display: none;
+  }
+}
+
+.rightToggles.off {
+  display: none;
+}
+
+#padCursor {
+  position: fixed;
+  top: -11px;
+  left: -11px;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  z-index: 45;
+}
+
+.menuPanel .optRow input[type='range'] {
+  flex: 1;
+  max-width: 210px;
+  padding: 0;
+  accent-color: var(--cool);
+}
+
+:is(button, a, input, select):focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.touch-mode .paintKeyHints,
+.touch-mode .rtBtn kbd {
+  display: none;
+}
+
+/* Touch: Jump sits under the right thumb, so the left one can keep pushing the stick into a wall */
+.touch-mode .jumpBtn {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: 92px;
+  min-height: 56px;
+  padding-inline: 20px;
+}
+
+.touch-mode.painting :is(#touchPad, .camoBar, #bSkipHide),
+.touch-mode.painting .rightToggles {
+  display: none;
+}
+
+.touch-mode .hunterWrap {
+  left: auto;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: 158px;
+  transform: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 22px;
+}
+
+.touch-mode #bShoot {
+  min-height: 56px;
+}
+
+.optRow .seg {
+  flex-wrap: wrap;
+}
+
+.hunterWrap {
+  width: max-content;
+  white-space: nowrap;
+}
+
+.screen,
+.resPanel,
+.paintStudio {
+  scrollbar-width: thin;
+  scrollbar-color: #475569 transparent;
+}
+
+@media (max-width: 520px) {
+  .setupPanel .optRow,
+  .onPanel .optRow:has(.seg) {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+  .seg button {
+    padding: 6px 9px;
+  }
+  .stickGroup {
+    display: none;
+  }
+  .stickBar {
+    margin: 0;
+  }
+  #bSkipHide {
+    position: fixed;
+    top: 104px;
+    right: 12px;
+  }
+  .toast {
+    top: 156px;
+    border-radius: 18px;
+    text-align: center;
+  }
+  .blendWrap {
+    white-space: nowrap;
+  }
+  .camoBar {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    width: calc(100vw - 16px);
+    max-width: none;
+    padding: 8px 6px;
+    border-radius: 20px;
+  }
+  #touchPad {
+    bottom: 118px;
+  }
+  .touch-mode .jumpBtn {
+    bottom: 134px;
+  }
+  .touch-mode .hunterWrap {
+    bottom: 200px;
+  }
+  .poseWheel {
+    bottom: 116px;
+  }
+  .poseGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .killFeed {
+    bottom: 236px;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+  }
+}
+
+/* Upright phone: the paint panel is a sheet along the bottom, the body stands above it */
+@media (max-width: 680px) and (orientation: portrait) {
+  .paintStudio {
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: auto;
+    max-height: 56vh;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
+  }
+  .paintStudio[hidden] {
+    display: none;
+  }
+  .paintStudio > * {
+    grid-column: 1 / -1;
+  }
+  .paintStudio > .psWheelRow {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .paintStudio > .swatches ~ .psRgbBlock {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: center;
+  }
+  /* (the wheel and its two bars do all of this) */
+  .paintStudio > .psHexRow,
+  .paintStudio > .psHexRow + .psRgbBlock {
+    display: none;
+  }
+  .psRow .tBtn,
+  .psRow .pBtn,
+  .psHeadBtns .miniBtn {
+    min-height: 32px;
+    font-size: 12px;
+  }
+}
+
+/* Phone on its side: hardly any height, so everything that can goes to the edges */
+@media (max-height: 500px) and (orientation: landscape) {
+  .paintStudio {
+    top: 8px;
+    max-height: calc(100vh - 16px);
+  }
+  .painting #bPause {
+    visibility: hidden;
+  }
+  .toast {
+    top: 94px;
+  }
+  .eventBanner {
+    top: 36%;
+  }
+  .rightToggles {
+    top: 62px;
+    transform: none;
+    gap: 4px;
+  }
+  .missedRank,
+  .modeBadge {
+    display: none;
+  }
+  .poseWheel {
+    bottom: 8px;
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+  }
+  .camoBar .pillBtn {
+    padding: 6px 10px;
   }
 }

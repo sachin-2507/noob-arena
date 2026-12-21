@@ -12,7 +12,7 @@ if (location.pathname.startsWith('/play/')) $('lobbyLink').href = '/';
 setVolume(save.settings.sound);
 
 const soloCfg = { mapId: 'city', role: 'human', diff: 'normal' };
-const room = { code: '', opts: { mapId: 'city', diff: 'normal' }, err: '', inMatch: false };
+const room = { code: '', err: '' };
 
 const DEV_HOST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const urlParams = new URLSearchParams(location.search);
@@ -20,12 +20,9 @@ const urlSeed = urlParams.has('seed') ? parseInt(urlParams.get('seed'), 10) : nu
 const urlDebug = DEV_HOST && urlParams.has('debug');
 const urlForceTouch = urlParams.get('touch') === '1';
 
-let touchMode =
-  urlForceTouch ||
-  matchMedia('(pointer: coarse)').matches ||
-  matchMedia('(any-pointer: coarse)').matches ||
-  'ontouchstart' in window ||
-  navigator.maxTouchPoints > 0;
+// phones and tablets start with the touch controls. A laptop with a touchscreen starts with the mouse (counting
+// any touchscreen as a phone left it with no mouse aim at all); touching the screen or moving the mouse switches
+let touchMode = urlForceTouch || matchMedia('(pointer: coarse)').matches;
 
 const debugErrors = [];
 if (DEV_HOST) {
@@ -125,27 +122,50 @@ function toggleFullMap(force) {
     $('crosshair').hidden = fullMapOpen;
   }
   if (fullMapOpen) {
-    $('waypointsLayer').innerHTML = '';
+    renderWaypoints();
     const snap = game.getMinimapSnapshot();
     if (snap) drawFullMap(snap);
   }
 }
 
-function renderWaypoints(list) {
+/* The HUD is refreshed every frame, but the page is only touched where something changed: writing the same text
+   or styles again still costs a phone layout work sixty times a second. */
+const shownVal = new Map();
+function put(key, val, apply) {
+  if (shownVal.get(key) === val) return;
+  shownVal.set(key, val);
+  apply(val);
+}
+const text = (id, v) => put(`t:${id}`, String(v), (s) => ($(id).textContent = s));
+const html = (id, v) => put(`h:${id}`, v, (s) => ($(id).innerHTML = s));
+const hide = (id, v) => put(`x:${id}`, !!v, (s) => $(id).toggleAttribute('hidden', s));
+const cls = (id, c, v) => put(`c:${id}:${c}`, !!v, (s) => $(id).classList.toggle(c, s));
+const width = (id, pct) => put(`w:${id}`, `${Math.round(pct)}%`, (s) => ($(id).style.width = s));
+const off = (id, v) => put(`d:${id}`, !!v, (s) => ($(id).disabled = s));
+
+const wpTags = []; // reused from frame to frame
+function renderWaypoints(list = []) {
   const layer = $('waypointsLayer');
-  if (!layer) return;
-  if (!list || !list.length) {
-    layer.innerHTML = '';
-    return;
+  while (wpTags.length < list.length) {
+    const el = document.createElement('div');
+    el.innerHTML = '<span class="wpDiamond"></span><span class="wpLabel"></span>';
+    layer.appendChild(el);
+    wpTags.push(el);
   }
-  layer.innerHTML = list
-    .map((w) => {
-      const op = typeof w.opacity === 'number' ? w.opacity.toFixed(2) : w.offscreen ? '0.82' : '1';
-      return `<div class="wpTag${w.compact ? ' compact' : ''}" style="left:${w.x}px;top:${w.y}px;color:${w.color};opacity:${op}"><span class="wpDiamond" style="background:${w.color}"></span><span class="wpLabel">${esc(
-        w.label,
-      )} ${w.sub ? `${esc(w.sub)} · ` : ''}${w.dist}m</span></div>`;
-    })
-    .join('');
+  wpTags.forEach((el, i) => {
+    const w = list[i];
+    el.hidden = !w;
+    if (!w) return;
+    const st = el.style;
+    el.className = `wpTag${w.compact ? ' compact' : ''}`;
+    st.left = `${w.x}px`;
+    st.top = `${w.y}px`;
+    st.color = w.color;
+    st.opacity = w.opacity.toFixed(2);
+    el.firstChild.style.background = w.color;
+    const label = `${w.label} ${w.sub ? `${w.sub} · ` : ''}${w.dist}m`;
+    if (el.lastChild.textContent !== label) el.lastChild.textContent = label;
+  });
 }
 
 function showScreen(id) {
@@ -154,7 +174,7 @@ function showScreen(id) {
   $('crosshair').hidden = id !== null;
   if (id !== null) {
     resetTouchUi();
-    $('waypointsLayer').innerHTML = '';
+    renderWaypoints();
     $('scopeOverlay').hidden = true;
     toggleFullMap(false);
   }
@@ -473,11 +493,17 @@ const game = new Game($('stage'), {
       game.stagePhase === 'over';
   },
   onToggleFullMap: () => toggleFullMap(),
+  onLockLost() {
+    lockLostAt = performance.now();
+    openPause();
+  },
   onDanger(intensity) {
-    $('dangerVignette').style.boxShadow =
-      intensity > 0
-        ? `inset 0 0 ${70 + intensity * 60}px rgba(244,63,94,${(intensity * 0.52).toFixed(2)})`
-        : 'inset 0 0 120px rgba(244,63,94,0)';
+    put('danger', Math.round(intensity * 40) / 40, (v) => {
+      $('dangerVignette').style.boxShadow =
+        v > 0
+          ? `inset 0 0 ${70 + v * 60}px rgba(244,63,94,${(v * 0.52).toFixed(2)})`
+          : 'inset 0 0 120px rgba(244,63,94,0)';
+    });
   },
   onInfected(on) {
     $('infectVignette').hidden = !on;
@@ -486,91 +512,89 @@ const game = new Game($('stage'), {
     if (net.connected) net.send(msg);
   },
   onHud(h) {
-    document.querySelectorAll('#hStagePips [data-b]').forEach((sp) => {
-      const idx = +sp.dataset.b;
-      const b = h.beacons[idx];
-      if (!b) return;
-      sp.textContent = b.state === 'online' ? '✓' : b.state === 'charging' ? `${b.pct}%` : `B${idx + 1}`;
-      sp.classList.toggle('done', b.state === 'online');
-      sp.classList.toggle('charging', b.state === 'charging');
-      sp.classList.toggle('active', b.state === 'charging');
-    });
-    const lzPip = document.querySelector('#hStagePips [data-lz]');
-    if (lzPip) {
-      lzPip.classList.toggle('done', h.stagePhase === 'extract' || h.stagePhase === 'over');
-      lzPip.classList.toggle('active', h.stagePhase === 'extract');
+    for (const b of h.beacons) {
+      put(`pip${b.id}`, `${b.state}${b.pct}`, () => {
+        const sp = document.querySelector(`#hStagePips [data-b="${b.id}"]`);
+        sp.textContent = b.state === 'online' ? '✓' : b.state === 'charging' ? `${b.pct}%` : `B${b.id + 1}`;
+        sp.classList.toggle('done', b.state === 'online');
+        sp.classList.toggle('charging', b.state === 'charging');
+        sp.classList.toggle('active', b.state === 'charging');
+      });
     }
-
-    const objText =
+    put('lz', h.stagePhase, (ph) => {
+      const lzPip = document.querySelector('#hStagePips [data-lz]');
+      lzPip.classList.toggle('done', ph === 'extract' || ph === 'over');
+      lzPip.classList.toggle('active', ph === 'extract');
+    });
+    text(
+      'hObj',
       h.stagePhase === 'start'
         ? 'GET READY'
-        : h.stagePhase === 'extract'
-          ? 'REACH EVAC LZ'
-          : h.stagePhase === 'over'
-            ? 'EVAC COMPLETE'
-            : `BEACONS ${h.beaconsOnline}/3`;
-    $('hObj').textContent = objText;
-    $('hTimer').textContent = h.stagePhase === 'start' || h.stagePhase === 'extract' ? fmtClock(h.timer) : '';
-    $('hCompass').textContent = h.nearestObj
-      ? `${h.nearestObj.label} · ${h.bearing.dist}m ${h.bearing.cardinal}`
-      : '';
-    $('hHumans').textContent = String(h.humansAlive + h.extracted);
-    $('hZombies').textContent = String(h.zombiesAlive);
-    $('hHpFill').style.width = `${Math.max(0, Math.min(100, (h.hp / Math.max(1, h.maxHp)) * 100))}%`;
-    $('hHpVal').textContent = String(h.hp);
-    $('hStFill').style.width = `${h.stamina}%`;
-    $('hStVal').textContent = h.boostT > 0 ? `⚡${h.boostT}s` : String(h.stamina);
-    $('overchargePill').hidden = !(h.overchargeT > 0 && h.role === 'human');
-    if (h.overchargeT > 0) $('hOverVal').textContent = `${h.overchargeT}s`;
+        : h.escaped
+          ? 'ESCAPED!'
+          : h.stagePhase === 'extract'
+            ? h.role === 'zombie'
+              ? 'STOP THE EVAC'
+              : 'REACH EVAC LZ'
+            : h.stagePhase === 'over'
+              ? 'EVAC COMPLETE'
+              : `BEACONS ${h.beaconsOnline}/3`,
+    );
+    text('hTimer', h.stagePhase === 'start' || h.stagePhase === 'extract' ? fmtClock(h.timer) : '');
+    text('hCompass', h.nearestObj ? `${h.nearestObj.label} · ${h.bearing.dist}m ${h.bearing.cardinal}` : '');
+    text('hHumans', h.humansAlive + h.extracted);
+    text('hZombies', h.zombiesAlive);
+    width('hHpFill', Math.max(0, Math.min(100, (h.hp / Math.max(1, h.maxHp)) * 100)));
+    text('hHpVal', h.hp);
+    width('hStFill', h.stamina);
+    text('hStVal', h.boostT > 0 ? `⚡${h.boostT}s` : h.stamina);
+    hide('overchargePill', !(h.overchargeT > 0 && h.role === 'human'));
+    if (h.overchargeT > 0) text('hOverVal', `${h.overchargeT}s`);
+    // aboard the chopper there is nothing left to aim or press
+    cls('hud', 'spectating', h.escaped);
+    cls('crosshair', 'spectating', h.escaped);
 
     const isZ = h.role === 'zombie';
-    $('hHumanBar').hidden = isZ;
-    $('hZombieBar').hidden = !isZ;
+    hide('hHumanBar', isZ);
+    hide('hZombieBar', !isZ);
     if (!isZ) {
-      $('wSmg').classList.toggle('active', h.weapon === 'smg');
-      $('wShot').classList.toggle('active', h.weapon === 'shotgun');
-      $('wRifle').classList.toggle('active', h.weapon === 'rifle');
-      $('wFlash').classList.toggle('active', !!h.flashlight);
-      $('wCryo').innerHTML = h.cryoCool > 0 ? `<b>G</b> ${h.cryoCool}s` : '<b>G</b> Cryo';
-      $('wCryo').disabled = h.cryoCool > 0;
-      $('hAmmo').textContent = h.reloading ? '...' : String(h.ammo);
-      $('hMag').textContent = `/${h.mag}`;
+      cls('wSmg', 'active', h.weapon === 'smg');
+      cls('wShot', 'active', h.weapon === 'shotgun');
+      cls('wRifle', 'active', h.weapon === 'rifle');
+      cls('wFlash', 'active', h.flashlight);
+      html('wCryo', h.cryoCool > 0 ? `<b>G</b> ${h.cryoCool}s` : '<b>G</b> Cryo');
+      off('wCryo', h.cryoCool > 0);
+      text('hAmmo', h.reloading ? '...' : h.ammo);
+      text('hMag', `/${h.mag}`);
     } else {
-      $('zRage').innerHTML = h.rageCool > 0 ? `<b>Q</b> ${h.rageCool}s` : '<b>Q</b> Rage Surge';
-      $('zRage').disabled = h.rageCool > 0;
-      $('zTip').textContent = touchMode ? 'Hold SLASH · RAGE · LEAP' : 'LMB Slash · Space Leap';
+      html('zRage', h.rageCool > 0 ? `<b>Q</b> ${h.rageCool}s` : '<b>Q</b> Rage Surge');
+      off('zRage', h.rageCool > 0);
+      text(
+        'zTip',
+        padMode
+          ? 'RT Slash · A Leap · B Rage'
+          : touchMode
+            ? 'Hold SLASH · RAGE · LEAP'
+            : 'LMB Slash · Space Leap',
+      );
     }
     if (touchMode) {
-      const fireBtn = $('bFireTouch');
-      const jumpBtn = $('bJumpTouch');
-      const cryoBtn = $('bCryoTouch');
-      const rldBtn = $('bReloadTouch');
-      const adsBtn = $('bAdsTouch');
-      fireBtn.textContent = isZ ? 'SLASH' : 'FIRE';
-      fireBtn.classList.toggle('zMode', isZ);
-      jumpBtn.textContent = isZ ? 'LEAP' : 'JUMP';
-      cryoBtn.classList.toggle('zMode', isZ);
-      if (isZ) {
-        cryoBtn.textContent = h.rageCool > 0 ? `${h.rageCool}s` : 'RAGE';
-        cryoBtn.disabled = h.rageCool > 0;
-      } else {
-        cryoBtn.textContent = h.cryoCool > 0 ? `${h.cryoCool}s` : 'CRYO';
-        cryoBtn.disabled = h.cryoCool > 0;
-      }
-      rldBtn.hidden = isZ;
-      rldBtn.classList.toggle('reloading', !!h.reloading);
-      adsBtn.hidden = isZ || h.weapon !== 'rifle';
-      adsBtn.classList.toggle('active', !!game.adsHeld);
+      text('bFireTouch', isZ ? 'SLASH' : 'FIRE');
+      cls('bFireTouch', 'zMode', isZ);
+      text('bJumpTouch', isZ ? 'LEAP' : 'JUMP');
+      cls('bCryoTouch', 'zMode', isZ);
+      const cool = isZ ? h.rageCool : h.cryoCool;
+      text('bCryoTouch', cool > 0 ? `${cool}s` : isZ ? 'RAGE' : 'CRYO');
+      off('bCryoTouch', cool > 0);
+      hide('bReloadTouch', isZ);
+      cls('bReloadTouch', 'reloading', h.reloading);
+      hide('bAdsTouch', isZ || h.weapon !== 'rifle');
+      cls('bAdsTouch', 'active', game.adsHeld);
     }
-    const ring = $('reloadRing');
-    if (ring) {
-      ring.toggleAttribute('hidden', !h.reloading);
-      if (h.reloading) {
-        const c = ring.querySelector('circle');
-        if (c) c.style.strokeDashoffset = String(94.25 * (1 - (h.reloadRatio || 0)));
-      }
-    }
-    renderWaypoints(h.waypoints);
+    hide('reloadRing', !h.reloading);
+    if (h.reloading)
+      $('reloadRing').querySelector('circle').style.strokeDashoffset = String(94.25 * (1 - h.reloadRatio));
+    renderWaypoints($('hud').hidden ? [] : h.waypoints);
     if (h.minimap) {
       drawMinimap(h.minimap);
       if (fullMapOpen) drawFullMap(h.minimap);
@@ -600,11 +624,12 @@ const game = new Game($('stage'), {
                   ? r.hp <= 0
                     ? '<span style="color:#f59e0b">Downed</span>'
                     : '<span style="color:#fb7185">Infected</span>'
-                  : 'In Field'
+                  : 'Left behind'
             }</td><td>${r.hp}</td></tr>`,
         )
         .join('') +
       '</tbody>';
+    $('rAgain').textContent = res.online && !net.isHost ? 'Back to room' : 'Play again';
     showScreen('results');
   },
 });
@@ -616,7 +641,8 @@ const net = new Net({
   onJoin() {
     renderRoom();
   },
-  onLeave() {
+  onLeave(msg) {
+    game.playerLeft(msg.id);
     renderRoom();
   },
   onError(msg) {
@@ -624,21 +650,34 @@ const net = new Net({
     renderRoom();
   },
   onClose() {
+    room.err = 'You were disconnected from the room.';
+    if (game.mode === 'match' && game.isOnline && !game.finished)
+      toast('Connection lost. You are on your own!');
+    game.goSolo();
     renderRoom();
   },
   onMsg(from, m) {
-    if (m.t === 'start') {
-      room.inMatch = true;
+    if (m.t === 'quit') {
+      game.playerLeft(from);
+    } else if (m.t === 'start') {
+      // only the room's host starts a round, and only with this player in it
+      if (from !== net.hostId || !Array.isArray(m.players)) return;
+      const list = m.players
+        .filter((p) => p && typeof p.id === 'string' && (p.id === net.id || net.peers.has(p.id)))
+        .slice(0, 8);
+      if (!list.some((p) => p.id === net.id)) return;
       showScreen(null);
       game.startMatch({
         online: true,
-        isHost: net.isHost,
+        isHost: false,
         localId: net.id,
         mapId: m.mapId,
         diff: m.diff,
-        players: m.players.map((p) => ({
-          ...p,
-          kind: p.id === net.id ? 'local' : p.bot ? 'bot' : 'remote',
+        players: list.map((p) => ({
+          id: p.id,
+          name: cleanName(p.name) || 'Runner',
+          role: 'human',
+          kind: p.id === net.id ? 'local' : 'remote',
         })),
       });
     } else {
@@ -720,6 +759,7 @@ function startSolo() {
     seed: Number.isFinite(urlSeed) ? urlSeed : null,
     players,
   });
+  game.tryPointerLock();
 }
 
 function renderRoom() {
@@ -761,10 +801,22 @@ $('onJoinBtn').onclick = () => {
   room.code = c;
   net.connect(c, save.name || 'Runner');
 };
-$('onShare').onclick = () => {
+$('onShare').onclick = async () => {
   const link = `${location.origin}${location.pathname}?room=${room.code}`;
-  navigator.clipboard?.writeText(link).catch(() => {});
-  toast(`Room link copied: ${room.code}`);
+  if (navigator.share && touchMode) {
+    try {
+      await navigator.share({ title: 'Dead Sprint', text: 'Escape the horde with me!', url: link });
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(link);
+    toast(`Room link copied: ${room.code}`);
+  } catch {
+    prompt('Copy this link:', link);
+  }
 };
 $('onStart').onclick = () => {
   if (!net.isHost) return;
@@ -781,6 +833,7 @@ $('onStart').onclick = () => {
     diff: msg.diff,
     players: players.map((p) => ({ ...p, kind: p.id === net.id ? 'local' : 'remote' })),
   });
+  game.tryPointerLock();
 };
 $('onLeave').onclick = () => {
   net.close();
@@ -805,25 +858,23 @@ $('pSens').oninput = () => {
   game.setSensitivity(save.settings.sens);
   persist();
 };
-$('bPause').onclick = () => {
-  game.setPaused(true);
-  showScreen('pause');
-};
-$('pResume').onclick = () => {
-  game.setPaused(false);
-  showScreen(null);
-};
-$('pQuit').onclick = () => {
+$('bPause').onclick = openPause;
+$('pResume').onclick = resume;
+function quitMatch() {
+  // the others carry on without this player (whoever is next runs the horde if it was us)
+  if (net.connected && game.isOnline && !game.finished) net.send({ t: 'quit' });
   game.leaveMatch();
   showScreen(net.connected ? 'online' : 'home');
-};
+  if (net.connected) renderRoom();
+}
+$('pQuit').onclick = quitMatch;
+$('rMenu').onclick = quitMatch;
 $('rAgain').onclick = () => {
-  if (net.connected && net.isHost) $('onStart').click();
-  else startSolo();
-};
-$('rMenu').onclick = () => {
-  game.leaveMatch();
-  showScreen(net.connected ? 'online' : 'home');
+  if (!net.connected) return startSolo();
+  if (net.isHost) return $('onStart').click();
+  // a guest waits in the room for the host (this used to start a solo game on the side)
+  quitMatch();
+  toast('Waiting for the host to start the next round');
 };
 $('wSmg').onclick = () => game.switchWeapon('smg');
 $('wShot').onclick = () => game.switchWeapon('shotgun');
@@ -841,15 +892,26 @@ addEventListener('keydown', (e) => {
       toggleFullMap(false);
       return;
     }
-    if (!game.paused) {
-      game.setPaused(true);
-      showScreen('pause');
-    } else {
-      game.setPaused(false);
-      showScreen(null);
-    }
+    // (letting go of the mouse has just paused it: some browsers send the Esc key as well)
+    if (performance.now() - lockLostAt < 300) return;
+    if (!game.paused) openPause();
+    else resume();
   }
 });
+
+let lockLostAt = -1e9;
+function openPause() {
+  if (game.mode !== 'match' || game.finished) return;
+  game.setPaused(true);
+  $('pauseTitle').textContent = game.isOnline ? 'Menu' : 'Paused';
+  $('pauseNote').hidden = !game.isOnline;
+  showScreen('pause');
+}
+function resume() {
+  game.setPaused(false);
+  showScreen(null);
+  game.tryPointerLock();
+}
 
 // Pro Multi-Touch Mobile FPS Controls (strict pointerId separation + aim-while-firing + auto-sprint)
 let joyPtrId = null;
@@ -879,6 +941,7 @@ function applyTouchMode(on) {
   document.body.classList.toggle('touch-mode', touchMode);
   $('touchPad').hidden = !touchMode;
   $('fmClose').textContent = touchMode ? 'Close' : 'Close (M)';
+  if (!touchMode) resetTouchUi();
   game.setTouchMode(touchMode);
   if (touchMode) $('aimHint').hidden = true;
 }
@@ -1033,13 +1096,14 @@ function applyTouchMode(on) {
     game.toggleAds();
   });
 
-  // Auto-enable touch controls if a real touch gesture occurs on a hybrid device
+  // Touch controls come up on a touch, and go again when a real mouse is used, on devices with both
   addEventListener(
     'pointerdown',
     (e) => {
       if (e.pointerType === 'touch' && !touchMode) applyTouchMode(true);
+      else if (e.pointerType === 'mouse' && touchMode && !urlForceTouch) applyTouchMode(false);
     },
-    { passive: true },
+    { passive: true, capture: true },
   );
   addEventListener('blur', resetTouchUi);
   document.addEventListener('visibilitychange', () => {
@@ -1048,9 +1112,147 @@ function applyTouchMode(on) {
   applyTouchMode(touchMode);
 }
 
+/* ---------- Controller ----------
+   In a match: left stick moves (L3 or full forward sprints), right stick looks, RT fires or slashes, LT scopes,
+   LB / RB change weapon, A jumps, B cryo grenade or rage, X reloads, Y flashlight, View the map, Menu pauses.
+   In the menus: D-pad or left stick moves, A presses, B goes back. */
+let padMode = false;
+{
+  const dead = (v, d = 0.18) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
+  const GUNS = ['smg', 'shotgun', 'rifle'];
+  let prev = null;
+  let running = false;
+  let last = 0;
+  let stick = false; // the pad is what is holding the move stick
+  let trig = false;
+  let nextMove = 0;
+
+  const items = () =>
+    [...document.querySelectorAll('.screen:not([hidden]) :is(button, a, input, select)')].filter(
+      (el) => !el.disabled && el.offsetParent,
+    );
+  function moveFocus(dx, dy) {
+    const all = items();
+    const cur = all.includes(document.activeElement) ? document.activeElement : null;
+    if (!cur) return (all.find((el) => el.classList.contains('hot')) || all[0])?.focus();
+    // a slider under the cursor takes left and right for itself
+    if (dx && cur.type === 'range') {
+      cur.value = String(+cur.value + dx * +cur.step);
+      return cur.dispatchEvent(new Event('input'));
+    }
+    if (dx && cur.tagName === 'SELECT') {
+      cur.selectedIndex = Math.max(0, Math.min(cur.options.length - 1, cur.selectedIndex + dx));
+      return;
+    }
+    const a = cur.getBoundingClientRect();
+    let best = null;
+    let bs = Infinity;
+    for (const el of all) {
+      if (el === cur) continue;
+      const r = el.getBoundingClientRect();
+      const ex = r.left + r.width / 2 - (a.left + a.width / 2);
+      const ey = r.top + r.height / 2 - (a.top + a.height / 2);
+      const along = dx ? ex * dx : ey * dy;
+      if (along < 4) continue;
+      const score = along + Math.abs(dx ? ey : ex) * 2.2;
+      if (score < bs) {
+        bs = score;
+        best = el;
+      }
+    }
+    best?.focus();
+    best?.scrollIntoView({ block: 'nearest' });
+  }
+  function back() {
+    if (fullMapOpen) toggleFullMap(false);
+    else if (!$('pause').hidden) resume();
+    else if (!$('results').hidden) quitMatch();
+    else if (!$('online').hidden) $('onBack').click();
+    else if (!$('solo').hidden || !$('how').hidden) showScreen('home');
+  }
+  function poll(now) {
+    const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+    const g = pads.find((p) => p && p.connected && p.buttons.length >= 10);
+    if (!g) {
+      if (stick) game.setMoveStick(0, 0, false);
+      if (trig) game.setFiring(false);
+      stick = trig = running = padMode = false;
+      prev = null;
+      return;
+    }
+    requestAnimationFrame(poll);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const down = (i) => !!g.buttons[i] && (g.buttons[i].pressed || g.buttons[i].value > 0.4);
+    const cur = g.buttons.map((_, i) => down(i));
+    // a button already held when the controller is first seen is not a press
+    if (!prev) prev = cur;
+    const hit = (i) => cur[i] && !prev[i];
+    const lx = dead(g.axes[0] || 0);
+    const ly = dead(g.axes[1] || 0);
+    const rx = dead(g.axes[2] || 0, 0.12);
+    const ry = dead(g.axes[3] || 0, 0.12);
+    if (cur.some(Boolean) || lx || ly || rx || ry) padMode = true;
+
+    const playing = game.mode === 'match' && !game.paused && !game.finished;
+    if (playing && !fullMapOpen) {
+      const me = game.getLocal();
+      const zombie = me?.role === 'zombie';
+      if (lx || ly || stick) {
+        const sprint = down(10) || (Math.hypot(lx, ly) > 0.92 && ly < -0.6);
+        game.setMoveStick(lx, ly, sprint);
+        stick = !!(lx || ly);
+      }
+      // (squared, so a small push aims finely)
+      if (rx || ry) game.applyLookDelta(rx * Math.abs(rx) * 620 * dt, ry * Math.abs(ry) * 480 * dt);
+      if (cur[7] !== trig) {
+        trig = cur[7];
+        game.setFiring(trig);
+      }
+      if (cur[6] !== prev[6]) game.adsHeld = cur[6] && !zombie && game.weapon === 'rifle';
+      if (hit(0)) game.jump();
+      if (hit(1)) zombie ? game.triggerRage() : game.throwCryo();
+      if (hit(2)) game.startReload();
+      if (hit(3)) game.toggleFlashlight();
+      if (hit(4) || hit(5))
+        game.switchWeapon(GUNS[(GUNS.indexOf(game.weapon) + (hit(5) ? 1 : 2)) % GUNS.length]);
+      if (hit(8)) toggleFullMap(true);
+      if (hit(9)) openPause();
+    } else {
+      trig = stick = false;
+      if (hit(1) || (fullMapOpen && (hit(8) || hit(0)))) back();
+      else if (hit(9) && !$('pause').hidden) resume();
+      else if (hit(0)) {
+        const el = document.activeElement;
+        if (items().includes(el)) el.click();
+        else moveFocus(0, 1);
+      } else {
+        const dx = cur[15] || lx > 0.5 ? 1 : cur[14] || lx < -0.5 ? -1 : 0;
+        const dy = cur[13] || ly > 0.5 ? 1 : cur[12] || ly < -0.5 ? -1 : 0;
+        if (!dx && !dy) nextMove = 0;
+        else if (now > nextMove) {
+          moveFocus(dy ? 0 : dx, dy);
+          nextMove = now + (nextMove ? 140 : 320);
+        }
+      }
+    }
+    prev = cur;
+  }
+  const start = () => {
+    if (running) return;
+    running = true;
+    last = performance.now();
+    requestAnimationFrame(poll);
+  };
+  addEventListener('gamepadconnected', start);
+  start();
+}
+
 if (DEV_HOST) {
   window.__GAME_DEBUG__ = {
     getState: () => ({ ...game.getDebugState(), errors: debugErrors.slice() }),
+    game,
+    net,
     errors: debugErrors,
   };
   const dbg = $('dbgOverlay');

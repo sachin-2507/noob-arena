@@ -1313,6 +1313,7 @@ addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && cur !== 'home') escapeScreen();
     return;
   }
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+F, Cmd+M and friends belong to the browser
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const dirs = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
   if (dirs[k]) {
@@ -1326,7 +1327,8 @@ addEventListener('keydown', (e) => {
       board.clearSelection();
       board.cursor = -1;
     } else openMenu();
-  } else if (k === 'f') doAction('flip');
+  } else if (e.repeat) return;
+  else if (k === 'f') doAction('flip');
   else if (k === 'u') doAction('undo');
   else if (k === 'h') hint();
   else if (k === 'm') openMenu();

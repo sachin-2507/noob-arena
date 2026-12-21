@@ -568,6 +568,7 @@ function updatePlayer(dt, t) {
   }
   // aboard the Skyline: carried round with the train (metro.js)
   if (MET.ride) return MET_rideTick(dt);
+  if (PL.crouch && (PL.state !== 'foot' || PL.indoor || PL.knock > 0 || PL.climb)) PLR_crouch(false);
   if (PL.state === 'vehicle') driveControls(dt, t);
   else footUpdate(dt, t);
   // health comes back slowly up to 60 when you are not getting hurt
@@ -772,6 +773,28 @@ function PLR_climbUpdate(dt, P) {
   }
 }
 
+// the middle of you, for anyone looking or aiming at you: lower crouched, in a car, or down on the ground
+function PLR_tgtY() {
+  return PL.veh ? 0.9 : PL.knock > 0 ? 0.4 : PL.crouch ? 0.75 : 1.2;
+}
+// crouch down or stand up (a hint the first time, while help is on)
+const PLR_CROUCH = { told: false };
+function PLR_crouch(on) {
+  if (PL.crouch === on) return;
+  PL.crouch = on;
+  $('touch').classList.toggle('crouched', on);
+  const sp = document.querySelector('#touch .tb.crouch span');
+  if (sp) sp.textContent = on ? 'STAND' : 'CROUCH';
+  if (on && !PLR_CROUCH.told && SET.help) {
+    PLR_CROUCH.told = true;
+    toast(
+      'Crouching: slow, but hard to see and a smaller target. Sneak into Fort Palmora this way and they only ' +
+        'raise the alarm if someone spots you.' +
+        (IN.mode === 'touch' ? ' STAND to get up.' : IN.mode === 'pad' ? ' B to stand.' : ' Z to stand.'),
+      6500,
+    );
+  }
+}
 function footUpdate(dt, t) {
   const P = PL.P;
   if (PL.knock > 0) return PLR_knockUpdate(dt, P);
@@ -810,11 +833,27 @@ function footUpdate(dt, t) {
     PL.foldT = canopy.visible ? 1 : 0;
   }
   PL.swim = water;
+  /* crouching (Z, the controller's B, CROUCH on a phone): low and slow, hard to see and a smaller target, for
+     slipping past guards. Up again to sprint (the run key, not a phone's stick pushed far) or to jump; anything
+     else that takes you off your feet stands you up too */
+  // (never Ctrl: with W held down as well, the browser closes the tab)
+  const duck = IN.pressed.down || IN.pressed.crouch || (IN.pressed.horn && IN.mode === 'pad');
+  if (duck && !locked && !water && PL.ground && !PL.para) PLR_crouch(!PL.crouch);
+  if (
+    PL.crouch &&
+    (water ||
+      PL.para ||
+      PL.freefall ||
+      IN.pressed.jump ||
+      (ml > 0.3 && (keys.ShiftLeft || keys.ShiftRight || (PAD.s && (PAD.s.b[2] > 0.5 || PAD.s.b[10] > 0.5)))))
+  )
+    PLR_crouch(false);
   // stamina: sprinting (or swimming fast) spends it, resting brings it back; empty means a short breather
   if (PL.stamina <= 0.01) PL.tired = true;
   else if (PL.stamina > 0.3) PL.tired = false;
   const spd0 = Math.hypot(PL.vx, PL.vz);
-  const sprint = IN.held.sprint && !PL.tired && ml > 0.3 && !PL.para && !PL.freefall && !WPN_aiming();
+  const sprint =
+    IN.held.sprint && !PL.tired && ml > 0.3 && !PL.para && !PL.freefall && !WPN_aiming() && !PL.crouch;
   if (sprint && spd0 > 1) {
     PL.stamina -= dt * (water ? 0.13 : 0.1);
     PL.restT = 0;
@@ -832,6 +871,7 @@ function footUpdate(dt, t) {
   }
   if (S.health < 25 && !water) top *= 0.85; // hurt: a slower, heavier step
   if (WPN_aiming() && !water) top = Math.min(top, 2.5); // gun up: a steady walk
+  if (PL.crouch) top = Math.min(top, analog && ml < 0.55 ? 0.5 + ml * 1.9 : 1.6); // creeping
   if (PL.freefall) top = 9;
   // turning: quick when slow, wider arcs at a sprint
   let want = PL.h;
@@ -1040,11 +1080,13 @@ function footUpdate(dt, t) {
       ? 'sit'
       : !PL.ground
         ? 'air'
-        : spd > 5.5
-          ? 'run'
-          : spd > 0.35
-            ? 'walk'
-            : 'idle';
+        : PL.crouch
+          ? 'crouch'
+          : spd > 5.5
+            ? 'run'
+            : spd > 0.35
+              ? 'walk'
+              : 'idle';
   animPerson(P, dt, mode, spd);
   if (PL.freefall) {
     PLR_arms(P, -1.2, 1.25); // spread-eagle
@@ -1263,7 +1305,7 @@ function updateCamera(dt) {
       dist = (PL.indoor ? 3.3 : PL.swim ? 4.6 : 4.2) * mult * (1 - 0.34 * WPN.zoom);
       if (PL.para) dist = Math.max(dist, 7.5);
       else if (PL.freefall) dist = Math.max(dist, 6);
-      hgt = PL.swim ? 0.9 : PL.knock > 0 || dead ? 0.6 : 1.6;
+      hgt = PL.swim ? 0.9 : PL.knock > 0 || dead ? 0.6 : PL.crouch ? 1.15 : 1.6;
       tx = PL.x;
       ty = PL.y + hgt;
       tz = PL.z;

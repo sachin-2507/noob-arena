@@ -1727,3 +1727,16 @@ body.touch-mode .wLong {
     font-size: 8.5px;
   }
 }
+
+/* aboard the chopper: watching, nothing to aim or press */
+#hud.spectating .arsenal,
+#hud.spectating .vitals,
+#hud.spectating #touchPad,
+#crosshair.spectating {
+  visibility: hidden;
+}
+/* where the controller (or the Tab key) is in the menus */
+.screen :is(button, a, input, select):focus-visible {
+  outline: 3px solid #facc15;
+  outline-offset: 3px;
+}

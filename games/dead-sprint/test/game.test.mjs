@@ -19,6 +19,7 @@ import {
   fmtClock,
   mulberry,
 } from '../public/js/logic.js';
+import { clean } from '../public/js/store.js';
 
 test('MAPS_META, WEAPONS, ZOMBIE_TYPES, and DIFFS define valid open-world districts', () => {
   assert.deepEqual(
@@ -205,4 +206,23 @@ test('room code, name sanitization, and clock formatting', () => {
   assert.equal(cleanCode('ze-99!a'), 'ZE99A');
   assert.equal(cleanName('  <Runner*1>  '), 'Runner1');
   assert.equal(fmtClock(125.2), '2:06');
+});
+
+test('clean() repairs old or damaged saves', () => {
+  const fresh = clean(null);
+  assert.equal(fresh.name, 'Runner');
+  for (const bad of [5, 'x', [], { name: 7, settings: null, stats: 'no' }])
+    assert.deepEqual(clean(bad), fresh);
+  const j = clean({
+    v: 1,
+    name: 'Zed',
+    settings: { sound: 9, sens: 'fast' },
+    stats: { runs: 900, escapes: -4, kills: 2.7, bestScore: null },
+  });
+  assert.equal(j.name, 'Zed');
+  assert.deepEqual(j.settings, { sound: 1, sens: 1 });
+  assert.deepEqual(j.stats, { runs: 900, escapes: 0, kills: 2, infections: 0, bestScore: 0 });
+  // the first version's runaway counters are wiped once; a checked save is left alone
+  assert.equal(clean({ stats: { runs: 900 } }).stats.runs, 0);
+  assert.equal(clean(clean({ v: 1, stats: { runs: 900 } })).stats.runs, 900);
 });

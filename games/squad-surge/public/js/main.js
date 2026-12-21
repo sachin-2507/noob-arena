@@ -983,7 +983,7 @@ function step(dt, realDt, bg = false) {
   engine.setDesat && engine.setDesat(me.down ? 0.85 : me.hp / me.maxHp < 0.3 ? 0.35 : 0);
   // ---- HUD
   G.hurt = Math.max(0, G.hurt - dt * 1.6);
-  G.fpsN++;
+  if (!bg) G.fpsN++;
   G.fpsT += realDt;
   if (G.fpsT > 0.5) {
     G.fps = Math.round(G.fpsN / G.fpsT);
@@ -1183,11 +1183,21 @@ function menuFrame(dt) {
 
 function loop(now) {
   requestAnimationFrame(loop);
-  const realDt = Math.min(0.05, (now - lastTime) / 1000);
+  const gone = Math.max(0, (now - lastTime) / 1000);
+  const realDt = Math.min(0.05, gone);
   lastTime = now;
   try {
     if (G && mode === 'mission') {
-      step(realDt * engine.timeScale, realDt);
+      // a slow device (under 20 frames a second) takes several steps per picture: the mission used to run
+      // in slow motion there. A long gap (another tab, a stall) is still dropped.
+      if (gone > 0.05 && gone < 1) {
+        let left = Math.min(0.2, gone);
+        while (left > 0.05 && G && mode === 'mission') {
+          left -= 0.05;
+          step(0.05 * engine.timeScale, 0.05, true);
+        }
+        if (G && mode === 'mission') step(left * engine.timeScale, left);
+      } else step(realDt * engine.timeScale, realDt);
     } else menuFrame(realDt);
   } catch (e) {
     console.error(e);

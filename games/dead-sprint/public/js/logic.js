@@ -193,10 +193,41 @@ export const ZOMBIE_TYPES = {
   },
 };
 
+// botDmg, botBack: how hard the squad's bots hit, and how fast they walk backwards from a zombie closing in
 export const DIFFS = {
-  easy: { id: 'easy', name: 'Easy', zHp: 0.8, zSpd: 0.86, zDmg: 0.72, spawnRate: 1.25, maxZ: 14 },
-  normal: { id: 'normal', name: 'Normal', zHp: 1.0, zSpd: 1.0, zDmg: 1.0, spawnRate: 1.0, maxZ: 18 },
-  hard: { id: 'hard', name: 'Hard', zHp: 1.28, zSpd: 1.12, zDmg: 1.3, spawnRate: 0.78, maxZ: 24 },
+  easy: {
+    id: 'easy',
+    name: 'Easy',
+    zHp: 0.8,
+    zSpd: 0.86,
+    zDmg: 0.72,
+    spawnRate: 1.25,
+    maxZ: 14,
+    botDmg: 15,
+    botBack: 5.8,
+  },
+  normal: {
+    id: 'normal',
+    name: 'Normal',
+    zHp: 1.0,
+    zSpd: 1.0,
+    zDmg: 1.0,
+    spawnRate: 1.0,
+    maxZ: 18,
+    botDmg: 18,
+    botBack: 6.2,
+  },
+  hard: {
+    id: 'hard',
+    name: 'Hard',
+    zHp: 1.28,
+    zSpd: 1.12,
+    zDmg: 1.3,
+    spawnRate: 0.78,
+    maxZ: 24,
+    botDmg: 24,
+    botBack: 7,
+  },
 };
 
 export const BOT_NAMES = ['Vex', 'Kira', 'Rook', 'Nova', 'Jax', 'Mira', 'Talon', 'Zed'];

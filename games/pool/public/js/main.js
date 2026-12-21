@@ -1391,7 +1391,11 @@ startPad((b) => {
 });
 let padCharge = 0;
 let padAWas = true; // A must go down while you can shoot: an A that pressed a menu button doesn't charge a shot
+let lastPadT = 0;
 function pollGamepad(now) {
+  // real time, so aiming turns equally fast on a 60 and a 144 Hz screen
+  const dt = Math.min(0.05, (now - (lastPadT || now)) / 1000);
+  lastPadT = now;
   const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(Boolean) : null;
   const aDown = !!gp?.buttons[0]?.pressed;
   const aFresh = aDown && !padAWas;
@@ -1401,7 +1405,6 @@ function pollGamepad(now) {
     padCharge = 0;
     return;
   }
-  const dt = 1 / 60;
   const ax = Math.abs(gp.axes[0]) > 0.18 ? gp.axes[0] : 0;
   let turn = ax * 1.6;
   if (gp.buttons[14]?.pressed) turn -= 0.5;

@@ -3,6 +3,7 @@
 // with textured feral faces & world-space HP bars, gloved depth-cleared FPS weapons (SMG, Shotgun,
 // Marksman Rifle with ADS, Cryo, Zombie Claws), and an upgraded Rescue Helicopter with rotor blur disc.
 import { ZOMBIE_TYPES, clamp, lerp } from './logic.js';
+import { bake } from './bake.js';
 
 function makeNameTag(text, color = '#4ade80') {
   const c = document.createElement('canvas');
@@ -194,6 +195,8 @@ export function createSurvivorModel({ name = 'Runner', accent = '#22d3ee', isLoc
   const lLeg = mkLeg(-1);
   const rLeg = mkLeg(1);
 
+  bake(body, new Set([lArm, rArm, lLeg, rLeg, chestPlate]));
+
   const tag = isLocal ? null : makeNameTag(name, '#86efac');
   if (tag) {
     tag.position.y = 2.34;
@@ -281,8 +284,18 @@ export function createZombieModel({ type = 'runner', name = '', isLocal = false 
   body.add(rib);
 
   // Head with textured snarling zombie face on +Z
-  const headMats = [skinMat, skinMat, skinMat, skinMat, faceMat, skinMat];
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.42, 0.38), headMats);
+  // (the face is the +Z side: put last in the index, the other five draw in one go)
+  const headGeo = new THREE.BoxGeometry(0.4, 0.42, 0.38);
+  const hi = headGeo.index;
+  for (let i = 0; i < 6; i++) {
+    const front = hi.getX(24 + i);
+    hi.setX(24 + i, hi.getX(30 + i));
+    hi.setX(30 + i, front);
+  }
+  headGeo.clearGroups();
+  headGeo.addGroup(0, 30, 0);
+  headGeo.addGroup(30, 6, 1);
+  const head = new THREE.Mesh(headGeo, [skinMat, faceMat]);
   head.position.set(0, 0.92, type === 'leaper' ? 0.18 : 0.08);
   head.castShadow = true;
   head.userData = { part: 'head', owner: group };
@@ -337,6 +350,7 @@ export function createZombieModel({ type = 'runner', name = '', isLocal = false 
       claw.rotation.x = Math.PI;
       p.add(claw);
     }
+    bake(p, new Set([m]));
     p.rotation.x = -1.25;
     body.add(p);
     return p;

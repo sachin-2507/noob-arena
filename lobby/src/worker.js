@@ -55,9 +55,9 @@ export class Visits extends DurableObject {
 // a mistyped or old game link: a way back (the home-screen app has no address bar or Back button)
 const NOT_FOUND = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Game not found - Noob Arena</title>
-<body style="margin:0;min-height:100vh;display:grid;place-content:center;gap:18px;text-align:center;background:#1a0b4d;color:#fff;font:700 18px system-ui">
+<body style="margin:0;min-height:100vh;display:grid;place-content:center;gap:18px;text-align:center;background:#131315;color:#f6f2ec;font:700 18px system-ui">
 <div>That game isn't here.</div>
-<a href="/" style="padding:14px 26px;border-radius:14px;background:#ffc400;color:#3a2600;text-decoration:none">See all games</a>`;
+<a href="/" style="padding:14px 26px;border-radius:14px;background:#dc2130;color:#fff;text-decoration:none">See all games</a>`;
 
 export default {
   async fetch(request, env) {

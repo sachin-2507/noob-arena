@@ -370,7 +370,7 @@ function select(i, { focus = false, card: tapped = null } = {}) {
 
   const kick = [];
   if (isNew(g)) kick.push('<span class="new">NEW</span>');
-  if (g.genre) kick.push(`<span>${esc(g.genre)}</span>`);
+  if (g.genre) kick.push(`<span class="gn">${esc(g.genre)}</span>`);
   if (last[g.id]) kick.push(agoTag(last[g.id], 'span'));
   const rec = record(g.id);
   if (rec) kick.push(`<span class="rec">${esc(rec)}</span>`);

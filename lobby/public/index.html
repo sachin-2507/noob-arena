@@ -8,7 +8,7 @@
       name="description"
       content="Free browser games to play with your friends. No downloads, no sign-ups."
     />
-    <meta name="theme-color" content="#1a0b4d" />
+    <meta name="theme-color" content="#131315" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -95,7 +95,7 @@
     <meta property="og:image" content="https://lobby.noob-arena.workers.dev/img/balloon-splash.jpg" />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231a0b4d'/%3E%3Cellipse cx='32' cy='27' rx='15' ry='17' fill='%23ffd23f'/%3E%3Cpath d='M29 44h6l-3 4z' fill='%23ffd23f'/%3E%3Cpath d='M32 48c-3 4 3 6 0 10' stroke='%23fff' stroke-width='2' fill='none'/%3E%3Cellipse cx='26' cy='21' rx='4' ry='6' fill='%23fff' opacity='.55'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23dc2130'/%3E%3Cellipse cx='32' cy='27' rx='15' ry='17' fill='%23f6f2ec'/%3E%3Cpath d='M29 44h6l-3 4z' fill='%23f6f2ec'/%3E%3Cpath d='M32 48c-3 4 3 6 0 10' stroke='%23fff' stroke-width='2' fill='none'/%3E%3C/svg%3E"
     />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -110,7 +110,6 @@
   </head>
   <body>
     <div class="bg" aria-hidden="true">
-      <div class="rays"></div>
       <i class="bl a"></i><i class="bl b"></i><i class="bl c"></i><i class="bl d"></i>
     </div>
     <div class="app">
@@ -121,9 +120,30 @@
         </a>
         <span class="sp"></span>
         <span class="pill visits" id="visits" hidden
-          ><span title="Total visitors"><i>👀</i><b id="visitsN"></b><small>visitors</small></span
+          ><span title="Total visitors"
+            ><i
+              ><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linejoin="round"
+              >
+                <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+                <circle cx="12" cy="12" r="2.8" /></svg></i
+            ><b id="visitsN"></b><small>visitors</small></span
           ><span class="uq" title="Unique visitors"
-            ><i>👤</i><b id="uniqN"></b><small>unique</small></span
+            ><i
+              ><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+              >
+                <circle cx="12" cy="8.2" r="3.8" />
+                <path d="M4.5 20c.9-4 3.9-6 7.5-6s6.6 2 7.5 6" /></svg></i
+            ><b id="uniqN"></b><small>unique</small></span
           ></span
         >
         <span class="clock" id="clock"></span>

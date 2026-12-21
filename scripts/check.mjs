@@ -19,7 +19,8 @@ const games = readdirSync(join(root, 'games'), { withFileTypes: true })
   .map((d) => d.name);
 for (const pageDir of [...games.map((g) => `games/${g}/public`), 'lobby/public']) {
   const html = read(`${pageDir}/index.html`);
-  const srcs = [...html.matchAll(/<script src="(?!https?:)\/?([^"]+)"><\/script>/g)].map((m) => m[1]);
+  // (a ?v= version after the name is not part of the file's name)
+  const srcs = [...html.matchAll(/<script src="(?!https?:)\/?([^"?]+)[^"]*"><\/script>/g)].map((m) => m[1]);
   const code = [];
   for (const src of srcs) {
     const file = `${pageDir}/${src}`;
@@ -48,7 +49,7 @@ for (const pageDir of [...games.map((g) => `games/${g}/public`), 'lobby/public']
   for (const m of html.matchAll(/<script type="module" src="(?!https?:)\/?([^"]+)"><\/script>/g))
     follow(`${pageDir}/${m[1]}`);
   if (seen.size) console.log(`ok  ${pageDir}: ${seen.size} module files`);
-  for (const href of [...html.matchAll(/<link rel="stylesheet" href="\/?([^"]+)"/g)].map((m) => m[1]))
+  for (const href of [...html.matchAll(/<link rel="stylesheet" href="\/?([^"?]+)/g)].map((m) => m[1]))
     if (!existsSync(join(root, pageDir, href))) problems.push(`${pageDir}/index.html links missing ${href}`);
   if (srcs.length) console.log(`ok  ${pageDir}: ${srcs.length} scripts`);
 }
@@ -94,6 +95,12 @@ for (const m of listed.matchAll(/path:\s*'\/play\/([a-z0-9-]+)\/'/g)) {
 // every game has a lobby section, and its picture is in the service worker's offline list
 {
   const sw = read('lobby/public/sw.js');
+  // the page's ?v= numbers follow the service worker's version, so an update never mixes new and old files
+  const v = (sw.match(/V = 'lobby-v(\d+)'/) || [])[1];
+  const page = read('lobby/public/index.html');
+  for (const f of ['/css/lobby.css', '/js/games.js', '/js/lobby.js'])
+    if (!page.includes(`"${f}?v=${v}"`))
+      problems.push(`lobby/public/index.html must load ${f}?v=${v} (the version in lobby/public/sw.js)`);
   for (const block of listed.split(/\n  \{\n/).slice(1)) {
     const id = (block.match(/id:\s*'([^']+)'/) || [])[1];
     if (!id) continue;

@@ -96,7 +96,8 @@ It needs two repository secrets (Settings → Secrets and variables → Actions)
      so its NEW badge goes once a player has a save) and an `about` description (goal, how to play,
      controls) for the lobby's "How to play" button; put a 480×270 copy of the picture, same name, in
      `lobby/public/img/t/` (the game cards use it); add both pictures to `SHELL` in
-     `lobby/public/sw.js` and bump its version;
+     `lobby/public/sw.js` and bump its version, there and in the `?v=` numbers in
+     `lobby/public/index.html`;
    - add a service binding in `lobby/wrangler.jsonc` and a line in the `GAMES` map in
      `lobby/src/worker.js`.
 4. Run `npm install` once, so `package-lock.json` lists the new game (CI's `npm ci` fails otherwise),

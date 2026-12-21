@@ -91,11 +91,11 @@ It needs two repository secrets (Settings → Secrets and variables → Actions)
    `/play/<your-game>/` inside the lobby.
 3. In the lobby:
    - add the game to `lobby/public/js/games.js` with a 16:9 picture in `lobby/public/img/` (960×540 JPEG,
-     about 60–90 KB: it fills the lobby's background when the game is picked), a `genre`, a `cat` (the
-     lobby section: `action`, `racing` or `board`), a `save` (the start of the game's localStorage key,
+     about 60–90 KB: it fills the lobby's banner when the game is picked), a `genre`, a `cat` (the
+     lobby filter: `action`, `racing` or `board`), a `save` (the start of the game's localStorage key,
      so its NEW badge goes once a player has a save) and an `about` description (goal, how to play,
-     controls) for the lobby's (i) button; put a 480×270 copy of the picture, same name, in
-     `lobby/public/img/t/` (the list cards use it); add both pictures to `SHELL` in
+     controls) for the lobby's "How to play" button; put a 480×270 copy of the picture, same name, in
+     `lobby/public/img/t/` (the game cards use it); add both pictures to `SHELL` in
      `lobby/public/sw.js` and bump its version;
    - add a service binding in `lobby/wrangler.jsonc` and a line in the `GAMES` map in
      `lobby/src/worker.js`.

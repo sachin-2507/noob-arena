@@ -1,6 +1,6 @@
-/* Lobby page ("Squad Lobby"): pick a game in the list (tap, arrow keys or controller), the selected game
-   shows on the right with a big PLAY button, (i) and "How to play" open its description. Also: sharing, install prompts,
-   "played X ago" badges and offline support. */
+/* Lobby page: the picked game is a big banner with PLAY on top; under it Continue playing, the filters and
+   every game in a grid. Pick with a tap, the arrow keys or a controller; pick the same game again to start
+   it. "How to play" opens its description. Also: sharing, install prompts, "played X ago" and offline support. */
 
 const ICON = {
   players:
@@ -154,9 +154,15 @@ function ago(t) {
   const d = Math.round(h / 24);
   return d + (d === 1 ? ' day ago' : ' days ago');
 }
-/* NEW badge: a game that went live in the last 21 days is new to each player for 3 days after they first
-   see it here, and stops being new as soon as they have played it. */
-const fresh = (g) => g.added && Date.now() - new Date(g.added + 'T00:00:00').getTime() < 21 * 864e5;
+/* NEW badge: only the three latest games, if they went live in the last 21 days (with a badge on nearly every
+   game it said nothing). Each is new to a player for 3 days after they first see it here, and stops being new
+   as soon as they have played it. */
+const LATEST = [...GAMES]
+  .filter((g) => g.added)
+  .sort((a, b) => (a.added < b.added ? 1 : a.added > b.added ? -1 : 0))
+  .slice(0, 3);
+const fresh = (g) =>
+  LATEST.includes(g) && Date.now() - new Date(g.added + 'T00:00:00').getTime() < 21 * 864e5;
 const seen = (() => {
   const j = store.get('lobby-seen', {});
   const out = j && typeof j === 'object' && !Array.isArray(j) ? j : {};
@@ -199,15 +205,24 @@ try {
   if (back >= 0 && !last[GAMES[back].id]) played(GAMES[back].id);
 } catch (e) {}
 
-/* ---- games list: Continue playing, then one group per category ---- */
-const CATS = [
-  ['action', 'Action'],
-  ['racing', 'Racing'],
-  ['board', 'Board & puzzle'],
-];
-/** Every game once, in the order the category groups show them: what ‹ ›, arrow keys and the D-pad step through. */
-const ORD = CATS.flatMap(([c]) => GAMES.map((g, i) => i).filter((i) => GAMES[i].cat === c));
-for (let i = 0; i < GAMES.length; i++) if (!ORD.includes(i)) ORD.push(i); // a game with no known cat
+/* ---- the games: Continue playing, the filters, then the grid ---- */
+const CATS = ['action', 'racing', 'board'];
+const FILTERS = [
+  ['all', 'All', () => true],
+  ['friends', 'With friends', (g) => g.tags.includes('online')],
+  ['action', 'Action', (g) => g.cat === 'action'],
+  ['racing', 'Racing', (g) => g.cat === 'racing'],
+  ['board', 'Board & puzzle', (g) => g.cat === 'board'],
+].filter((f) => GAMES.some(f[2]));
+/** Every game once, in the order the grid shows them: action, racing, board, then any with another cat. */
+const catAt = (i) => (CATS.indexOf(GAMES[i].cat) + CATS.length + 1) % (CATS.length + 1);
+const ORD = GAMES.map((g, i) => i).sort((a, b) => catAt(a) - catAt(b) || a - b);
+let filter = 'all';
+/** The games the picked filter shows: what the grid lists and ‹ › and a swipe step through. */
+const shownIds = () => {
+  const f = FILTERS.find((x) => x[0] === filter);
+  return ORD.filter((i) => !f || f[2](GAMES[i]));
+};
 let cur = Math.max(
   0,
   GAMES.findIndex((g) => g.id === store.get('lobby-sel', '')),
@@ -217,76 +232,103 @@ const thumb = (img) => img.replace('/img/', '/img/t/');
 const agoTag = (t, tag) => `<${tag} class="ago" data-t="${t}">Played ${esc(ago(t))}</${tag}>`;
 const card = (i, eager, recent) => {
   const g = GAMES[i];
-  // Continue playing says when each was last played (the game's own category row has genre and players)
-  const sub =
-    recent && last[g.id]
-      ? agoTag(last[g.id], 'small')
-      : `<small>${esc([g.genre, players(g)].filter(Boolean).join(' · '))}</small>`;
-  // the list's small cards use the 480×270 copy in img/t/ (a quarter of the pixels to download and decode,
-  // still sharp at card size on a 3× phone screen); the big art for the picked game keeps the full picture
-  return `<button class="gc" type="button" data-i="${i}"><span class="im"><img src="${esc(thumb(g.img))}" alt="" loading="${eager ? 'eager' : 'lazy'}" width="480" height="270"></span><span class="tx"><b>${esc(g.name)}</b>${sub}</span>${isNew(g) ? '<span class="nw">NEW</span>' : ''}</button>`;
+  // Continue playing says when each was last played (the same game in the grid has its genre and players)
+  const sub = recent && last[g.id] ? agoTag(last[g.id], 'small') : `<small>${esc(g.genre || '')}</small>`;
+  const who =
+    players(g) && !recent
+      ? `<span class="who">${ICON.players}${esc(players(g))}<span class="vh">${pl(g)}</span></span>`
+      : '';
+  // cards use the 480×270 copy in img/t/ (a quarter of the pixels to download and decode, still sharp at card
+  // size on a 3× phone screen); the banner for the picked game has the full picture
+  return `<button class="gc" type="button" data-i="${i}"><span class="im"><img src="${esc(thumb(g.img))}" alt="" loading="${eager ? 'eager' : 'lazy'}" width="480" height="270">${who}</span><span class="tx"><b>${esc(g.name)}</b>${sub}</span>${isNew(g) && !recent ? '<span class="nw">NEW</span>' : ''}</button>`;
 };
-const group = (c, name, ids, eager) =>
-  `<div class="grp" data-c="${c}"><h3>${esc(name)}<small><span class="vh">, </span>${ids.length}<span class="vh"> ${ids.length === 1 ? 'game' : 'games'}</span></small></h3><div class="lane">${ids.map((i, k) => card(i, eager && k < 3, c === 'recent')).join('')}</div></div>`;
-/** What the list and the card say about every game: they are drawn again only when this changes. */
+/** What the cards and the banner say about every game: they are drawn again only when this changes. */
 const facts = () => JSON.stringify(GAMES.map((g) => [last[g.id], isNew(g), record(g.id)]));
 let drawn = '';
+function renderChips() {
+  $('chips').innerHTML = FILTERS.map(
+    ([id, name, has]) =>
+      `<button type="button" data-f="${id}" aria-pressed="${id === filter}">${esc(name)}<small>${GAMES.filter(has).length}<span class="vh"> games</span></small></button>`,
+  ).join('');
+}
 function renderList() {
   drawn = facts();
   const recent = GAMES.map((g, i) => i)
     .filter((i) => last[GAMES[i].id])
     .sort((a, b) => last[GAMES[b].id] - last[GAMES[a].id])
-    .slice(0, 8);
-  const groups = CATS.map(([c, name]) => [c, name, ORD.filter((i) => GAMES[i].cat === c)]);
-  const other = ORD.filter((i) => !CATS.some(([c]) => c === GAMES[i].cat));
-  if (other.length) groups.push(['more', 'More games', other]);
-  $('list').innerHTML =
-    (recent.length ? group('recent', 'Continue playing', recent, true) : '') +
-    groups
-      .filter((x) => x[2].length)
-      .map(([c, name, ids], k) => group(c, name, ids, k < 2))
-      .join('');
-  $('list')
+    .slice(0, 6);
+  $('recent').hidden = !recent.length;
+  $('recent').innerHTML = recent.length
+    ? `<h2>Continue playing</h2><div class="lane">${recent.map((i) => card(i, true, true)).join('')}</div>`
+    : '';
+  $('list').innerHTML = shownIds()
+    .map((i, k) => card(i, k < 7))
+    .join('');
+  $('games')
     .querySelectorAll('.gc img')
     .forEach((im) => {
       if (im.complete && !im.naturalWidth) im.closest('.gc').classList.add('noimg');
     });
-  shown = '';
-  select(cur, { smooth: false });
+  select(cur);
 }
-$('list').addEventListener(
+$('games').addEventListener(
   'error',
   (e) => e.target.tagName === 'IMG' && e.target.closest?.('.gc')?.classList.add('noimg'),
   true,
 );
-$('count').textContent = GAMES.length === 1 ? '1 game · more coming' : GAMES.length + ' games · more coming';
+$('count').textContent = GAMES.length === 1 ? '1 free game' : GAMES.length + ' free games';
 const cards = () => [...document.querySelectorAll('.gc[data-i]')];
-/** The game d places along (wrap: past the end goes back to the start). */
-function step(d, opts, wrap = false) {
-  const n = ORD.length;
-  let k = ORD.indexOf(cur);
-  k = k < 0 ? 0 : wrap ? (k + d + n) % n : Math.max(0, Math.min(n - 1, k + d));
-  select(ORD[k], opts);
+const gridCard = (i) => $('list').querySelector(`.gc[data-i="${i}"]`);
+/** Show one filter's games. The picked game stays picked if it is one of them, else the first one is. */
+function setFilter(id, { focusChip = false, focusCard = false } = {}) {
+  filter = id;
+  renderChips();
+  if (focusChip) $('chips').querySelector(`[data-f="${id}"]`).focus();
+  const ids = shownIds();
+  if (!ids.includes(cur)) cur = ids[0];
+  renderList();
+  if (focusCard) select(cur, { focus: true });
 }
-/** Up / Down: the nearest card in the row above or below on screen (the games are rows by category on
-    phones and tablets and a column on wide screens), so Down goes to the next row, not the next card. */
+/** The filter d places along (past the end goes back to the start): the controller's LB and RB. */
+function nextFilter(d, opts) {
+  const k = FILTERS.findIndex((f) => f[0] === filter);
+  setFilter(FILTERS[(k + d + FILTERS.length) % FILTERS.length][0], opts);
+}
+/** ‹ › and a swipe on the banner: the next or previous game, round and round. */
+function flip(d) {
+  const ids = shownIds(),
+    k = ids.indexOf(cur);
+  select(ids[k < 0 ? 0 : (k + d + ids.length) % ids.length]);
+}
+/** The card the arrow keys and the D-pad move from: the focused one if it is the picked game's. */
+function fromCard() {
+  const f = document.activeElement;
+  return f?.matches?.('.gc[data-i]') && +f.dataset.i === cur ? f : gridCard(cur);
+}
+/** Left / Right: the card next to this one. */
+function hstep(d) {
+  const from = fromCard();
+  const c = from
+    ? d > 0
+      ? from.nextElementSibling
+      : from.previousElementSibling
+    : $('list').firstElementChild;
+  if (c) select(+c.dataset.i, { focus: true, card: c });
+}
+/** Up / Down: the nearest card in the row above or below, on screen. */
 function vstep(d) {
-  const all = cards();
-  const from =
-    (document.activeElement?.matches?.('.gc[data-i]') && +document.activeElement.dataset.i === cur
-      ? document.activeElement
-      : null) || $('list').querySelector(`.grp:not([data-c="recent"]) .gc[data-i="${cur}"]`);
-  if (!from) return step(d, { focus: true });
+  const from = fromCard();
+  if (!from) return hstep(d);
   const a = from.getBoundingClientRect(),
     ax = a.left + a.width / 2,
     ay = a.top + a.height / 2;
   let best = null,
     bs = Infinity;
-  for (const c of all) {
-    if (c === from || +c.dataset.i === cur) continue;
+  for (const c of cards()) {
+    if (c === from) continue;
     const r = c.getBoundingClientRect(),
       dy = (r.top + r.height / 2 - ay) * d;
-    if (dy < a.height * 0.5) continue; // not in a row below (or above)
+    if (dy < Math.min(a.height, r.height) * 0.5) continue; // not in a row below (or above)
     const sc = dy * 3 + Math.abs(r.left + r.width / 2 - ax);
     if (sc < bs) {
       bs = sc;
@@ -294,64 +336,37 @@ function vstep(d) {
     }
   }
   if (best) select(+best.dataset.i, { focus: true, card: best });
+  else if (d < 0) scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' }); // the top row: back up to the banner
 }
-/** Controller LB / RB: the first game of the previous / next category. */
-function nextCat(d) {
-  const cs = CATS.map(([c]) => c).filter((c) => GAMES.some((g) => g.cat === c));
-  const k = cs.indexOf(GAMES[cur].cat);
-  const c = cs[(k + d + cs.length) % cs.length];
-  select(
-    ORD.find((i) => GAMES[i].cat === c),
-    { focus: true },
-  );
-}
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ---- the selected game ---- */
-function reveal(c, smooth) {
-  // bring the card into view by scrolling only its own list: the page itself never jumps
-  const behavior = smooth ? 'smooth' : 'auto';
-  const list = $('list'),
-    lane = c.parentElement;
-  const cr = c.getBoundingClientRect();
-  if (list.scrollHeight > list.clientHeight + 4) {
-    // wide screens: the list scrolls up and down inside its column (26 px fade at the bottom)
-    const lr = list.getBoundingClientRect();
-    const up = cr.top - lr.top - 30,
-      down = cr.bottom - lr.bottom + 30;
-    if (up < 0) list.scrollBy({ top: up, behavior });
-    else if (down > 0) list.scrollBy({ top: down, behavior });
-  }
-  if (lane.scrollWidth > lane.clientWidth + 1) {
-    // phones: each category row scrolls sideways
-    const r = lane.getBoundingClientRect();
-    const pad = 14,
-      left = cr.left - r.left - pad,
-      right = cr.right - r.right + pad;
-    if (left < 0) lane.scrollBy({ left, behavior });
-    else if (right > 0) lane.scrollBy({ left: right, behavior });
-  }
-}
+/* ---- the picked game ---- */
 let shown = '';
-function select(i, { focus = false, smooth = true, card: tapped = null } = {}) {
+/** What the banner shows now: nothing is drawn again while it stays the same. */
+let banner = '';
+function select(i, { focus = false, card: tapped = null } = {}) {
   if (!GAMES.length) return;
   i = Math.max(0, Math.min(GAMES.length - 1, i));
   cur = i;
   const g = GAMES[i];
   store.set('lobby-sel', g.id);
-  // a game can be listed twice (Continue playing and its category): both light up, the one tapped (or
-  // else the one in its category) is the one brought into view and focused
-  const home = tapped || $('list').querySelector(`.grp:not([data-c="recent"]) .gc[data-i="${i}"]`);
+  // a game can be listed twice (Continue playing and the grid): both light up, and the one picked (or else
+  // the one in the grid) gets the focus
   cards().forEach((c) => {
     const on = +c.dataset.i === i;
     c.classList.toggle('sel', on);
     c.setAttribute('aria-current', on ? 'true' : 'false');
   });
-  if (home) {
-    if (focus) home.focus({ preventScroll: true });
-    reveal(home, smooth);
+  const home = tapped || gridCard(i);
+  if (home && focus) {
+    home.focus({ preventScroll: true });
+    // keys and controllers: keep the card on screen (its scroll margins leave room for the bars), with the
+    // whole banner too when both fit
+    const behavior = calm ? 'auto' : 'smooth';
+    const room = innerHeight - parseFloat(getComputedStyle(home).scrollMarginBottom);
+    home.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior });
+    if (scrollY > 0 && home.getBoundingClientRect().bottom + scrollY <= room) scrollTo({ top: 0, behavior });
   }
-  if (shown === g.id) return;
-  shown = g.id;
 
   const kick = [];
   if (isNew(g)) kick.push('<span class="new">NEW</span>');
@@ -361,23 +376,33 @@ function select(i, { focus = false, smooth = true, card: tapped = null } = {}) {
   if (rec) kick.push(`<span class="rec">${esc(rec)}</span>`);
   const meta = [];
   if (players(g)) meta.push(`<span><b>${esc(players(g))}</b>${pl(g)}</span>`);
-  if (g.tags.includes('online')) meta.push('<span>Online</span>');
+  if (g.tags.includes('online')) meta.push('<span>Online<span class="wf"> with friends</span></span>');
   if (devices(g).length)
     meta.push(
       `<span class="dev">${devices(g)
         .map((d) => `<span title="${DEVICE[d]}">${ICON[d]}</span>`)
         .join('')}</span>`,
     );
+  const now = [g.id, isNew(g), last[g.id], rec].join();
+  if (banner === now) return;
+  banner = now;
   const arrows =
     GAMES.length > 1
       ? '<span class="arw"><button type="button" data-d="-1" aria-label="Previous game">‹</button><button type="button" data-d="1" aria-label="Next game">›</button></span>'
       : '';
   const mc = $('mc');
-  mc.innerHTML = `<div class="art" style="background-image:url('${esc(g.img)}')"><span class="kick">${kick.join('')}</span><b>${esc(g.name)}</b></div>
-    <p class="pitch">${esc(g.pitch)}</p><div class="row"><span class="meta">${meta.join('')}</span>${arrows}</div>`;
+  // (‹ or › had the focus: the new one gets it)
+  const d = document.activeElement?.closest?.('.arw [data-d]')?.dataset.d;
+  // the card's small picture stands in until the big one has loaded
+  mc.innerHTML = `<div class="art" style="background-image:url('${esc(g.img)}'),url('${esc(thumb(g.img))}')"></div>
+    <div class="info"><div class="kick">${kick.join('')}</div><h1>${esc(g.name)}</h1><p class="pitch">${esc(g.pitch)}</p><div class="meta">${meta.join('')}</div></div>${arrows}`;
+  if (d) mc.querySelector(`[data-d="${d}"]`)?.focus({ preventScroll: true });
   mc.classList.remove('swap');
-  void mc.offsetWidth;
-  mc.classList.add('swap');
+  if (shown && shown !== g.id) {
+    void mc.offsetWidth;
+    mc.classList.add('swap');
+  }
+  shown = g.id;
   $('play').href = href(g);
   $('play').dataset.id = g.id;
   $('play').setAttribute('aria-label', `Play ${g.name}`);
@@ -386,15 +411,20 @@ function select(i, { focus = false, smooth = true, card: tapped = null } = {}) {
   $('share').dataset.id = g.id;
   $('share').innerHTML = `${SHARE}${solo ? 'Share' : 'Invite'}`;
   $('share').setAttribute('aria-label', solo ? `Share ${g.name}` : `Invite friends to ${g.name}`);
-  $('infoBtn').setAttribute('aria-label', `About ${g.name}`);
+  $('howBtn').setAttribute('aria-label', `How to play ${g.name}`);
 }
 if (back >= 0) cur = back;
+renderChips();
 renderList();
 // back from a game through the back/forward cache: refresh "Played … ago", Continue playing and NEW badges
 // (and the clock: its timer was frozen while the page was away, so it showed the time the game was opened)
 addEventListener('pageshow', (e) => e.persisted && refresh());
 
-$('list').addEventListener('click', (e) => {
+$('chips').addEventListener('click', (e) => {
+  const f = e.target.closest('[data-f]');
+  if (f && f.dataset.f !== filter) setFilter(f.dataset.f, { focusChip: true });
+});
+$('games').addEventListener('click', (e) => {
   const c = e.target.closest('.gc[data-i]');
   if (!c) return;
   const i = +c.dataset.i;
@@ -406,7 +436,7 @@ $('list').addEventListener('click', (e) => {
 });
 $('mc').addEventListener('click', (e) => {
   const d = e.target.closest('[data-d]');
-  if (d) step(+d.dataset.d, {}, true);
+  if (d) flip(+d.dataset.d);
 });
 // on a phone, a swipe across the picked game's card goes to the next or previous game, as the arrows do
 {
@@ -428,13 +458,10 @@ $('mc').addEventListener('click', (e) => {
     const dx = e.clientX - sx,
       dy = e.clientY - sy;
     if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.6 && performance.now() - st < 700)
-      step(dx < 0 ? 1 : -1, {}, true);
+      flip(dx < 0 ? 1 : -1);
   });
   mc.addEventListener('pointercancel', () => (id = null));
 }
-document
-  .querySelectorAll('[data-invite]')
-  .forEach((b) => b.addEventListener('click', () => share(GAMES[cur])));
 
 /* ---- description sheet ---- */
 const sheet = $('sheet');
@@ -473,7 +500,6 @@ function closeSheet() {
   if (sheet.close) sheet.close();
   else sheet.removeAttribute('open');
 }
-$('infoBtn').addEventListener('click', () => openSheet($('infoBtn')));
 $('howBtn').addEventListener('click', () => openSheet($('howBtn')));
 $('sClose').addEventListener('click', closeSheet);
 sheet.addEventListener('click', (e) => {
@@ -483,7 +509,7 @@ sheet.addEventListener('click', (e) => {
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeSheet();
 });
 sheet.addEventListener('close', () => {
-  const target = sheetTrigger && document.contains(sheetTrigger) ? sheetTrigger : $('infoBtn');
+  const target = sheetTrigger && document.contains(sheetTrigger) ? sheetTrigger : $('howBtn');
   target.focus({ preventScroll: true });
   sheetTrigger = null;
 });
@@ -570,16 +596,13 @@ function syncVisits() {
 function refresh() {
   last = loadLast();
   if (facts() !== drawn) {
-    const list = $('list'),
-      lane = (c) => list.querySelector(`.grp[data-c="${c}"] .lane`);
-    const top = list.scrollTop,
-      lefts = [...list.querySelectorAll('.grp')].map((g) => [g.dataset.c, lane(g.dataset.c).scrollLeft]);
+    const x = $('recent').querySelector('.lane')?.scrollLeft || 0;
     const f = document.activeElement?.closest?.('.gc[data-i]'),
-      fc = f && f.closest('.grp').dataset.c;
+      box = f && f.closest('#recent, #list').id;
     renderList();
-    list.scrollTop = top;
-    for (const [c, x] of lefts) if (lane(c)) lane(c).scrollLeft = x;
-    if (f) lane(fc)?.querySelector(`.gc[data-i="${f.dataset.i}"]`)?.focus({ preventScroll: true });
+    const lane = $('recent').querySelector('.lane');
+    if (lane) lane.scrollLeft = x;
+    if (f) $(box).querySelector(`.gc[data-i="${f.dataset.i}"]`)?.focus({ preventScroll: true });
   }
   tick();
 }
@@ -622,8 +645,8 @@ addEventListener('online', () => toast('Back online!'));
 
 /* ---- input hints: what the bottom bar shows depends on what you are using ---- */
 const HINTS = {
-  pad: '<span><kbd>A</kbd>Play</span><span><kbd>X</kbd>About</span><span><kbd>Y</kbd>Invite</span><span><kbd>✚</kbd>Pick game</span><span><kbd>LB</kbd><kbd>RB</kbd>Category</span>',
-  kbd: '<span><kbd>Enter</kbd>Play</span><span><kbd>I</kbd>About</span><span><kbd>↑↓</kbd>Pick game</span>',
+  pad: '<span><kbd>A</kbd>Play</span><span><kbd>X</kbd>How to play</span><span><kbd>Y</kbd>Invite</span><span><kbd>✚</kbd>Pick game</span><span><kbd>LB</kbd><kbd>RB</kbd>Filter</span>',
+  kbd: '<span><kbd>Enter</kbd>Play</span><span><kbd>I</kbd>How to play</span><span><kbd>←↑↓→</kbd>Pick game</span>',
 };
 let mode = '';
 function setMode(m) {
@@ -652,8 +675,11 @@ addEventListener('keydown', (e) => {
   if (d) {
     e.preventDefault();
     setMode('kbd');
-    if (k === 'ArrowDown' || k === 'ArrowUp') vstep(d);
-    else step(d, { focus: true });
+    // on the filters, Left and Right change the filter; Down goes into the games
+    const chip = document.activeElement?.closest?.('#chips');
+    if (k === 'ArrowDown' || k === 'ArrowUp') chip && d > 0 ? select(cur, { focus: true }) : vstep(d);
+    else if (chip) nextFilter(d, { focusChip: true });
+    else hstep(d);
   } else if (k === 'i' || k === 'I') {
     setMode('kbd');
     openSheet();
@@ -703,11 +729,11 @@ addEventListener('keydown', (e) => {
       const d = dx || dy;
       if (d && now > next) {
         if (dy && !dx) vstep(dy);
-        else step(d, { focus: true });
+        else hstep(d);
         next = now + (next && now - next < 60 ? 140 : 280);
       }
       if (!d) next = 0;
-      if (hit(4) || hit(5)) nextCat(hit(5) ? 1 : -1);
+      if (hit(4) || hit(5)) nextFilter(hit(5) ? 1 : -1, { focusCard: true });
       if (hit(0)) $('play').click();
       else if (hit(2)) openSheet();
       else if (hit(3)) share(GAMES[cur]);

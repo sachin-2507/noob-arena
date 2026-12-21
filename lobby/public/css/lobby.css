@@ -1,6 +1,5 @@
-/* Noob Arena lobby: "Squad Lobby". A glowing stage with the balloons and invite slots in the middle,
-   the games list on the left, the selected game with a big PLAY button on the right, and an (i)
-   button next to the clock that opens the selected game's description. */
+/* Noob Arena lobby: the picked game as a big banner with PLAY, then Continue playing, the filters and every
+   game in a grid, over a purple stage-light background with a few party balloons drifting up. */
 :root {
   --night: #1a0b4d;
   --sun: #ffd23f;
@@ -50,12 +49,12 @@ button {
   inset: 0;
   z-index: 0;
   overflow: hidden;
-  background: radial-gradient(70% 60% at 50% 62%, #7b3cff 0%, #3a17a8 38%, var(--night) 75%);
+  background: radial-gradient(80% 70% at 50% 45%, #7b3cff 0%, #3a17a8 38%, var(--night) 75%);
 }
 .rays {
   position: absolute;
   left: 50%;
-  top: 62%;
+  top: 45%;
   width: 220vmax;
   height: 220vmax;
   transform: translate(-50%, -50%);
@@ -76,7 +75,8 @@ button {
 }
 
 .app {
-  --px: 24px;
+  /* side margins: on very wide screens they grow, so the page is never wider than 1480px */
+  --px: max(24px, calc((100vw - 1480px) / 2));
   position: relative;
   z-index: 1;
   min-height: 100vh;
@@ -207,33 +207,6 @@ body.scrolled .top {
   font: 400 18px 'Titan One';
   font-variant-numeric: tabular-nums;
 }
-.ib {
-  flex: none;
-  width: 46px;
-  height: 46px;
-  border-radius: 15px;
-  border: 2px solid #ffffff22;
-  background: var(--glass);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  transition:
-    background 0.15s,
-    transform 0.15s;
-}
-.ib:hover {
-  background: #ffffff26;
-}
-.ib:active {
-  transform: scale(0.92);
-}
-.ib svg {
-  width: 22px;
-  height: 22px;
-}
-
 /* install banner */
 .inst[hidden] {
   display: none;
@@ -294,79 +267,370 @@ body.scrolled .top {
   flex: none;
 }
 
-/* stage: games | squad | selected game */
-.stage {
-  display: grid;
-  grid-template-columns: 316px minmax(0, 1fr) 340px;
-  gap: 20px;
-  align-items: end;
-  padding: 18px 0;
+/* background balloons: each drifts up the screen on its own string, swaying, far behind the games */
+.bl {
+  --w: 74px;
+  position: absolute;
+  top: 100%;
+  width: var(--w);
+  aspect-ratio: 1/1.18;
+  /* a real latex balloon: fuller at the top, drawing in toward the knot */
+  border-radius: 50% 50% 50% 50% / 44% 44% 56% 56%;
+  background:
+    /* the soft window reflection, and a small second glint */
+    radial-gradient(ellipse 13% 19% at 31% 25%, #fffffff2, #ffffff70 50%, transparent 75%),
+    radial-gradient(circle at 66% 17%, #ffffff60 0 2.5%, transparent 4%),
+    /* light passing through the latex glows low on the far side */
+    radial-gradient(ellipse 55% 42% at 58% 82%, var(--l), transparent 72%),
+    radial-gradient(circle at 40% 34%, var(--c) 0 42%, var(--d) 100%);
+  opacity: 0.5;
+  transform-origin: 50% 103%;
+  animation:
+    drift 46s linear infinite,
+    sway 5.2s ease-in-out infinite;
 }
-.stage h2 {
-  margin: 0 0 10px;
-  font: 400 16px 'Titan One';
-  letter-spacing: 1px;
-  color: var(--mut);
-  text-transform: uppercase;
+@keyframes drift {
+  to {
+    translate: 0 calc(-100vh - 260px);
+  }
+}
+@keyframes sway {
+  0%,
+  100% {
+    rotate: -4deg;
+  }
+  50% {
+    rotate: 4deg;
+  }
+}
+/* the tied knot, and the ribbon hanging from it */
+.bl::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 98.5%;
+  width: 12%;
+  height: 7%;
+  border-radius: 35% 35% 50% 50% / 30% 30% 70% 70%;
+  background: radial-gradient(circle at 40% 35%, var(--c), var(--d));
+  transform: translateX(-50%);
+}
+.bl::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 104%;
+  width: 1.5px;
+  height: 110%;
+  background: linear-gradient(var(--l), transparent);
+}
+.bl.a {
+  --c: #ff4f8b;
+  --d: #b81f57;
+  --l: #ff9cc0;
+  left: 5%;
+  animation-delay:
+    -30s,
+    -1s;
+}
+.bl.b {
+  --c: #1d9bf0;
+  --d: #0b5a96;
+  --l: #8fd2ff;
+  --w: 58px;
+  left: 91%;
+  animation-duration: 58s, 4.6s;
+  animation-delay:
+    -22s,
+    -2s;
+}
+.bl.c {
+  --c: #ffd23f;
+  --d: #c98c00;
+  --l: #fff1a6;
+  --w: 90px;
+  left: 74%;
+  animation-duration: 52s, 6.1s;
+  animation-delay:
+    -6s,
+    -3s;
+}
+.bl.d {
+  --c: #ffd23f;
+  --d: #c98c00;
+  --l: #fff1a6;
+  --w: 46px;
+  left: 31%;
+  animation-duration: 66s, 5.6s;
+  animation-delay: -44s, 0s;
 }
 
-/* games list: one group per category (and Continue playing), each a column of cards */
-.list {
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 4px 0 20px;
+}
+
+/* the picked game: its picture fills the right of the banner and fades into the dark on the left, where the
+   name, a line about it and the buttons are */
+.mode {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  justify-content: flex-end;
+  gap: 16px;
+  min-height: clamp(268px, 40vh, 430px);
+  padding: 20px 28px 26px;
+  border-radius: 28px;
+  overflow: hidden;
+  background: linear-gradient(100deg, #12083a 30%, #2a1280);
+  border: 2px solid var(--line);
+  box-shadow: 0 18px 50px #0006;
 }
-.grp h3 {
+.mc {
+  touch-action: pan-y; /* the page still scrolls; a sideways swipe is ours (next / previous game) */
+}
+.mc.swap .art {
+  animation: show 0.35s ease-out;
+}
+.mc.swap .info {
+  animation: rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes show {
+  from {
+    opacity: 0.25;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0.25;
+    transform: translateY(8px);
+  }
+}
+.art {
+  position: absolute;
+  inset: 0 0 0 30%;
+  background: center 38% / cover no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 48%);
+  mask-image: linear-gradient(90deg, transparent, #000 48%);
+}
+/* (darker behind the words, whatever the picture) */
+.art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #12083af2 12%, #12083a00 66%);
+}
+.info {
+  position: relative;
+  max-width: 500px;
+}
+.kick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.kick span {
+  font: 900 12px Nunito;
+  letter-spacing: 0.5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #ffffff1f;
+}
+.kick .new {
+  background: var(--pink);
+}
+/* the player's own record in this game */
+.kick .rec {
+  color: var(--sun);
+}
+.info h1 {
+  margin: 10px 0 8px;
+  font: 400 clamp(38px, min(4.4vw, 7.4vh), 60px) / 1 'Titan One';
+  text-shadow: 0 4px 16px #0008;
+}
+.pitch {
+  margin: 0 0 10px;
+  color: var(--mut);
+  font-size: 15px;
+  font-weight: 700;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.meta {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 0 2px 8px;
-  font: 900 13px Nunito;
-  letter-spacing: 1.2px;
-  text-transform: uppercase;
+  flex-wrap: wrap;
+  gap: 4px 14px;
   color: var(--mut);
+  font-size: 14px;
 }
-.grp h3 small {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: #ffffff1a;
-  color: var(--txt);
-  font-size: 11px;
-  letter-spacing: 0;
+.meta b {
+  color: #fff;
+}
+.meta .dev {
+  display: inline-flex;
+  gap: 7px;
+}
+.meta svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+.arw {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  gap: 8px;
+}
+.arw button {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  border: 2px solid #ffffff40;
+  background: #12083ab0;
+  font: 900 20px/1 Nunito;
+  cursor: pointer;
+}
+.arw button:hover {
+  background: #3a17a8;
+}
+.act {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  align-self: flex-start;
+  padding-left: 4px;
+}
+
+/* Continue playing: one row of small cards that slides sideways */
+.recent[hidden] {
+  display: none;
+}
+.recent {
+  min-width: 0;
+}
+.recent h2 {
+  margin: 0 0 8px;
+  font: 400 16px 'Titan One';
+  letter-spacing: 0.5px;
 }
 .lane {
   display: flex;
-  flex-direction: column;
   gap: 10px;
+  overflow-x: auto;
+  /* room for the cards' focus ring, edge to edge on the page */
+  margin: 0 calc(-1 * var(--px)) -6px;
+  padding: 4px var(--px) 6px;
+  scroll-padding: 0 var(--px);
+  scrollbar-width: none;
 }
-.gc {
-  position: relative;
+.lane::-webkit-scrollbar {
+  display: none;
+}
+.games {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* (its title goes beside the row where there is room) */
+@media (min-width: 901px) and (min-height: 521px) {
+  .recent {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .recent h2 {
+    flex: none;
+    margin: 0;
+  }
+  .lane {
+    margin-left: 0;
+    padding-left: 4px;
+  }
+}
+
+/* the filters */
+.chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin: 0 calc(-1 * var(--px)) -4px;
+  padding: 4px var(--px);
+  scroll-padding: 0 var(--px);
+  scrollbar-width: none;
+}
+.chips::-webkit-scrollbar {
+  display: none;
+}
+.chips button {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 8px;
-  border-radius: 18px;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 2px solid #ffffff2a;
   background: #ffffff14;
-  border: 2px solid #ffffff1f;
+  font: 900 15px Nunito;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.chips button:hover {
+  background: #ffffff26;
+}
+.chips small {
+  position: relative;
+  color: var(--mut);
+  font-size: 13px;
+}
+.chips [aria-pressed='true'] {
+  background: #fff;
+  border-color: #fff;
+  color: var(--night);
+}
+.chips [aria-pressed='true'] small {
+  color: #5a4a9c;
+}
+
+/* the games */
+.list {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 14px;
+}
+.gc {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 7px 9px;
+  border-radius: 18px;
+  background: #2c1486b3;
+  border: 2px solid #ffffff24;
   text-align: left;
   cursor: pointer;
+  /* brought into view by the keys or a controller: clear of the bar at the top */
+  scroll-margin: calc(96px + var(--st)) 0 24px;
   transition:
     background 0.15s,
     border-color 0.15s,
     transform 0.15s;
 }
-.gc:hover {
-  background: #ffffff22;
-}
-.gc:active {
-  transform: scale(0.98);
-}
 .gc .im {
   position: relative;
-  width: 92px;
-  aspect-ratio: 16/10;
+  aspect-ratio: 16/9;
   flex: none;
   border-radius: 12px;
   overflow: hidden;
@@ -383,387 +647,107 @@ body.scrolled .top {
 }
 .gc .tx {
   min-width: 0;
-  flex: 1;
+  padding: 0 3px;
 }
-.gc b {
-  display: block;
-  font: 400 18px/1.1 'Titan One';
-}
+.gc b,
 .gc small {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gc b {
+  font: 400 15px/1.3 'Titan One';
+  font-size: clamp(12px, 10.4cqw, 17px); /* the longest names fit at every card width */
+}
+.gc small {
   color: var(--mut);
   font-size: 12.5px;
 }
+/* how many can play, on the picture */
+.gc .who {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 999px;
+  background: #12083acc;
+  font: 900 12px/1.4 Nunito;
+}
+.gc .who svg {
+  width: 14px;
+  height: 14px;
+}
 .gc .nw {
-  margin-left: auto;
-  align-self: flex-start;
-  flex: none;
-  font: 900 10px Nunito;
-  letter-spacing: 1px;
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  font: 900 11px Nunito;
+  letter-spacing: 0.5px;
   background: var(--pink);
-  padding: 3px 7px;
+  padding: 3px 8px;
   border-radius: 999px;
 }
+@media (hover: hover) {
+  .gc:hover {
+    background: #4320b8d9;
+    border-color: #ffffff55;
+    transform: translateY(-3px);
+  }
+}
+.gc:active {
+  transform: scale(0.98);
+}
 .gc.sel {
-  background: linear-gradient(90deg, #ffd23f33, #ffffff14);
   border-color: var(--sun);
-  box-shadow: 0 0 0 3px #ffd23f33;
+  background: #4a2a9ce6;
+  box-shadow: 0 0 0 3px #ffd23f40;
 }
-.gc.soon {
-  border-style: dashed;
-  opacity: 0.7;
-  cursor: default;
-}
-.gc.soon .im {
-  display: grid;
-  place-items: center;
-  background: #ffffff10;
-  font: 400 26px 'Titan One';
-}
-
-/* the squad on stage */
-.center {
-  container-type: inline-size;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  min-height: 420px;
-}
-.squad {
-  display: flex;
-  align-items: flex-end;
-  gap: clamp(10px, 2vw, 34px);
-}
-.slot {
-  width: clamp(64px, 7vw, 110px);
-  aspect-ratio: 3/4;
-  border-radius: 22px;
-  border: 3px dashed #ffffff40;
-  background: #ffffff0a;
-  color: #ffffffa0;
-  display: grid;
-  place-content: center;
-  font: 400 13px 'Titan One';
-  cursor: pointer;
-  transition:
-    border-color 0.2s,
-    color 0.2s,
-    transform 0.2s;
-}
-.slot span {
-  display: block;
-  font-size: 34px;
-  line-height: 1;
-}
-.slot:hover {
-  border-color: var(--sun);
-  color: var(--sun);
-  transform: translateY(-4px);
-}
-.slot:focus-visible {
-  border-color: var(--sun);
-  color: var(--sun);
-  outline: 2px solid var(--sun);
-  outline-offset: 2px;
-}
-.hero {
-  width: clamp(150px, 17vw, 260px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.balloons {
-  position: relative;
-  z-index: 1; /* above the stage's glow, so the weight sits on it rather than under it */
-  width: 100%;
-  aspect-ratio: 1/1.15;
-}
-/* the bunch is tied to a weight, as real party balloons are: the balloons lift and settle on the air while
-   the strings stretch to stay tied to the weight resting on the stage (the rise is 8% of a balloon's height,
-   which the strings' stretch matches at every size) */
-@keyframes bob {
-  50% {
-    translate: 0 -8%;
-  }
-}
-@keyframes tug {
-  50% {
-    scale: 1 1.078;
-  }
-}
-.bl {
-  position: absolute;
-  width: 44%;
-  aspect-ratio: 1/1.18;
-  /* a real latex balloon: fuller at the top, drawing in toward the knot */
-  border-radius: 50% 50% 50% 50% / 44% 44% 56% 56%;
-  background:
-    /* the soft window reflection, and a small second glint */
-    radial-gradient(ellipse 13% 19% at 31% 25%, #fffffff2, #ffffff70 50%, transparent 75%),
-    radial-gradient(circle at 66% 17%, #ffffff60 0 2.5%, transparent 4%),
-    /* light passing through the latex glows low on the far side */
-    radial-gradient(ellipse 55% 42% at 58% 82%, var(--l), transparent 72%),
-    radial-gradient(circle at 40% 34%, var(--c) 0 42%, var(--d) 100%);
-  box-shadow:
-    inset -5px -8px 16px #0002,
-    0 14px 30px #0005;
-  /* each balloon sways on its own string, pivoting at the knot, as real ones do in a light draught */
-  transform-origin: 50% 103%;
-  animation:
-    sway 5.2s ease-in-out infinite,
-    bob 3.2s ease-in-out infinite;
-}
-@keyframes sway {
-  0%,
-  100% {
-    rotate: -3deg;
-  }
-  50% {
-    rotate: 3deg;
-  }
-}
-/* the tied knot: a little rolled ring of latex below the neck */
-.bl::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 98.5%;
-  width: 12%;
-  height: 7%;
-  border-radius: 35% 35% 50% 50% / 30% 30% 70% 70%;
-  background: radial-gradient(circle at 40% 35%, var(--c), var(--d));
-  box-shadow: inset 0 -2px 0 #0003;
-  transform: translateX(-50%);
-}
-.bl.a {
-  --c: #ff4f8b;
-  --d: #b81f57;
-  --l: #ff9cc0;
-  left: 8%;
-  top: 10%;
-  transform: rotate(-14deg);
-}
-.bl.b {
-  --c: #1d9bf0;
-  --d: #0b5a96;
-  --l: #8fd2ff;
-  right: 8%;
-  animation-duration: 4.6s, 3.2s;
-  animation-delay: -1.7s, 0s;
-  top: 10%;
-  transform: rotate(14deg);
-}
-.bl.c {
-  --c: #ffd23f;
-  --d: #c98c00;
-  --l: #fff1a6;
-  left: 27%;
-  animation-duration: 6.1s, 3.2s;
-  animation-delay: -3.2s, 0s;
-  top: 0;
-  z-index: 1;
-  width: 46%;
-}
-.strings {
-  position: absolute;
-  left: 0;
-  width: 100%;
-  top: 44%;
-  height: 56%;
-  transform-origin: 50% 100%;
-  animation: tug 3.2s ease-in-out infinite;
-}
-/* the balloon weight: a little foil-wrapped bag gathered and twisted at the top where the strings are tied,
-   catching the stage light in its crinkles, with a soft contact shadow under it */
-.bw {
-  position: absolute;
-  left: 50%;
-  top: 97%;
-  width: 13%;
-  aspect-ratio: 1/1.05;
-  translate: -50% 0;
-  border-radius: 30% 30% 46% 46% / 26% 26% 62% 62%;
-  background:
-    radial-gradient(ellipse 22% 30% at 32% 42%, #fff8d8e0, transparent 70%),
-    repeating-linear-gradient(115deg, #fff3 0 2px, transparent 2px 5px, #0001 5px 7px, transparent 7px 10px),
-    radial-gradient(circle at 40% 35%, #ffe27a, #d99a14 55%, #7a4f06);
-  box-shadow: inset -3px -4px 6px #5a3a0466;
-}
-.bw::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: 92%;
-  width: 34%;
-  height: 32%;
-  translate: -50% 0;
-  border-radius: 40% 40% 20% 20%;
-  background: linear-gradient(90deg, #a86f0c, #ffe58a 45%, #b47a0e);
-  clip-path: polygon(0 0, 100% 0, 70% 100%, 30% 100%);
-}
-.bw::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 88%;
-  width: 150%;
-  height: 26%;
-  translate: -50% 0;
-  z-index: -1;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, #1a0a40aa, transparent);
-}
-/* curling ribbon, as real party balloons are tied with: each in its balloon's colour, never quite straight,
-   kept a fine even width however the box stretches */
-.strings path {
-  stroke: #fff;
-  stroke-width: 1.6px;
-  vector-effect: non-scaling-stroke;
-  fill: none;
-  opacity: 0.92;
-}
-.strings .ra {
-  stroke: #ffa9c8;
-}
-.strings .rb {
-  stroke: #9fd6ff;
-}
-.strings .rc {
-  stroke: #ffe98a;
-}
-.ped {
-  /* a real round podium, not a flat glow: the lit top face with a bright rim where its edge catches the
-     light, a curved side that shades away at both ends with an LED strip around its foot, and the glow
-     it throws on the floor */
-  position: relative;
-  z-index: 0;
-  width: 130%;
-  height: 46px;
-  margin: -18px 0 14px; /* room under it for the podium's side */
-  border-radius: 50%;
-  /* the glossy top catches the balloons above it: soft pink, yellow and blue reflections under each */
-  background:
-    radial-gradient(ellipse 13% 34% at 31% 44%, #ff4f8b66, transparent 75%),
-    radial-gradient(ellipse 15% 34% at 50% 40%, #ffd23f5c, transparent 75%),
-    radial-gradient(ellipse 13% 34% at 69% 44%, #1d9bf066, transparent 75%),
-    radial-gradient(ellipse 60% 55% at 50% 42%, #d9ccff, transparent 70%),
-    radial-gradient(ellipse at 50% 45%, #a685ff, #7440f0 62%, #5a2ad0);
-  box-shadow:
-    inset 0 2px 1px #ffffff70,
-    inset 0 -3px 6px #2a0f8050;
-}
-.ped::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: calc(50% + 13px);
-  border-radius: 0 0 50% 50% / 0 0 23px 23px;
-  background: linear-gradient(90deg, #1d0a5c, #4a22b8 22%, #6b3ff0 50%, #4a22b8 78%, #1d0a5c);
-  box-shadow:
-    inset 0 -3px 0 #c9a8ff,
-    inset 0 -7px 9px -3px #b38cffaa;
-}
-.ped::after {
-  content: '';
-  position: absolute;
-  z-index: -2;
-  left: -12%;
-  right: -12%;
-  top: 40%;
-  height: 120%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, #a37bffaa, #7b3cff44 55%, transparent);
-  filter: blur(6px);
-}
-/* when the stage is narrow, drop the invite slots rather than overlap the lists */
-@media (min-width: 701px) {
-  @container (max-width: 430px) {
-    .slot {
-      display: none;
-    }
-  }
-}
-.tagline {
-  margin: 16px 0 0;
-  font: 400 clamp(26px, 3.6vw, 44px) / 1 'Titan One';
-  text-align: center;
-  text-shadow:
-    0 4px 0 #2a0f80,
-    0 10px 30px #0006;
-}
-.tagline em {
-  font-style: normal;
-  color: var(--sun);
-}
-
-/* selected game */
-.mode {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.mc {
-  border-radius: 22px;
-  overflow: hidden;
-  touch-action: pan-y; /* the page still scrolls; a sideways swipe is ours (next / previous game) */
-  background: var(--glass);
-  border: 2px solid var(--line);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-}
-.mc.swap .art,
-.mc.swap .pitch {
-  animation: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-}
-.art {
-  position: relative;
-  aspect-ratio: 16/8;
-  background: center/cover no-repeat;
-  background-color: #3a17a8;
-}
-.art::after {
+/* the picked game's card has a play mark: picking it again starts the game */
+.gc.sel .im::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(transparent 35%, #000b);
+  margin: auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--sun)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%233a2300'%3E%3Cpath d='M9 6.6v10.8a.8.8 0 0 0 1.2.7l8.4-5.4a.8.8 0 0 0 0-1.4l-8.4-5.4a.8.8 0 0 0-1.2.7z'/%3E%3C/svg%3E")
+    center/24px no-repeat;
+  box-shadow: 0 4px 14px #0008;
 }
-.art .kick {
-  position: absolute;
-  z-index: 1;
-  top: 10px;
-  left: 10px;
-  right: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.recent .gc {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  /* as wide as its name needs */
+  container-type: normal;
+  min-width: 196px;
+  max-width: 280px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 16px;
 }
-.art .kick span {
-  font: 900 11px Nunito;
-  letter-spacing: 1px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: #00000070;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+.recent .gc .im {
+  width: 84px;
+  border-radius: 10px;
 }
-.art .kick .new {
-  background: var(--pink);
+.recent .gc .tx {
+  flex: 1;
 }
-/* the player's own record in this game */
-.art .kick .rec {
-  color: var(--sun);
+.recent .gc b {
+  font-size: 14.5px;
 }
-/* read out by screen readers, not shown (e.g. the "games" after a section's count) */
+.recent .gc.sel .im::after {
+  width: 28px;
+  height: 28px;
+  background-size: 18px;
+}
+/* read out by screen readers, not shown (e.g. the "games" after a filter's count) */
 .vh {
   position: absolute;
   width: 1px;
@@ -772,79 +756,17 @@ body.scrolled .top {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-.art b {
-  position: absolute;
-  z-index: 1;
-  left: 14px;
-  right: 14px;
-  bottom: 10px;
-  font: 400 28px/1 'Titan One';
-  text-shadow: 0 3px 10px #000a;
-}
-.mc .pitch {
-  margin: 0;
-  padding: 10px 14px 0;
-  color: var(--mut);
-  font-size: 13.5px;
-  font-weight: 700;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.mc .row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px 12px;
-  color: var(--mut);
-  font-size: 13px;
-}
-.meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-.meta b {
-  color: #fff;
-}
-.meta .dev {
-  display: inline-flex;
-  gap: 6px;
-}
-.meta svg {
-  width: 16px;
-  height: 16px;
-}
-.arw {
-  display: flex;
-  gap: 6px;
-  flex: none;
-}
-.arw button {
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
-  border: 2px solid #ffffff2a;
-  background: #ffffff12;
-  font: 900 18px/1 Nunito;
-  cursor: pointer;
-}
-.arw button:hover {
-  background: #ffffff26;
-}
 .play {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
-  height: 86px;
-  border-radius: 24px;
+  height: 66px;
+  padding: 0 42px;
+  border-radius: 22px;
   text-decoration: none;
   color: #3a2300;
-  font: italic 400 44px 'Titan One';
+  font: italic 400 38px 'Titan One';
   letter-spacing: 2px;
   background: linear-gradient(#ffe46b, #ffc400);
   box-shadow:
@@ -893,12 +815,13 @@ body.scrolled .top {
   gap: 10px;
 }
 .sub button {
-  flex: 1;
-  height: 50px;
+  flex: 1 0 auto;
+  height: 54px;
+  padding: 0 20px;
   border-radius: 16px;
   border: 2px solid #ffffff2a;
-  background: #ffffff14;
-  font: 400 15px 'Titan One';
+  background: #12083a99;
+  font: 400 16px 'Titan One';
   letter-spacing: 0.5px;
   cursor: pointer;
   display: flex;
@@ -908,7 +831,7 @@ body.scrolled .top {
   transition: background 0.15s;
 }
 .sub button:hover {
-  background: #ffffff26;
+  background: #3a17a8;
 }
 .sub svg {
   width: 18px;
@@ -1106,6 +1029,7 @@ body.kbd .hints {
 }
 .sh-acts .play {
   flex: 1;
+  padding: 0;
   height: 62px;
   font-size: 30px;
   transform: none;
@@ -1169,95 +1093,33 @@ button {
 .play,
 .sub button,
 .gc,
-.ib,
-.slot,
+.chips button,
 .arw button,
 .inst button {
   touch-action: manipulation;
 }
 
-/* tablets and small laptops: squad on top, games and selected game below */
-@media (max-width: 1060px) {
-  .stage {
-    grid-template-columns: minmax(0, 1fr) 340px;
-    align-items: start;
-  }
-  .center {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    min-height: 300px;
-  }
-}
-/* tablets held upright: the selected game and PLAY stay beside the list while it scrolls */
-@media (min-width: 701px) and (max-width: 1060px) and (min-height: 700px) {
-  .mode {
-    position: sticky;
-    top: calc(96px + var(--st));
-    align-self: start;
-  }
-}
-/* wide screens: the list scrolls inside its column, so the squad and the PLAY button stay on screen
-   however many games there are */
-@media (min-width: 1061px) and (min-height: 521px) {
-  .stage {
-    align-items: end;
-  }
-  .games {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    max-height: max(420px, calc(100dvh - 170px - var(--st) - var(--sb)));
-  }
+/* laptops and tablets: fewer, larger cards */
+@media (max-width: 1100px) {
   .list {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    margin: 0 -8px;
-    padding: 2px 8px 18px;
-    scrollbar-width: thin;
-    scrollbar-color: #ffffff40 transparent;
-    -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), #0000);
-    mask-image: linear-gradient(#000 calc(100% - 26px), #0000);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
-/* tablets: bigger touch targets */
-@media (min-width: 700px) and (max-width: 1400px) and (pointer: coarse) {
-  .gc b {
-    font-size: 20px;
-  }
-  .gc small,
-  .mc .pitch,
-  .foot {
-    font-size: 15px;
-  }
-  .gc .im {
-    width: 120px;
-  }
-  .sub button {
-    height: 58px;
-    font-size: 17px;
-  }
-  .arw button {
-    width: 44px;
-    height: 44px;
-  }
-}
-/* a narrow desktop window or a tablet: the header cut "12 games · more coming" short, so the visitor
-   counts drop their words (the icons say which is which), as on phones */
 @media (max-width: 900px) {
+  .list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .art {
+    left: 22%;
+  }
   .visits small {
     display: none;
   }
 }
-/* phones held upright */
+/* phones: tighter margins and bars */
 @media (max-width: 700px) {
   .app {
     --px: 14px;
-  }
-  .pill.free,
-  .me small,
-  .visits small {
-    display: none;
   }
   .visits {
     font-size: 14px;
@@ -1275,7 +1137,7 @@ button {
     height: 22px;
   }
 }
-/* narrow phones: the phone already shows the time, so make room for the visitor count */
+/* narrow phones: the phone already shows the time, so the name and the visitor counts get the room */
 @media (max-width: 430px) {
   .clock {
     display: none;
@@ -1285,67 +1147,114 @@ button {
   }
   .me {
     gap: 8px;
-    padding: 4px 10px 4px 4px;
+    padding: 4px 12px 4px 4px;
   }
   .me img {
-    width: 36px;
-    height: 36px;
-    border-radius: 11px;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
   }
   .me b {
-    font-size: 16px;
+    font-size: 17px;
   }
 }
 /* the smallest phones (and larger ones once the counts are long): one count, so the name keeps its room */
-@media (max-width: 374px) {
+@media (max-width: 340px) {
   .visits .uq {
     display: none;
   }
 }
-@media (max-width: 340px) {
-  .me b {
-    font-size: 14px;
-    letter-spacing: 0;
-  }
-}
-/* phones and small tablets held upright: the selected game on top, then one row per category (each
-   swipes sideways), the squad at the end, and PLAY stuck to the bottom of the screen */
+/* phones held upright: the picture fills the banner with the name over it, the games are two to a row, and
+   PLAY stays at the bottom of the screen with the picked game's name */
 @media (max-width: 700px) and (min-height: 521px), (max-width: 559px) {
   .stage {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
     gap: 14px;
-    padding: 6px 0 0;
+    padding: 2px 0 0;
   }
-  .mode {
+  .mode,
+  .act {
     display: contents;
-  }
-  .stage h2,
-  .mc .pitch {
-    display: none;
   }
   .mc {
     order: 1;
+    position: relative;
+    display: flex;
+    min-height: clamp(190px, 52vw, 320px);
+    padding: 14px;
+    border-radius: 24px;
+    overflow: hidden;
+    background: #2a1280;
+    border: 2px solid var(--line);
+  }
+  .art {
+    inset: 0;
+    background-position: center;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .art::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(#0a042055, transparent 30% 40%, #0a0420e6);
+  }
+  .info {
+    display: flex;
+    flex-direction: column;
+    max-width: none;
+    width: 100%;
+  }
+  .kick {
+    margin: -2px 0 auto -2px;
+    padding-bottom: 12px;
+  }
+  .kick span {
+    background: #12083acc;
+  }
+  .kick .new {
+    background: var(--pink);
+  }
+  .info h1 {
+    margin: 0 0 6px;
+    font-size: clamp(28px, 8.4vw, 40px);
+  }
+  .pitch {
+    display: none;
+  }
+  .meta {
+    padding-right: 96px; /* the arrows */
+    color: #fff;
+    font-size: 13px;
+  }
+  .arw {
+    right: 12px;
+    bottom: 12px;
+    gap: 6px;
+  }
+  .arw button {
+    width: 40px;
+    height: 40px;
   }
   .sub {
     order: 2;
   }
+  .sub button {
+    height: 46px;
+    padding: 0 10px;
+    background: #2c1486b3;
+  }
   .games {
     order: 3;
-  }
-  .center {
-    order: 4;
-    min-height: 0;
-    padding: 6px 0 4px;
+    gap: 12px;
   }
   .play {
-    order: 5;
+    order: 4;
     position: sticky;
-    bottom: calc(10px + var(--sb));
+    bottom: calc(12px + var(--sb));
     z-index: 4;
-    height: 64px;
-    font-size: 30px;
+    height: 62px;
+    padding: 0;
+    font-size: 28px;
     box-shadow:
       0 6px 0 var(--sun-d),
       0 12px 34px #0009,
@@ -1358,87 +1267,26 @@ button {
   .play .pl small {
     display: block;
   }
-  .sub button {
-    height: 44px;
-  }
-  .art {
-    aspect-ratio: 16/8;
-  }
-  .slot {
-    width: 54px;
-    border-radius: 16px;
-    font-size: 11px;
-  }
-  .slot span {
-    font-size: 26px;
-  }
-  .hero {
-    width: 96px;
-  }
-  .ped {
-    height: 26px;
-    margin-top: -13px;
-  }
-  .tagline {
-    margin-top: 6px;
-    font-size: 24px;
-  }
-  /* categories: stacked, each a sideways row running edge to edge */
   .list {
-    gap: 16px;
-  }
-  .grp h3 {
-    margin: 0 0 8px;
-    font-size: 15px;
-    color: var(--txt);
-  }
-  .lane {
-    flex-direction: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-    overflow-x: auto;
-    margin: 0 calc(-1 * var(--px));
-    padding: 3px var(--px) 6px;
-    scroll-padding: 0 var(--px);
-    scroll-snap-type: x proximity;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-  }
-  .lane::-webkit-scrollbar {
-    display: none;
   }
   .gc {
-    flex: none;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-    width: clamp(138px, 38vw, 196px);
-    scroll-snap-align: start;
+    scroll-margin-bottom: calc(96px + var(--sb));
   }
-  .gc b {
-    font-size: 15.5px;
-  }
-  .gc .tx {
-    padding: 0 4px 2px;
-  }
-  .gc .im {
-    width: 100%;
-  }
-  .gc .nw {
-    position: absolute;
-    top: 14px;
-    right: 14px;
-    margin: 0;
+  .recent .gc .im {
+    width: 72px;
   }
   .foot {
     gap: 4px 14px;
-    font-size: 12px;
-    margin-top: 16px;
+    font-size: 13px;
+    margin-top: 20px;
   }
   .hints {
     display: none !important;
   }
   #toast {
-    bottom: calc(84px + var(--sb));
+    bottom: calc(92px + var(--sb));
   }
   .sheet {
     width: 100%;
@@ -1457,70 +1305,138 @@ button {
     }
   }
 }
-/* short screens (phones on their side): no stage, games and selected game side by side */
+/* small phones, either way up: a shorter line under the name */
+@media (max-width: 374px), (max-height: 520px) and (max-width: 700px) {
+  .meta .wf {
+    display: none;
+  }
+}
+/* large phones and small tablets held upright */
+@media (min-width: 521px) and (max-width: 700px) and (min-height: 521px) {
+  .list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+/* short screens (phones on their side): the picked game stays on the left, the games scroll on the right */
 @media (max-height: 520px) and (min-width: 560px) {
   .top {
     padding-top: calc(8px + var(--st));
     padding-bottom: 8px;
   }
-  .center,
-  .foot,
-  .stage h2,
-  .mc .pitch {
+  .foot {
     display: none;
   }
   .stage {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     align-items: start;
     gap: 14px;
-    padding: 4px 0 0;
-  }
-  .games {
-    order: 0;
-    min-width: 0;
+    padding: 2px 0 14px;
   }
   .mode {
     position: sticky;
-    top: calc(82px + var(--st));
-    align-self: start;
-    gap: 8px;
-  }
-  .list {
-    flex-direction: column;
-    overflow: visible;
-    margin: 0;
-    padding: 0;
-  }
-  .gc {
-    flex-direction: row;
-    align-items: center;
-    width: 100%;
-  }
-  .gc .im {
-    width: 92px;
-  }
-  .gc .nw {
-    position: static;
+    top: calc(76px + var(--st));
+    gap: 12px;
+    min-height: calc(100dvh - 92px - var(--st) - var(--sb));
+    padding: 12px 14px 18px;
+    border-radius: 22px;
   }
   .art {
-    aspect-ratio: 16/4.6;
+    inset: 0;
+    background-position: center;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .art::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(#0a042033, #0a0420b8 42%, #0a0420e0);
+  }
+  .meta {
+    color: #fff;
+  }
+  .info h1 {
+    margin: 6px 0 4px;
+    font-size: clamp(21px, 3.4vw, 28px);
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kick {
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+  .kick span {
+    flex: none;
+  }
+  .kick span {
+    font-size: 11px;
+    background: #12083acc;
+  }
+  .kick .new {
+    background: var(--pink);
+  }
+  .pitch,
+  .arw {
+    display: none;
+  }
+  .act {
+    align-self: stretch;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 13px;
+    padding: 0;
   }
   .play {
-    height: 54px;
-    font-size: 28px;
+    height: 48px;
+    padding: 0;
+    font-size: 26px;
+    border-radius: 18px;
+  }
+  .play svg {
+    width: 24px;
+    height: 24px;
   }
   .sub button {
-    height: 40px;
+    height: 44px;
+    padding: 0 6px;
+    font-size: 14px;
+  }
+  .games {
+    gap: 10px;
+  }
+  /* (these rows fill only their own column here) */
+  .lane,
+  .chips {
+    margin-left: -4px;
+    margin-right: calc(-1 * var(--px));
+    padding-left: 4px;
+    scroll-padding-left: 4px;
+  }
+  .list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+@media (max-height: 520px) and (min-width: 560px) and (max-width: 700px) {
+  .list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .meta .dev {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .rays,
-  .strings,
-  .bl,
   .mc.swap .art,
-  .mc.swap .pitch,
+  .mc.swap .info,
   .sheet[open] {
     animation: none;
+  }
+  /* the balloons rest where they are instead of drifting */
+  .bl {
+    animation-play-state: paused;
   }
 }

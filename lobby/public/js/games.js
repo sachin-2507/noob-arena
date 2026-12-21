@@ -1,11 +1,13 @@
 /* ===== Add new games here (newest first). =====
    id: short name, url: the game's own link (used for Share), path: where it runs inside the lobby app
-   (also add it to src/worker.js and wrangler.jsonc), img: picture in public/img (16:9, shown in the
-   game list and in the big "Selected game" card), added: date it went live (a NEW badge for 21 days, gone for each player once they
-   have played it). save: the start of the game's own localStorage key(s): a save there means this player
-   has played it (say through a friend's invite link), so its NEW badge goes too. cat: the lobby section it is listed in: action | racing | board (board and puzzle games).
-   genre: a couple of words. about: what the (i) button next to the clock shows: the goal, how to play
-   (a few short lines) and the controls on each kind of device. */
+   (also add it to src/worker.js and wrangler.jsonc), img: picture in public/img (16:9, shown in the big
+   banner when the game is picked; the game cards use its small copy in img/t), added: date it went live
+   (the three latest games get a NEW badge for up to 21 days, gone for each player once they have played
+   them). save: the start of the game's own localStorage key(s): a save there means this player has played
+   it (say through a friend's invite link), so its NEW badge goes too. cat: the filter it is listed under:
+   action | racing | board (board and puzzle games). tags: 'online' also lists it under "With friends".
+   genre: a couple of words. about: what "How to play" shows: the goal, how to play (a few short lines)
+   and the controls on each kind of device. */
 const GAMES = [
   {
     id: 'dead-sprint',

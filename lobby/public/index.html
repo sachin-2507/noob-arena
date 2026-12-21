@@ -109,7 +109,10 @@
     <link rel="stylesheet" href="/css/lobby.css" />
   </head>
   <body>
-    <div class="bg" aria-hidden="true"><div class="rays"></div></div>
+    <div class="bg" aria-hidden="true">
+      <div class="rays"></div>
+      <i class="bl a"></i><i class="bl b"></i><i class="bl c"></i><i class="bl d"></i>
+    </div>
     <div class="app">
       <header class="top">
         <a class="me" href="./" aria-label="Noob Arena home">
@@ -123,69 +126,26 @@
             ><i>👤</i><b id="uniqN"></b><small>unique</small></span
           ></span
         >
-        <span class="pill free"><i>★</i>FREE</span>
         <span class="clock" id="clock"></span>
-        <button
-          class="ib"
-          id="infoBtn"
-          type="button"
-          aria-haspopup="dialog"
-          aria-label="About this game"
-          title="About this game"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.6"
-            stroke-linecap="round"
-          >
-            <circle cx="12" cy="12" r="9.5" />
-            <path d="M12 11v6" />
-            <circle cx="12" cy="7.6" r=".7" fill="currentColor" />
-          </svg>
-        </button>
       </header>
       <div class="inst" id="inst" hidden></div>
 
       <main class="stage">
-        <section class="games" aria-label="Games">
-          <h2>Games</h2>
-          <div class="list" id="list"></div>
-        </section>
-
-        <section class="center" aria-label="Squad invite">
-          <div class="squad">
-            <button class="slot" type="button" data-invite aria-label="Invite friends to play">
-              <span>+</span>Invite
-            </button>
-            <div class="hero" aria-hidden="true">
-              <div class="balloons">
-                <i class="bl a"></i><i class="bl b"></i><i class="bl c"></i>
-                <svg class="strings" viewBox="0 0 100 60" preserveAspectRatio="none">
-                  <path class="ra" d="M30 14 C36 26 40 34 44 44 S49 55 50 60" />
-                  <path class="rb" d="M70 14 C64 26 60 34 56 44 S51 55 50 60" />
-                  <path class="rc" d="M50 6.5 C51.6 22 48.4 40 50 60" />
-                </svg>
-                <i class="bw"></i>
-              </div>
-              <div class="ped"></div>
+        <section class="mode" aria-label="Selected game">
+          <div class="mc" id="mc" aria-live="polite"></div>
+          <div class="act">
+            <a class="play" id="play" href="#"></a>
+            <div class="sub">
+              <button class="share" id="share" type="button"></button>
+              <button class="how" id="howBtn" type="button" aria-haspopup="dialog">How to play</button>
             </div>
-            <button class="slot" type="button" data-invite aria-label="Invite friends to play">
-              <span>+</span>Invite
-            </button>
           </div>
-          <p class="tagline" aria-hidden="true">Bring your <em>squad.</em></p>
         </section>
 
-        <section class="mode" aria-label="Selected game" aria-live="polite">
-          <h2>Selected game</h2>
-          <div class="mc" id="mc"></div>
-          <a class="play" id="play" href="#"></a>
-          <div class="sub">
-            <button class="share" id="share" type="button"></button>
-            <button class="how" id="howBtn" type="button" aria-haspopup="dialog">How to play</button>
-          </div>
+        <section class="games" id="games" aria-label="Games">
+          <div class="recent" id="recent" hidden></div>
+          <div class="chips" id="chips" role="group" aria-label="Show"></div>
+          <div class="list" id="list"></div>
         </section>
       </main>
 

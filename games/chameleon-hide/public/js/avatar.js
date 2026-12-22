@@ -1,972 +1,583 @@
-// Official-style MECCHA CHAMELEON avatars with 3 body types (Standard, Cube, Chubby),
-// 512×512 non-overlapping UV atlas, per-stroke Glow/Emissive Paint canvas, Eraser,
-// See-Through Tracing (3), Red/Blue Answer Time glow, Clone snapshots, and Paint Shotgun Hunter.
-import { POSES, clamp, lerp, rgbToHex } from './logic.js';
+// A chameleon you can see: the seamless white body, its paint sheets, poses, the shotgun and the answer-check glow.
+import { POSES, clamp } from './logic.js';
+import { BONES, PARENT, bodyMatrix, buildBody, paintStroke, posed, span } from './shape.js';
+import { Builder } from './builder.js';
+import { litMaterial, LOW } from './scene.js';
+import { toLinear } from './surfaces.js';
 
-export const ATLAS_SIZE = 512;
-const EXPORT_SIZE = 256;
+export const SCALE = 1.5; // a standard body is 1.5 m tall
+const SIDE = LOW ? 512 : 768;
+const WHITE = [236, 235, 232, 255];
+const PLAIN = [0, 140, 0, 255]; // glow, roughness, metallic
+const RAD = Math.PI / 180;
+const MAX_STROKES = 6000;
 
-// Non-overlapping pixel rectangles [x0, y0, x1, y1] in top-down canvas coordinates.
-export const PART_RECTS = {
-  head: [0, 0, 170, 170],
-  torso: [170, 0, 512, 256],
-  lArm: [0, 170, 170, 340],
-  rArm: [0, 340, 170, 512],
-  lLeg: [170, 256, 341, 512],
-  rLeg: [341, 256, 512, 512],
+const geos = new Map();
+/** The body of a type as drawn geometry (shared by everyone who wears it). */
+function bodyGeometry(type) {
+  if (geos.has(type)) return geos.get(type);
+  const body = buildBody(type, SIDE);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(body.position, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(body.normal, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(body.uv, 2));
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(body.skinIndex, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(body.skinWeight, 4));
+  g.setIndex(new THREE.BufferAttribute(body.index, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), 1.4);
+  const out = { body, g };
+  geos.set(type, out);
+  return out;
+}
+
+const skin = (s) => {
+  s.fragmentShader = s.fragmentShader.replace(
+    '#include <emissivemap_fragment>',
+    '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * texture2D( roughnessMap, vUv ).r * 0.55;',
+  );
+};
+skin.key = 'skin';
+
+const sheetTexture = (data, srgb) => {
+  const t = new THREE.DataTexture(data, SIDE, SIDE, THREE.RGBAFormat);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = LOW ? 1 : 4;
+  if (srgb) t.encoding = THREE.sRGBEncoding;
+  t.needsUpdate = true;
+  return t;
 };
 
-function remapUVs(geo, rect) {
-  const [x0, y0, x1, y1] = rect;
-  const pad = 0.004;
-  const u0 = x0 / ATLAS_SIZE + pad;
-  const u1 = x1 / ATLAS_SIZE - pad;
-  const vTop = 1 - y0 / ATLAS_SIZE - pad;
-  const vBot = 1 - y1 / ATLAS_SIZE + pad;
-  const uv = geo.attributes.uv;
-  for (let i = 0; i < uv.count; i++) {
-    const u = clamp(uv.getX(i), 0, 1);
-    const v = clamp(uv.getY(i), 0, 1);
-    uv.setXY(i, lerp(u0, u1, u), lerp(vBot, vTop, v));
-  }
-  uv.needsUpdate = true;
-  return geo;
-}
+const HOLD = { la: [-66, 0, -34], lf: [-34, 0, 0], ra: [-52, 0, 12], rf: [-62, 0, 22] }; // arms around the gun
+const Q = new THREE.Quaternion();
+const E = new THREE.Euler();
+const V = new THREE.Vector3();
+const M = new THREE.Matrix4();
 
-function drawPatternDab(ctx, cx, cy, r, { color, pattern = 'solid', opacity = 1, spray = false }) {
-  ctx.save();
-  ctx.globalAlpha = clamp(opacity, 0.05, 1);
-
-  if (spray) {
-    const g = ctx.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
-    g.addColorStop(0, color);
-    g.addColorStop(0.5, color);
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.globalAlpha = clamp(opacity * 0.35, 0.04, 0.65);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.globalAlpha = clamp(opacity * 0.65, 0.08, 0.9);
-    ctx.fillStyle = color;
-    const n = Math.max(18, Math.round(r * 1.4));
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = Math.pow(Math.random(), 0.7) * r;
-      const sr = 0.8 + Math.random() * Math.max(1.5, r * 0.07);
-      ctx.beginPath();
-      ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, sr, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-    return;
+export class Avatar {
+  constructor({ type = 'standard', size = 1 } = {}) {
+    this.root = new THREE.Group(); // at the feet
+    this.turn = new THREE.Group(); // turns around the hips
+    this.root.add(this.turn);
+    this.pos = [0, 0, 0];
+    this.yaw = 0;
+    this.pitch = 0;
+    this.ceiling = false;
+    this.pose = 0;
+    this.lift = 0;
+    this.step = 0;
+    this.crouch = 0;
+    this.color = new Uint8Array(SIDE * SIDE * 4);
+    this.mat = new Uint8Array(SIDE * SIDE * 4);
+    this.tex = sheetTexture(this.color, true);
+    this.matTex = sheetTexture(this.mat, false);
+    this.material = litMaterial(
+      { map: this.tex, roughnessMap: this.matTex, metalnessMap: this.matTex, roughness: 1, metalness: 1 },
+      skin,
+    );
+    this.strokes = [];
+    this.version = 0; // goes up with every change of paint
+    this.dirty = 0;
+    this.clean = true;
+    this.setBody(type, size);
+    this.wipe();
   }
 
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.clip();
+  setBody(type, size) {
+    const { body, g } = bodyGeometry(type);
+    this.type = body.type;
+    this.size = size;
+    this.body = body;
+    if (this.mesh) {
+      this.mesh.removeFromParent();
+      this.mesh.skeleton.dispose();
+      this.glow?.removeFromParent();
+      this.glow = null;
+    }
+    const bones = BONES.map(() => new THREE.Bone());
+    bones.forEach((b, i) => {
+      const p = PARENT[i];
+      const j = body.joints[i];
+      const o = p < 0 ? [0, 0, 0] : body.joints[p];
+      b.position.set(j[0] - o[0], j[1] - o[1], j[2] - o[2]);
+      if (p < 0) b.position.set(...j);
+      if (p >= 0) bones[p].add(b);
+    });
+    this.bones = bones;
+    this.mesh = new THREE.SkinnedMesh(g, this.material);
+    this.mesh.add(bones[0]);
+    this.mesh.bind(new THREE.Skeleton(bones));
+    this.mesh.castShadow = true;
+    this.mesh.receiveShadow = true;
+    this.mesh.frustumCulled = false;
+    this.k = SCALE * size;
+    this.mesh.scale.setScalar(this.k);
+    this.mesh.position.set(...body.joints[0].map((v) => -v * this.k));
+    this.turn.add(this.mesh);
+    const rest = posed(body, 0);
+    /** How thick the standing body is: the radius of what bumps into walls. */
+    this.radius = Math.max(rest.hi[2], -rest.lo[2]) * this.k;
+    this.tall = rest.hi[1] * this.k;
+    this.snap();
+    this.version++;
+    if (this.strokes.length) this.repaint();
+  }
 
-  if (pattern === 'soft') {
-    const g = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
-    g.addColorStop(0, color);
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
-  } else if (pattern === 'stripes') {
-    ctx.fillStyle = color;
-    const step = Math.max(6, Math.round(r * 0.28));
-    for (let y = Math.floor(cy - r); y < cy + r; y += step * 2) {
-      ctx.fillRect(cx - r, y, r * 2, step);
-    }
-  } else if (pattern === 'dots') {
-    ctx.fillStyle = color;
-    const step = Math.max(10, Math.round(r * 0.42));
-    for (let y = Math.floor((cy - r) / step) * step; y <= cy + r; y += step) {
-      for (let x = Math.floor((cx - r) / step) * step; x <= cx + r; x += step) {
-        ctx.beginPath();
-        ctx.arc(x, y, step * 0.26, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  } else if (pattern === 'check') {
-    ctx.fillStyle = color;
-    const step = Math.max(8, Math.round(r * 0.34));
-    for (let y = Math.floor((cy - r) / step) * step; y <= cy + r; y += step) {
-      for (let x = Math.floor((cx - r) / step) * step; x <= cx + r; x += step) {
-        if ((Math.round(x / step) + Math.round(y / step)) % 2 === 0) {
-          ctx.fillRect(x, y, step, step);
+  get matrix() {
+    return bodyMatrix(this.yaw, this.pitch, this.ceiling);
+  }
+
+  /** How high the hips are, so that the lowest point of the pose touches the ground (or the ceiling). */
+  hipHeight(pose = this.pose) {
+    const [lo, hi] = span(this.body, pose, this.matrix, [0, 1, 0]);
+    return this.ceiling ? -hi * this.k : -lo * this.k;
+  }
+  /** How far the body reaches from its middle in a direction, in metres. */
+  reach(d, pose = this.pose) {
+    return span(this.body, pose, this.matrix, d)[1] * this.k;
+  }
+
+  snap() {
+    this.fresh = true;
+  }
+
+  /** Moves the bones towards the pose. s: { speed, crouch, gun, air } */
+  update(dt, { speed = 0, crouch = false, gun = false, aim = 0, still = false } = {}) {
+    const pose = POSES[this.pose] || POSES[0];
+    const t = this.fresh ? 1 : 1 - Math.exp(-dt * 16);
+    this.step += speed * dt * 5.4;
+    this.crouch += ((crouch && !this.pose ? 1 : 0) - this.crouch) * t;
+    const walk = this.pose || still ? 0 : clamp(speed / 3.4, 0, 1);
+    const s = Math.sin(this.step);
+    const c = this.crouch;
+    BONES.forEach((name, i) => {
+      let [x, y, z] = pose[name];
+      if (!this.pose) {
+        if (name === 'lt') x += -s * 38 * walk - 62 * c;
+        if (name === 'rt') x += s * 38 * walk - 62 * c;
+        if (name === 'ls') x += Math.max(0, s + 0.35) * 46 * walk + 104 * c;
+        if (name === 'rs') x += Math.max(0, -s + 0.35) * 46 * walk + 104 * c;
+        if (name === 'la' && !gun) x += s * 30 * walk;
+        if (name === 'ra' && !gun) x += -s * 30 * walk;
+        if (name === 'chest') {
+          x += 4 * walk + 24 * c;
+          y += s * 5 * walk;
         }
+        if (name === 'head') x -= 18 * c;
       }
+      if (gun && HOLD[name]) {
+        [x, y, z] = HOLD[name];
+        if (name === 'la' || name === 'ra') x -= aim / RAD;
+      }
+      E.set(x * RAD, y * RAD, z * RAD);
+      Q.setFromEuler(E);
+      this.bones[i].quaternion.slerp(Q, t);
+    });
+    const hip =
+      this.hipHeight() - (this.pose ? 0 : c * 0.17 * this.k) + (this.pose ? 0 : Math.abs(s) * 0.018 * walk);
+    this.lift += (hip - this.lift) * t;
+    const m = this.matrix;
+    M.set(m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, 0, 0, 0, 1);
+    Q.setFromRotationMatrix(M);
+    if (this.fresh) this.turn.quaternion.copy(Q);
+    else this.turn.quaternion.slerp(Q, 1 - Math.exp(-dt * 22));
+    this.turn.position.set(0, this.ceiling ? -Math.abs(this.lift) : this.lift, 0);
+    this.root.position.set(...this.pos);
+    this.fresh = false;
+    this.upload(dt);
+  }
+
+  /* ---------- paint ---------- */
+
+  upload(dt, now = false) {
+    if (!this.dirty) return;
+    this.wait = (this.wait || 0) - dt;
+    if (!now && !this.mine && this.wait > 0) return;
+    this.wait = 0.3;
+    const { gapTo, gapFrom } = this.body;
+    const c = new Uint32Array(this.color.buffer);
+    const m = new Uint32Array(this.mat.buffer);
+    for (let i = 0; i < gapTo.length; i++) {
+      c[gapTo[i]] = c[gapFrom[i]];
+      m[gapTo[i]] = m[gapFrom[i]];
     }
-  } else if (pattern === 'speckle') {
-    ctx.fillStyle = color;
-    const n = Math.max(14, Math.round(r * 1.4));
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = Math.sqrt(Math.random()) * r;
-      const sr = 1.2 + Math.random() * Math.max(2.5, r * 0.14);
-      ctx.beginPath();
-      ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, sr, 0, Math.PI * 2);
-      ctx.fill();
+    this.tex.needsUpdate = true;
+    this.matTex.needsUpdate = true;
+    this.dirty = 0;
+  }
+
+  wipe() {
+    new Uint32Array(this.color.buffer).fill(new Uint32Array(new Uint8Array(WHITE).buffer)[0]);
+    new Uint32Array(this.mat.buffer).fill(new Uint32Array(new Uint8Array(PLAIN).buffer)[0]);
+    this.strokes = [];
+    this.clean = true;
+    this.dirty = 1;
+    this.version++;
+  }
+
+  stroke(s, keep = true) {
+    const n = paintStroke(this.body, this.color, this.mat, s);
+    if (!n) return 0;
+    if (keep) {
+      this.strokes.push(s);
+      if (this.strokes.length > MAX_STROKES) this.strokes.shift();
     }
-  } else {
-    ctx.fillStyle = color;
-    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    this.clean = false;
+    this.dirty = 1;
+    this.version++;
+    return n;
   }
-  ctx.restore();
-}
-
-function makeNameTag(text, color = '#ffffff') {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 56;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = 'rgba(10, 14, 26, 0.72)';
-  ctx.beginPath();
-  ctx.roundRect(8, 8, 240, 40, 20);
-  ctx.fill();
-  ctx.font = '800 24px "Exo 2", sans-serif';
-  ctx.fillStyle = color;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(String(text || '').slice(0, 14), 128, 29);
-  const tex = new THREE.CanvasTexture(c);
-  tex.encoding = THREE.sRGBEncoding;
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true });
-  const sp = new THREE.Sprite(mat);
-  sp.scale.set(1.8, 0.4, 1);
-  return sp;
-}
-
-const exportCanvas = document.createElement('canvas');
-exportCanvas.width = EXPORT_SIZE;
-exportCanvas.height = EXPORT_SIZE;
-const exportCtx = exportCanvas.getContext('2d');
-
-/** A small picture of a paint canvas that always fits: the room drops any message over 64 KB. */
-function exportImage(source, maxLen) {
-  exportCtx.drawImage(source, 0, 0, EXPORT_SIZE, EXPORT_SIZE);
-  let url = '';
-  for (const q of [0.68, 0.5, 0.32, 0.18, 0.08]) {
-    for (const type of ['image/webp', 'image/jpeg']) {
-      const u = exportCanvas.toDataURL(type, q);
-      // (Safari cannot write WebP and hands back a PNG)
-      if (!u.startsWith(`data:${type}`)) continue;
-      if (u.length <= maxLen) return u;
-      url = u;
-    }
+  /** Everything once more, on a body that has changed. */
+  repaint() {
+    const list = this.strokes;
+    this.wipe();
+    for (const s of list) this.stroke(s);
   }
-  return url;
-}
-
-function makeCapsuleLathe(rTop, rBot, bodyLen, capRTop, capRBot, radialSegs = 22) {
-  const pts = [];
-  const half = bodyLen * 0.5;
-  const capSteps = 7;
-  for (let i = 0; i <= capSteps; i++) {
-    const a = -Math.PI / 2 + (i / capSteps) * (Math.PI / 2);
-    pts.push(new THREE.Vector2(Math.max(0.004, Math.cos(a) * rBot), -half + Math.sin(a) * capRBot));
-  }
-  for (let i = 1; i < 4; i++) {
-    const t = i / 4;
-    pts.push(new THREE.Vector2(lerp(rBot, rTop, t), lerp(-half, half, t)));
-  }
-  for (let i = 0; i <= capSteps; i++) {
-    const a = (i / capSteps) * (Math.PI / 2);
-    pts.push(new THREE.Vector2(Math.max(0.004, Math.cos(a) * rTop), half + Math.sin(a) * capRTop));
-  }
-  const geo = new THREE.LatheGeometry(pts, radialSegs, Math.PI, Math.PI * 2);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-export function createChameleonAvatar({
-  name = 'Camo',
-  isLocal = false,
-  bodyType = 'standard',
-  isClone = false,
-} = {}) {
-  const canvas = document.createElement('canvas');
-  canvas.width = ATLAS_SIZE;
-  canvas.height = ATLAS_SIZE;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.fillStyle = '#f5f5f5';
-  ctx.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
-
-  // Per-stroke Glow / Emissive Paint canvas (black = unlit matte/gloss, colored = glows in dark!)
-  const glowCanvas = document.createElement('canvas');
-  glowCanvas.width = ATLAS_SIZE;
-  glowCanvas.height = ATLAS_SIZE;
-  const glowCtx = glowCanvas.getContext('2d', { willReadFrequently: true });
-  glowCtx.fillStyle = '#000000';
-  glowCtx.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.encoding = THREE.sRGBEncoding;
-  tex.flipY = true;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = 4;
-
-  const glowTex = new THREE.CanvasTexture(glowCanvas);
-  glowTex.encoding = THREE.sRGBEncoding;
-  glowTex.flipY = true;
-  glowTex.wrapS = THREE.ClampToEdgeWrapping;
-  glowTex.wrapT = THREE.ClampToEdgeWrapping;
-
-  const mat = new THREE.MeshStandardMaterial({
-    map: tex,
-    emissive: new THREE.Color('#ffffff'),
-    emissiveMap: glowTex,
-    emissiveIntensity: 0.0,
-    roughness: 1.0,
-    metalness: 0.0,
-    envMapIntensity: 0.35,
-  });
-
-  let hasGlowPaint = false;
-  let revealState = null; // null | 'survived' | 'caught'
-  let xrayOn = false;
-  let seeThroughOn = false;
-  const syncMaterialState = () => {
-    mat.depthTest = !xrayOn;
-    mat.depthWrite = !(xrayOn || seeThroughOn);
-    mat.transparent = !!(xrayOn || seeThroughOn);
-    mat.opacity = seeThroughOn ? 0.36 : xrayOn ? 0.92 : 1.0;
-    if (revealState === 'survived') {
-      mat.emissiveMap = null;
-      mat.emissive.set('#ff1744');
-      mat.emissiveIntensity = 1.05;
-    } else if (revealState === 'caught') {
-      mat.emissiveMap = null;
-      mat.emissive.set('#00b0ff');
-      mat.emissiveIntensity = 1.0;
-    } else if (xrayOn) {
-      mat.emissiveMap = null;
-      mat.emissive.set('#22d3ee');
-      mat.emissiveIntensity = 0.6;
-    } else {
-      mat.emissiveMap = glowTex;
-      mat.emissive.set('#ffffff');
-      mat.emissiveIntensity = hasGlowPaint ? 0.95 : 0.0;
-    }
-    mat.needsUpdate = true;
-    for (const m of meshes) m.renderOrder = xrayOn ? 999 : 0;
-  };
-
-  const group = new THREE.Group();
-  const body = new THREE.Group();
-  body.rotation.order = 'YXZ';
-  body.position.y = 0.9;
-  group.add(body);
-
-  const meshes = [];
-  const addPartMesh = (parent, rawGeo, partId, pos, scale) => {
-    const geo = remapUVs(rawGeo, PART_RECTS[partId]);
-    const mesh = new THREE.Mesh(geo, mat);
-    if (pos) mesh.position.set(pos[0], pos[1], pos[2]);
-    if (scale) mesh.scale.set(scale[0], scale[1], scale[2]);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.userData = { partId, owner: group, isClone };
-    parent.add(mesh);
-    meshes.push(mesh);
-    return mesh;
-  };
-  syncMaterialState();
-
-  const torsoPivot = new THREE.Group();
-  body.add(torsoPivot);
-  const headPivot = new THREE.Group();
-  torsoPivot.add(headPivot);
-  let lArm;
-  let rArm;
-  let lLeg;
-  let rLeg;
-
-  if (bodyType === 'cube') {
-    // Boxy silhouette perfect for crates, lockers, bookshelves, walls & office desks
-    addPartMesh(torsoPivot, new THREE.BoxGeometry(0.56, 0.72, 0.44), 'torso', [0, 0.36, 0]);
-    headPivot.position.y = 0.74;
-    addPartMesh(headPivot, new THREE.BoxGeometry(0.42, 0.42, 0.4), 'head', [0, 0.21, 0]);
-    const mkArm = (side, partId) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.36, 0.62, 0);
-      torsoPivot.add(pivot);
-      addPartMesh(pivot, new THREE.BoxGeometry(0.16, 0.64, 0.18), partId, [0, -0.3, 0]);
-      return { pivot };
-    };
-    const mkLeg = (side, partId) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.15, 0.02, 0);
-      body.add(pivot);
-      addPartMesh(pivot, new THREE.BoxGeometry(0.22, 0.88, 0.24), partId, [0, -0.45, 0]);
-      return { pivot };
-    };
-    lArm = mkArm(-1, 'lArm');
-    rArm = mkArm(1, 'rArm');
-    lLeg = mkLeg(-1, 'lLeg');
-    rLeg = mkLeg(1, 'rLeg');
-  } else if (bodyType === 'chubby') {
-    // Plump rounded body great for cushions, beanbags, barrels & bushes
-    addPartMesh(
-      torsoPivot,
-      makeCapsuleLathe(0.32, 0.34, 0.52, 0.18, 0.2, 24),
-      'torso',
-      [0, 0.36, 0],
-      [1.06, 1, 0.96],
-    );
-    headPivot.position.y = 0.76;
-    addPartMesh(headPivot, new THREE.SphereGeometry(0.25, 24, 18), 'head', [0, 0.22, 0], [1.05, 1.0, 1.02]);
-    const mkArm = (side, partId) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.37, 0.56, 0);
-      torsoPivot.add(pivot);
-      addPartMesh(pivot, makeCapsuleLathe(0.12, 0.095, 0.48, 0.1, 0.095, 18), partId, [0, -0.25, 0]);
-      return { pivot };
-    };
-    const mkLeg = (side, partId) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.16, 0.02, 0);
-      body.add(pivot);
-      addPartMesh(
-        pivot,
-        makeCapsuleLathe(0.14, 0.11, 0.72, 0.11, 0.1, 18),
-        partId,
-        [0, -0.44, 0],
-        [1, 1, 1.08],
-      );
-      return { pivot };
-    };
-    lArm = mkArm(-1, 'lArm');
-    rArm = mkArm(1, 'rArm');
-    lLeg = mkLeg(-1, 'lLeg');
-    rLeg = mkLeg(1, 'rLeg');
-  } else {
-    // Unified smooth chubby clay-doll figure (Standard) matching MECCHA CHAMELEON silhouette
-    addPartMesh(
-      torsoPivot,
-      makeCapsuleLathe(0.28, 0.27, 0.56, 0.19, 0.19, 26),
-      'torso',
-      [0, 0.36, 0],
-      [1.02, 1.0, 0.84],
-    );
-    // Soft rounded neck bridge merged smoothly under the head so there is no gap
-    addPartMesh(torsoPivot, makeCapsuleLathe(0.14, 0.18, 0.16, 0.08, 0.08, 20), 'torso', [0, 0.72, 0]);
-    headPivot.position.y = 0.78;
-    addPartMesh(headPivot, new THREE.SphereGeometry(0.24, 24, 18), 'head', [0, 0.21, 0], [0.98, 1.02, 0.98]);
-    const mkArm = (side, partId) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.285, 0.58, 0);
-      torsoPivot.add(pivot);
-      addPartMesh(pivot, makeCapsuleLathe(0.115, 0.098, 0.5, 0.115, 0.1, 20), partId, [0, -0.25, 0]);
-      return { pivot };
-    };
-    const mkLeg = (side, partId) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.135, 0.06, 0);
-      body.add(pivot);
-      addPartMesh(
-        pivot,
-        makeCapsuleLathe(0.132, 0.112, 0.68, 0.125, 0.115, 20),
-        partId,
-        [0, -0.4, 0],
-        [1.0, 1.0, 1.04],
-      );
-      return { pivot };
-    };
-    lArm = mkArm(-1, 'lArm');
-    rArm = mkArm(1, 'rArm');
-    lLeg = mkLeg(-1, 'lLeg');
-    rLeg = mkLeg(1, 'rLeg');
+  copyPaint(o) {
+    this.strokes = o.strokes.slice();
+    if (o.type === this.type) {
+      this.color.set(o.color);
+      this.mat.set(o.mat);
+      this.clean = o.clean;
+      this.dirty = 1;
+      this.version++;
+    } else this.repaint();
   }
 
-  const undoStack = [];
-  const pushUndo = (overrideRough, overrideMetal) => {
-    try {
-      undoStack.push({
-        img: ctx.getImageData(0, 0, ATLAS_SIZE, ATLAS_SIZE),
-        glowImg: glowCtx.getImageData(0, 0, ATLAS_SIZE, ATLAS_SIZE),
-        rough: typeof overrideRough === 'number' ? overrideRough : mat.roughness,
-        metal: typeof overrideMetal === 'number' ? overrideMetal : mat.metalness,
-        hasGlow: hasGlowPaint,
+  /** The paint on one of the body's corners, or at a place on its sheet: { rgb 0..1, rough, metal, glow }. */
+  paintAt(vertex, uv = null) {
+    const u = this.body.uv;
+    const [px, py] = uv || [u[vertex * 2], u[vertex * 2 + 1]];
+    const x = clamp(Math.floor(px * SIDE), 0, SIDE - 1);
+    const y = clamp(Math.floor(py * SIDE), 0, SIDE - 1);
+    const o = (y * SIDE + x) * 4;
+    const [c, m] = [this.color, this.mat];
+    return {
+      rgb: [c[o] / 255, c[o + 1] / 255, c[o + 2] / 255],
+      rough: m[o + 1] / 255,
+      metal: m[o + 2] / 255,
+      glow: m[o] > 127,
+    };
+  }
+
+  /* ---------- where the body really is ---------- */
+
+  /** Points spread over the skin in the world: [{ p, n, v }]; every n-th of about 360. */
+  points(every = 1) {
+    const q = posed(this.body, this.pose);
+    const m = this.matrix;
+    const [cx, cy, cz] = this.body.joints[0];
+    const h = this.ceiling ? -Math.abs(this.hipHeight()) : this.hipHeight();
+    const out = [];
+    for (let i = 0; i < q.pts.length; i += every) {
+      const [x, y, z] = [q.pts[i][0] - cx, q.pts[i][1] - cy, q.pts[i][2] - cz].map((v) => v * this.k);
+      const n = q.nors[i];
+      out.push({
+        p: [
+          this.pos[0] + m[0] * x + m[1] * y + m[2] * z,
+          this.pos[1] + h + m[3] * x + m[4] * y + m[5] * z,
+          this.pos[2] + m[6] * x + m[7] * y + m[8] * z,
+        ],
+        n: [0, 3, 6].map((r) => m[r] * n[0] + m[r + 1] * n[1] + m[r + 2] * n[2]),
+        v: q.ids[i],
       });
-      if (undoStack.length > 10) undoStack.shift();
-    } catch {}
-  };
-
-  let curPose = POSES[0];
-  let cachedAvg = [245, 245, 245];
-  let avgDirty = true;
-  let hasCustomSkin = false;
-  let importSeq = 0; // pictures decode out of order: only the latest skin may land
-
-  const tag = isLocal || isClone ? null : makeNameTag(name, '#e2e8f0');
-  if (tag) {
-    tag.position.y = 2.25;
-    group.add(tag);
+    }
+    return out;
+  }
+  /** The middle of the body in the world. */
+  center() {
+    return [
+      this.pos[0],
+      this.pos[1] + (this.ceiling ? -Math.abs(this.hipHeight()) : this.hipHeight()),
+      this.pos[2],
+    ];
   }
 
-  const applyDab = (cx, cy, size, opts = {}) => {
-    const rect = opts.partId ? PART_RECTS[opts.partId] : null;
-    const isErase = !!opts.erase;
-    const isGlow = !isErase && !!opts.glow;
-    const clipDraw = (targetCtx, drawFn) => {
-      if (rect) {
-        targetCtx.save();
-        targetCtx.beginPath();
-        targetCtx.rect(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]);
-        targetCtx.clip();
-        drawFn();
-        targetCtx.restore();
-      } else {
-        drawFn();
+  /** Where a ray touches the drawn body: { rest, normal (both on the resting body), t, p } or null. */
+  touch(o, d) {
+    this.root.updateMatrixWorld(true);
+    const b = this.body;
+    const n = b.position.length / 3;
+    const P =
+      (this.skinned ||= new Float32Array(0)).length === n * 3
+        ? this.skinned
+        : (this.skinned = new Float32Array(n * 3));
+    const bones = this.bones.map((q, i) => {
+      M.makeTranslation(-b.joints[i][0], -b.joints[i][1], -b.joints[i][2]);
+      return new THREE.Matrix4().multiplyMatrices(q.matrixWorld, M).elements;
+    });
+    for (let v = 0; v < n; v++) {
+      const [x, y, z] = [b.position[v * 3], b.position[v * 3 + 1], b.position[v * 3 + 2]];
+      let [px, py, pz] = [0, 0, 0];
+      for (let q = 0; q < 4; q++) {
+        const w = b.skinWeight[v * 4 + q];
+        if (!w) continue;
+        const e = bones[b.skinIndex[v * 4 + q]];
+        px += w * (e[0] * x + e[4] * y + e[8] * z + e[12]);
+        py += w * (e[1] * x + e[5] * y + e[9] * z + e[13]);
+        pz += w * (e[2] * x + e[6] * y + e[10] * z + e[14]);
       }
-    };
-    if (isErase) {
-      clipDraw(ctx, () =>
-        drawPatternDab(ctx, cx, cy, size, { ...opts, color: '#f5f5f5', opacity: opts.opacity ?? 1 }),
-      );
-      clipDraw(glowCtx, () =>
-        drawPatternDab(glowCtx, cx, cy, size, { ...opts, color: '#000000', opacity: 1 }),
-      );
-      glowTex.needsUpdate = true;
-    } else {
-      clipDraw(ctx, () => drawPatternDab(ctx, cx, cy, size, opts));
-      if (isGlow) {
-        clipDraw(glowCtx, () => drawPatternDab(glowCtx, cx, cy, size, opts));
-        hasGlowPaint = true;
-        glowTex.needsUpdate = true;
-        syncMaterialState();
-      } else {
-        clipDraw(glowCtx, () =>
-          drawPatternDab(glowCtx, cx, cy, size, { ...opts, color: '#000000', opacity: opts.opacity ?? 1 }),
-        );
-        glowTex.needsUpdate = true;
-      }
-      hasCustomSkin = true;
+      P[v * 3] = px;
+      P[v * 3 + 1] = py;
+      P[v * 3 + 2] = pz;
     }
-    tex.needsUpdate = true;
-    avgDirty = true;
-  };
+    let best = null;
+    const I = b.index;
+    for (let i = 0; i < I.length; i += 3) {
+      const [a, q, r] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3];
+      const e1 = [P[q] - P[a], P[q + 1] - P[a + 1], P[q + 2] - P[a + 2]];
+      const e2 = [P[r] - P[a], P[r + 1] - P[a + 1], P[r + 2] - P[a + 2]];
+      const h = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]];
+      const det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+      if (det < 1e-10) continue; // facing away
+      const s = [o[0] - P[a], o[1] - P[a + 1], o[2] - P[a + 2]];
+      const u = (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]) / det;
+      if (u < 0 || u > 1) continue;
+      const k = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]];
+      const v = (d[0] * k[0] + d[1] * k[1] + d[2] * k[2]) / det;
+      if (v < 0 || u + v > 1) continue;
+      const t = (e2[0] * k[0] + e2[1] * k[1] + e2[2] * k[2]) / det;
+      if (t > 1e-4 && (!best || t < best.t)) best = { t, a, q, r, u, v };
+    }
+    if (!best) return null;
+    const { a, q, r, u, v, t } = best;
+    const mix = (arr) => [0, 1, 2].map((i) => arr[a + i] * (1 - u - v) + arr[q + i] * u + arr[r + i] * v);
+    return {
+      t,
+      rest: mix(b.position),
+      normal: mix(b.normal),
+      p: [0, 1, 2].map((i) => o[i] + d[i] * t),
+      uv: [0, 1].map(
+        (i) => b.uv[(a / 3) * 2 + i] * (1 - u - v) + b.uv[(q / 3) * 2 + i] * u + b.uv[(r / 3) * 2 + i] * v,
+      ),
+    };
+  }
 
-  const api = {
-    group,
-    body,
-    meshes,
-    material: mat,
-    canvas,
-    ctx,
-    glowCanvas,
-    glowCtx,
-    tex,
-    glowTex,
-    tag,
-    bodyType,
-    isClone,
-    get hasCustomSkin() {
-      return hasCustomSkin;
-    },
-    get hasGlowPaint() {
-      return hasGlowPaint;
-    },
-    saveUndo: pushUndo,
-    get finish() {
-      return { rough: mat.roughness, metal: mat.metalness };
-    },
-    setFinish(rough, metal) {
-      mat.roughness = clamp(rough, 0.05, 1);
-      mat.metalness = clamp(metal, 0, 1);
-    },
-    setSeeThrough(on) {
-      seeThroughOn = !!on;
-      syncMaterialState();
-    },
-    setCastShadow(on) {
-      for (const m of meshes) m.castShadow = !!on;
-    },
-    setXRay(on) {
-      xrayOn = !!on;
-      syncMaterialState();
-    },
-    setRevealGlow(state) {
-      revealState = state || null;
-      syncMaterialState();
-    },
-    paintAtUV(uv, opts = {}) {
-      if (!uv) return;
-      const cx = clamp(uv.x, 0, 1) * ATLAS_SIZE;
-      const cy = clamp(1 - uv.y, 0, 1) * ATLAS_SIZE;
-      applyDab(cx, cy, clamp(opts.size || 18, 4, 84), opts);
-    },
-    paintStrokeUV(uv0, uv1, opts = {}) {
-      if (!uv1) return;
-      if (!uv0) return api.paintAtUV(uv1, opts);
-      const x0 = clamp(uv0.x, 0, 1) * ATLAS_SIZE;
-      const y0 = clamp(1 - uv0.y, 0, 1) * ATLAS_SIZE;
-      const x1 = clamp(uv1.x, 0, 1) * ATLAS_SIZE;
-      const y1 = clamp(1 - uv1.y, 0, 1) * ATLAS_SIZE;
-      const size = clamp(opts.size || 18, 4, 84);
-      const dist = Math.hypot(x1 - x0, y1 - y0);
-      const step = Math.max(3, size * 0.3);
-      const n = Math.min(20, Math.max(1, Math.ceil(dist / step)));
-      for (let i = 1; i <= n; i++) {
-        const t = i / n;
-        applyDab(lerp(x0, x1, t), lerp(y0, y1, t), size, opts);
-      }
-    },
-    fillPart(partId, { color = '#f5f5f5', pattern = 'solid', opacity = 1, glow = false, undoFinish } = {}) {
-      const rect = PART_RECTS[partId];
-      if (!rect) return;
-      pushUndo(undoFinish?.rough, undoFinish?.metal);
-      const [x0, y0, x1, y1] = rect;
-      const drawRect = (c, col) => {
-        c.save();
-        c.beginPath();
-        c.rect(x0, y0, x1 - x0, y1 - y0);
-        c.clip();
-        if (pattern === 'solid' && opacity >= 0.99) {
-          c.fillStyle = col;
-          c.fillRect(x0, y0, x1 - x0, y1 - y0);
-        } else {
-          drawPatternDab(c, (x0 + x1) / 2, (y0 + y1) / 2, Math.hypot(x1 - x0, y1 - y0), {
-            color: col,
-            pattern,
-            opacity,
-          });
-        }
-        c.restore();
-      };
-      drawRect(ctx, color);
-      drawRect(glowCtx, glow ? color : '#000000');
-      if (glow) hasGlowPaint = true;
-      glowTex.needsUpdate = true;
-      hasCustomSkin = true;
-      tex.needsUpdate = true;
-      avgDirty = true;
-      syncMaterialState();
-    },
-    fillAll({ color = '#f5f5f5', pattern = 'solid', opacity = 1, glow = false, undoFinish } = {}) {
-      pushUndo(undoFinish?.rough, undoFinish?.metal);
-      const drawAll = (c, col) => {
-        if (pattern === 'solid') {
-          c.fillStyle = col;
-          c.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
-        } else {
-          drawPatternDab(c, ATLAS_SIZE / 2, ATLAS_SIZE / 2, ATLAS_SIZE, {
-            color: col,
-            pattern,
-            opacity,
-          });
-        }
-      };
-      drawAll(ctx, color);
-      drawAll(glowCtx, glow ? color : '#000000');
-      hasGlowPaint = !!glow;
-      glowTex.needsUpdate = true;
-      hasCustomSkin = true;
-      tex.needsUpdate = true;
-      avgDirty = true;
-      syncMaterialState();
-    },
-    undo() {
-      const snap = undoStack.pop();
-      if (!snap) return null;
-      ctx.putImageData(snap.img, 0, 0);
-      glowCtx.putImageData(snap.glowImg, 0, 0);
-      mat.roughness = snap.rough;
-      mat.metalness = snap.metal;
-      hasGlowPaint = snap.hasGlow;
-      glowTex.needsUpdate = true;
-      tex.needsUpdate = true;
-      avgDirty = true;
-      syncMaterialState();
-      return { rough: snap.rough, metal: snap.metal };
-    },
-    resetWhite(undoFinish) {
-      pushUndo(undoFinish?.rough, undoFinish?.metal);
-      ctx.fillStyle = '#f5f5f5';
-      ctx.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
-      glowCtx.fillStyle = '#000000';
-      glowCtx.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
-      mat.roughness = 1.0;
-      mat.metalness = 0.0;
-      hasGlowPaint = false;
-      hasCustomSkin = false;
-      glowTex.needsUpdate = true;
-      tex.needsUpdate = true;
-      avgDirty = true;
-      syncMaterialState();
-    },
-    averageRgb() {
-      if (!avgDirty) return cachedAvg;
-      avgDirty = false;
-      try {
-        const d = ctx.getImageData(0, 0, ATLAS_SIZE, ATLAS_SIZE).data;
-        let r = 0;
-        let g = 0;
-        let b = 0;
-        let count = 0;
-        for (let y = 8; y < ATLAS_SIZE; y += 32) {
-          for (let x = 8; x < ATLAS_SIZE; x += 32) {
-            const i = (y * ATLAS_SIZE + x) * 4;
-            r += d[i];
-            g += d[i + 1];
-            b += d[i + 2];
-            count++;
-          }
-        }
-        if (count > 0) cachedAvg = [Math.round(r / count), Math.round(g / count), Math.round(b / count)];
-      } catch {}
-      return cachedAvg;
-    },
-    autoCamoPaint(bgSample, quality = 0.78) {
-      const q = clamp(quality, 0.45, 0.96);
-      const jitter = (1 - q) * 58;
-      const [br, bg, bb] = bgSample.rgb || [140, 140, 140];
-      const baseHex = rgbToHex(
-        br + (Math.random() - 0.5) * jitter,
-        bg + (Math.random() - 0.5) * jitter,
-        bb + (Math.random() - 0.5) * jitter,
+  /* ---------- extras ---------- */
+
+  /** Draws the body once more in one color, for a scene shown on top of everything. */
+  reveal(scene, color, strong = 1) {
+    if (!this.glow) {
+      const m = litMaterial({ roughness: 0.35 }, (s) => s);
+      this.glow = new THREE.SkinnedMesh(this.mesh.geometry, m);
+      this.glow.bind(this.mesh.skeleton, this.mesh.bindMatrix);
+      this.glow.frustumCulled = false;
+    }
+    if (!scene) {
+      this.glow.removeFromParent();
+      return;
+    }
+    const m = this.glow.material;
+    m.color.set(color).multiplyScalar(0.4);
+    m.emissive.set(color).multiplyScalar(0.3 * strong);
+    if (this.glow.parent !== scene) scene.add(this.glow);
+  }
+
+  setGun(on) {
+    if (on && !this.gun) {
+      this.gun = makeGun();
+      this.gun.scale.setScalar(this.k);
+      this.gunAt = new THREE.Group();
+      this.gunAt.add(this.gun);
+      this.gun.position.set(-0.13 * this.k, 0.12 * this.k, 0.3 * this.k);
+      this.turn.add(this.gunAt);
+    }
+    if (this.gunAt) this.gunAt.visible = !!on;
+  }
+
+  dispose() {
+    this.root.removeFromParent();
+    this.glow?.removeFromParent();
+    this.mesh.skeleton.dispose();
+    this.tex.dispose();
+    this.matTex.dispose();
+    this.material.dispose();
+  }
+}
+
+/* ---------- the paint shotgun ---------- */
+let gunParts = null;
+/** Pointing to +z, held around its middle. */
+export function makeGun() {
+  if (!gunParts) {
+    const b = new Builder(5);
+    const wood = '#8a4a22';
+    b.at(0, 0, 0, 0, () => {
+      b.box('wood', 0, -0.045, -0.02, 0.045, 0.085, 0.26, { tint: '#6b3518', r: 0.012 });
+      b.at(
+        0,
+        -0.02,
+        -0.14,
+        0,
+        () => b.box('wood', 0, -0.05, -0.12, 0.042, 0.1, 0.27, { tint: wood, r: 0.018 }),
+        [-0.28, 0],
       );
-      ctx.fillStyle = baseHex;
-      ctx.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
-      glowCtx.fillStyle = '#000000';
-      glowCtx.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
-      const dabs = 18 + Math.floor(Math.random() * 14);
-      const patterns = ['solid', 'soft', 'speckle', 'stripes'];
-      for (let i = 0; i < dabs; i++) {
-        const dr = Math.round((Math.random() - 0.5) * jitter * 1.15);
-        const dg = Math.round((Math.random() - 0.5) * jitter * 1.15);
-        const db = Math.round((Math.random() - 0.5) * jitter * 1.15);
-        drawPatternDab(ctx, Math.random() * ATLAS_SIZE, Math.random() * ATLAS_SIZE, 28 + Math.random() * 68, {
-          color: rgbToHex(br + dr, bg + dg, bb + db),
-          pattern: patterns[Math.floor(Math.random() * patterns.length)],
-          opacity: 0.45 + Math.random() * 0.4,
-          spray: Math.random() < 0.35,
+      b.box('metal', 0, 0.02, 0.02, 0.046, 0.04, 0.2, { tint: '#5a5f66', r: 0.008 });
+      for (const x of [-0.0125, 0.0125])
+        b.tube(
+          'metal',
+          [
+            [x, 0.04, 0.06],
+            [x, 0.04, 0.6],
+          ],
+          0.0135,
+          { tint: '#6d737b', seg: 14 },
+        );
+      b.tube(
+        'metal',
+        [
+          [0, 0.012, 0.1],
+          [0, 0.012, 0.5],
+        ],
+        0.012,
+        { tint: '#4c5158', seg: 10 },
+      );
+      b.box('wood', 0, -0.012, 0.32, 0.05, 0.046, 0.17, { tint: wood, r: 0.016 });
+      for (let i = 0; i < 6; i++)
+        b.box('wood', 0, -0.014, 0.26 + i * 0.024, 0.053, 0.05, 0.008, { tint: '#5a2c12', r: 0.003 });
+      b.tube(
+        'metal',
+        [
+          [0, -0.045, 0.02],
+          [0, -0.085, 0],
+          [0, -0.085, -0.05],
+          [0, -0.045, -0.07],
+        ],
+        0.0045,
+        { tint: '#4c5158', seg: 6 },
+      );
+      b.ball('metal', 0, 0.06, 0.59, 0.006, 0.006, 0.006, { tint: '#d8b050', seg: 8 });
+      // drops of paint from earlier rounds
+      const c = ['#c8281f', '#3f9a3c', '#1fa098', '#e8b820', '#c8281f', '#1fa098'];
+      for (let i = 0; i < 22; i++) {
+        const side = i % 2 ? 1 : -1;
+        const z = b.range(-0.24, 0.5);
+        const y = z > 0.22 ? b.range(-0.005, 0.03) : z < -0.12 ? b.range(-0.09, -0.02) : b.range(-0.03, 0.05);
+        b.ball('gloss', side * 0.0235, y, z, 0.003, b.range(0.006, 0.02), b.range(0.008, 0.026), {
+          tint: c[i % 6],
+          seg: 8,
         });
       }
-      if (q < 0.85) {
-        ctx.fillStyle = '#f5f5f5';
-        ctx.globalAlpha = (1 - q) * 0.65;
-        ctx.fillRect(Math.random() * 340, Math.random() * 340, 22 + (1 - q) * 34, 16 + (1 - q) * 26);
-        ctx.globalAlpha = 1;
-      }
-      mat.roughness = clamp((bgSample.rough ?? 0.75) + (Math.random() - 0.5) * (1 - q) * 0.45, 0.05, 1);
-      mat.metalness = clamp((bgSample.metal ?? 0) + (Math.random() - 0.5) * (1 - q) * 0.3, 0, 1);
-      hasGlowPaint = false;
-      hasCustomSkin = true;
-      glowTex.needsUpdate = true;
-      tex.needsUpdate = true;
-      avgDirty = true;
-      syncMaterialState();
-    },
-    exportSkin() {
-      return exportImage(canvas, 34000);
-    },
-    exportGlow() {
-      if (!hasGlowPaint) return null;
-      return exportImage(glowCanvas, 24000);
-    },
-    importSkin(dataUrl, rough, metal, glowUrl = null) {
-      const seq = ++importSeq;
-      if (typeof rough === 'number') mat.roughness = clamp(rough, 0.05, 1);
-      if (typeof metal === 'number') mat.metalness = clamp(metal, 0, 1);
-      if (dataUrl && typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
-        const img = new Image();
-        img.onload = () => {
-          if (seq !== importSeq) return;
-          ctx.clearRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
-          ctx.drawImage(img, 0, 0, ATLAS_SIZE, ATLAS_SIZE);
-          hasCustomSkin = true;
-          tex.needsUpdate = true;
-          avgDirty = true;
-        };
-        img.src = dataUrl;
-      }
-      if (glowUrl && typeof glowUrl === 'string' && glowUrl.startsWith('data:image/')) {
-        const gImg = new Image();
-        gImg.onload = () => {
-          if (seq !== importSeq) return;
-          glowCtx.clearRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
-          glowCtx.drawImage(gImg, 0, 0, ATLAS_SIZE, ATLAS_SIZE);
-          hasGlowPaint = true;
-          glowTex.needsUpdate = true;
-          syncMaterialState();
-        };
-        gImg.src = glowUrl;
-      } else {
-        glowCtx.fillStyle = '#000000';
-        glowCtx.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
-        hasGlowPaint = false;
-        glowTex.needsUpdate = true;
-        syncMaterialState();
-      }
-    },
-    cloneSnapshot() {
-      return {
-        bodyType,
-        skin: api.exportSkin(),
-        glow: api.exportGlow(),
-        rough: mat.roughness,
-        metal: mat.metalness,
-        pose: curPose.id,
-      };
-    },
-    setPose(poseId, dt = 0.016, walkPhase = 0, moving = false) {
-      const p = POSES.find((x) => x.id === poseId) || POSES[0];
-      curPose = p;
-      const k = dt >= 1 ? 1 : 1 - Math.exp(-dt * 12);
-      const swing = moving && p.id === 'stand' ? Math.sin(walkPhase) * 0.65 : 0;
-
-      body.position.y = lerp(
-        body.position.y,
-        p.hipY + (moving && p.id === 'stand' ? Math.abs(Math.sin(walkPhase)) * 0.06 : 0),
-        k,
-      );
-      const apply = (obj, target, addX = 0) => {
-        obj.rotation.x = lerp(obj.rotation.x, target[0] + addX, k);
-        obj.rotation.y = lerp(obj.rotation.y, target[1], k);
-        obj.rotation.z = lerp(obj.rotation.z, target[2], k);
-      };
-      apply(torsoPivot, p.torsoRot);
-      apply(headPivot, p.headRot);
-      apply(lArm.pivot, p.lArm, -swing);
-      apply(rArm.pivot, p.rArm, swing);
-      apply(lLeg.pivot, p.lLeg, swing);
-      apply(rLeg.pivot, p.rLeg, -swing);
-    },
-    setBodyTilt(rotX = 0, rotZ = 0, wallFlat = false, dt = 0.016) {
-      const k = dt >= 1 ? 1 : 1 - Math.exp(-dt * 12);
-      body.rotation.x = lerp(body.rotation.x, rotX, k);
-      body.rotation.z = lerp(body.rotation.z, rotZ, k);
-      body.scale.z = lerp(body.scale.z, wallFlat ? 0.78 : 1.0, k);
-    },
-    getPose() {
-      return curPose;
-    },
-    dispose() {
-      tex.dispose();
-      glowTex.dispose();
-      mat.dispose();
-      for (const m of meshes) m.geometry.dispose();
-      if (tag) {
-        tag.material.map.dispose();
-        tag.material.dispose();
-      }
-    },
-  };
-
-  return api;
-}
-
-function makeShotgunCamoTex() {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#0f766e';
-  ctx.fillRect(0, 0, 256, 256);
-  const cols = ['#14b8a6', '#84cc16', '#f97316', '#1e293b', '#fef3c7', '#0284c7'];
-  let seed = 47;
-  const rnd = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-  for (let i = 0; i < 42; i++) {
-    ctx.fillStyle = cols[i % cols.length];
-    ctx.beginPath();
-    const x = rnd() * 256;
-    const y = rnd() * 256;
-    const rx = 18 + rnd() * 34;
-    const ry = 12 + rnd() * 26;
-    ctx.ellipse(x, y, rx, ry, rnd() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
+    });
+    gunParts = b.finish().parts;
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.encoding = THREE.sRGBEncoding;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  return partsGroup(gunParts);
 }
 
-/**
- * First-person colorful camo-painted Pump Shotgun attached to Hunter camera with recoil kick.
- */
-export function createFirstPersonShotgun() {
+const looks = new Map();
+/** Small built things (gun, brush) as meshes with plain materials. */
+export function partsGroup(parts) {
   const g = new THREE.Group();
-  const camoTex = makeShotgunCamoTex();
-  const camoMat = new THREE.MeshStandardMaterial({
-    map: camoTex,
-    roughness: 0.45,
-    metalness: 0.25,
-  });
-  const gripMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.65, metalness: 0.25 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.3, metalness: 0.85 });
-  const beadMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
-
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.115, 0.42), camoMat);
-  body.position.set(0, 0, -0.08);
-  const barrel1 = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.024, 0.027, 0.58, 12).rotateX(Math.PI / 2),
-    camoMat,
-  );
-  barrel1.position.set(-0.022, 0.036, -0.44);
-  const barrel2 = barrel1.clone();
-  barrel2.position.x = 0.022;
-  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.46, 10).rotateX(Math.PI / 2), gripMat);
-  tube.position.set(0, -0.015, -0.38);
-  const pump = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.068, 0.2), gripMat);
-  pump.position.set(0, -0.032, -0.36);
-  const port = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.04, 0.09), brassMat);
-  port.position.set(0.05, 0.02, -0.08);
-  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.01, 8, 8), beadMat);
-  bead.position.set(0, 0.068, -0.7);
-  g.add(body, barrel1, barrel2, tube, pump, port, bead);
-  g.position.set(0.3, -0.25, -0.46);
-  return {
-    group: g,
-    dispose() {
-      camoTex.dispose();
-      g.traverse((o) => {
-        if (o.geometry) o.geometry.dispose();
-        if (o.material) o.material.dispose();
-      });
-    },
-  };
+  for (const p of parts) {
+    if (!looks.has(p.mat)) {
+      const metal = p.mat === 'metal';
+      looks.set(
+        p.mat,
+        litMaterial(
+          {
+            vertexColors: true,
+            roughness: metal ? 0.3 : p.mat === 'gloss' ? 0.18 : 0.5,
+            metalness: metal ? 1 : 0,
+          },
+          (s) => s,
+        ),
+      );
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(p.pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(p.nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(p.col, 3));
+    geo.setIndex(new THREE.BufferAttribute(p.index, 1));
+    const m = new THREE.Mesh(geo, looks.get(p.mat));
+    m.castShadow = true;
+    g.add(m);
+  }
+  return g;
 }
 
-/**
- * Sleek tactical Seeker avatar carrying a double-barrel Paint Shotgun.
- */
-export function createHunterAvatar({ name = 'Hunter' } = {}) {
-  const group = new THREE.Group();
-  const body = new THREE.Group();
-  body.position.y = 0.92;
-  group.add(body);
-
-  const dark = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.35, metalness: 0.65 });
-  const accent = new THREE.MeshStandardMaterial({
-    color: '#ff4f79',
-    emissive: '#e11d48',
-    emissiveIntensity: 0.85,
-    roughness: 0.2,
-  });
-
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.22, 0.72, 18), dark);
-  torso.scale.set(1, 1, 0.76);
-  torso.position.y = 0.36;
-  torso.castShadow = true;
-  body.add(torso);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 20, 14), dark);
-  head.position.y = 0.96;
-  head.castShadow = true;
-  body.add(head);
-
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.12), accent);
-  visor.position.set(0, 0.96, 0.2);
-  body.add(visor);
-
-  const mkArm = (side) => {
-    const p = new THREE.Group();
-    p.position.set(side * 0.32, 0.62, 0);
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.075, 0.6, 12), dark);
-    m.position.y = -0.26;
-    m.castShadow = true;
-    p.add(m);
-    body.add(p);
-    return p;
-  };
-  const lArm = mkArm(-1);
-  const rArm = mkArm(1);
-
-  const shotgunMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.25, metalness: 0.82 });
-  const gunStock = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 0.48), shotgunMat);
-  gunStock.position.set(0, -0.45, 0.22);
-  const b1 = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.032, 0.032, 0.56, 10).rotateX(Math.PI / 2),
-    shotgunMat,
+/** What the hunter sees of themself: a smooth white arm and the shotgun. */
+export function firstPersonGun() {
+  const g = new THREE.Group();
+  const gun = makeGun();
+  g.add(gun);
+  const arm = litMaterial(
+    { color: new THREE.Color(...WHITE.slice(0, 3).map((v) => toLinear(v / 255))), roughness: 0.5 },
+    (s) => s,
   );
-  b1.position.set(-0.035, -0.4, 0.44);
-  const b2 = b1.clone();
-  b2.position.x = 0.035;
-  rArm.add(gunStock, b1, b2);
-  rArm.rotation.x = -0.7;
-
-  const mkLeg = (side) => {
-    const p = new THREE.Group();
-    p.position.set(side * 0.15, 0.02, 0);
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.085, 0.86, 12), dark);
-    m.position.y = -0.44;
-    m.castShadow = true;
-    p.add(m);
-    body.add(p);
-    return p;
+  const limb = (a, b, r0, r1) => {
+    const [p, q] = [new THREE.Vector3(...a), new THREE.Vector3(...b)];
+    const len = p.distanceTo(q);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, len, 20, 1), arm);
+    m.position.copy(p).add(q).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), V.copy(q).sub(p).normalize());
+    g.add(m);
+    const s = new THREE.Mesh(new THREE.SphereGeometry(r1 * 1.06, 20, 14), arm);
+    s.position.copy(q);
+    g.add(s);
   };
-  const lLeg = mkLeg(-1);
-  const rLeg = mkLeg(1);
+  limb([0.22, -0.34, -0.46], [0.03, -0.055, -0.06], 0.062, 0.045);
+  limb([-0.34, -0.34, -0.1], [-0.02, -0.02, 0.32], 0.06, 0.044);
+  return g;
+}
 
-  const alertCanvas = document.createElement('canvas');
-  alertCanvas.width = 64;
-  alertCanvas.height = 64;
-  const alertCtx = alertCanvas.getContext('2d');
-  const alertTex = new THREE.CanvasTexture(alertCanvas);
-  const alertSprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: alertTex, transparent: true, depthTest: false }),
-  );
-  alertSprite.position.y = 2.6;
-  alertSprite.scale.set(0.65, 0.65, 1);
-  alertSprite.visible = false;
-  group.add(alertSprite);
-  let lastAlert = '';
-
-  const tag = makeNameTag(name, '#fda4af');
-  tag.position.y = 2.25;
-  group.add(tag);
-
-  return {
-    group,
-    body,
-    tag,
-    setAlert(sym) {
-      if (sym === lastAlert) return;
-      lastAlert = sym;
-      if (!sym) {
-        alertSprite.visible = false;
-        return;
-      }
-      alertSprite.visible = true;
-      alertCtx.clearRect(0, 0, 64, 64);
-      alertCtx.fillStyle = sym === '!' ? '#ef4444' : '#facc15';
-      alertCtx.beginPath();
-      alertCtx.arc(32, 32, 26, 0, Math.PI * 2);
-      alertCtx.fill();
-      alertCtx.fillStyle = '#0f172a';
-      alertCtx.font = '900 40px "Exo 2", sans-serif';
-      alertCtx.textAlign = 'center';
-      alertCtx.textBaseline = 'middle';
-      alertCtx.fillText(sym, 32, 35);
-      alertTex.needsUpdate = true;
-    },
-    setWalk(phase, moving) {
-      const s = moving ? Math.sin(phase) * 0.6 : 0;
-      lLeg.rotation.x = s;
-      rLeg.rotation.x = -s;
-      lArm.rotation.x = -s * 0.7;
-    },
-    dispose() {
-      group.traverse((o) => {
-        if (o.isMesh) o.geometry.dispose();
+/* ---------- a body breaking apart ---------- */
+export class Debris {
+  constructor(scene) {
+    this.mesh = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(1, 0),
+      litMaterial({ roughness: 0.6, vertexColors: false }, (s) => s),
+      260,
+    );
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(260 * 3), 3);
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = true;
+    this.mesh.count = 0;
+    scene.add(this.mesh);
+    this.list = [];
+  }
+  burst(avatar) {
+    const c = avatar.center();
+    for (const q of avatar.points(6)) {
+      const rgb = avatar.paintAt(q.v).rgb.map(toLinear);
+      const away = q.p.map((v, i) => (v - c[i]) * 4 + (Math.random() - 0.5) * 2.4 + (i === 1 ? 2.4 : 0));
+      this.list.push({
+        p: q.p.slice(),
+        v: away,
+        s: (0.03 + Math.random() * 0.05) * avatar.size,
+        a: Math.random() * 6,
+        w: Math.random() * 12 - 6,
+        rgb,
+        t: 3.4,
       });
-      dark.dispose();
-      accent.dispose();
-      shotgunMat.dispose();
-      alertTex.dispose();
-      alertSprite.material.dispose();
-      tag.material.map.dispose();
-      tag.material.dispose();
-    },
-  };
+    }
+    if (this.list.length > 260) this.list.splice(0, this.list.length - 260);
+  }
+  update(dt, world) {
+    this.list = this.list.filter((d) => (d.t -= dt) > 0);
+    this.mesh.count = this.list.length;
+    if (!this.list.length) return;
+    const c = new THREE.Color();
+    this.list.forEach((d, i) => {
+      d.v[1] -= 11 * dt;
+      const floor = world ? world.floor(d.p[0], d.p[2], d.p[1], 0.01, 0.12) : 0;
+      for (let k = 0; k < 3; k++) d.p[k] += d.v[k] * dt;
+      if (d.p[1] < floor + d.s * 0.6) {
+        d.p[1] = floor + d.s * 0.6;
+        d.v = [d.v[0] * 0.6, Math.abs(d.v[1]) * 0.3, d.v[2] * 0.6];
+        d.w *= 0.6;
+      }
+      d.a += d.w * dt;
+      E.set(d.a, d.a * 0.7, d.a * 1.3);
+      M.compose(V.set(...d.p), Q.setFromEuler(E), new THREE.Vector3().setScalar(d.s * Math.min(1, d.t)));
+      this.mesh.setMatrixAt(i, M);
+      this.mesh.setColorAt(i, c.setRGB(...d.rgb));
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor.needsUpdate = true;
+  }
+  clear() {
+    this.list = [];
+    this.mesh.count = 0;
+  }
 }

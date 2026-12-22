@@ -30,9 +30,8 @@ export class Net {
     ws.onopen = () => {
       if (this.ws !== ws) return;
       clearInterval(this.pingTimer);
-      this.pingTimer = setInterval(() => {
-        if (ws.readyState === WebSocket.OPEN) ws.send('{"t":"ping"}');
-      }, 12000);
+      this.pinged = performance.now();
+      this.pingTimer = setInterval(() => this.ping(), 6000);
     };
 
     ws.onmessage = (ev) => {
@@ -79,6 +78,14 @@ export class Net {
         joined ? 'Connection lost.' : 'Could not join: the room is full or you are offline.',
       );
     };
+  }
+
+  /** Tells the server this player is still here. Called often; it sends one every 11 seconds at most. */
+  ping() {
+    const now = performance.now();
+    if (this.ws?.readyState !== WebSocket.OPEN || now - this.pinged < 11000) return;
+    this.pinged = now;
+    this.ws.send('{"t":"ping"}');
   }
 
   send(obj, to = null) {

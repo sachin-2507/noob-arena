@@ -62,9 +62,7 @@ const RECORD = {
   'chameleon-hide': [
     'chameleon-hide-save',
     (j) =>
-      j.stats &&
-      pos(j.stats.rounds) &&
-      `${plural(pos(j.stats.wins), 'win')} · Best ${pos(j.stats.bestBlend)}% blend`,
+      j.stats && pos(j.stats.rounds) && `${plural(pos(j.stats.wins), 'win')} · ${pos(j.stats.catches)} found`,
   ],
   'rail-rush': [
     'rail-rush-save-v1',

@@ -8,7 +8,7 @@
 
    When a file in public/assets changes, set PIN to a commit that has the new version (npm run check
    fails until then). */
-export const PIN = '87bb0ae2ede24610395571b0433f84628452000c';
+export const PIN = '6acc4fadb227da598b112d45cc3e8b8ff94c474b';
 const REPO = 'sachin-2507/noob-arena';
 const LIVE = /\.workers\.dev$/.test(location.hostname) || /[?&]cdn\b/.test(location.search); // ?cdn: test it locally
 const CDN = LIVE ? `https://cdn.jsdelivr.net/gh/${REPO}@${PIN}/games/squad-surge/public/` : '';

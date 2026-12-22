@@ -964,6 +964,42 @@ body.scoped #UI_xh {
   font-size: 12px;
   opacity: 0.85;
 }
+/* the view up over the city while you swap leads: nothing but the picture */
+#hud.swap > :not(#big) {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.chts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.chts button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  min-height: 46px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.09);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: left;
+}
+.chts button.on {
+  background: #26b47a;
+  color: #04140c;
+}
+.chts small {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.gi button.dim {
+  opacity: 0.45;
+}
 #topL {
   position: absolute;
   top: max(10px, var(--st));
@@ -1849,6 +1885,12 @@ body:has(#touch:not([hidden])) #prompt {
 }
 body:has(#touch:not([hidden])) #sub {
   width: min(560px, calc(100vw - 2 * clamp(200px, 30vw, 260px)));
+}
+
+/* the shop panel covers the right of the screen: anyone talking is read on what is left of it */
+body:has(#shop:not([hidden])) #sub {
+  left: 33%;
+  width: min(420px, 54vw);
 }
 
 /* ---------- shop ---------- */

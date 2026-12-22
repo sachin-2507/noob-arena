@@ -990,7 +990,7 @@ function VB_update(dt) {
   if (play !== VB.on) VB_show(play);
   if (!play) return;
   // past 45 m they drop their outlines, eyes and shadows, as the townspeople do
-  for (const pl of VB.P) setPersonOutline(pl.P, d < 45);
+  for (const pl of VB.P) setPersonNear(pl.P, d < 45);
   VB_tick(dt, me);
 }
 function VB_tick(dt, me) {

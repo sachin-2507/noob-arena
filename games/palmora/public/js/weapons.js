@@ -910,7 +910,7 @@ function WPN_faceH() {
 
 /* ---- auto-aim (touch, controller): the nearest person in front, in plain view ---- */
 function WPN_valid(p) {
-  return p && !p.gone && p.state !== 'knocked' && !p.dead && d2(p.x, p.z, PL.x, PL.z) < 48 * 48;
+  return p && !p.gone && !p.mate && p.state !== 'knocked' && !p.dead && d2(p.x, p.z, PL.x, PL.z) < 48 * 48;
 }
 function WPN_pickTarget() {
   let best = null,
@@ -968,7 +968,7 @@ function WPN_cast(O, D, t0, range) {
   const hl = Math.hypot(D.x, D.z);
   if (hl > 1e-4)
     for (const p of PEDS) {
-      if (p.state === 'knocked' || p.gone) continue;
+      if (p.state === 'knocked' || p.gone || p.mate) continue; // (never your own partner)
       const rx = p.x - O.x,
         rz = p.z - O.z;
       const tc = (rx * D.x + rz * D.z) / (hl * hl);
@@ -1267,8 +1267,8 @@ function WPN_alarm(p, hx, hz, quiet) {
   BRD_scare(hx, hz, quiet ? 25 : 70);
   let cries = 2; // the first couple to see it scream
   for (const q of PEDS) {
-    if (q.cop || q.state === 'knocked' || q.state === 'flee' || q.state === 'getup' || q.state === 'dodge')
-      continue;
+    if (q.cop || q.mate || q.state === 'knocked' || q.state === 'flee') continue;
+    if (q.state === 'getup' || q.state === 'dodge') continue;
     const dd = d2(q.x, q.z, PL.x, PL.z);
     if (dd > 38 * 38 && d2(q.x, q.z, hx, hz) > 14 * 14) continue;
     // the armed never cower: soldiers answer gunfire as the fort tells them (fort.js), and gunfire of yours by a
@@ -1767,6 +1767,10 @@ function NADE_blast(x, y, z, R, k, why, ai) {
     const f = 1 - d / R,
       ux = d > 0.01 ? dx / Math.hypot(dx, dz) || 0 : 1,
       uz = d > 0.01 ? dz / Math.hypot(dx, dz) || 0 : 0;
+    if (p.mate) {
+      knockPed(p, ux * (4 + 11 * f), uz * (4 + 11 * f), 2); // (thrown, never killed)
+      continue;
+    }
     const was = p.dead;
     p.hp = (p.hp === undefined ? 100 : p.hp) - (200 * f * f + 20);
     if (p.state === 'knocked') p.state = 'walk'; // already down: thrown again
@@ -1981,7 +1985,7 @@ function FIRE_update(dt) {
     f.hurtT = 0.25;
     const R2 = f.r * f.r;
     for (const p of PEDS) {
-      if (p.dead || d2(p.x, p.z, f.x, f.z) > R2 || Math.abs((p.y || 0) - f.y) > 1.5) continue;
+      if (p.dead || p.mate || d2(p.x, p.z, f.x, f.z) > R2 || Math.abs((p.y || 0) - f.y) > 1.5) continue;
       if (!(p.burnT > 0)) {
         // set alight: they scream and run from it
         PED_voice(p, 'scream');
@@ -2012,7 +2016,14 @@ function FIRE_update(dt) {
     p.burnT -= dt;
     if (spread && !p.dead)
       for (const q of PEDS)
-        if (q !== p && !q.dead && !(q.burnT > 0) && d2(q.x, q.z, p.x, p.z) < 0.9 && Math.random() < 0.5) {
+        if (
+          q !== p &&
+          !q.dead &&
+          !q.mate &&
+          !(q.burnT > 0) &&
+          d2(q.x, q.z, p.x, p.z) < 0.9 &&
+          Math.random() < 0.5
+        ) {
           q.burnT = 4;
           q.thx = p.x;
           q.thz = p.z;
@@ -2288,7 +2299,8 @@ function MEL_target(wide) {
   const fx = Math.sin(PL.h),
     fz = Math.cos(PL.h);
   for (const p of PEDS) {
-    if (p.dead || p.state === 'knocked' || p.state === 'getup' || Math.abs((p.y || 0) - PL.y) > 1.2) continue;
+    if (p.dead || p.mate || p.state === 'knocked' || p.state === 'getup') continue;
+    if (Math.abs((p.y || 0) - PL.y) > 1.2) continue;
     const dx = p.x - PL.x,
       dz = p.z - PL.z,
       d = dx * dx + dz * dz;
@@ -2796,7 +2808,8 @@ function COP_update(dt) {
   const lethal = COP_lethal();
   // guns go away when they are not needed (or the officer is down)
   for (const p of PEDS)
-    if (p.gun && !p.gang) p.gun.visible = lethal && (p.state === 'chase' || p.state === 'block') && !p.dead;
+    if (p.gun && !p.gang && !p.mate)
+      p.gun.visible = lethal && (p.state === 'chase' || p.state === 'block') && !p.dead;
   if (WANTED.level >= 3 && STATE === 'play' && !PL.indoor && (PL.state === 'foot' || PL.veh)) {
     const me = playerXYZ();
     for (const c of WANTED.cops) {
@@ -3326,20 +3339,24 @@ function VEST_geo(body, hex) {
     M = (x, y, z, w, h, d) =>
       new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion(), new V3(w, h, d));
   const dk = new THREE.Color(hex).multiplyScalar(0.8);
-  const shell = lathe((y) => D.prof(y) + 0.024, 0.15, 0.45, 10, zs, false, false).scale(0.97, 1, 1);
+  const fem = body === 'f',
+    shell = BOD_torso(D, fem, 0.026, 0.15, 0.46, { rows: 12, openTop: true, openEnd: true });
   const parts = [{ g: shell, m: I, c: col3(hex) }];
   for (const sx of [-1, 1])
-    parts.push({ g: WPN_BOX, m: M(sx * 0.1, 0.5, 0, 0.07, 0.07, 0.27 * zs * 1.4), c: col3(hex) });
-  const fz = D.prof(0.22) * zs + 0.03;
+    parts.push({ g: WPN_BOX, m: M(sx * 0.1, 0.505, 0, 0.066, 0.115, 0.215), c: col3(hex) });
+  // the front of the carrier at a height (and its back: BOD_back), standing off the chest
+  const Fz = (y) => D.prof(y) * zs + 0.026 + BOD_front(fem, y, 0.05),
+    Bz = (y) => D.prof(y) * zs + 0.026 + BOD_back(fem, y, 0.05),
+    fz = Fz(0.22) + 0.008;
   for (const x of [-0.075, 0, 0.075]) parts.push({ g: WPN_BOX, m: M(x, 0.22, fz, 0.062, 0.09, 0.04), c: dk });
-  parts.push({ g: WPN_BOX, m: M(0, 0.38, D.prof(0.38) * zs + 0.026, 0.11, 0.04, 0.01), c: col3(0xc9ccd2) });
+  parts.push({ g: WPN_BOX, m: M(0, 0.38, Fz(0.38) + 0.004, 0.11, 0.04, 0.01), c: col3(0xc9ccd2) });
   /* the rest of what makes one read as a real modular carrier: the webbing (rows of strap stitched across the
      front and back to hang pouches on), the magazines standing in their open-top pouches with the bungee
      across, an admin pouch with its zip, the cummerbund's elastic at the sides, padding on the shoulders, a
      back panel with the radio in its pouch and its whip antenna up past the shoulder, and the drag handle at
      the top of the back */
-  const F = (y) => (D.prof(y) + 0.024) * zs, // the shell's front (and, negated, its back) at a height
-    X = (y) => (D.prof(y) + 0.024) * 0.97,
+  const F = Fz,
+    X = (y) => D.prof(y) + 0.026,
     web = new THREE.Color(hex).multiplyScalar(0.68),
     lt = new THREE.Color(hex).multiplyScalar(1.12),
     BLK = col3(0x1f2022),
@@ -3351,15 +3368,15 @@ function VEST_geo(body, hex) {
   for (const y of [0.31, 0.345]) B(0, y, F(y) + 0.004, 0.2, 0.012, 0.008, web);
   B(0.06, 0.327, F(0.327) + 0.018, 0.075, 0.06, 0.024, dk); // the admin pouch over the webbing,
   B(0.06, 0.352, F(0.352) + 0.031, 0.07, 0.004, 0.003, BLK); // its zip
-  const bp = F(0.3) + 0.032; // the back panel (stands proud of the shell)
+  const bp = Bz(0.3) + 0.03; // the back panel (stands proud of the shell)
   B(0, 0.29, -bp + 0.016, 0.22, 0.24, 0.032, lt);
   for (const y of [0.2, 0.24, 0.28, 0.32, 0.36]) B(0, y, -bp - 0.002, 0.22, 0.012, 0.006, web);
   B(-0.065, 0.31, -bp - 0.025, 0.06, 0.11, 0.045, dk); // the radio's pouch on it,
   B(-0.065, 0.375, -bp - 0.022, 0.024, 0.022, 0.024, BLK); // the radio's top and knob,
   B(-0.075, 0.53, -bp - 0.018, 0.007, 0.3, 0.007, BLK); // and its whip antenna
-  B(0, 0.443, -F(0.43) - 0.018, 0.07, 0.014, 0.016, BLK); // the drag handle
+  B(0, 0.443, -Bz(0.43) - 0.018, 0.07, 0.014, 0.016, BLK); // the drag handle
   for (const sx of [-1, 1]) {
-    for (const dx of [-0.032, 0.032]) B(dx, 0.432, -F(0.43) - 0.01, 0.012, 0.03, 0.02, BLK);
+    for (const dx of [-0.032, 0.032]) B(dx, 0.432, -Bz(0.43) - 0.01, 0.012, 0.03, 0.02, BLK);
     B(sx * (X(0.2) + 0.004), 0.2, 0, 0.008, 0.08, F(0.2) * 1.3, web); // the cummerbund,
     for (const y of [0.18, 0.22]) B(sx * (X(0.2) + 0.009), y, 0, 0.004, 0.008, F(0.2) * 1.2, BLK); // its elastic
     B(sx * 0.1, 0.535, 0, 0.08, 0.02, 0.27 * zs * 1.2, lt); // the shoulder pads
@@ -3370,7 +3387,8 @@ function VEST_geo(body, hex) {
 }
 function VEST_update() {
   const P = PL.P;
-  const on = (S.armour || 0) > 0 && P && PL.state !== 'dead';
+  // (off while you try on clothes: it hid what you were buying)
+  const on = (S.armour || 0) > 0 && P && PL.state !== 'dead' && !(SHOP.open && SHOP.p.type !== 'guns');
   if (!on) {
     if (VEST.m) VEST.m.visible = false;
     return;
@@ -3522,7 +3540,7 @@ function FLM_shoot(mz) {
   // people in the stream
   let lit = null;
   for (const p of PEDS) {
-    if (p.dead || p.burnT > 3) continue;
+    if (p.dead || p.mate || p.burnT > 3) continue;
     const dx = p.x - mz.x,
       dy = p.y + 1.0 - mz.y,
       dz = p.z - mz.z,
@@ -4500,9 +4518,13 @@ function FRZ_return() {
 }
 // what goes in the save while a gun is on loan: as it was before
 function FRZ_saveView() {
-  const L = FRZ.loan;
-  if (!L) return S;
+  const L = FRZ.loan,
+    took = STY.took && S.duo;
+  if (!L && !took) return S;
   const c = { ...S, ammo: { ...S.ammo } };
+  // (nor is your partner left in Fang's yard for good: story.js)
+  if (took) c.duo = { ...S.duo, follow: true };
+  if (!L) return c;
   if (L.had) c.ammo[L.id] = L.ammo;
   else {
     c.guns = S.guns.filter((g) => g !== L.id);
@@ -4576,7 +4598,7 @@ function DBY_pick(P) {
   let best = null,
     bs = 1e9;
   for (const p of PEDS) {
-    if (p.gone || p.dead || p.state === 'knocked') continue;
+    if (p.gone || p.dead || p.mate || p.state === 'knocked') continue;
     const dx = p.x - P.x,
       dz = p.z - P.z,
       dd = Math.hypot(dx, dz);

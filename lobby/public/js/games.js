@@ -314,24 +314,25 @@ const GAMES = [
     genre: 'Open world',
     cat: 'action',
     pitch:
-      'A sunny city by the sea that is all yours. Drive, ride, sail and fly, shop for clothes and haircuts, buy cars and homes, take on missions and dodge the police.',
+      'An open-world crime story by the sea. Two partners against the Dock Vipers: rob stores, win gunfights, outrun the police, drive, fly and sail anything, and buy up the city.',
     tags: ['players:1', 'phone', 'pad', 'kb'],
     added: '2026-12-15',
     save: 'palmora.',
     about: {
-      goal: 'Make it big in Palmora: finish Rico’s seven story missions, earn money and own the city’s best cars, boats, planes and homes.',
+      goal: 'Make it big in Palmora: finish the eleven story missions, take the docks from the Vipers, and own the city’s best businesses, cars, planes and homes.',
       how: [
         'Follow the yellow ★ on your map to the next story mission. Blue markers are races, jobs and challenges.',
+        'Your partner runs, rides and shoots beside you. Switch between the two of you at any time, even across the city.',
+        'Draw a gun at a shop counter to rob it, wipe out Viper corners to take their turf, or buy businesses that pay you.',
         'Walk into shops to buy clothes, haircuts, jewellery and food. Buy cars, boats and planes at the dealers.',
         'Get in any vehicle, even one that is not yours. Steal one and the police come after you: get out of sight to lose them.',
-        'Drive a yellow taxi to take fares, deliver pizzas, hit stunt jumps and hunt for 30 hidden golden shells.',
-        'Sleep in a home you own to save and skip time. Your game also saves by itself.',
+        'Your in-game phone lists everything there is to do, and has the garage, your crew and cheats. The game saves by itself.',
       ],
       controls: {
         phone:
-          'Left side of the screen moves, right side looks. Buttons on the right: get in, gas, brake, jump, crouch. 📱 opens your phone, 🗺️ the map.',
-        pad: 'Left stick moves, right stick looks. Y gets in, RT/LT gas and brake, A jumps, B crouches, d-pad uses shops. Back opens the map, Start the phone.',
-        kb: 'WASD moves, mouse looks, F gets in, E uses, Space jumps, Shift sprints, Z crouches. M opens the map, P the phone.',
+          'Left side of the screen moves, right side looks. Buttons on the right: shoot, aim, get in, gas, brake, jump. The buttons at the top open your phone and the map, and switch partner.',
+        pad: 'Left stick moves, right stick looks. Y gets in, RT/LT shoot and aim, or gas and brake, A jumps. Press both sticks in to switch partner. Back opens the map, Start the phone.',
+        kb: 'WASD moves, mouse aims and shoots, F gets in, E uses, Space jumps, Shift sprints, Q picks a weapon, Y switches partner. M opens the map, P the phone.',
       },
     },
   },

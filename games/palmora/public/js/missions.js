@@ -1,4 +1,4 @@
-/* Palmora missions: the story (seven missions for Rico), side jobs (taxi, pizza delivery), street races,
+/* Palmora missions: Rico's jobs in the story (the gunfights between them are in story.js), side jobs (taxi, pizza delivery), street races,
    a flight challenge, a boat time trial, stunt jumps and hidden golden shells. */
 'use strict';
 
@@ -163,7 +163,9 @@ function inVeh(want) {
   if (typeof want === 'function') return want(PL.veh);
   return PL.veh === want;
 }
+// (MATE: your partner, whatever they are called)
 function say(who, text, sec) {
+  if (who === 'MATE') who = DUO_name();
   if (typeof subtitle === 'function') subtitle(who, text, sec);
 }
 // objective and timer only touch the page when they change
@@ -1010,29 +1012,26 @@ function MS_raceCheck(D) {
 /* ---------------- the story ---------------- */
 const MS_BANK_STOP = () => ({ x: PLACE.bank.door.x, z: RZ[PLACE.bank.j] + 5 });
 const MS_MARINA = () => ({ x: LAND.x1 - 6, z: PLACE.boats.dock[0].z - 3 });
+// (story.js adds its chapters and puts them all in order)
 const MISSIONS = [
   {
     id: 'm1',
-    order: 0,
-    name: 'Welcome to Palmora',
+    name: 'New Skin',
     giver: 'rico',
-    at: () => PLACE.diner.door,
-    spot: () => MS_beside(PLACE.diner),
+    at: () => PLACE.garage.door,
+    spot: () => MS_beside(PLACE.garage),
     reward: 1000,
     steps: [
       talk([
-        ['Rico', 'Cousin! You made it! Welcome to Palmora, sunniest city on the whole coast.'],
-        [
-          'Rico',
-          'No offense, but you look like twelve hours on a bus. Because it was twelve hours on a bus.',
-        ],
-        ['Rico', 'Here, a little cash. Go to Fresh Threads and get something that says "I live here now".'],
+        ['Rico', 'So. One day in Palmora, nine Vipers down, and your face is on every police radio.'],
+        ['Rico', 'Well, not your face. Your jacket. They are looking for the jacket.'],
+        ['Rico', 'Here, a little cash. Go to Fresh Threads and walk out as somebody else.'],
       ]),
       {
         text: 'Buy some new clothes at Fresh Threads',
         start(D) {
           earn(300, 'Rico');
-          markAt(PLACE.cloth2.door, 0xffd23f, 1.6);
+          markAt(PLACE.cloth1.door, 0xffd23f, 1.6);
         },
         update() {
           if (MS.events.includes('clothes')) {
@@ -1043,19 +1042,24 @@ const MISSIONS = [
         },
       },
       { text: 'Leave the shop', start() {}, update: () => !PL.indoor },
-      goTo('Meet Rico at his garage', () => PLACE.garage.door, 3.5, {
+      goTo('Back to Rico’s garage', () => PLACE.garage.door, 3.5, {
         onStart: () => MS_put('rico', MS_beside(PLACE.garage)),
       }),
       talk([
         ['Rico', 'Now THAT is a Palmora look. Somebody call a photographer.'],
-        ['Rico', 'This is my garage. I fix cars, I find cars, and sometimes cars... find me.'],
-        ['Rico', 'Rest up. When you are ready to work, I will be right here.'],
+        [
+          'Rico',
+          'I fix cars, I find cars, and sometimes cars... find me. From today, you two find them for me.',
+        ],
+        [
+          'Rico',
+          'But we are broke, cousin. We need money for guns, and guns for money. You see the problem.',
+        ],
       ]),
     ],
   },
   {
     id: 'm2',
-    order: 1,
     name: 'Wheels',
     giver: 'rico',
     at: () => PLACE.garage.door,
@@ -1156,49 +1160,7 @@ const MISSIONS = [
     },
   },
   {
-    id: 'm3',
-    order: 2,
-    name: 'Hot Delivery',
-    giver: 'tony',
-    at: () => PLACE.pizza.door,
-    spot: () => MS_beside(PLACE.pizza),
-    reward: 2000,
-    setup(D) {
-      const r = PLACE.pizza.road;
-      spawnMissionVeh(
-        D,
-        'veh',
-        'zipper',
-        { x: r.x + 6, z: r.z, h: Math.PI / 2 },
-        { color: 0xc92a2a, pizza: true },
-      );
-    },
-    fail: (D) => MS_lost(D.veh, 'The scooter'),
-    steps: [
-      talk([
-        ['Tony', 'You are Rico’s cousin? Good. My driver quit to become a DJ. A DJ!'],
-        ['Tony', 'Four pizzas, four addresses, all hot. Take the scooter. Cold pizza, no pay. Go!'],
-      ]),
-      getIn('Hop on the scooter'),
-      checkpoints('Deliver the pizzas', MS_deliveries(4), {
-        time: 240,
-        veh: 'veh',
-        r: 7,
-        npc: true,
-        hand: true,
-        count: true,
-        onCP: MS_delivered,
-      }),
-      goTo('Bring the scooter back to Tony', () => PLACE.pizza.road, 7, { veh: 'veh', stop: true }),
-      talk([
-        ['Tony', 'All four, still hot? Kid, you are a natural.'],
-        ['Tony', 'Come back any time. Somebody in Palmora is always hungry.'],
-      ]),
-    ],
-  },
-  {
     id: 'm4',
-    order: 3,
     name: 'Borrowed Horsepower',
     giver: 'rico',
     at: () => PLACE.garage.door,
@@ -1253,7 +1215,6 @@ const MISSIONS = [
   },
   {
     id: 'm5',
-    order: 4,
     name: 'Street Kings',
     giver: 'rico',
     at: () => MS_raceGiver(RACES[0]),
@@ -1272,7 +1233,7 @@ const MISSIONS = [
     fail: (D) => MS_lost(D.veh, 'Rico’s Stallion'),
     steps: [
       talk([
-        ['Rico', 'The Street Kings think they own these streets. Time to take them back.'],
+        ['Rico', 'The Street Kings run the Vipers’ money around town. Take the streets, take the money.'],
         ['Rico', 'Race them through downtown in my Stallion. Scratch the paint and you walk home.'],
         ['Rico', 'First across the line wins. Second place is just the first one to lose.'],
       ]),
@@ -1287,7 +1248,6 @@ const MISSIONS = [
   },
   {
     id: 'm6',
-    order: 5,
     name: 'Flight School',
     giver: 'lou',
     at: () => PLACE.planes.door,
@@ -1358,7 +1318,6 @@ const MISSIONS = [
   },
   {
     id: 'm7',
-    order: 6,
     name: 'The Big Splash',
     giver: 'rico',
     at: () => PLACE.garage.door,
@@ -1524,7 +1483,7 @@ const SIDE = [
     name: 'Street race: ' + r.name,
     at: () => MS_raceGiver(r),
     race: r,
-    needStory: 5,
+    need: 'm5',
     fee: 200,
     prize: 1500 + k * 500,
   })),
@@ -1533,7 +1492,7 @@ const SIDE = [
     kind: 'flight',
     name: 'Flight challenge',
     at: () => ({ x: PLACE.planes.door.x + 6, z: PLACE.planes.door.z + 4 }),
-    needStory: 6,
+    need: 'm6',
     prize: 2000,
   },
   {
@@ -1541,7 +1500,6 @@ const SIDE = [
     kind: 'boat',
     name: 'Boat time trial',
     at: () => ({ x: PLACE.boats.door.x + 6, z: PLACE.boats.door.z + 6 }),
-    needStory: 0,
     prize: 1500,
   },
   {
@@ -1549,7 +1507,6 @@ const SIDE = [
     kind: 'pizza',
     name: 'Pizza delivery job',
     at: () => ({ x: PLACE.pizza.door.x + 4, z: PLACE.pizza.door.z }),
-    needStory: 3,
     prize: 0,
   },
 ];
@@ -1662,10 +1619,11 @@ function sideMission(a) {
 
 /* ---------------- running missions ---------------- */
 function storyMission() {
-  return MISSIONS.find((m) => m.order === S.story && !S.done[m.id]);
+  return MISSIONS.find((m) => !S.done[m.id]);
 }
 function missionNoCops() {
-  return !!(MS.cur && MS.cur.noCops);
+  const n = MS.cur && MS.cur.noCops;
+  return !!(typeof n === 'function' ? n(MS.D) : n);
 }
 function startMission(m) {
   if (MS.cur) return;
@@ -1675,6 +1633,7 @@ function startMission(m) {
   if (FDJ.on) stopFDJ();
   if (VIG.on) stopVIG();
   if (BUSJ.on) BUSJ_stop();
+  MS_RETRY.m = null;
   MS.cur = m;
   MS.i = -1;
   MS.D = {};
@@ -1703,7 +1662,7 @@ function passMission() {
   if (m.reward) earn(m.reward, m.name);
   if (!m.side) {
     S.done[m.id] = true;
-    S.story = Math.max(S.story, m.order + 1);
+    S.story = MISSIONS.filter((x) => S.done[x.id]).length;
     S.stats.missions++;
   } else S.stats.jobs++;
   sfx('pass');
@@ -1740,13 +1699,32 @@ function failMission(reason) {
   sfx('fail');
   bigMessage('MISSION FAILED', reason || '', 3500);
   endMission();
-  if (reason !== 'You quit')
+  if (reason !== 'You quit') {
+    if (!m.side) MS_RETRY.m = m;
+    MS_RETRY.t = 45;
     setTimeout(
       () =>
         toast(m.side ? 'Try again at the blue marker.' : 'Try again any time at the ★ on your map.', 3500),
       3600,
     );
+  }
   return false;
+}
+// a story mission just failed can be tried again on the spot, for a while: back to where it starts, patched up
+const MS_RETRY = { m: null, t: 0 };
+function MS_retry() {
+  const m = MS_RETRY.m;
+  MS_RETRY.m = null;
+  if (PL.veh) exitVehicle(false);
+  fadeThen(() => {
+    if (MS.cur || STATE !== 'play') return;
+    clearWanted();
+    S.health = 100;
+    const p = m.at();
+    PL.exitT = 1;
+    placePlayer(p.x, p.z, p.h || 0);
+    startMission(m);
+  });
 }
 function endMission() {
   const D = MS.D;
@@ -1833,7 +1811,7 @@ function refreshGivers() {
     if (sm.giver) MS_actor(sm.giver).home = sm.spot ? sm.spot() : { x: p.x + 1.6, z: p.z };
   }
   for (const a of SIDE) {
-    if (S.story < a.needStory) continue;
+    if (a.need && !S.done[a.need]) continue;
     const p = a.at();
     const m = makeMarker(0x37b6ff, 1.4, 2.2);
     m.position.set(p.x, groundAt(p.x, p.z), p.z);
@@ -1856,6 +1834,8 @@ function missionActions(list, dt, t) {
       });
     return;
   }
+  if (MS_RETRY.m && (MS_RETRY.t -= dt) > 0 && WPN.zoom < 0.1)
+    list.push({ label: 'Try again: ' + MS_RETRY.m.name, run: MS_retry, pri: 2 });
   const q = me(),
     reach = PL.veh ? 7 : 3.2;
   for (const g of giverMarks) {
@@ -2451,9 +2431,11 @@ const VIG_CARS = [
   ['stallion', 'vortex', 'razor'],
 ];
 // whom you may take down without it being a crime: the patrol job's suspect (in their car or out of it), and a
-// mugger caught in the act (fort.js MUG)
+// mugger caught in the act (fort.js MUG), and a story mission's enemies (story.js)
 function LAW_ok(x) {
-  return !!x && ((VIG.on && (x === VIG.v || x === VIG.p || !!x.vigCar)) || !!x.mugRun);
+  return (
+    !!x && ((VIG.on && (x === VIG.v || x === VIG.p || !!x.vigCar)) || !!x.mugRun || !!(x.spot && x.spot.ms))
+  );
 }
 function toggleVIG() {
   if (VIG.on) return stopVIG(`Patrol over · ${VIG.count} taken down.`);

@@ -180,7 +180,8 @@ function playerXYZ() {
 }
 // arm: a bullet or a blast, which body armour (S.armour) takes most of until it is used up
 function hurt(n, why, arm) {
-  if (PL.state === 'dead' || n <= 0 || (typeof godMode !== 'undefined' && godMode)) return;
+  if (PL.state === 'dead' || n <= 0 || CHT.god || DUO.sw) return;
+  if (CHT.jump && (why === 'Fall' || why === 'Hard landing')) return;
   if (arm && S.armour > 0) {
     const a = Math.min(S.armour, Math.round(n * 0.8));
     S.armour -= a;
@@ -908,7 +909,7 @@ function footUpdate(dt, t) {
   if (PL.jumpBuf > 0 && (PL.coyote > 0 || water) && !PL.para) {
     if (PLR_tryClimb()) return PLR_climbUpdate(0, P);
     if (!water) {
-      PL.vy = 6.2 + (spd0 > 6 ? 0.6 : 0);
+      PL.vy = CHT.jump ? 17 : 6.2 + (spd0 > 6 ? 0.6 : 0);
       PL.ground = false;
       PL.coyote = 0;
       PL.jumpBuf = 0;

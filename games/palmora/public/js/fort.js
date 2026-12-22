@@ -2599,6 +2599,7 @@ function GANG_spawn(s, k) {
 function GANG_say(s, kind) {
   if (GANG.sayT > 0) return;
   GANG.sayT = 6;
+  if (s.who) return;
   subtitle('Dock Viper', pick(GANG_SAY[kind]), 2.6);
 }
 // the corner turns on you, and the next corner along hears it
@@ -2646,12 +2647,13 @@ function GANG_think(p, dt) {
     if (p.state === 'flee' || p.state === 'fight') GANG_rile(s);
     p.state = 'gang';
   }
-  if (p.hp < 100 && !p.hit) {
+  if (p.hp < (p.hp0 || 100) && !p.hit) {
     p.hit = true;
     GANG_rile(s);
   }
   if (s.hostile > 0 && STATE === 'play' && !PL.indoor && PL.state !== 'dead') {
     COP_gun(p, true);
+    if (!p.boss && DUO_drawFire(p, o, dt)) return o; // (some of them go for your partner)
     if ((p.losT = (p.losT || 0) - dt) <= 0) {
       p.losT = rand(0.25, 0.4);
       const my = me.y + PLR_tgtY();
@@ -2711,10 +2713,17 @@ function GANG_fire(p, pd, me, dt) {
   if (p.fireT === undefined) p.fireT = rand(0.5, 1.2); // a moment to draw and point it
   p.fireT -= dt;
   if (p.fireT > 0 || !p.gun || Math.abs(wrapA(Math.atan2(me.x - p.x, me.z - p.z) - p.h)) > 0.35) return;
-  p.fireT = rand(0.6, 1.4);
+  p.fireT = p.boss ? rand(0.16, 0.5) : rand(0.6, 1.4);
   p.gun.updateWorldMatrix(true, false);
   COP_v.set(0, 0.084, 0.16).applyMatrix4(p.gun.matrixWorld);
-  COP_shoot(COP_v.x, COP_v.y, COP_v.z, COP_chance(pd, 0.2), 6, 'Shot by the Dock Vipers');
+  COP_shoot(
+    COP_v.x,
+    COP_v.y,
+    COP_v.z,
+    COP_chance(pd, 0.2 * (p.spot.aim || 1)),
+    6,
+    p.spot.who === 'Guard' ? 'Shot by the guards' : 'Shot by the Dock Vipers',
+  );
   WPN_alarm(null, p.x, p.z, true);
 }
 function GANG_remove(p) {
@@ -2756,7 +2765,7 @@ function GANG_update(dt) {
       // shots fired near them, a gun on one of them, or standing about among them
       if (WPN.sinceShot < 0.2 && d < 45 && PL.state === 'foot') GANG_rile(s);
       else if (d < 32 && GANG_aimedAt(s)) GANG_rile(s);
-      else if (PL.state === 'foot' && !PL.indoor && d < 6.5) {
+      else if (PL.state === 'foot' && !PL.indoor && d < 6.5 && !s.ms) {
         s.warn += dt;
         if (s.warn > 0.8 && !s.said) {
           s.said = true;
@@ -2780,6 +2789,7 @@ function GANG_update(dt) {
     } else if (
       !s.car &&
       !s.filled &&
+      !(MS.cur && MS.cur.fight) && // (a story mission has its own: story.js)
       !spawned &&
       d < 170 &&
       !s.hostile &&

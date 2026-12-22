@@ -13,7 +13,7 @@ tablet, laptop or with a controller.
 | [Chess](games/chess/)                   | Chess with every rule. Four computer levels, pass-and-play, or online with clocks.                   | <https://chess.noob-arena.workers.dev>          |
 | [Sudoku](games/sudoku/)                 | Fresh puzzles with one answer each, Easy to Expert, plus a Daily puzzle.                             | <https://sudoku.noob-arena.workers.dev>         |
 | [Saddle Smash](games/saddle-smash/)     | A 3D horse race: gallop, jump fences and knock rival riders out of the saddle.                       | <https://saddle-smash.noob-arena.workers.dev>   |
-| [Palmora](games/palmora/)               | Open-world city by the sea: drive, fly, sail, shop, change your style and take on missions.          | <https://palmora.noob-arena.workers.dev>        |
+| [Palmora](games/palmora/)               | Open-world crime story by the sea: two partners, gunfights, robberies, police, cars, planes, boats.  | <https://palmora.noob-arena.workers.dev>        |
 | [Jet Rush](games/jet-rush/)             | Hover-jet racing on five tracks with tunnels and bridges. Race bots or friends, upgrade your jet.    | <https://jet-rush.noob-arena.workers.dev>       |
 | [Ludo](games/ludo/)                     | The classic board game online with friends or bots. Earn coins, upgrade your tokens, board and dice. | <https://ludo.noob-arena.workers.dev>           |
 | [Balloon Splash](games/balloon-splash/) | Online water-balloon fight with cute otters, loot crates, airdrops and abilities.                    | <https://balloon-splash.noob-arena.workers.dev> |

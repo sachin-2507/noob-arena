@@ -759,6 +759,8 @@ function updateEnv(dt, gameHours, focus) {
     ((env ? 0.22 : 0.4) + day * (env ? 0.28 : 0.42) + (rainy * 0.1 + overcast * 0.1) * day + NIGHTF * 0.08) *
     (1 - U.twi.value * (1 - NIGHTF) * 0.45);
   renderer.toneMappingExposure = 1.0 + NIGHTF * 0.12;
+  // people keep a little of the city's glow after dark (body.js), so nobody is a black cut-out
+  if (typeof BOD_U !== 'undefined') BOD_U.fill.value = focus.indoor ? 0.1 : 0.03 + NIGHTF * 0.055;
   // lightning
   const flash = FX_updateLightning(dt, WEATHER.rain, !focus.indoor);
   U.flash.value = flash;

@@ -33,6 +33,8 @@ const KEYMAP = {
   KeyX: 'skip',
   KeyB: 'back',
   KeyV: 'flare',
+  KeyY: 'duo',
+  KeyN: 'duoFollow',
 };
 const keys = {};
 addEventListener('keydown', (e) => {

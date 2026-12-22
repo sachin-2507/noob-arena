@@ -980,6 +980,16 @@ function VH_ell(B, hex, sx, sy, sz, x, y, z, rx, ry, rz, seg) {
   VH_add(B, g, hex);
   g.dispose();
 }
+// a shell drawn over sections along the vehicle (body.js BOD_loft): rows of [z, half width, top, bottom, shift x],
+// front first; p squares the section off
+function VH_form(B, hex, rows, p, o) {
+  const g = BOD_loft(
+    rows.map(([z, w, t, b, x]) => [-z, w, (t - b) / 2, (t - b) / 2, x || 0, (t + b) / 2]),
+    Object.assign({ n: 14, sub: 3, p: p || 2.4 }, o),
+  ).applyMatrix4(BOD_FORE);
+  VH_add(B, g, hex);
+  g.dispose();
+}
 function VH_cyl(B, hex, rt, rb, len, x, y, z, rx, ry, rz, seg) {
   const g = VH_place(new THREE.CylinderGeometry(rt, rb, len, seg || 8), x, y, z, rx, ry, rz);
   VH_add(B, g, hex);
@@ -2066,27 +2076,272 @@ function VH_bikeGeo(v) {
         VH_cyl(B, 0xffd23f, 0.085, 0.085, 0.01, sx * 0.235, by + 0.06, bz, 0, 0, Math.PI / 2, 14);
     }
   } else if (sp) {
-    VH_ell(PB, 0, 0.2, 0.15, 0.33, 0, 0.95, 0.12);
-    VH_ell(PB, 0, 0.23, 0.26, 0.42, 0, 0.78, 0.52, -0.15, 0, 0);
-    VH_ell(PB, 0, 0.17, 0.13, 0.48, 0, 0.46, 0.12);
-    VH_ell(PB, 0, 0.12, 0.1, 0.36, 0, 0.96, -0.62, 0.15, 0, 0);
-    VH_box(B, 0x3a3c40, 0.3, 0.3, 0.42, 0, 0.52, 0.05);
-    VH_ell(B, SEAT, 0.13, 0.05, 0.3, 0, 0.93, -0.35);
+    /* a litre superbike: a narrow nose with the lamp in it under a smoked screen, side panels sweeping down round
+       the engine to a belly pan, a sculpted tank your knees grip, a stepped seat and a tail kicked up behind; an
+       alloy beam frame, the engine dark in the gap, a swingarm and a short fat exhaust on the right */
+    const ALU = 0x8d9298;
+    VH_form(
+      PB,
+      0,
+      [
+        [zf + 0.24, 0.035, 0.84, 0.78],
+        [zf + 0.2, 0.085, 0.9, 0.73],
+        [zf + 0.08, 0.14, 0.965, 0.68],
+        [zf - 0.08, 0.165, 0.985, 0.66],
+        [zf - 0.24, 0.15, 0.95, 0.7],
+      ],
+      2.8,
+    );
+    for (const sx of [-1, 1])
+      VH_form(
+        PB,
+        0,
+        [
+          [zf + 0.02, 0.012, 0.86, 0.72, sx * 0.13],
+          [zf - 0.12, 0.024, 0.86, 0.5, sx * 0.165],
+          [zf - 0.3, 0.028, 0.8, 0.33, sx * 0.172],
+          [zf - 0.52, 0.026, 0.68, 0.27, sx * 0.162],
+          [zf - 0.74, 0.02, 0.5, 0.26, sx * 0.135],
+          [zf - 0.86, 0.008, 0.38, 0.29, sx * 0.11],
+        ],
+        3,
+      );
+    VH_form(
+      PB,
+      0,
+      [
+        [zf - 0.3, 0.06, 0.36, 0.27],
+        [zf - 0.42, 0.14, 0.34, 0.215],
+        [zf - 0.7, 0.13, 0.33, 0.21],
+        [zf - 0.9, 0.05, 0.31, 0.24],
+      ],
+      2.6,
+    );
+    VH_form(
+      PB,
+      0,
+      [
+        [0.36, 0.05, 0.95, 0.84],
+        [0.3, 0.115, 1.0, 0.8],
+        [0.16, 0.15, 1.035, 0.78],
+        [0.02, 0.135, 1.01, 0.78],
+        [-0.1, 0.095, 0.93, 0.78],
+        [-0.17, 0.06, 0.875, 0.79],
+      ],
+      2.5,
+    );
+    VH_form(
+      PB,
+      0,
+      [
+        [-0.3, 0.07, 0.86, 0.78],
+        [-0.46, 0.105, 0.925, 0.79],
+        [-0.64, 0.095, 0.985, 0.85],
+        [-0.8, 0.06, 1.02, 0.93],
+        [-0.88, 0.02, 1.02, 0.98],
+      ],
+      2.7,
+    );
+    VH_form(
+      B,
+      SEAT,
+      [
+        [-0.1, 0.06, 0.875, 0.82],
+        [-0.2, 0.115, 0.895, 0.81],
+        [-0.38, 0.115, 0.9, 0.8],
+        [-0.46, 0.08, 0.93, 0.82],
+      ],
+      3,
+    );
+    VH_form(
+      B,
+      SEAT,
+      [
+        [-0.47, 0.06, 0.955, 0.9],
+        [-0.56, 0.085, 0.995, 0.92],
+        [-0.74, 0.07, 1.03, 0.96],
+        [-0.79, 0.03, 1.035, 1.0],
+      ],
+      3,
+    );
+    VH_form(
+      B,
+      0x15181c,
+      [
+        [zf + 0.15, 0.055, 0.965, 0.92],
+        [zf + 0.05, 0.11, 1.05, 0.93],
+        [zf - 0.08, 0.125, 1.125, 0.94],
+        [zf - 0.13, 0.115, 1.12, 0.96],
+      ],
+      2.2,
+    );
+    // the engine: crankcase, a slanted cylinder block with its fins, and the clutch cover
+    VH_form(
+      B,
+      0x34363a,
+      [
+        [0.28, 0.1, 0.5, 0.3],
+        [0.2, 0.135, 0.56, 0.27],
+        [-0.1, 0.135, 0.56, 0.27],
+        [-0.2, 0.09, 0.5, 0.32],
+      ],
+      4,
+    );
+    VH_box(B, 0x44474c, 0.26, 0.26, 0.22, 0, 0.64, 0.14, 0.35, 0, 0);
+    for (let k = 0; k < 4; k++)
+      VH_box(B, 0x2a2c30, 0.275, 0.012, 0.235, 0, 0.57 + k * 0.05, 0.115 + k * 0.018, 0.35, 0, 0);
+    VH_cyl(B, 0x5a5e64, 0.085, 0.085, 0.29, 0, 0.42, -0.02, 0, 0, Math.PI / 2, 16);
     for (const sx of [-1, 1]) {
-      VH_tube(B, 0x4a4d52, 0.035, [sx * 0.15, 0.95, 0.45], [sx * 0.15, 0.6, -0.15]);
-      VH_tube(B, 0x4a4d52, 0.035, [sx * 0.1, 0.55, -0.1], [sx * 0.1, r, -zf]);
+      VH_form(
+        B,
+        ALU,
+        [
+          [zf - 0.3, 0.02, 0.93, 0.8, sx * 0.09],
+          [0.2, 0.022, 0.86, 0.7, sx * 0.145],
+          [-0.06, 0.022, 0.74, 0.54, sx * 0.14],
+          [-0.2, 0.018, 0.6, 0.42, sx * 0.12],
+        ],
+        4,
+      );
+      VH_form(
+        B,
+        ALU,
+        [
+          [-0.16, 0.018, 0.5, 0.4, sx * 0.1],
+          [-0.36, 0.02, 0.44, 0.34, sx * 0.1],
+          [-zf + 0.02, 0.016, r + 0.04, r - 0.04, sx * 0.1],
+          [-zf - 0.05, 0.012, r + 0.025, r - 0.025, sx * 0.1],
+        ],
+        4,
+      );
+      VH_box(B, 0x2a2c30, 0.09, 0.018, 0.035, sx * 0.19, 0.42, -0.26); // a footrest,
+      VH_tube(B, 0x2a2c30, 0.008, [sx * 0.13, 1.0, zf - 0.04], [sx * 0.27, 1.13, zf - 0.02]); // a mirror
+      VH_ell(B, 0x1b1d20, 0.06, 0.032, 0.022, sx * 0.29, 1.145, zf - 0.02, 0, sx * -0.2, 0, 10);
     }
-    VH_cyl(B, CHROME, 0.06, 0.05, 0.5, 0.13, 0.62, -0.62, Math.PI / 2 + 0.3, 0, 0);
+    // the exhaust: a pipe under the engine to a short can by the rear wheel
+    VH_tube(B, 0x8a7a62, 0.028, [0.07, 0.3, 0.2], [0.09, 0.26, -0.24]);
+    VH_tube(B, 0x8a7a62, 0.03, [0.09, 0.26, -0.24], [0.17, 0.42, -0.46]);
+    VH_form(
+      B,
+      0x9a9da2,
+      [
+        [-0.42, 0.03, 0.45, 0.38, 0.165],
+        [-0.48, 0.052, 0.49, 0.38, 0.175],
+        [-0.74, 0.056, 0.58, 0.46, 0.19],
+        [-0.78, 0.045, 0.575, 0.485, 0.19],
+      ],
+      2.6,
+    );
+    VH_cyl(B, 0x101113, 0.032, 0.032, 0.02, 0.19, 0.53, -0.785, Math.PI / 2, 0, 0, 12);
+    VH_tube(B, 0x2a2c30, 0.012, [0, 0.92, -0.8], [0, 0.72, -L * 0.47 + 0.01]); // the plate's hanger
   } else {
-    VH_ell(PB, 0, 0.17, 0.13, 0.32, 0, 0.95, 0.32);
-    VH_ell(PB, 0, 0.15, 0.08, 0.42, 0, r + 0.2, -zf + 0.05, 0.2, 0, 0);
-    VH_cyl(B, CHROME, 0.12, 0.1, 0.32, 0.0, 0.6, 0.2, 0.5, 0, 0, 10);
-    VH_cyl(B, CHROME, 0.12, 0.1, 0.32, 0.0, 0.6, -0.08, -0.5, 0, 0, 10);
-    VH_box(B, 0x3a3c40, 0.26, 0.2, 0.4, 0, 0.42, 0.06);
-    VH_ell(B, SEAT, 0.19, 0.07, 0.36, 0, 0.75, -0.28);
-    VH_tube(B, CHROME, 0.04, [0.18, 0.45, 0.25], [0.2, 0.32, -0.95]);
-    VH_tube(B, CHROME, 0.04, [0.16, 0.6, 0.05], [0.24, 0.42, -0.95]);
-    VH_tube(B, 0x2a2c30, 0.04, [0, 0.95, 0.55], [0, 0.42, -0.2]);
+    /* a long, low cruiser: a teardrop tank, a deep scooped saddle, a V-twin with finned barrels and an air cleaner
+       between them, a fat rear mudguard and two long pipes */
+    VH_form(
+      PB,
+      0,
+      [
+        [0.6, 0.05, 0.99, 0.88],
+        [0.52, 0.13, 1.04, 0.83],
+        [0.34, 0.165, 1.05, 0.81],
+        [0.12, 0.125, 0.98, 0.79],
+        [-0.06, 0.06, 0.88, 0.78],
+      ],
+      2.2,
+    );
+    VH_box(B, CHROME, 0.03, 0.012, 0.42, 0, 1.045, 0.34, 0.06, 0, 0);
+    VH_cyl(B, CHROME, 0.035, 0.035, 0.03, 0, 1.055, 0.42, 0.1, 0, 0, 14);
+    // the rear mudguard wraps the wheel
+    for (let k = 0; k < 9; k++) {
+      const a0 = 0.35 + k * 0.24,
+        R0 = r + 0.055;
+      VH_box(
+        PB,
+        0,
+        0.2,
+        0.022,
+        R0 * 0.26,
+        0,
+        r + Math.sin(a0 + 0.12) * R0,
+        -zf - Math.cos(a0 + 0.12) * R0,
+        -(Math.PI / 2 - a0 - 0.12),
+        0,
+        0,
+      );
+    }
+    for (const [t, z] of [
+      [0.5, 0.24],
+      [-0.5, -0.1],
+    ]) {
+      VH_cyl(B, 0x3a3c40, 0.085, 0.085, 0.3, 0, 0.62, z, t, 0, 0, 16);
+      for (let k = -3; k <= 3; k++)
+        VH_cyl(
+          B,
+          CHROME,
+          0.115,
+          0.115,
+          0.012,
+          0,
+          0.62 + k * 0.036 * Math.cos(t),
+          z + k * 0.036 * Math.sin(t),
+          t,
+          0,
+          0,
+          16,
+        );
+      VH_ell(
+        B,
+        CHROME,
+        0.105,
+        0.045,
+        0.11,
+        0,
+        0.62 + 0.17 * Math.cos(t),
+        z + 0.17 * Math.sin(t),
+        t,
+        0,
+        0,
+        14,
+      );
+    }
+    VH_cyl(B, CHROME, 0.085, 0.085, 0.07, 0.15, 0.68, 0.07, 0, 0, Math.PI / 2, 18);
+    VH_form(
+      B,
+      0x3a3c40,
+      [
+        [0.34, 0.1, 0.5, 0.32],
+        [0.24, 0.14, 0.52, 0.28],
+        [-0.16, 0.14, 0.52, 0.28],
+        [-0.26, 0.1, 0.48, 0.33],
+      ],
+      3.5,
+    );
+    for (const sx of [-1, 1]) VH_cyl(B, CHROME, 0.1, 0.1, 0.03, sx * 0.14, 0.4, 0.04, 0, 0, Math.PI / 2, 18);
+    VH_form(
+      B,
+      SEAT,
+      [
+        [-0.02, 0.07, 0.8, 0.72],
+        [-0.12, 0.15, 0.79, 0.7],
+        [-0.3, 0.185, 0.77, 0.68],
+        [-0.44, 0.17, 0.86, 0.7],
+        [-0.52, 0.12, 0.88, 0.76],
+        [-0.74, 0.11, 0.87, 0.78],
+        [-0.8, 0.05, 0.86, 0.8],
+      ],
+      2.6,
+    );
+    VH_tube(B, CHROME, 0.036, [0.17, 0.42, 0.28], [0.2, 0.32, -0.3]);
+    VH_tube(B, CHROME, 0.045, [0.2, 0.32, -0.3], [0.21, 0.33, -0.98]);
+    VH_tube(B, CHROME, 0.034, [0.15, 0.6, -0.16], [0.22, 0.44, -0.35]);
+    VH_tube(B, CHROME, 0.043, [0.22, 0.44, -0.35], [0.23, 0.45, -0.98]);
+    VH_tube(B, 0x2a2c30, 0.035, [0, 0.98, 0.6], [0, 0.44, 0.38]);
+    VH_tube(B, 0x2a2c30, 0.035, [0, 0.78, 0.0], [0, 0.42, -0.24]);
+    for (const sx of [-1, 1]) {
+      VH_box(B, 0x2a2c30, 0.11, 0.02, 0.09, sx * 0.26, 0.36, 0.42);
+      VH_tube(B, 0x2a2c30, 0.012, [sx * 0.12, 0.36, 0.42], [sx * 0.24, 0.36, 0.42]);
+      VH_tube(B, CHROME, 0.022, [sx * 0.14, 0.72, -0.42], [sx * 0.14, r + 0.04, -zf + 0.02]);
+    }
     for (const sx of [-1, 1]) VH_tube(B, 0x2a2c30, 0.035, [sx * 0.1, 0.5, -0.2], [sx * 0.1, r, -zf]);
   }
   // number plate and tail lamp at the back
@@ -2098,11 +2353,42 @@ function VH_bikeGeo(v) {
   const hb = sc ? 1.02 : sp ? 1.0 : 1.18;
   const rake = sc ? 0.12 : sp ? 0.22 : 0.42;
   for (const sx of [-1, 1])
-    VH_tube(FB, sc ? DARK : CHROME, 0.03, [sx * 0.08, 0, 0], [sx * 0.07, hb - r - 0.05, -rake]);
-  VH_ell(FB, DARK, 0.1, 0.05, 0.3, 0, r * 0.75 + 0.06, 0.02);
-  VH_box(FB, CHROME, sc ? 0.62 : sp ? 0.58 : 0.86, 0.035, 0.035, 0, hb - r, -rake - 0.05);
-  for (const sx of [-1, 1])
-    VH_box(FB, 0x111111, 0.1, 0.045, 0.045, sx * (sc ? 0.3 : sp ? 0.28 : 0.42), hb - r, -rake - 0.05);
+    VH_tube(
+      FB,
+      sc ? DARK : CHROME,
+      0.028,
+      [sx * (sc ? 0.08 : 0.097), 0, 0],
+      [sx * (sc ? 0.07 : 0.088), hb - r - 0.05, -rake],
+    );
+  if (sc) VH_ell(FB, DARK, 0.1, 0.05, 0.3, 0, r * 0.75 + 0.06, 0.02);
+  else {
+    // a mudguard close round the tyre, thick lower fork legs, twin brake discs and their calipers
+    for (let k = 0; k < 6; k++) {
+      const a = 0.75 + k * 0.3,
+        R0 = r + 0.028;
+      VH_box(FB, DARK, 0.15, 0.012, R0 * 0.33, 0, Math.sin(a) * R0, Math.cos(a) * R0, Math.PI / 2 - a, 0, 0);
+    }
+    for (const sx of [-1, 1]) {
+      const k = 0.42;
+      VH_tube(FB, sp ? 0xb08a3c : 0xaeb3b8, 0.04, [sx * 0.097, 0, 0], [sx * 0.092, (hb - r) * k, -rake * k]);
+      VH_cyl(FB, 0xa9adb2, r * 0.52, r * 0.52, 0.006, sx * 0.075, 0, 0, 0, 0, Math.PI / 2, 24);
+      VH_cyl(FB, 0x2a2c30, r * 0.3, r * 0.3, 0.009, sx * 0.075, 0, 0, 0, 0, Math.PI / 2, 18);
+      VH_box(FB, sp ? 0xa8322c : 0x3a3c40, 0.035, 0.1, 0.05, sx * 0.08, r * 0.3, -r * 0.42, 0.5, 0, 0);
+    }
+  }
+  // round bars and rubber grips, with a brake or clutch lever in front of each
+  const bw = sc ? 0.3 : sp ? 0.28 : 0.42;
+  VH_cyl(FB, sp ? 0x2a2c30 : CHROME, 0.014, 0.014, bw * 2, 0, hb - r, -rake - 0.05, 0, 0, Math.PI / 2, 10);
+  for (const sx of [-1, 1]) {
+    VH_cyl(FB, 0x111111, 0.021, 0.021, 0.13, sx * (bw - 0.02), hb - r, -rake - 0.05, 0, 0, Math.PI / 2, 12);
+    VH_tube(
+      FB,
+      0x9a9da2,
+      0.007,
+      [sx * (bw - 0.12), hb - r, -rake - 0.02],
+      [sx * (bw + 0.03), hb - r - 0.01, -rake + 0.02],
+    );
+  }
   // side stand on the +x side, which a parked bike leans toward (roll -0.14): its foot meets the ground at
   // that lean; shown only while the bike stands parked (updateVehicle)
   const SB = VH_geo(),
@@ -2115,7 +2401,30 @@ function VH_bikeGeo(v) {
     GR = VH_geo();
   const hy = sc ? 0.95 : sp ? 0.82 : hb - 0.16,
     hz = sc ? L * 0.3 : sp ? L * 0.45 : zf - rake + 0.16;
-  VH_box(HB, 0xffffff, 0.15, 0.12, 0.06, 0, hy, hz);
+  if (sp) {
+    // two slim lamps swept back into the nose, in dark housings
+    for (const sx of [-1, 1]) {
+      VH_box(B, 0x0d0e10, 0.105, 0.05, 0.05, sx * 0.062, hy + 0.012, hz - 0.012, -0.25, sx * 0.62, sx * 0.24);
+      VH_box(
+        HB,
+        0xffffff,
+        0.085,
+        0.03,
+        0.05,
+        sx * 0.064,
+        hy + 0.012,
+        hz - 0.004,
+        -0.25,
+        sx * 0.62,
+        sx * 0.24,
+      );
+    }
+  } else if (sc) VH_box(HB, 0xffffff, 0.15, 0.12, 0.06, 0, hy, hz);
+  else {
+    // a round lamp in a chrome bowl
+    VH_ell(B, CHROME, 0.095, 0.095, 0.1, 0, hy, hz - 0.03, 0, 0, 0, 16);
+    VH_cyl(HB, 0xffffff, 0.08, 0.08, 0.03, 0, hy, hz + 0.06, Math.PI / 2, 0, 0, 18);
+  }
   VH_box(TB, 0xffffff, 0.14, 0.06, 0.04, 0, ty, tz);
   VH_quad(GF, 1, 0.5, 0.4, 0, hy, hz + 0.05, 'f');
   VH_quad(GF, 0.2, 2.6, 9, 0, 0.06, hz + 5, 'u');
@@ -4350,6 +4659,14 @@ function vehiclePeds(v) {
       Math.abs(side) < (v.def.wid > 3 ? 2 : v.def.wid || 1) / 2 + 0.35 &&
       Math.abs(p.y - v.pos.y) < 2
     ) {
+      if (p.mate && v === PL.veh) {
+        // your partner hops clear of your bumper instead of going under it
+        const w = (v.def.wid > 3 ? 2 : v.def.wid || 1) / 2 + 0.4 - Math.abs(side),
+          s = side < 0 ? -1 : 1;
+        p.x -= c * s * w;
+        p.z += f * s * w;
+        continue;
+      }
       if (knockPed(p, v.vel.x, v.vel.z, sp)) {
         v.vel.multiplyScalar(0.92);
         if (typeof onPedHit === 'function') onPedHit(v, p, sp);

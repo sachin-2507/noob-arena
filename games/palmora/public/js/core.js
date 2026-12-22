@@ -137,6 +137,10 @@ function newSave() {
     ammo: {},
     armour: 0,
     pet: null, // your dog, from Palm Paws Rescue: { name, coat }
+    duo: null, // the other lead (crew.js DUO_new)
+    biz: [], // the businesses you own (biz.js BIZ_DEFS)
+    bizT: 0, // the day (with its fraction) up to which their takings have been collected
+    cheat: false, // a cheat has been used in this game (cheats.js)
     stats: {
       driven: 0,
       flown: 0,
@@ -192,7 +196,7 @@ function cleanSave(d) {
   if (!f.homes.includes('apt')) f.homes.unshift('apt');
   f.home = f.homes.includes(d.home) ? d.home : 'apt';
   if (isObj(d.done)) for (const m of MISSIONS) if (d.done[m.id] === true) f.done[m.id] = true;
-  f.story = Math.floor(num(d.story, 0, MISSIONS.length, 0));
+  f.story = MISSIONS.filter((m) => f.done[m.id]).length;
   f.shells = nums(d.shells);
   f.jumps = nums(d.jumps);
   f.turf = nums(d.turf);
@@ -212,6 +216,10 @@ function cleanSave(d) {
     isFinite(d.pet.coat)
   )
     f.pet = { name: d.pet.name.slice(0, 16), coat: Math.floor(Math.abs(d.pet.coat)) % 0x1000000 };
+  f.duo = DUO_clean(d.duo, num);
+  if (Array.isArray(d.biz)) f.biz = BIZ_DEFS.map((b) => b.id).filter((id) => d.biz.includes(id));
+  f.bizT = num(d.bizT, 0, 1e6 + 1, 0);
+  f.cheat = d.cheat === true;
   return f;
 }
 function loadGame() {
@@ -267,6 +275,7 @@ camera.position.set(0, 60, 120);
 function applyQuality() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q().pr));
   renderer.shadowMap.enabled = Q().shadows;
+  if (typeof BOD_quality === 'function') BOD_quality();
   if (typeof SUN !== 'undefined') {
     SUN.castShadow = Q().shadows;
     if (SUN.shadow.map && SUN.shadow.mapSize.x !== Q().shadowSize) {

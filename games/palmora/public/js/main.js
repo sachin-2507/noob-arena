@@ -262,33 +262,23 @@ function startPlay(fresh) {
   WEATHER.next = 4;
   blockInput(false);
   setTouchMode('foot');
+  DUO_start();
   refreshGivers();
   refreshEnv(true);
   if (fresh) {
-    bigMessage('PALMORA', `Welcome, ${S.name === 'You' ? 'stranger' : S.name}.`, 3500);
-    setTimeout(() => {
-      const m = storyMission();
-      if (m) {
-        const p = m.at();
-        WAYPOINT = { x: p.x, z: p.z };
-      }
-      subtitle(
-        'Rico',
-        'Hey cousin, it is Rico! Meet me at Beach Burger. Follow the purple line on your map.',
-        7,
-      );
-    }, 2500);
+    // straight into it: the deal at the docks (story.js), the two of you side by side
+    writeSave();
+    startMission(storyMission());
     setTimeout(
       () =>
         toast(
           MOBILE
             ? 'Left side: move. Right side: look. Buttons on the right do the rest.'
-            : 'WASD to move, mouse to look (click the game first). F gets in cars. P opens your phone.',
-          7000,
+            : 'WASD to move, mouse to look (click the game first). E skips a line. P opens your phone.',
+          6000,
         ),
-      6000,
+      1500,
     );
-    writeSave();
   } else {
     // bring your most recent car to your door
     const car = [...S.garage]
@@ -519,8 +509,8 @@ function UI_padNav(dt) {
   for (const k of ['jump', 'horn', 'act', 'cam', 'radio']) IN.pressed[k] = false;
 }
 addEventListener('pointermove', () => document.body.classList.remove('UI_pad'), { passive: true });
-$('tPhone').addEventListener('click', () => STATE === 'play' && !SHOP.open && openPhone());
-$('tMap').addEventListener('click', () => STATE === 'play' && !SHOP.open && openMap());
+$('tPhone').addEventListener('click', () => STATE === 'play' && !SHOP.open && !DUO.sw && openPhone());
+$('tMap').addEventListener('click', () => STATE === 'play' && !SHOP.open && !DUO.sw && openMap());
 $('phoneClose').addEventListener('click', closePhone);
 
 /* ---------------- the loop ---------------- */
@@ -661,6 +651,10 @@ function playTick(rdt) {
     }
     updateWeapons(dt);
     updateMission(dt, T);
+    CRW_trail();
+    DUO_update(dt);
+    STY_update(dt);
+    BIZ_update();
     updateTaxi(dt, T);
     updatePara(dt, T);
     updateFDJ(dt, T);
@@ -700,6 +694,7 @@ function playTick(rdt) {
     acts.length = 0;
     placeActions(acts);
     missionActions(acts, dt, T);
+    DUO_actions(acts);
     if (PL.state === 'foot' && !PL.indoor && !PL.para && !MET.ride) {
       const v = nearestVehicle(3.2);
       if (v)
@@ -740,7 +735,8 @@ function playTick(rdt) {
     camera.position.set(a.x, a.y, a.z);
     camera.lookAt(a.lx, a.ly, a.lz);
     if (SHOP.spin) SHOP.spin.rotation.y += rdt * 0.5;
-  } else if (STATE === 'play' || STATE === 'dead') updateCamera(rdt);
+  } else if (DUO.sw && !paused) DUO_cam(rdt);
+  else if (STATE === 'play' || STATE === 'dead') updateCamera(rdt);
   const q = playerXYZ();
   MAIN_envAt.x = q.x;
   MAIN_envAt.y = q.y;

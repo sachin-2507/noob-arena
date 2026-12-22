@@ -7,8 +7,12 @@
 const UI_ICONS = {
   rescue:
     'M4 10.5a1.5 1.9 0 1 0 3 0a1.5 1.9 0 1 0-3 0M8 6.5a1.5 1.9 0 1 0 3 0a1.5 1.9 0 1 0-3 0M13 6.5a1.5 1.9 0 1 0 3 0a1.5 1.9 0 1 0-3 0M17 10.5a1.5 1.9 0 1 0 3 0a1.5 1.9 0 1 0-3 0M12 12.5c-3 0-5.5 3.5-5.5 5.6 0 1.6 1.3 2.4 2.8 2.4 1.1 0 1.8-.6 2.7-.6s1.6.6 2.7.6c1.5 0 2.8-.8 2.8-2.4 0-2.1-2.5-5.6-5.5-5.6z',
+  duo: 'M8.5 11a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM2.8 19.5c.3-3.4 2.6-5.4 5.7-5.4s5.4 2 5.7 5.4M15 4.8a3.2 3.2 0 0 1 0 6.1M16.8 14.4c2.5.5 4.1 2.3 4.4 5.1',
   phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18.5h2',
   map: 'M3 6.5l6-3 6 3 6-3v14l-6 3-6-3-6 3zM9 3.5v14M15 6.5v14',
+  shop: 'M4 9.5V20h16V9.5M3 9.5L5 4h14l2 5.5M3 9.5a2.2 2.2 0 0 0 4.5 0 2.2 2.2 0 0 0 4.5 0 2.2 2.2 0 0 0 4.5 0 2.2 2.2 0 0 0 4.5 0M9.5 20v-5.5h5V20',
+  bolt: 'M13 2.5L5 13.5h6l-1 8 8-11h-6z',
+  list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
   star: 'M12 2.8l2.8 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17l-5.7 3.1 1.2-6.3-4.6-4.4 6.3-.8z',
   car: 'M5 11l1.6-4.4A2 2 0 0 1 8.5 5.3h7a2 2 0 0 1 1.9 1.3L19 11M4 11h16v6H4zM6 17v2.5M18 17v2.5M7 14h1.5M15.5 14H17',
   home: 'M3 11.5l9-8 9 8M5.5 9.5V21h13V9.5M10 21v-6h4v6',
@@ -541,6 +545,11 @@ function drawMinimap(dt) {
           (x, y) => dot(g, x, y, 5.5 * dpr, TURF.war && !s.mine ? '#b06cff' : '#8e4fd1', '★'),
           !!TURF.war,
         );
+  // your partner in green; whoever a mission has you fighting in red
+  if (DUO.p && !DUO.seat) blip(DUO.p.x, DUO.p.z, (x, y) => dot(g, x, y, 4.5 * dpr, '#35d07f'));
+  for (const s of STY.spots)
+    for (const p of s.members)
+      if (!p.dead) blip(p.x, p.z, (x, y) => dot(g, x, y, 3.8 * dpr, s.hostile > 0 ? '#ff4040' : '#ff9d57'));
   if (TURF.war)
     for (const p of TURF.war.list) if (!p.dead) blip(p.x, p.z, (x, y) => dot(g, x, y, 3.5 * dpr, '#1fd0c2'));
   if (WAYPOINT) blip(WAYPOINT.x, WAYPOINT.z, (x, y) => UI_pinMark(g, x, y, dpr), true);
@@ -1313,14 +1322,20 @@ const PHONE = { open: false, app: 'home' };
 const UI_APPS = [
   ['map', 'map', 'Map', '#2bb3a0', '#1d7f9e'],
   ['missions', 'star', 'Missions', '#ffb347', '#ff6f59'],
+  ['todo', 'list', 'Things to do', '#ff7a45', '#d1382f'],
+  ['crew', 'duo', 'Crew', '#2fb36b', '#1c7f58'],
   ['garage', 'car', 'Garage', '#4f8bff', '#3653c9'],
   ['homes', 'home', 'Property', '#38c98a', '#1e8f6a'],
   ['stats', 'stats', 'Stats', '#a678ff', '#6a43d6'],
   ['settings', 'sliders', 'Settings', '#7f8ea3', '#4c5a6e'],
   ['help', 'pad', 'Controls', '#ff7aa8', '#d0457c'],
+  ['cheats', 'bolt', 'Cheats', '#3a3f48', '#16181c'],
   ['save', 'save', 'Save', '#3cc8e8', '#2183b8'],
 ];
 const UI_APP_TITLE = {
+  todo: 'Things to do',
+  crew: 'Crew',
+  cheats: 'Cheats',
   missions: 'Missions',
   garage: 'Garage',
   homes: 'Property',
@@ -1373,15 +1388,25 @@ function renderPhone() {
     h += '<h4>Story</h4><ol class="mlist">';
     for (const m of MISSIONS) {
       const done = S.done[m.id],
-        next = m.order === S.story;
-      h += `<li class="${done ? 'done' : next ? 'next' : 'locked'}"><i>${done ? '✓' : next ? '★' : m.order + 1}</i><span>${m.order <= S.story ? esc(m.name) : 'Locked'}</span>${next ? ` <button data-wp="m">Show</button>` : ''}</li>`;
+        next = m === storyMission();
+      h += `<li class="${done ? 'done' : next ? 'next' : 'locked'}"><i>${done ? '✓' : next ? '★' : m.order + 1}</i><span>${done || next ? esc(m.name) : 'Locked'}</span>${next ? ` <button data-wp="m">Show</button>` : ''}</li>`;
     }
-    h += '</ol><h4>Things to do</h4><ul class="mlist">';
+    h += '</ol>';
+  } else if (app === 'todo') {
+    for (const [t, L] of STY_DO) {
+      h += `<h4>${t}</h4><ul class="mlist">`;
+      for (const [name, how, at] of L) {
+        const p = at && at();
+        h += `<li><i>•</i><span>${esc(name)}<small>${esc(how)}</small></span>${p ? ` <button data-wpx="${p.x}" data-wpz="${p.z}">Show</button>` : ''}</li>`;
+      }
+      h += '</ul>';
+    }
+    h += '<h4>Races and records</h4><ul class="mlist">';
     for (const a of SIDE) {
-      const open = S.story >= a.needStory;
+      const open = !a.need || S.done[a.need];
       h += `<li class="${open ? '' : 'locked'}"><i>•</i><span>${esc(a.name)}${open ? '' : '<small>Unlocks later in the story</small>'}</span>${open ? ` <button data-wp="${a.id}">Show</button>` : ''}</li>`;
     }
-    h += `<li><i>•</i><span>Taxi fares<small>Get in any yellow taxi</small></span></li><li><i>•</i><span>Golden shells<small>${S.shells.length}/${SHELLS.length} found</small></span></li><li><i>•</i><span>Stunt jumps<small>${S.jumps.length}/${RAMPS.length} done</small></span></li></ul>`;
+    h += `<li><i>•</i><span>Golden shells<small>${S.shells.length}/${SHELLS.length} found</small></span></li><li><i>•</i><span>Stunt jumps<small>${S.jumps.length}/${RAMPS.length} done</small></span></li></ul>`;
   } else if (app === 'garage') {
     if (!S.garage.length)
       h +=
@@ -1393,13 +1418,18 @@ function renderPhone() {
     });
     h += '</div>';
   } else if (app === 'homes') {
-    h = '<div class="glist">';
+    h = '<h4>Homes</h4><div class="glist">';
     for (const p of PLACES.filter((x) => x.type === 'home')) {
       const own = S.homes.includes(p.id);
       h += `<div class="gi"><i class="hi${own ? ' own' : ''}">${UI_icon('home')}</i><span>${esc(p.name)}<small>${own ? (S.home === p.id ? 'Your home · you wake up here' : 'Owned') : 'For sale · ' + money(p.price) + (p.id === 'villa' ? ' (or earn it in the story)' : '')}</small></span><button data-wpx="${p.door.x}" data-wpz="${p.door.z}">Show</button></div>`;
     }
     h +=
-      '</div><p class="sub">Walk up to a home’s door to buy it. Sleep in your bed to save the game and skip time.</p>';
+      '</div><p class="sub">Walk up to a home’s door to buy it. Sleep in your bed to save the game and skip time.</p>' +
+      BIZ_html();
+  } else if (app === 'crew') {
+    h = DUO_html();
+  } else if (app === 'cheats') {
+    h = CHT_html();
   } else if (app === 'stats') {
     const st = S.stats;
     const km = (m) => (m / 1000).toFixed(1) + ' km';
@@ -1412,7 +1442,8 @@ function renderPhone() {
       <tr><td>Walked</td><td>${km(st.walked)}</td></tr><tr><td>Driven</td><td>${km(st.driven)}</td></tr><tr><td>Flown</td><td>${km(st.flown)}</td></tr>
       <tr><td>Money earned</td><td>${money(st.earned)}</td></tr><tr><td>Money spent</td><td>${money(st.spent)}</td></tr>
       <tr><td>Times busted</td><td>${st.busted}</td></tr><tr><td>Times knocked out</td><td>${st.wasted}</td></tr>
-      <tr><td>Vehicles owned</td><td>${S.garage.length}</td></tr><tr><td>Homes owned</td><td>${S.homes.length}</td></tr></table>`;
+      <tr><td>Vehicles owned</td><td>${S.garage.length}</td></tr><tr><td>Homes owned</td><td>${S.homes.length}</td></tr>
+      <tr><td>Businesses owned</td><td>${S.biz.length}/${BIZ_DEFS.length}</td></tr><tr><td>Viper corners taken</td><td>${S.turf.length}</td></tr>${S.cheat ? '<tr><td>Cheats</td><td>Used</td></tr>' : ''}</table>`;
   } else if (app === 'settings') {
     const q = SET.quality;
     h = `<h4>Graphics</h4>
@@ -1439,6 +1470,10 @@ function renderPhone() {
       ? `<table class="stats keys">
       <tr><td>Move</td><td>Drag on the left side, past the ring to run</td></tr>
       <tr><td>Look</td><td>Drag on the right side</td></tr>
+      <tr><td>Shoot</td><td>FIRE button: it aims at whoever is in front of you. SHOOT from a car</td></tr>
+      <tr><td>Weapons</td><td>Tap the weapon at the top right to change, hold it for all of them</td></tr>
+      <tr><td>Rob a store</td><td>Have a gun, walk up to the counter, tap the orange button</td></tr>
+      <tr><td>Switch character</td><td>The two people beside the map button</td></tr>
       <tr><td>Crouch</td><td>CROUCH button: slow, but hard to see</td></tr>
       <tr><td>Get in or out</td><td>IN/OUT button</td></tr>
       <tr><td>Use, shop, talk</td><td>The orange button that appears</td></tr>
@@ -1450,6 +1485,12 @@ function renderPhone() {
       <tr><th></th><th>Keyboard</th><th>Controller</th></tr>
       <tr><td>Move / steer</td><td>WASD</td><td>Left stick</td></tr>
       <tr><td>Look</td><td>Mouse</td><td>Right stick</td></tr>
+      <tr><td>Aim / shoot</td><td>Right mouse / left mouse</td><td>LT / RT</td></tr>
+      <tr><td>Weapons</td><td>Hold Q, T, the wheel or 1 to 9</td><td>Hold LB</td></tr>
+      <tr><td>Reload</td><td>R</td><td>D-pad up</td></tr>
+      <tr><td>Rob a store</td><td colspan="2">Have a gun, walk up to the counter, then E</td></tr>
+      <tr><td>Switch character</td><td>Y</td><td>Both sticks pressed</td></tr>
+      <tr><td>Partner: come / wait</td><td>N</td><td>Phone, Crew</td></tr>
       <tr><td>Sprint / jump</td><td>Shift / Space</td><td>X / A</td></tr>
       <tr><td>Crouch, sneak</td><td>Z</td><td>B</td></tr>
       <tr><td>Climb a low wall</td><td>Space at the wall</td><td>A</td></tr>
@@ -1506,6 +1547,33 @@ function renderPhone() {
         const to = b.dataset.act === 'lobby' ? $('lobbyLink').href : null;
         setTimeout(() => (to ? location.assign(to) : location.reload()), 320);
       }
+    }),
+  );
+  el.querySelectorAll('[data-crew]').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (b.dataset.crew === 'team') {
+        DUO_team();
+        return renderPhone();
+      }
+      const why = DUO_whyNot();
+      if (why) return toast(why);
+      closePhone();
+      DUO_swap();
+    }),
+  );
+  el.querySelectorAll('[data-biz]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const keep = el.scrollTop;
+      BIZ_buy(b.dataset.biz);
+      renderPhone();
+      el.scrollTop = keep;
+    }),
+  );
+  el.querySelectorAll('[data-cht]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const keep = el.scrollTop;
+      CHT_run(b.dataset.cht);
+      el.scrollTop = keep;
     }),
   );
   el.querySelectorAll('[data-deliver]').forEach((b) =>

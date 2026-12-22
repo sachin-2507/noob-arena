@@ -910,14 +910,24 @@ function TR_spawnSeaCop(P) {
   }
   return null;
 }
+// anyone in uniform has their hair cut or tied back, in a colour they were born with
+function TR_uniform(o) {
+  const L = Object.assign(randomLook(), o);
+  L.hair = L.body === 'f' ? pick(['ponytail', 'bun', 'short']) : pick(['short', 'buzz', 'short', 'quiff']);
+  if (!(L.hairCol <= 4)) L.hairCol = randi(0, 3);
+  return L;
+}
 function TR_copLook() {
-  return Object.assign(randomLook(), {
+  return TR_uniform({
     top: 'polo',
-    topCol: 0x1d2f6f,
+    topCol: 0x1c2a4a,
     bottom: 'trousers',
-    botCol: 0x1d2f6f,
+    botCol: 0x182238,
+    shoes: 'boots',
+    shoeCol: 0x121214,
     hat: 'cap',
-    hatCol: 0x1d2f6f,
+    hatCol: 0x182238,
+    duty: true,
   });
 }
 // an officer steps out of the passenger side
@@ -1392,7 +1402,7 @@ function WIT_report(x, z, why, victim) {
   let best = null,
     bd = 32 * 32;
   for (const q of PEDS) {
-    if (q === victim || q.cop || q.soldier || q.medic || q.dead || q.gone) continue;
+    if (q === victim || q.cop || q.soldier || q.medic || q.mate || q.dead || q.gone) continue;
     if (q.state === 'knocked' || q.state === 'getup' || q.state === 'fight') continue;
     const d = d2(q.x, q.z, x, z);
     if (d > bd || d < 9) continue;
@@ -1527,7 +1537,7 @@ function AMB_path(id, U) {
   return out;
 }
 function AMB_look() {
-  return Object.assign(randomLook(), {
+  return TR_uniform({
     top: 'polo',
     topCol: 0xf2f4f6,
     bottom: 'trousers',
@@ -1822,7 +1832,7 @@ function EMS_drive(v, dt, t, U) {
    steam), then climb back in and the engine drives off. One at a time ---- */
 const FTK = { v: null, ph: '', f: null, crew: [], t: 0, cool: 25, e1: 0, e2: 0, rx: 0, rz: 0, dx: 0, dz: 0 };
 function FTK_look() {
-  return Object.assign(randomLook(), {
+  return TR_uniform({
     top: 'jacket',
     topCol: 0xb79a5c,
     bottom: 'trousers',
@@ -1832,6 +1842,8 @@ function FTK_look() {
     hat: 'fire',
     hatCol: Math.random() < 0.5 ? 0x161616 : 0xe0b02a,
     glasses: 'none',
+    shut: true,
+    bands: true,
   });
 }
 function FTK_end() {

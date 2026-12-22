@@ -3393,6 +3393,7 @@ function ROB_can(p, R) {
     !!R.counter &&
     !(ROB.until[p.id] > performance.now()) &&
     !!ROB_gun() &&
+    (!S.biz.includes(p.id) || !!MS.cur) && // (not your own store)
     !(typeof missionNoCops === 'function' && missionNoCops())
   );
 }
@@ -3429,9 +3430,10 @@ const ROB_V = new V3();
 PLC_BUILD.gas = (p) => PLC_BUILD.mart(p); // Palm Petrol's store is a corner mart inside
 function ROB_end(early) {
   ROB.on = false;
-  ROB.until[ROB.p.id] = performance.now() + 6 * 60e3;
   const n = ROB.take;
   if (n > 0) {
+    ROB.until[ROB.p.id] = performance.now() + 6 * 60e3;
+    MS.events.push('robbed');
     earn(n, 'Store hold-up');
     sfx('cash');
     bigMessage(

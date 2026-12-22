@@ -8,9 +8,12 @@
 import { createEngine } from './engine.js';
 import { createLayout } from './city-layout.js';
 import { buildCity } from './city.js';
+import { loadStreet } from './street.js';
 import { createCameraRig } from './camera.js';
 import { createHeroModel, createPowerFx } from './hero-models.js';
+import { loadBodies } from './bodies.js';
 import { makePortraits } from './portraits.js';
+import { createStage } from './stage.js';
 import { createEnemyView } from './enemy-models.js';
 import { createSim, decodeSnap } from './sim.js';
 import { createBotBrain } from './bots.js';
@@ -67,6 +70,7 @@ const engine = await createEngine(canvas, {
   quality: settings.quality,
   onProgress: (f) => ui.loading(0.1 + f * 0.6, 'Loading materials'),
 });
+const bodies = loadBodies({ low: engine.quality === 'low' });
 let layout = createLayout(CITY_SEED);
 const bindLayout = () => {
   engine.groundAt = layout.groundAt;
@@ -74,22 +78,21 @@ const bindLayout = () => {
 };
 bindLayout();
 ui.loading(0.75, 'Raising buildings');
+engine.street = await loadStreet({ low: engine.quality === 'low', time: engine.clock });
 const city = buildCity(engine, layout);
 const rig = createCameraRig(engine, layout);
 const enemies = createEnemyView(engine);
 const powerFx = createPowerFx(engine);
 const input = createInput(canvas, uiRoot, { settings });
 const fx = engine.fx;
-await engine.mats.ready;
+await Promise.all([engine.mats.ready, bodies]);
+engine.surroundings(0, 9, 24);
 ui.loading(0.9, 'Warming up shaders');
-// one of each hero in the scene for the warm-up, so a mission's first frame does not build their shaders
-const warmHeroes = Object.keys(HEROES).map((id) => {
-  const m = createHeroModel(engine, id);
-  engine.scene.add(m.root);
-  return m;
-});
+// the four heroes stand behind the menus; the warm-up draws them too, so a mission's first frame does not build their shaders
+const stage = createStage(engine, layout);
+stage.show(true);
+ui.on('shown', (name, heroId) => stage.choose(heroId));
 if (engine.warm) await engine.warm();
-for (const m of warmHeroes) m.dispose();
 ui.loading(1, 'Ready');
 
 // unlock audio on the first gesture
@@ -108,7 +111,6 @@ let lobby = null; // host-side lobby {players, missionId}
 let lobbyView = null; // last lobby message
 let G = null; // the running mission
 let lastTime = performance.now();
-let menuT = 0;
 
 const qs = (code) => {
   const u = new URL(location.href);
@@ -316,6 +318,7 @@ ui.on('startOnline', () => {
 function startMission({ missionId, seed, slots, solo = false, time = 0 }) {
   endMission();
   mode = 'mission';
+  stage.show(false);
   const mission = missionById(missionId);
   // a fresh copy of the city's collision for this mission (thrown cars, broken props)
   layout = createLayout(CITY_SEED);
@@ -323,6 +326,7 @@ function startMission({ missionId, seed, slots, solo = false, time = 0 }) {
   rig.layout = layout;
   city.resetProps();
   const area = layout.areas[mission.area];
+  layout.placeObjective(mission.objective.type, mission.area);
   const heroCount = slots.length;
   G = {
     missionId,
@@ -1166,14 +1170,9 @@ function renderOnly(dt) {
 
 // ------------------------------------------------------------------------------------------- menu scene
 function menuFrame(dt) {
-  menuT += dt;
-  // slow cinematic drift down the avenue toward the plaza
   const c = layout.areas.plaza.center;
-  const a = menuT * 0.035 + 2.2;
-  const r = 46;
-  engine.camera.position.set(c.x + Math.cos(a) * r, 16 + Math.sin(menuT * 0.1) * 3, c.z + Math.sin(a) * r);
-  engine.camera.lookAt(c.x, 9, c.z);
-  engine.shadowFocus(c);
+  stage.show(true);
+  stage.update(dt);
   city.update(dt, c);
   powerFx.update(dt);
   enemies.update(dt, {});

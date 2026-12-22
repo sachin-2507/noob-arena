@@ -273,6 +273,16 @@ export function createUI(root, { store, audio }) {
     screenEl.className = 'layer screen-' + name;
     screenEl.innerHTML = SCREENS[name] ? SCREENS[name](data) : '';
     bind(screenEl);
+    // (the hero behind the menu)
+    emit(
+      'shown',
+      name,
+      name === 'solo'
+        ? soloPick.heroId
+        : name === 'lobby'
+          ? data.players.find((p) => p.id === data.me)?.heroId
+          : null,
+    );
     if (name === 'title') {
       const n = $(screenEl, '#nameIn');
       n.addEventListener('change', () => store.update((p) => (p.name = cleanName(n.value))));

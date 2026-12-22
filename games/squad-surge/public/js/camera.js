@@ -69,7 +69,7 @@ export function createCameraRig(engine, layout) {
       let allowed = distNow;
       const layout = rig.layout;
       if (layout) {
-        let hit = layout.raycast(shoulder, back, distNow + 0.4, { props: false });
+        let hit = layout.raycast(shoulder, back, distNow + 0.4, { props: false, solids: true });
         const ph = layout.raycast(shoulder, back, distNow + 0.4, { props: true });
         if (ph && ph.propId != null && (!hit || ph.dist < hit.dist)) {
           const p = layout.props.find((x) => x.id === ph.propId);

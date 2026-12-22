@@ -2,16 +2,20 @@
 import { createEngine } from '../js/engine.js';
 import { createLayout } from '../js/city-layout.js';
 import { buildCity } from '../js/city.js';
+import { loadStreet } from '../js/street.js';
 import { createHeroModel, createPowerFx } from '../js/hero-models.js';
 import { createHero } from '../js/hero.js';
+import { loadBodies } from '../js/bodies.js';
 
 const q = new URLSearchParams(location.search);
 const engine = await createEngine(document.getElementById('c'), { quality: q.get('q') || 'high' });
 const layout = createLayout(1);
 engine.groundAt = layout.groundAt;
+engine.street = await loadStreet({ low: engine.quality === 'low', time: engine.clock });
 const city = buildCity(engine, layout);
 const pfx = createPowerFx(engine);
-await engine.mats.ready;
+await Promise.all([engine.mats.ready, loadBodies({ low: engine.quality === 'low' })]);
+engine.surroundings(0, 9, 24);
 const c = layout.areas.plaza.center;
 const ids = ['volt', 'bulwark', 'gravia', 'morph', 'morph', 'morph'];
 const forms = ['human', 'human', 'human', 'human', 'beast', 'raptor'];
@@ -39,6 +43,8 @@ window.cam = (x, y, z, tx, ty, tz) => {
 };
 window.cam(c.x + 1, c.y + 1.7, c.z - 7.5, c.x + 0.5, c.y + 1.1, c.z);
 engine.shadowFocus(c);
+window.layout = layout;
+window.city = city;
 window.renderOnce = (n = 3, dt = 1 / 60) => {
   for (let i = 0; i < n; i++) {
     for (const { h, m } of heroes) {

@@ -42,9 +42,17 @@ Powers have cooldowns. The ultimate charges as you deal damage.
 
 ## How it works
 
-- **Rendering:** three.js with physically based materials, an HDR night sky for lighting, ambient
-  occlusion, bloom and colour grading. Textures and skies are CC0 from [Poly Haven](https://polyhaven.com).
-  Heroes and robots are built in code and rigidly skinned, so a whole character costs a few draw calls.
+- **Rendering:** three.js with physically based materials and one pass of its own for everything after the
+  picture (`js/post.js`: ambient occlusion, reflections in the wet streets, bloom, colour). The dusk sky is
+  computed, the city as it stands is what is mirrored in paint and glass. Ground and wall textures are CC0
+  from [Poly Haven](https://polyhaven.com).
+- **Heroes, beasts and robots** are sculpted in code in `sculpt/` (open `sculpt/index.html` from a server
+  at the root of the repo): shapes grow from distance functions, get their own paint and bones, and are baked
+  into `public/assets/bodies` in a fine and a light version. The game shows the fine one only up close.
+- **The city** is shaders, not pictures: rooms behind every window, shops with their shelves
+  (`js/facade.js`, `js/shops.js`), kerbs, paint, puddles (`js/streets.js`), cars and trees baked by
+  `sculpt/street.js` into `public/assets/street`.
+- **Light:** only a few real lamps exist at a time; `js/light.js` lends them to whatever glows nearest.
 - **Online:** a Durable Object relays messages for each room. The host runs the robots and the mission
   and streams snapshots; every player simulates their own hero and sends hits to the host.
 - **Bots:** hero bots revive teammates, guard objectives and dodge the titan's attacks. Robots share

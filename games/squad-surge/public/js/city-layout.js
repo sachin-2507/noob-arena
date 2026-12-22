@@ -36,6 +36,7 @@ const K_BUILDING = 0;
 const K_PROP = 1;
 const K_GROUND = 2; // block slabs (sidewalk height)
 const K_BOUND = 3; // invisible wall at the map edge
+const K_SOLID = 4; // a mission's machines: nobody walks through them, shots and looks do not stop at them
 
 const STEP = 0.5; // anything this much above the feet is stepped onto, higher is a wall
 const CELL = 12; // spatial hash cell (m)
@@ -569,6 +570,20 @@ export function createLayout(seed = 1) {
       else addProp(it.type, x, z, it.yaw, {}, { margin: 0.6 });
     }
   };
+  /** Four lamps round an area, their arms reaching inwards. */
+  const lampRing = (a, r, turn, variant) => {
+    for (let k = 0; k < 4; k++) {
+      const ang = turn + (k * Math.PI) / 2;
+      addProp(
+        'lamp',
+        a.cx + Math.cos(ang) * r,
+        a.cz + Math.sin(ang) * r,
+        Math.atan2(Math.cos(ang), Math.sin(ang)),
+        { variant },
+        { margin: 0.5 },
+      );
+    }
+  };
   const P = (x, z, y = 0) => ({ x: Math.round(x * 1000) / 1000, y, z: Math.round(z * 1000) / 1000 });
 
   // Plaza: an open square with planters, burnt-out cars and barriers.
@@ -594,6 +609,7 @@ export function createLayout(seed = 1) {
     items.push({ type: 'bench', a: 5.0, r: 9, yaw: 5.0, clear: 3 });
     items.push({ type: 'van', a: 3.3, r: 23, yaw: 0.2, clear: 4 });
     coverRing(a, items, keep);
+    lampRing(a, 11, 0.62, 'led');
     areas.plaza = {
       center: P(a.cx, a.cz, CURB),
       radius: a.radius,
@@ -623,6 +639,7 @@ export function createLayout(seed = 1) {
     items.push({ type: 'van', a: 2.6, r: 24, yaw: 1.1, clear: 4 });
     items.push({ type: 'car', a: 5.6, r: 24, yaw: 2.4, clear: 4 });
     coverRing(a, items, keep);
+    lampRing(a, 11.5, 0, 'sodium');
     areas.grid = { center: P(a.cx, a.cz, CURB), radius: a.radius, heroSpawns, targets };
   }
   // Evac: a landing zone ringed by barriers; transport parks in the middle.
@@ -645,6 +662,7 @@ export function createLayout(seed = 1) {
       items.filter((it) => it.r > 12),
       heroSpawns,
     );
+    lampRing(a, 19.5, 0.31, 'led');
     areas.evac = { center: P(a.cx, a.cz, CURB), radius: a.radius, heroSpawns, defend };
   }
   // Arena: a wide crossroads between towers; sparse heavy cover, open middle for the titan.
@@ -739,6 +757,8 @@ export function createLayout(seed = 1) {
 
     // Lot contents: parking lots with cars, yards with containers, plazas with trees and benches.
     for (const lot of blk.lots) {
+      if (lot.use !== 'building' && !lot.area)
+        addProp('lamp', lot.x, lot.z - lot.d / 2 + 0.9, Math.PI, { variant: lampVar }, { margin: 0.4 });
       if (lot.use === 'parking') {
         const rows = Math.max(1, Math.floor(lot.d / 7));
         for (let r = 0; r < rows; r++) {
@@ -964,22 +984,42 @@ export function createLayout(seed = 1) {
     if (fields.size > 24) fields.delete(fields.keys().next().value);
     return f;
   }
-  // Straight walk across the nav grid (supercover-ish sampling at half-cell steps).
+  // Straight walk across the nav grid: every cell the line touches must be free (the one it starts in aside).
   function clearLine(ax, az, bx, bz) {
-    const L = Math.hypot(bx - ax, bz - az);
-    const n = Math.ceil(L / (NAV * 0.4));
-    for (let k = 1; k <= n; k++) {
-      const t = k / n;
-      if (!walk[navCell(ax + (bx - ax) * t, az + (bz - az) * t)]) return false;
+    const at = (v) => clamp(Math.floor((v + HALF) / NAV), 0, NN - 1);
+    let i = at(ax);
+    let j = at(az);
+    const [i1, j1] = [at(bx), at(bz)];
+    const [dx, dz] = [bx - ax, bz - az];
+    const [si, sj] = [dx > 0 ? 1 : -1, dz > 0 ? 1 : -1];
+    const edge = (k, s) => -HALF + (s > 0 ? k + 1 : k) * NAV;
+    let tx = dx ? (edge(i, si) - ax) / dx : Infinity;
+    let tz = dz ? (edge(j, sj) - az) / dz : Infinity;
+    for (let guard = 0; guard < NN * 2 + 2 && (i !== i1 || j !== j1); guard++) {
+      if (Math.min(tx, tz) > 1) break;
+      if (Math.abs(tx - tz) < 1e-6) {
+        // right over a corner: both cells beside it count
+        if (!walk[clamp(j + sj, 0, NN - 1) * NN + i] || !walk[j * NN + clamp(i + si, 0, NN - 1)])
+          return false;
+      }
+      if (tx < tz) {
+        i += si;
+        tx += NAV / Math.abs(dx);
+      } else {
+        j += sj;
+        tz += NAV / Math.abs(dz);
+      }
+      if (i < 0 || j < 0 || i >= NN || j >= NN) break;
+      if (!walk[j * NN + i]) return false;
     }
-    return true;
+    return walk[j1 * NN + i1] === 1;
   }
 
   // ---------------------------------------------------------------- queries
   function groundAt(x, z) {
     let y = 0;
     forBox(x, z, x, z, (c) => {
-      if (cKind[c] === K_BOUND) return;
+      if (cKind[c] === K_BOUND || cKind[c] === K_SOLID) return;
       if (x >= cMinX[c] && x <= cMaxX[c] && z >= cMinZ[c] && z <= cMaxZ[c] && cMaxY[c] > y) y = cMaxY[c];
     });
     return y;
@@ -1063,7 +1103,7 @@ export function createLayout(seed = 1) {
 
   // Ray vs boxes: 2D DDA through the hash grid, slab test per box, early out once past the best hit.
   const hit = { dist: 0, point: { x: 0, y: 0, z: 0 }, normal: { x: 0, y: 0, z: 0 } };
-  function rayCore(ox, oy, oz, dx, dy, dz, maxDist, useProps, useGround) {
+  function rayCore(ox, oy, oz, dx, dy, dz, maxDist, useProps, useGround, useSolids = false) {
     let best = maxDist;
     let bestC = -1;
     let bnx = 0;
@@ -1093,7 +1133,7 @@ export function createLayout(seed = 1) {
         if (stamp[c] === stampN) continue;
         stamp[c] = stampN;
         const kind = cKind[c];
-        if (kind === K_BOUND) continue;
+        if (kind === K_BOUND || (kind === K_SOLID && !useSolids)) continue;
         if (kind === K_PROP && !useProps) continue;
         if (kind === K_GROUND && !useGround) continue;
         let t0x = (cMinX[c] - ox) * idx;
@@ -1181,9 +1221,20 @@ export function createLayout(seed = 1) {
     return hit;
   }
 
-  function raycast(from, dir, maxDist = 500, { props: useProps = true } = {}) {
+  function raycast(from, dir, maxDist = 500, { props: useProps = true, solids = false } = {}) {
     const l = Math.hypot(dir.x, dir.y, dir.z) || 1;
-    const h = rayCore(from.x, from.y, from.z, dir.x / l, dir.y / l, dir.z / l, maxDist, useProps, true);
+    const h = rayCore(
+      from.x,
+      from.y,
+      from.z,
+      dir.x / l,
+      dir.y / l,
+      dir.z / l,
+      maxDist,
+      useProps,
+      true,
+      solids,
+    );
     if (!h) return null;
     const out = { dist: h.dist, point: h.point, normal: h.normal };
     if (h.c >= 0) {
@@ -1207,7 +1258,7 @@ export function createLayout(seed = 1) {
     const seenB = new Set();
     forBox(center.x - radius, center.z - radius, center.x + radius, center.z + radius, (c) => {
       const kind = cKind[c];
-      if (kind === K_GROUND || kind === K_BOUND) return;
+      if (kind === K_GROUND || kind === K_BOUND || kind === K_SOLID) return;
       const px = clamp(center.x, cMinX[c], cMaxX[c]);
       const py = clamp(center.y, cMinY[c], cMaxY[c]);
       const pz = clamp(center.z, cMinZ[c], cMaxZ[c]);
@@ -1250,6 +1301,7 @@ export function createLayout(seed = 1) {
         const j = cj + dj;
         if (i < 0 || j < 0 || i >= NN || j >= NN) continue;
         const kk = j * NN + i;
+        if (di && dj && (!walk[cj * NN + i] || !walk[j * NN + ci])) continue; // not across a corner
         if (f[kk] < bd) ((bd = f[kk]), (bestN = kk));
       }
       if (bestN < 0) break;
@@ -1291,6 +1343,57 @@ export function createLayout(seed = 1) {
     if (c === undefined || c < 0) return;
     unlink(c);
     propCol[id] = -1;
+  }
+
+  // The machines a mission is about (relays, the rescue transport) stand in the way like walls and can be stood on.
+  // Called by the sim and by every player's game; the second call does nothing.
+  const placed = new Set();
+  function placeObjective(type, areaKey) {
+    const area = areas[areaKey];
+    if (!area || placed.has(areaKey)) return;
+    placed.add(areaKey);
+    const solid = (o, x0, x1, y0, y1, z0, z1) => {
+      addCollider(o.x + x0, o.y + y0, o.z + z0, o.x + x1, o.y + y1, o.z + z1, K_SOLID, -1);
+      if (y0 > 0.5) return;
+      // whoever finds a way on foot goes round it
+      const pad = 0.6;
+      for (let j = 0; j < NN; j++) {
+        const cz = -HALF + (j + 0.5) * NAV - o.z;
+        if (cz < z0 - pad || cz > z1 + pad) continue;
+        for (let i = 0; i < NN; i++) {
+          const cx = -HALF + (i + 0.5) * NAV - o.x;
+          if (cx > x0 - pad && cx < x1 + pad) walk[j * NN + i] = 0;
+        }
+      }
+    };
+    if (type === 'destroy')
+      for (const t of area.targets || []) {
+        // the plinth has eight sides: three boxes over each other come close
+        for (const [a, b] of [
+          [2.9, 1.2],
+          [1.2, 2.9],
+          [2.1, 2.1],
+        ])
+          solid(t, -a, a, 0, 0.42, -b, b);
+        for (const [a, b] of [
+          [2.5, 1.05],
+          [1.05, 2.5],
+          [1.85, 1.85],
+        ])
+          solid(t, -a, a, 0, 1, -b, b);
+        solid(t, -1.75, 1.75, 1, 13, -1.75, 1.75);
+      }
+    if (type === 'defend' && area.defend) {
+      const o = area.defend;
+      solid(o, -1.2, 1.2, 0, 3.6, -8.6, -6.2);
+      solid(o, -2.2, 2.2, 0, 5.35, -6.2, 4.4);
+      solid(o, -2.85, 2.85, 0, 2.6, -1.2, 4.6);
+      for (let k = 0; k < 5; k++) solid(o, -1.5, 1.5, 0, 1.55 - k * 0.3, 4.4, 5.2 + k * 0.62);
+      solid(o, -1.5, 1.5, 3.6, 5.3, 4.4, 9.4);
+      solid(o, -7.6, 7.6, 5.1, 5.66, -1, 2.2);
+      for (const s of [-9, 9]) solid(o, s - 1.9, s + 1.9, 4.6, 6.03, -1.4, 2.4);
+    }
+    fields.clear();
   }
 
   // ---------------------------------------------------------------- area spawn points
@@ -1353,5 +1456,6 @@ export function createLayout(seed = 1) {
     removeProp,
     /** Whether a point is on the navigation grid (open ground enemies can walk). */
     walkable: (x, z) => walk[navCell(x, z)] === 1,
+    placeObjective,
   };
 }

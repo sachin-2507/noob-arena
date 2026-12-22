@@ -4,9 +4,9 @@
 // visual effect (createPowerFx) driven by the heroes' 'fx' events.
 
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { Glow } from './light.js';
 import { HEROES } from './data.js';
-import { skinRig } from './bake.js';
+import { wear, bodyMaterial, bodyOf } from './bodies.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -14,37 +14,19 @@ const smooth = (a, b, t) => {
   const x = clamp((t - a) / (b - a), 0, 1);
   return x * x * (3 - 2 * x);
 };
+const mixOf = (a, b, t) => a + (b - a) * t;
 const ease = (x) => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
 
-// Per-hero body proportions and silhouette.
+// Per-hero body proportions (as they were sculpted: sculpt/cast.js), and what the suit is made of.
 const BUILD = {
-  volt: { sw: 0.2, hip: 0.095, limb: 1.05, chest: [0.2, 0.2, 0.13], pauld: 0.85, helmet: 'fin', height: 1 },
-  bulwark: {
-    sw: 0.25,
-    hip: 0.115,
-    limb: 1.32,
-    chest: [0.25, 0.23, 0.16],
-    pauld: 1.45,
-    helmet: 'block',
-    height: 1.04,
-  },
-  gravia: {
-    sw: 0.18,
-    hip: 0.1,
-    limb: 0.97,
-    chest: [0.17, 0.18, 0.115],
-    pauld: 0.7,
-    helmet: 'ovoid',
-    height: 0.98,
-  },
+  volt: { sw: 0.2, hip: 0.095, height: 1, suit: { panel: '#12161d' } },
+  bulwark: { sw: 0.25, hip: 0.115, height: 1.04, suit: { panel: '#26292d', bump: 0.8, coat: 0.55 } },
+  gravia: { sw: 0.18, hip: 0.1, height: 0.98, suit: { panel: '#17131f', bump: 0.3 } },
   morph: {
     sw: 0.205,
     hip: 0.1,
-    limb: 1.12,
-    chest: [0.21, 0.21, 0.135],
-    pauld: 1,
-    helmet: 'crest',
     height: 1.01,
+    suit: { panel: '#10201a', armour: 'scales', tile: 0.27, bump: 1, coat: 0.35 },
   },
 };
 
@@ -70,72 +52,7 @@ const JOINTS = [
   'ftR',
 ];
 
-// ------------------------------------------------------------------------------------------- geometry kit
-function limbGeo(len, r0, r1, seg = 16) {
-  const pts = [];
-  const n = 10;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const r = r0 + (r1 - r0) * t;
-    const bulge = Math.sin(t * Math.PI) * 0.12 * r;
-    pts.push(new THREE.Vector2(r + bulge, -t * len));
-  }
-  pts.unshift(new THREE.Vector2(r0 * 0.6, r0 * 0.4), new THREE.Vector2(0.001, r0 * 0.55));
-  pts.push(new THREE.Vector2(r1 * 0.6, -len - r1 * 0.4), new THREE.Vector2(0.001, -len - r1 * 0.55));
-  return new THREE.LatheGeometry(pts, seg);
-}
-/** A curved armour plate: a slice of a tapered tube around a limb, thick, with chamfered rims. */
-function plateGeo(len, r0, r1, arc = Math.PI * 1.1, start = -Math.PI * 0.55, thick = 0.012) {
-  const pts = [];
-  const n = 6;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const r = r0 + (r1 - r0) * t + Math.sin(t * Math.PI) * 0.008;
-    pts.push(new THREE.Vector2(r, -t * len));
-  }
-  const outer = new THREE.LatheGeometry(pts, 14, start, arc);
-  const inner = new THREE.LatheGeometry(
-    pts.map((p) => new THREE.Vector2(p.x - thick, p.y)).reverse(),
-    14,
-    start,
-    arc,
-  );
-  const g = mergeSimple([outer, inner]);
-  g.computeVertexNormals();
-  return g;
-}
-function rbox(w, h, d, r = 0.02, seg = 2) {
-  return new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2) * 0.99);
-}
-function mergeSimple(list) {
-  const geos = list.map((g) => {
-    const n = g.index ? g.toNonIndexed() : g;
-    const o = new THREE.BufferGeometry();
-    o.setAttribute('position', n.attributes.position);
-    o.setAttribute('normal', n.attributes.normal || n.computeVertexNormals() || n.attributes.normal);
-    o.setAttribute(
-      'uv',
-      n.attributes.uv || new THREE.BufferAttribute(new Float32Array(n.attributes.position.count * 2), 2),
-    );
-    return o;
-  });
-  const total = geos.reduce((s, g) => s + g.attributes.position.count, 0);
-  const pos = new Float32Array(total * 3);
-  const nor = new Float32Array(total * 3);
-  const uv = new Float32Array(total * 2);
-  let o = 0;
-  for (const g of geos) {
-    pos.set(g.attributes.position.array, o * 3);
-    nor.set(g.attributes.normal.array, o * 3);
-    uv.set(g.attributes.uv.array, o * 2);
-    o += g.attributes.position.count;
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  return out;
-}
+// ------------------------------------------------------------------------------------------- parts
 function mesh(geo, mat, parent, pos, rot, scl) {
   const m = new THREE.Mesh(geo, mat);
   if (pos) m.position.set(...pos);
@@ -156,14 +73,6 @@ function joint(parent, x, y, z) {
 // ------------------------------------------------------------------------------------------- humanoid
 function buildHuman(engine, heroId) {
   const B = BUILD[heroId] || BUILD.volt;
-  const m = {
-    base: engine.mats.suit(heroId, 'base'),
-    trim: engine.mats.suit(heroId, 'trim'),
-    acc: engine.mats.suit(heroId, 'accent'),
-    visor: engine.mats.suit(heroId, 'visor'),
-    under: engine.mats.suit(heroId, 'under'),
-  };
-  const L = B.limb;
   const root = new THREE.Group();
   const body = joint(root, 0, 0, 0);
   const J = {};
@@ -185,524 +94,66 @@ function buildHuman(engine, heroId) {
     J['ft' + k] = joint(J['kn' + k], 0, -0.44 * B.height, 0);
   }
 
-  // pelvis, belt
-  mesh(rbox(0.3 * L ** 0.3, 0.17, 0.2, 0.05), m.under, J.hips, [0, -0.02, 0]);
-  mesh(rbox(0.33 * L ** 0.3, 0.06, 0.22, 0.02), m.trim, J.hips, [0, 0.05, 0]);
-  mesh(rbox(0.07, 0.05, 0.02, 0.01), m.acc, J.hips, [0, 0.05, -0.115]);
-  // cod / hip plates
-  for (const s of [-1, 1])
-    mesh(
-      plateGeo(0.14, 0.13, 0.12, Math.PI * 0.7, s * 0.5 - Math.PI * 0.35, 0.01),
-      m.base,
-      J.hips,
-      [s * 0.03, 0.02, 0],
-      [0, 0, s * 0.18],
-      [1, 1, 0.85],
-    );
-  // abdomen: under-suit core + segmented ab plates
-  mesh(
-    new THREE.CylinderGeometry(0.13 * L ** 0.3, 0.14 * L ** 0.3, 0.24, 16),
-    m.under,
-    J.spine,
-    [0, 0.1, 0],
-    null,
-    [1, 1, 0.72],
-  );
-  for (let r = 0; r < 3; r++)
-    for (const s of [-1, 1])
-      mesh(
-        rbox(0.07, 0.05, 0.03, 0.012),
-        m.trim,
-        J.spine,
-        [s * 0.04, 0.03 + r * 0.065, -0.085],
-        [0.12, s * 0.15, 0],
-      );
-  // chest: rib shell + pec plates + collar + back plate + emblem
-  const [cx, cy, cz] = B.chest;
-  mesh(new THREE.SphereGeometry(1, 24, 16), m.under, J.chest, [0, 0.1, 0.005], null, [cx, cy * 0.85, cz]);
-  for (const s of [-1, 1]) {
-    mesh(
-      rbox(cx * 0.95, cy * 0.62, 0.06, 0.03, 3),
-      m.base,
-      J.chest,
-      [s * cx * 0.45, 0.12, -cz * 0.82],
-      [-0.12, s * 0.32, s * -0.08],
-    );
-    mesh(
-      rbox(cx * 0.7, 0.025, 0.02, 0.008),
-      m.acc,
-      J.chest,
-      [s * cx * 0.5, 0.0, -cz * 0.96],
-      [0, s * 0.32, s * 0.2],
-    );
-  }
-  mesh(rbox(cx * 1.5, cy * 0.9, 0.07, 0.03, 3), m.base, J.chest, [0, 0.1, cz * 0.86], [0.08, 0, 0]);
-  mesh(
-    new THREE.TorusGeometry(0.075, 0.02, 8, 20),
-    m.trim,
-    J.chest,
-    [0, 0.215, 0],
-    [Math.PI / 2, 0, 0],
-    [1.2, 1, 1],
-  );
-  emblem(heroId, m, J.chest, [0, 0.1, -cz * 1.1]);
-  // shoulders: pauldrons
-  for (const k of ['L', 'R']) {
-    const s = k === 'L' ? -1 : 1;
-    const pr = 0.085 * B.pauld;
-    mesh(
-      new THREE.SphereGeometry(pr, 16, 10, 0, TAU, 0, Math.PI * 0.55),
-      m.base,
-      J['sh' + k],
-      [s * 0.02, 0.02, 0],
-      [0, 0, s * -0.35],
-      [1.15, 1, 1.05],
-    );
-    mesh(
-      new THREE.SphereGeometry(pr * 1.06, 16, 4, 0, TAU, Math.PI * 0.5, Math.PI * 0.06),
-      m.trim,
-      J['sh' + k],
-      [s * 0.02, 0.02, 0],
-      [0, 0, s * -0.35],
-      [1.15, 1, 1.05],
-    );
-    // arm
-    mesh(limbGeo(0.27, 0.052 * L, 0.044 * L), m.under, J['up' + k]);
-    mesh(
-      plateGeo(
-        0.2,
-        0.058 * L,
-        0.05 * L,
-        Math.PI * 1.2,
-        s > 0 ? -Math.PI * 0.2 : Math.PI * 0.2 - Math.PI * 1.2,
-      ),
-      m.base,
-      J['up' + k],
-      [0, -0.04, 0],
-    );
-    mesh(limbGeo(0.24, 0.045 * L, 0.04 * L), m.under, J['fo' + k]);
-    mesh(
-      plateGeo(0.21, 0.056 * L, 0.05 * L, Math.PI * 1.5, -Math.PI * 0.75),
-      m.base,
-      J['fo' + k],
-      [0, -0.03, 0],
-    );
-    mesh(rbox(0.012, 0.16, 0.012, 0.004), m.acc, J['fo' + k], [s * 0.052 * L, -0.12, -0.01]);
-    mesh(
-      new THREE.TorusGeometry(0.047 * L, 0.012, 6, 16),
-      m.trim,
-      J['fo' + k],
-      [0, -0.235, 0],
-      [Math.PI / 2, 0, 0],
-    );
-    // elbow cap
-    mesh(new THREE.SphereGeometry(0.042 * L, 10, 8), m.trim, J['fo' + k], [0, 0.0, 0.02], null, [1, 1, 0.8]);
-    // fist
-    mesh(rbox(0.075, 0.09, 0.09, 0.025), m.under, J['ha' + k], [0, -0.05, -0.005]);
-    mesh(rbox(0.08, 0.035, 0.07, 0.012), m.trim, J['ha' + k], [0, -0.02, -0.01]);
-    // leg
-    mesh(limbGeo(0.43 * B.height, 0.075 * L, 0.055 * L), m.under, J['th' + k]);
-    mesh(
-      plateGeo(0.33, 0.083 * L, 0.066 * L, Math.PI * 0.95, -Math.PI * 0.475 + Math.PI),
-      m.base,
-      J['th' + k],
-      [0, -0.04, 0],
-      [0, Math.PI, 0],
-    );
-    mesh(rbox(0.012, 0.22, 0.012, 0.004), m.acc, J['th' + k], [s * 0.078 * L, -0.2, 0]);
-    mesh(
-      new THREE.SphereGeometry(0.06 * L, 12, 8),
-      m.trim,
-      J['kn' + k],
-      [0, 0.01, -0.035],
-      null,
-      [0.85, 1.05, 0.75],
-    );
-    mesh(limbGeo(0.41 * B.height, 0.056 * L, 0.042 * L), m.under, J['kn' + k]);
-    mesh(
-      plateGeo(0.32, 0.066 * L, 0.054 * L, Math.PI * 1.15, -Math.PI * 0.575 + Math.PI),
-      m.base,
-      J['kn' + k],
-      [0, -0.05, 0],
-      [0, Math.PI, 0],
-    );
-    // boot
-    mesh(rbox(0.105 * L ** 0.5, 0.085, 0.25, 0.035, 3), m.base, J['ft' + k], [0, -0.018, -0.05]);
-    mesh(rbox(0.11 * L ** 0.5, 0.025, 0.26, 0.01), m.trim, J['ft' + k], [0, -0.06, -0.05]);
-  }
-  // neck + helmet
-  mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 12), m.under, J.neck, [0, 0.03, 0]);
-  helmet(B.helmet, m, J.head);
-  extras(heroId, m, J, root);
-  return { root, body, J, m };
+  const mat = suitOf(engine, heroId);
+  wear(root, { ...J }, heroId, mat);
+  extras(heroId, engine, J, root);
+  return { root, body, J, m: { acc: mat } };
+}
+const suits = new Map(); // one material for each hero, kept from mission to mission
+function suitOf(engine, heroId) {
+  const key = `${heroId}|${engine.quality === 'low'}`;
+  if (!suits.has(key))
+    suits.set(key, bodyMaterial(engine, { glow: HEROES[heroId].suit.accent, ...BUILD[heroId].suit }));
+  return suits.get(key);
 }
 
-function emblem(heroId, m, parent, pos) {
-  const s = new THREE.Shape();
-  if (heroId === 'volt') {
-    s.moveTo(0.02, 0.05);
-    s.lineTo(-0.03, -0.002);
-    s.lineTo(0.0, -0.002);
-    s.lineTo(-0.02, -0.055);
-    s.lineTo(0.035, 0.012);
-    s.lineTo(0.004, 0.012);
-    s.closePath();
-  } else if (heroId === 'bulwark') {
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * TAU + Math.PI / 6;
-      const p = [Math.cos(a) * 0.045, Math.sin(a) * 0.045];
-      if (i) s.lineTo(...p);
-      else s.moveTo(...p);
-    }
-    s.closePath();
-    const hole = new THREE.Path();
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * TAU + Math.PI / 6;
-      const p = [Math.cos(a) * 0.028, Math.sin(a) * 0.028];
-      if (i) hole.lineTo(...p);
-      else hole.moveTo(...p);
-    }
-    s.holes.push(hole);
-  } else if (heroId === 'gravia') {
-    s.absarc(0, 0, 0.04, 0, TAU, false);
-    const hole = new THREE.Path();
-    hole.absarc(0, 0, 0.027, 0, TAU, true);
-    s.holes.push(hole);
-  } else {
-    s.moveTo(-0.04, 0.04);
-    s.lineTo(-0.02, -0.05);
-    s.lineTo(-0.008, -0.05);
-    s.lineTo(-0.026, 0.04);
-    s.closePath();
-    const s2 = new THREE.Shape();
-    s2.moveTo(0.0, 0.045);
-    s2.lineTo(0.012, -0.05);
-    s2.lineTo(0.024, -0.05);
-    s2.lineTo(0.014, 0.045);
-    s2.closePath();
-    const g2 = new THREE.ExtrudeGeometry(s2, { depth: 0.01, bevelEnabled: false });
-    mesh(g2, m.acc, parent, pos, [0, Math.PI, 0]);
-  }
-  const g = new THREE.ExtrudeGeometry(s, { depth: 0.01, bevelEnabled: false });
-  mesh(g, m.acc, parent, pos, [0, Math.PI, 0]);
-}
-
-function helmet(style, m, head) {
-  const shell = (sx, sy, sz) =>
-    mesh(new THREE.SphereGeometry(1, 28, 20), m.base, head, [0, 0.12, 0.005], null, [sx, sy, sz]);
-  if (style === 'block') {
-    mesh(rbox(0.24, 0.27, 0.27, 0.07, 4), m.base, head, [0, 0.12, 0.005]);
-    mesh(rbox(0.2, 0.045, 0.06, 0.015), m.visor, head, [0, 0.14, -0.12]);
-    mesh(rbox(0.18, 0.012, 0.02, 0.004), m.acc, head, [0, 0.14, -0.15]);
-    mesh(rbox(0.26, 0.05, 0.2, 0.02), m.trim, head, [0, 0.03, 0.02]);
-    mesh(rbox(0.04, 0.1, 0.22, 0.015), m.trim, head, [0, 0.26, 0.02]);
-    return;
-  }
-  if (style === 'ovoid') {
-    shell(0.115, 0.14, 0.135);
-    mesh(
-      new THREE.SphereGeometry(
-        1,
-        28,
-        16,
-        -Math.PI * 0.42 - Math.PI / 2,
-        Math.PI * 0.84,
-        Math.PI * 0.3,
-        Math.PI * 0.32,
-      ),
-      m.visor,
-      head,
-      [0, 0.12, 0.0],
-      null,
-      [0.12, 0.145, 0.14],
-    );
-    mesh(
-      new THREE.TorusGeometry(0.128, 0.006, 6, 40, Math.PI * 1.2),
-      m.acc,
-      head,
-      [0, 0.13, 0],
-      [0, 0, -Math.PI * 0.1],
-      [1, 1.12, 1],
-    );
-    return;
-  }
-  shell(0.118, 0.135, 0.14);
-  // T-visor
-  mesh(
-    new THREE.SphereGeometry(
-      1,
-      28,
-      12,
-      -Math.PI * 0.36 - Math.PI / 2,
-      Math.PI * 0.72,
-      Math.PI * 0.42,
-      Math.PI * 0.12,
-    ),
-    m.visor,
-    head,
-    [0, 0.12, 0],
-    null,
-    [0.124, 0.14, 0.146],
-  );
-  mesh(rbox(0.03, 0.08, 0.04, 0.01), m.visor, head, [0, 0.075, -0.13]);
-  mesh(rbox(0.11, 0.04, 0.06, 0.015), m.trim, head, [0, 0.03, -0.1]);
-  if (style === 'fin') {
-    for (const s of [-1, 1]) {
-      const f = new THREE.Shape();
-      f.moveTo(0, 0);
-      f.lineTo(0.16, 0.05);
-      f.lineTo(0.18, 0.08);
-      f.lineTo(0.02, 0.04);
-      f.closePath();
-      const g = new THREE.ExtrudeGeometry(f, {
-        depth: 0.01,
-        bevelEnabled: true,
-        bevelSize: 0.003,
-        bevelThickness: 0.003,
-        bevelSegments: 1,
-      });
-      mesh(g, m.trim, head, [s * 0.11, 0.14, -0.04], [0, Math.PI / 2 + (s > 0 ? 0 : Math.PI), 0.15]);
-      mesh(rbox(0.006, 0.006, 0.12, 0.002), m.acc, head, [s * 0.118, 0.16, 0.02], [0.3, 0, 0]);
-    }
-  }
-  if (style === 'crest') {
-    for (let i = 0; i < 4; i++)
-      mesh(
-        rbox(0.012, 0.05 - i * 0.008, 0.06, 0.005),
-        m.trim,
-        head,
-        [0, 0.25 - i * 0.012, -0.02 + i * 0.055],
-        [0.3 + i * 0.25, 0, 0],
-      );
-    for (const s of [-1, 1])
-      mesh(rbox(0.035, 0.008, 0.01, 0.003), m.acc, head, [s * 0.04, 0.135, -0.145], [0, 0, s * -0.25]);
-  }
-}
-
-function extras(heroId, m, J, root) {
+/** What moves on its own: the shield's projector on Bulwark's arm, Gravia's rings. */
+function extras(heroId, engine, J, root) {
+  const trim = engine.mats.suit(heroId, 'trim');
+  const acc = engine.mats.suit(heroId, 'accent');
   if (heroId === 'bulwark') {
-    // forearm shield emitter (left)
     const em = new THREE.Group();
     J.foL.add(em);
-    em.position.set(-0.075, -0.13, 0);
-    mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 6), m.trim, em, [0, 0, 0], [0, 0, Math.PI / 2]);
-    mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.035, 6), m.acc, em, [-0.003, 0, 0], [0, 0, Math.PI / 2]);
+    em.position.set(-0.088, -0.13, 0);
+    const hex = (r0, r1, w, mat, x) =>
+      mesh(new THREE.CylinderGeometry(r1, r0, w, 6), mat, em, [x, 0, 0], [0, 0, Math.PI / 2]);
+    hex(0.1, 0.112, 0.014, trim, 0);
+    hex(0.112, 0.094, 0.012, trim, -0.013);
+    hex(0.062, 0.058, 0.012, acc, -0.018);
+    hex(0.046, 0.04, 0.012, trim, -0.022);
     root.userData.emitter = em;
-    // chest armour bulk
-    mesh(rbox(0.36, 0.16, 0.08, 0.03), m.trim, J.chest, [0, 0.0, -0.16], [0.1, 0, 0]);
-    // back power pack
-    mesh(rbox(0.26, 0.26, 0.1, 0.03), m.trim, J.chest, [0, 0.1, 0.2]);
-    for (const s of [-1, 1])
-      mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 10), m.acc, J.chest, [s * 0.09, 0.1, 0.26]);
   }
   if (heroId === 'gravia') {
     const rings = new THREE.Group();
     J.chest.add(rings);
-    rings.position.set(0, 0.12, 0.28);
-    const r1 = mesh(new THREE.TorusGeometry(0.22, 0.008, 8, 64), m.acc, rings);
-    const r2 = mesh(new THREE.TorusGeometry(0.3, 0.006, 8, 64), m.acc, rings);
-    const r3 = mesh(new THREE.TorusGeometry(0.15, 0.012, 8, 48), m.trim, rings);
-    const orbs = [0, 1, 2].map((i) =>
-      mesh(new THREE.SphereGeometry(0.022, 12, 8), m.acc, rings, [
-        Math.cos(i * 2.1) * 0.3,
-        Math.sin(i * 2.1) * 0.3,
-        0,
-      ]),
-    );
+    rings.position.set(0, 0.12, 0.3);
+    const r1 = mesh(new THREE.TorusGeometry(0.23, 0.0065, 10, 72), acc, rings);
+    const r2 = mesh(new THREE.TorusGeometry(0.31, 0.0045, 10, 80), acc, rings);
+    const r3 = mesh(new THREE.TorusGeometry(0.16, 0.01, 10, 56), trim, rings);
+    const orbs = [0, 1, 2].map(() => mesh(new THREE.SphereGeometry(0.022, 16, 12), acc, rings));
     [r1, r2, r3, ...orbs].forEach((x) => (x.castShadow = false));
     root.userData.rings = { group: rings, r1, r2, r3, orbs };
-    mesh(rbox(0.16, 0.2, 0.06, 0.03), m.trim, J.chest, [0, 0.1, 0.14]);
-  }
-  if (heroId === 'volt') {
-    // lightning strips along the thighs and a back conduit
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 3; i++)
-        mesh(
-          rbox(0.01, 0.07, 0.01, 0.003),
-          m.acc,
-          J['th' + (s < 0 ? 'L' : 'R')],
-          [s * 0.08, -0.1 - i * 0.07, -0.02],
-          [0, 0, (i % 2 ? 1 : -1) * 0.5],
-        );
-    }
-    mesh(rbox(0.06, 0.28, 0.06, 0.02), m.trim, J.chest, [0, 0.08, 0.15]);
-    mesh(rbox(0.015, 0.24, 0.015, 0.005), m.acc, J.chest, [0, 0.08, 0.185]);
-  }
-  if (heroId === 'morph') {
-    // overlapping scale plates on forearms, shins and back
-    for (const k of ['L', 'R']) {
-      for (let i = 0; i < 4; i++) {
-        mesh(
-          rbox(0.07, 0.05, 0.02, 0.01),
-          m.trim,
-          J['fo' + k],
-          [0, -0.05 - i * 0.045, -0.055],
-          [-0.25, 0, 0],
-        );
-        mesh(rbox(0.08, 0.06, 0.02, 0.01), m.trim, J['kn' + k], [0, -0.06 - i * 0.07, -0.06], [-0.2, 0, 0]);
-      }
-    }
-    for (let i = 0; i < 5; i++)
-      mesh(rbox(0.05, 0.04, 0.05, 0.01), m.trim, J.chest, [0, 0.22 - i * 0.07, 0.14], [0.4, 0, 0]);
   }
 }
 
 // ------------------------------------------------------------------------------------------- beast & raptor
-function buildBeast(engine) {
-  const m = {
-    base: engine.mats.suit('morph', 'base'),
-    trim: engine.mats.suit('morph', 'trim'),
-    acc: engine.mats.suit('morph', 'accent'),
-    under: engine.mats.suit('morph', 'under'),
-  };
+/** Joints as the sculpted file tells them, each under its own. */
+function skeletonOf(id) {
   const root = new THREE.Group();
-  const body = joint(root, 0, 1.25, 0);
-  mesh(new THREE.SphereGeometry(1, 24, 16), m.under, body, [0, 0, 0], null, [0.55, 0.5, 1.05]);
-  // armour back plates
-  for (let i = 0; i < 6; i++) {
-    mesh(
-      rbox(0.5 - Math.abs(i - 2.5) * 0.05, 0.12, 0.32, 0.05),
-      m.base,
-      body,
-      [0, 0.42 - Math.abs(i - 2.5) * 0.03, -0.75 + i * 0.3],
-      [0.15, 0, 0],
-    );
-    mesh(
-      rbox(0.04, 0.18 - Math.abs(i - 2.5) * 0.02, 0.12, 0.015),
-      m.trim,
-      body,
-      [0, 0.56 - Math.abs(i - 2.5) * 0.03, -0.75 + i * 0.3],
-      [-0.5, 0, 0],
-    );
+  const J = {};
+  const { names, spec } = bodyOf(id);
+  for (const n of names) {
+    const { up, p } = spec[n];
+    const o = up ? spec[up].p : [0, 0, 0];
+    J[n] = joint(up ? J[up] : root, p[0] - o[0], p[1] - o[1], p[2] - o[2]);
   }
-  for (const s of [-1, 1])
-    mesh(rbox(0.06, 0.35, 0.9, 0.03), m.base, body, [s * 0.5, 0.05, 0], [0, 0, s * 0.2]);
-  const neck = joint(body, 0, 0.25, -0.95);
-  mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.6, 14), m.under, neck, [0, 0.12, -0.15], [-1.0, 0, 0]);
-  const head = joint(neck, 0, 0.3, -0.45);
-  mesh(rbox(0.34, 0.28, 0.5, 0.08, 3), m.base, head, [0, 0, -0.1]);
-  mesh(rbox(0.26, 0.14, 0.32, 0.05), m.trim, head, [0, 0.02, -0.42]);
-  const jaw = joint(head, 0, -0.1, 0.05);
-  mesh(rbox(0.24, 0.08, 0.5, 0.03), m.trim, jaw, [0, -0.04, -0.28]);
-  for (let i = 0; i < 4; i++)
-    for (const s of [-1, 1])
-      mesh(new THREE.ConeGeometry(0.018, 0.07, 5), m.acc, jaw, [s * 0.07, 0.03, -0.45 + i * 0.07]);
-  for (const s of [-1, 1])
-    mesh(rbox(0.06, 0.02, 0.05, 0.008), m.acc, head, [s * 0.11, 0.07, -0.32], [0, s * 0.4, 0]);
-  for (const s of [-1, 1])
-    mesh(new THREE.ConeGeometry(0.04, 0.3, 6), m.trim, head, [s * 0.12, 0.2, 0.1], [0.9, 0, s * -0.3]);
-  const legs = [];
-  for (const [z, front] of [
-    [-0.62, true],
-    [0.62, false],
-  ])
-    for (const s of [-1, 1]) {
-      const hip = joint(body, s * 0.36, -0.12, z);
-      mesh(new THREE.SphereGeometry(0.2, 12, 10), m.base, hip, null, null, [1, 1.2, 1.1]);
-      mesh(limbGeo(0.55, 0.16, 0.1), m.under, hip);
-      mesh(
-        plateGeo(0.4, 0.17, 0.12, Math.PI, -Math.PI / 2),
-        m.base,
-        hip,
-        [0, -0.05, 0],
-        [0, front ? 0 : Math.PI, 0],
-      );
-      const knee = joint(hip, 0, -0.55, 0);
-      mesh(limbGeo(0.5, 0.1, 0.07), m.under, knee);
-      mesh(
-        plateGeo(0.36, 0.11, 0.08, Math.PI, -Math.PI / 2),
-        m.trim,
-        knee,
-        [0, -0.05, 0],
-        [0, front ? Math.PI : 0, 0],
-      );
-      const paw = joint(knee, 0, -0.5, 0);
-      mesh(rbox(0.16, 0.08, 0.22, 0.03), m.base, paw, [0, -0.03, -0.05]);
-      for (let c = -1; c <= 1; c++)
-        mesh(
-          new THREE.ConeGeometry(0.02, 0.1, 5),
-          m.acc,
-          paw,
-          [c * 0.05, -0.05, -0.17],
-          [-Math.PI / 2, 0, 0],
-        );
-      legs.push({ hip, knee, paw, front, side: s });
-    }
-  const tail = [];
-  let prev = joint(body, 0, 0.1, 0.95);
-  for (let i = 0; i < 5; i++) {
-    const seg = joint(prev, 0, 0, i ? 0.3 : 0);
-    mesh(
-      new THREE.CylinderGeometry(0.12 - i * 0.02, 0.1 - i * 0.02, 0.32, 10),
-      m.base,
-      seg,
-      [0, 0, 0.15],
-      [Math.PI / 2, 0, 0],
-    );
-    tail.push(seg);
-    prev = seg;
-  }
-  return { root, body, neck, head, jaw, legs, tail };
+  return { root, J };
 }
-
-function buildRaptor(engine) {
-  const m = {
-    base: engine.mats.suit('morph', 'base'),
-    trim: engine.mats.suit('morph', 'trim'),
-    acc: engine.mats.suit('morph', 'accent'),
-    under: engine.mats.suit('morph', 'under'),
-  };
-  const root = new THREE.Group();
-  const body = joint(root, 0, 1.2, 0);
-  mesh(new THREE.SphereGeometry(1, 20, 14), m.under, body, null, null, [0.3, 0.28, 0.75]);
-  mesh(rbox(0.42, 0.14, 0.9, 0.06), m.base, body, [0, 0.15, -0.05]);
-  const head = joint(body, 0, 0.18, -0.75);
-  mesh(new THREE.SphereGeometry(0.17, 16, 12), m.base, head, null, null, [1, 0.95, 1.25]);
-  mesh(new THREE.ConeGeometry(0.07, 0.28, 8), m.trim, head, [0, -0.04, -0.27], [-Math.PI / 2 - 0.25, 0, 0]);
-  for (const s of [-1, 1])
-    mesh(rbox(0.05, 0.015, 0.03, 0.005), m.acc, head, [s * 0.085, 0.04, -0.13], [0, s * 0.5, 0]);
-  const wings = [];
-  for (const s of [-1, 1]) {
-    const inner = joint(body, s * 0.25, 0.12, -0.1);
-    const shape = (len, chord, tips) => {
-      const sh = new THREE.Shape();
-      sh.moveTo(0, -chord * 0.3);
-      sh.lineTo(len, -chord * 0.15);
-      for (let i = 0; i <= tips; i++) {
-        const x = len - (i / tips) * len;
-        sh.lineTo(x + 0.05, chord * 0.7 + (i % 2 ? 0.08 : 0.22));
-        sh.lineTo(x, chord * 0.7);
-      }
-      sh.lineTo(0, chord * 0.6);
-      sh.closePath();
-      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.025, bevelEnabled: false });
-      g.rotateX(Math.PI / 2);
-      return g;
-    };
-    const ig = shape(0.9, 0.55, 5);
-    const w1 = mesh(ig, m.base, inner, [0, 0, 0], null, [s, 1, 1]);
-    w1.material = m.base;
-    const outer = joint(inner, s * 0.88, 0, 0);
-    mesh(shape(1.05, 0.45, 7), m.trim, outer, [0, 0, 0], null, [s, 1, 1]);
-    mesh(rbox(0.9, 0.012, 0.015, 0.004), m.acc, inner, [s * 0.45, 0.02, -0.15]);
-    wings.push({ inner, outer, s });
-  }
-  const tail = joint(body, 0, 0.05, 0.7);
-  for (let i = -2; i <= 2; i++)
-    mesh(rbox(0.1, 0.02, 0.45, 0.01), i % 2 ? m.trim : m.base, tail, [i * 0.06, 0, 0.2], [0, i * 0.18, 0]);
-  for (const s of [-1, 1]) {
-    const leg = joint(body, s * 0.12, -0.2, 0.15);
-    mesh(new THREE.CylinderGeometry(0.03, 0.025, 0.3, 6), m.trim, leg, [0, -0.15, 0]);
-    for (let c = -1; c <= 1; c++)
-      mesh(
-        new THREE.ConeGeometry(0.015, 0.12, 4),
-        m.acc,
-        leg,
-        [c * 0.03, -0.3, -0.05],
-        [-Math.PI / 2 + 0.5, 0, 0],
-      );
-  }
-  return { root, body, head, wings, tail };
+function buildCreature(engine, id) {
+  const { root, J } = skeletonOf(id);
+  wear(root, J, id, suitOf(engine, 'morph'));
+  root.visible = false;
+  return { root, J, home: J.body.position.y };
 }
 
 // ------------------------------------------------------------------------------------------- model
@@ -711,23 +162,18 @@ export function createHeroModel(engine, heroId) {
   const root = new THREE.Group();
   root.name = 'hero-' + def.id;
   const human = buildHuman(engine, def.id);
-  const rg0 = human.root.userData.rings;
-  skinRig(human.root, new Set(rg0 ? [rg0.r1, rg0.r2, rg0.r3, ...rg0.orbs] : []));
   root.add(human.root);
   let beast = null;
   let raptor = null;
   if (def.id === 'morph') {
-    beast = buildBeast(engine);
-    raptor = buildRaptor(engine);
-    skinRig(beast.root);
-    skinRig(raptor.root);
-    beast.root.visible = raptor.root.visible = false;
+    beast = buildCreature(engine, 'beast');
+    raptor = buildCreature(engine, 'raptor');
     root.add(beast.root, raptor.root);
   }
   // accent light: a small coloured glow that lights the ground around the hero
   // It lives in the scene, not in the model: hiding the model (camera too close, a form change) would change
   // how many lights the scene has, and every lit material recompiles its shader when that number changes.
-  const glow = new THREE.PointLight(new THREE.Color(def.color), 0, 4, 2);
+  const glow = new Glow(new THREE.Color(def.color), 0, 4);
   engine.scene.add(glow);
   // Volt overload / Bulwark shield flash helpers
   const accColor = new THREE.Color(def.color);
@@ -1122,65 +568,203 @@ export function createHeroModel(engine, heroId) {
     return lambda;
   }
 
+  /** Turns joints of a creature towards a pose {joint: [x, y, z]}; what is not named goes back to rest. */
+  function settle(J, T, k) {
+    for (const n in J) {
+      const t = T[n];
+      const r = J[n].rotation;
+      r.x += ((t ? t[0] : 0) - r.x) * k;
+      r.y += ((t ? t[1] || 0 : 0) - r.y) * k;
+      r.z += ((t ? t[2] || 0 : 0) - r.z) * k;
+    }
+  }
+  /** How fast it is turning, smoothed (for leaning into a turn). */
+  function turning(yaw, dt) {
+    let d = yaw - (st.yaw ?? yaw);
+    d -= Math.round(d / TAU) * TAU;
+    st.yaw = yaw;
+    const w = dt > 0 ? clamp(d / dt, -6, 6) : 0;
+    return (st.turn = (st.turn || 0) + (w - (st.turn || 0)) * (1 - Math.exp(-6 * dt)));
+  }
+
+  /* About x: positive lifts a limb to the front, or the nose. */
   function poseBeast(h, dt) {
-    const b = beast;
+    const { J, home } = beast;
+    st.t += dt;
     const speed = h.state?.speed ?? Math.hypot(h.vel?.x || 0, h.vel?.z || 0);
     const anim = h.anim || 'idle';
-    st.beastPhase = (st.beastPhase + (speed * dt * TAU) / 3.2) % TAU;
-    const k = clamp(speed / 7, 0, 1.2);
-    const ph = st.beastPhase;
-    b.body.position.y = 1.25 + Math.abs(Math.sin(ph)) * 0.08 * k - (anim === 'land' ? 0.2 : 0);
-    b.body.rotation.x = 0.04 * Math.sin(ph * 2) * k;
-    b.legs.forEach((L, i) => {
-      // diagonal trot: front-left with back-right
-      const off = (L.front ? 0 : Math.PI) + (L.side > 0 ? Math.PI : 0);
-      const p = ph + off;
-      L.hip.rotation.x = 0.7 * k * Math.sin(p);
-      L.knee.rotation.x = (L.front ? -1 : 1) * (0.2 + 0.8 * k * Math.max(0, Math.cos(p)));
-      L.paw.rotation.x = -L.hip.rotation.x - L.knee.rotation.x;
-      void i;
-    });
-    const atk = anim.startsWith('attack');
     const at = h.animT || 0;
-    b.jaw.rotation.x = atk
-      ? 0.6 * Math.sin(clamp(at / 0.3, 0, 1) * Math.PI)
-      : anim === 'ult'
-        ? 0.8
-        : 0.05 + 0.03 * Math.sin(st.t * 2);
-    b.neck.rotation.x = atk ? -0.3 * Math.sin(clamp(at / 0.3, 0, 1) * Math.PI) : anim === 'ult' ? 0.5 : -0.1;
-    if (atk)
-      b.legs
-        .filter((L) => L.front)
-        .forEach(
-          (L, i) => (L.hip.rotation.x = -1.2 * Math.sin(clamp(at / 0.3, 0, 1) * Math.PI) * (i ? 0.6 : 1)),
-        );
-    b.tail.forEach((s, i) => {
-      s.rotation.y = Math.sin(st.t * 3 - i * 0.6) * 0.15 * (1 + k);
-      s.rotation.x = -0.12;
-    });
-    st.t += dt;
-    if (anim === 'down') {
-      b.body.position.y = 0.5;
-      b.body.rotation.z = 1.2;
-    } else b.body.rotation.z = 0;
+    const turn = turning(h.yaw || 0, dt);
+    const k = clamp(speed / 5, 0, 1); // standing to trotting
+    const run = clamp((speed - 5) / 3, 0, 1); // trotting to galloping
+    st.beastPhase = (st.beastPhase + (speed * dt * TAU) / mixOf(1.9, 3.6, run)) % TAU;
+    const ph = st.beastPhase;
+    const T = {};
+    const breath = Math.sin(st.t * 1.9);
+    // each foot's own moment: pairs across the body at a trot, hind and then front feet at a gallop
+    const late = { bR: [0, 0], bL: [0.5, 0.12], aL: [0.0, 0.5], aR: [0.5, 0.64] };
+    for (const [leg, [trot, gallop]] of Object.entries(late)) {
+      const p = ph - TAU * mixOf(trot, gallop, run);
+      const reach = Math.cos(p) * mixOf(0.36, 0.72, run) * k;
+      const lift = Math.max(0, -Math.sin(p)) * k * mixOf(0.75, 1, run);
+      const s = leg[1];
+      if (leg[0] === 'a') {
+        T['aa' + s] = [reach - 0.25 * lift];
+        T['ab' + s] = [0.12 * k + 1.05 * lift];
+        T['ac' + s] = [-1.15 * lift];
+        T['ad' + s] = [-(reach + 0.12 * k - 0.35 * lift) * 0.8];
+      } else {
+        T['ba' + s] = [reach + 0.45 * lift];
+        T['bb' + s] = [-0.9 * lift];
+        T['bc' + s] = [0.75 * lift];
+        T['bd' + s] = [-(reach + 0.3 * lift) * 0.8];
+      }
+    }
+    const bend = Math.sin(ph + 0.6) * 0.17 * run;
+    T.chest = [bend + 0.012 * breath, 0.08 * turn, 0.03 * Math.sin(ph) * k];
+    T.hind = [-bend, -0.05 * turn, -0.03 * Math.sin(ph) * k];
+    T.body = [0.05 * Math.sin(ph) * run, 0, clamp(turn * 0.045, -0.2, 0.2)];
+    T.neck = [0.03 * breath - bend * 0.8 - 0.12 * run, 0.1 * turn + (1 - k) * 0.12 * Math.sin(st.t * 0.6)];
+    T.head = [-0.1 + 0.08 * run - bend * 0.4, 0.12 * turn + (1 - k) * 0.14 * Math.sin(st.t * 0.6 + 0.5)];
+    T.jaw = [-(0.05 + 0.03 * breath + 0.1 * run)];
+    for (let i = 0; i < 5; i++)
+      T['t' + i] = [
+        0.05 + 0.1 * run + 0.05 * Math.sin(ph - i * 0.7) * k,
+        Math.sin(st.t * 1.7 - i * 0.7) * 0.13 - turn * 0.07,
+      ];
+    let y =
+      home +
+      0.006 * breath +
+      (0.03 * Math.abs(Math.sin(ph)) * k * (1 - run) + 0.07 * Math.sin(ph + 1.2) * run);
+    let quick = 16;
+    const all = (o) => Object.assign(T, o);
+    const crouch = (c) => {
+      y -= 0.36 * c;
+      for (const s of ['L', 'R'])
+        all({
+          ['aa' + s]: [-0.55 * c],
+          ['ab' + s]: [1.15 * c],
+          ['ac' + s]: [-0.75 * c],
+          ['ad' + s]: [0.15 * c],
+          ['ba' + s]: [0.75 * c],
+          ['bb' + s]: [-1.05 * c],
+          ['bc' + s]: [0.65 * c],
+          ['bd' + s]: [-0.35 * c],
+        });
+    };
+    if (anim.startsWith('attack')) {
+      // a paw, the other paw, then both and the teeth
+      const n = Number(anim.slice(6)) || 1;
+      const up = smooth(0, n === 3 ? 0.18 : 0.1, at);
+      const hit = smooth(n === 3 ? 0.18 : 0.1, n === 3 ? 0.28 : 0.19, at);
+      const back = 1 - smooth(0.3, 0.5, at);
+      quick = 30;
+      const paw = (s, w) => {
+        T['aa' + s] = [
+          w * (1.5 * up - 0.75 * hit) * back,
+          0,
+          (s === 'L' ? -1 : 1) * w * (0.55 * up - 1.0 * hit) * back,
+        ];
+        T['ab' + s] = [w * (0.9 * up - 0.75 * hit) * back];
+        T['ac' + s] = [w * (0.5 * up - 0.9 * hit) * back];
+        T['ad' + s] = [w * 0.4 * up * back];
+      };
+      if (n !== 2) paw('R', 1);
+      if (n !== 1) paw('L', 1);
+      const side = n === 1 ? 1 : n === 2 ? -1 : 0;
+      T.chest = [(0.3 * up - 0.42 * hit) * back, side * (-0.2 * up + 0.42 * hit) * back, 0];
+      T.neck = [(0.12 * up - 0.3 * hit) * back, side * 0.25 * hit * back];
+      T.head = [(0.25 * up - 0.12 * hit) * back];
+      T.jaw = [-(0.65 * up - (n === 3 ? 0.55 : 0.2) * hit) * back];
+      if (n === 3) for (const s of ['L', 'R']) T['ba' + s] = [-0.35 * hit * back];
+    } else if (anim === 'ult' || anim === 'p1') {
+      // it rears its head and roars
+      const a = smooth(0, 0.25, at) * (1 - smooth(0.9, 1.3, at));
+      T.chest = [0.24 * a, 0, 0.03 * Math.sin(st.t * 40) * a];
+      T.neck = [0.35 * a];
+      T.head = [0.15 * a, 0, 0.05 * Math.sin(st.t * 47) * a];
+      T.jaw = [-0.85 * a];
+      for (const s of ['L', 'R']) all({ ['aa' + s]: [-0.2 * a], ['ab' + s]: [0.1 * a] });
+    } else if (anim === 'jump' || anim === 'fall' || (h.vel && Math.abs(h.vel.y) > 2.5)) {
+      // stretched out going up, feet reaching for the ground coming down
+      const up = clamp((h.vel?.y || 0) / 8, -1, 1);
+      const f = up > 0 ? up : 0;
+      const d = up < 0 ? -up : 0;
+      T.body = [0.3 * f - 0.22 * d];
+      T.chest = [0.12 * f];
+      for (const s of ['L', 'R'])
+        all({
+          ['aa' + s]: [0.9 * f + 0.65 * d + 0.25],
+          ['ab' + s]: [0.55 * f],
+          ['ac' + s]: [-0.7 * f + 0.1 * d],
+          ['ad' + s]: [0.25],
+          ['ba' + s]: [-0.75 * f + 0.45 * d],
+          ['bb' + s]: [0.1 * f - 0.5 * d],
+          ['bc' + s]: [-0.25 * f + 0.35 * d],
+          ['bd' + s]: [-0.4 * f],
+        });
+    } else if (anim === 'land') crouch(1 - smooth(0.1, 0.4, at));
+    else if (anim === 'hit') {
+      const a = Math.sin(clamp(at / 0.35, 0, 1) * Math.PI);
+      T.chest = [0.1 * a, 0.22 * a];
+      T.neck = [0.2 * a, 0.35 * a, 0.2 * a];
+      T.jaw = [-0.5 * a];
+    } else if (anim === 'down') {
+      crouch(1);
+      y = home - 0.72;
+      T.body = [0, 0, 1.25];
+      T.neck = [-0.3, 0.1, 0.2];
+      T.head = [-0.25];
+    }
+    settle(J, T, 1 - Math.exp(-quick * dt));
+    J.body.position.y += (y - J.body.position.y) * (1 - Math.exp(-18 * dt));
   }
 
   function poseRaptor(h, dt) {
-    const r = raptor;
+    const { J, home } = raptor;
     st.t += dt;
-    const climbing = (h.vel?.y || 0) > 1;
-    const diving = !!h.state?.dive;
-    const rate = diving ? 0 : climbing ? 9 : 4.5;
-    st.flap += dt * rate;
-    const fl = diving ? -0.1 : Math.sin(st.flap) * (climbing ? 0.85 : 0.45);
-    for (const w of r.wings) {
-      w.inner.rotation.z = w.s * (fl + (diving ? -0.9 : 0.05));
-      w.outer.rotation.z = w.s * (fl * 0.6 + (diving ? -0.6 : 0));
-      w.inner.rotation.y = diving ? -w.s * 0.5 : 0;
+    const vy = h.vel?.y || 0;
+    const speed = Math.hypot(h.vel?.x || 0, h.vel?.z || 0);
+    const turn = turning(h.yaw || 0, dt);
+    const dive = h.state?.dive ? 1 : 0;
+    const climb = clamp(vy / 6, 0, 1);
+    // it beats its wings to climb and to hover; with speed it holds them out and sails
+    const sail = clamp((speed - 9) / 6, 0, 1) * (1 - climb);
+    st.sail = (st.sail || 0) + (sail - (st.sail || 0)) * (1 - Math.exp(-2.5 * dt));
+    st.fold = (st.fold || 0) + (dive - (st.fold || 0)) * (1 - Math.exp(-9 * dt));
+    st.flap += dt * mixOf(mixOf(7, 3.2, st.sail), 10, climb);
+    const f = st.flap;
+    const amp = mixOf(mixOf(0.55, 0.12, st.sail), 0.8, climb) * (1 - st.fold);
+    const up = Math.max(0, Math.cos(f)); // the wings come up half closed
+    const T = {};
+    for (const [s, n] of [
+      [1, 'R'],
+      [-1, 'L'],
+    ]) {
+      const close = up * 0.28 * (1 - st.sail) * (1 - st.fold);
+      T['wa' + n] = [
+        -0.12 * Math.cos(f) * amp,
+        -s * (close * 0.6 + 0.75 * st.fold),
+        s * (0.1 + amp * Math.sin(f) + 0.06 * st.sail - 0.12 * st.fold),
+      ];
+      T['wb' + n] = [0, s * (close * 1.1 + 1.15 * st.fold), s * (0.6 * amp * Math.sin(f - 0.75) - 0.04)];
+      T['wc' + n] = [
+        -0.15 * Math.cos(f - 0.4) * amp,
+        -s * (close * 1.3 + 1.5 * st.fold),
+        s * (0.8 * amp * Math.sin(f - 1.35) + 0.1 * st.sail),
+      ];
+      // legs tucked back; thrown forward, claws open, at the end of a dive
+      T['la' + n] = [mixOf(-0.9, 0.7, st.fold), 0, s * 0.05];
+      T['lb' + n] = [mixOf(-0.5, 0.5, st.fold)];
+      T['lc' + n] = [mixOf(-0.9, 0.5, st.fold)];
     }
-    r.body.rotation.x = diving ? -1.0 : clamp(-(h.vel?.y || 0) * 0.05, -0.5, 0.4);
-    r.body.position.y = 1.2 + Math.sin(st.flap) * 0.05;
-    r.tail.rotation.x = 0.1 + Math.sin(st.t * 2) * 0.05;
+    const pitch = dive ? -1.0 : clamp(vy * 0.045, -0.5, 0.45) + 0.12 * (1 - st.sail);
+    T.body = [pitch, 0, clamp(turn * 0.22, -0.7, 0.7)];
+    T.neck = [-pitch * 0.45 + 0.05 * Math.sin(f + 1), 0.1 * turn];
+    T.head = [-pitch * 0.35, 0.16 * turn];
+    T.tail = [-0.1 - pitch * 0.2 + 0.05 * Math.sin(f + 2), 0, clamp(turn * 0.12, -0.4, 0.4)];
+    settle(J, T, 1 - Math.exp(-22 * dt));
+    J.body.position.y = home - Math.sin(f - 0.3) * 0.13 * amp;
   }
 
   function setForm(form) {
@@ -1254,12 +838,17 @@ export function createHeroModel(engine, heroId) {
       return { x: v.x, y: v.y, z: v.z };
     },
     setHighlight() {},
+    /** Its small glow on the ground, for a model that comes and goes. */
+    lit(on) {
+      if (on) engine.scene.add(glow);
+      else glow.removeFromParent();
+    },
     dispose() {
       // skinned parts share one skeleton per rig; its bone texture lives on the GPU until disposed
       // (a hero model is built for every mission: without this, four textures leaked per mission)
       const skeletons = new Set();
       root.traverse((o) => {
-        if (o.isMesh) o.geometry.dispose();
+        if (o.isMesh && !o.geometry.userData.shared) o.geometry.dispose();
         if (o.isSkinnedMesh && o.skeleton) skeletons.add(o.skeleton);
       });
       for (const sk of skeletons) sk.dispose();
@@ -1278,7 +867,7 @@ export function createPowerFx(engine) {
   const COL = { volt: 0x6fc8ff, bulwark: 0xffb02e, gravia: 0xb46bff, morph: 0x3dff8f };
   // the singularity's light stays in the scene at zero brightness: adding and removing a light changes the
   // scene's light count, which makes every lit material recompile (a long freeze on phones)
-  const ultLight = new THREE.PointLight(0xffffff, 0, 25, 2);
+  const ultLight = new Glow(0xffffff, 0, 25);
   scene.add(ultLight);
 
   // hard-light hex shield (walls and domes)
@@ -1631,7 +1220,7 @@ export function createPowerFx(engine) {
             h.obj.traverse((o) => {
               // geometry only: disposing the material would delete its compiled shader once no other
               // material uses it, and the next use of the same power would stall while it recompiles
-              if (o.isMesh) o.geometry.dispose();
+              if (o.isMesh && !o.geometry.userData.shared) o.geometry.dispose();
             });
           }
           live.delete(h);

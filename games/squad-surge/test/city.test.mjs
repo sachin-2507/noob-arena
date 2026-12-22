@@ -316,3 +316,50 @@ test('queries are fast: 10k collides, 10k raycasts, 3k navNext', () => {
   assert.ok(tr < 400, `raycast ${tr} ms`);
   assert.ok(tn < 600, `navNext ${tn} ms`);
 });
+
+test('the relays and the rescue transport are solid, and nobody gets stuck on them', () => {
+  const l = createLayout(1);
+  l.placeObjective('destroy', 'grid');
+  l.placeObjective('defend', 'evac');
+  l.placeObjective('defend', 'evac'); // a second call adds nothing
+  const spots = [...l.areas.grid.targets.map((t) => ({ t, r: 6 })), { t: l.areas.evac.defend, r: 14 }];
+  for (const { t, r } of spots) {
+    assert.ok(!l.walkable(t.x, t.z));
+    // looks and shots do not stop there, only the camera asks for it
+    const [from, dir] = [
+      { x: t.x - r, y: t.y + 1.5, z: t.z },
+      { x: 1, y: 0, z: 0 },
+    ];
+    assert.equal(l.raycast(from, dir, r), null);
+    assert.ok(l.raycast(from, dir, r, { solids: true }).dist < r);
+    // whoever ends up inside is let out, whatever the height
+    for (const y of [0, 1.2, 3])
+      for (let k = 0; k < 8; k++) {
+        const p = { x: t.x + Math.cos(k) * 1.2, y: t.y + y, z: t.z + Math.sin(k) * 1.2 };
+        for (let i = 0; i < 90; i++) {
+          p.y = Math.max(t.y, p.y - 0.1);
+          l.collide(p, 0.45, 1.85, { x: 0, y: -3, z: 0 });
+        }
+        const q = { ...p };
+        const res = l.collide(q, 0.45, 1.85, { x: 0, y: -3, z: 0 });
+        assert.ok(res.grounded, `standing at ${p.y}`);
+        assert.ok(Math.hypot(q.x - p.x, q.z - p.z) < 0.01, 'not pushed about any more');
+      }
+    // and the way from one side to the other goes round it
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      const p = { x: t.x + Math.cos(a) * r, y: t.y, z: t.z + Math.sin(a) * r };
+      const to = { x: t.x - Math.cos(a) * r, y: t.y, z: t.z - Math.sin(a) * r };
+      if (!l.walkable(p.x, p.z) || !l.walkable(to.x, to.z)) continue; // a barrier or a container stands there
+      let left = 600;
+      while (Math.hypot(p.x - to.x, p.z - to.z) > 2.5 && left-- > 0) {
+        const n = l.navNext(p, to);
+        const d = Math.hypot(n.x - p.x, n.z - p.z) || 1;
+        p.x += ((n.x - p.x) / d) * 0.15;
+        p.z += ((n.z - p.z) / d) * 0.15;
+        l.collide(p, 0.45, 1.85);
+      }
+      assert.ok(left > 0, `stuck at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} on the way round ${t.x}, ${t.z}`);
+    }
+  }
+});

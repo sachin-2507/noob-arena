@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Squad Surge: sculpting</title>
+    <style>
+      body {
+        margin: 0;
+        background: #111;
+        color: #ddd;
+        font: 15px/1.5 system-ui;
+      }
+      canvas {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script>
+      window.LOW_GRAPHICS = false;
+    </script>
+    <script src="../../dead-sprint/public/js/real.js"></script>
+    <script src="../../dead-sprint/public/js/human.js"></script>
+    <script src="sculpt.js"></script>
+    <script src="thin.js"></script>
+    <script src="heroes.js"></script>
+    <script src="head.js"></script>
+    <script src="cast.js"></script>
+    <script src="beasts.js"></script>
+    <script src="kit.js"></script>
+    <script src="robots.js"></script>
+    <script src="../../dead-sprint/public/js/cars.js"></script>
+    <script src="street.js"></script>
+    <script src="studio.js"></script>
+    <script>
+      /** Every file of the bodies: [name, Blob]. In the console: await bake(). */
+      async function bake(ids = [CAST, BEASTS, ROBOTS].flatMap(Object.keys)) {
+        const out = [];
+        for (const id of ids) {
+          const living = CAST[id] || BEASTS[id];
+          for (const low of [false, true]) {
+            KIT.low = low;
+            const S = (living || ROBOTS[id])();
+            // (told finely, then thinned out: half a millimetre off for a computer, a millimetre and a half for a phone)
+            if (living) S.geo = THIN(S.geo, low ? 0.0016 : 0.0005);
+            if (CAST[id]) S.more = { lean: HEROES.LEAN };
+            out.push([id + (low ? '-low' : '') + '.bin', await SCULPT.file(SCULPT.pack(S))]);
+          }
+        }
+        KIT.low = false;
+        return out;
+      }
+    </script>
+  </body>
+</html>

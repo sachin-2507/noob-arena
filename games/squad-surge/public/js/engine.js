@@ -1,28 +1,20 @@
-// Rendering foundation: renderer, quality tiers, HDR image lighting, the night sky and the endless
-// skyline around the city, moonlight with shadows that follow the player, and the post chain
-// (ambient occlusion, bloom on lights only, a filmic grade, anti-aliasing).
+// Rendering foundation: renderer, quality tiers, the sky after sunset and the endless skyline around the city, the
+// light and the reflections they give (taken from the city itself), the last glow of the day with shadows that follow
+// the player, and the picture's development (see post.js).
 
 import * as THREE from 'three';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { createMaterials } from './mats.js';
-import { loadAsset } from './assets.js';
+import { createPost } from './post.js';
+import { lendLights } from './light.js';
+import { dress } from './bodies.js';
 import { createFx } from './fx.js';
 
-export const FOG_COLOR = new THREE.Color(0x0b1119);
-const BLOOM = 0.36; // resting bloom strength; ult flashes push it up for a moment
+export const FOG_COLOR = new THREE.Color().setRGB(0.05, 0.068, 0.115); // (linear light, as is all of the sky)
 
 const TIERS = {
-  low: { ratio: 1, shadow: 1024, ao: false, bloomScale: 0.5, msaa: 0, fxaa: true, skyline: 120 },
-  medium: { ratio: 1.5, shadow: 2048, ao: false, bloomScale: 0.75, msaa: 4, fxaa: false, skyline: 220 },
-  high: { ratio: 2, shadow: 4096, ao: true, bloomScale: 1, msaa: 4, fxaa: false, skyline: 320 },
+  low: { ratio: 1, shadow: 1024, fine: false, msaa: 2, skyline: 120, lights: 3 },
+  medium: { ratio: 1.25, shadow: 2048, fine: false, msaa: 4, skyline: 220, lights: 4 },
+  high: { ratio: 1.5, shadow: 2048, fine: true, msaa: 4, skyline: 320, lights: 4 },
 };
 
 function pickQuality() {
@@ -45,9 +37,17 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.AgXToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.5;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // (shadows are cast by the light shapes; what the picture itself shows has been listed by then)
+  const cast = renderer.shadowMap.render;
+  renderer.shadowMap.render = (lights, sc, cam) => {
+    if (!renderer.shadowMap.autoUpdate || !lights.length) return;
+    dress('far');
+    cast.call(renderer.shadowMap, lights, sc, cam);
+    dress('back');
+  };
   renderer.info.autoReset = false;
 
   const scene = new THREE.Scene();
@@ -56,54 +56,46 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
   camera.position.set(0, 4, 10);
   scene.add(camera);
 
-  // ---- lights: a cool moon with shadows, a faint sky fill; the city adds street lights ----
-  const moon = new THREE.DirectionalLight(0xa9bcff, 0.55);
+  // ---- lights: the glow left in the sky, from high up, with shadows; the city adds its lamps ----
+  const moon = new THREE.DirectionalLight(0xb7c6ff, 0.85);
   moon.position.set(-60, 120, 40);
   moon.castShadow = true;
   moon.shadow.bias = -0.0004;
   moon.shadow.normalBias = 0.04;
+  moon.shadow.radius = 2.5;
+  const REACH = 42;
   const sc = moon.shadow.camera;
-  sc.left = sc.bottom = -55;
-  sc.right = sc.top = 55;
+  sc.left = sc.bottom = -REACH;
+  sc.right = sc.top = REACH;
   sc.near = 1;
   sc.far = 400;
   scene.add(moon, moon.target);
-  const hemi = new THREE.HemisphereLight(0x3a4a66, 0x1a130c, 0.25);
-  scene.add(hemi);
   const moonDir = new THREE.Vector3().copy(moon.position).normalize();
-
-  // ---- environment: real HDR for reflections and image lighting ----
-  // The game waits for it a few seconds at most: on a slow connection it starts with a generated
-  // environment and swaps the HDR in when it arrives (phones: the same size, so no shader recompiles).
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  onProgress(0.02, 'Lighting');
-  const hdrFile =
-    tierName === 'low' ? 'assets/hdr/modern_buildings_night_1k.hdr' : 'assets/hdr/rooftop_night_2k.hdr';
-  let envTarget = null;
-  const hdrReady = loadAsset(new RGBELoader(), hdrFile, () => onProgress(0.03, 'Lighting'))
-    .then((hdr) => {
-      hdr.mapping = THREE.EquirectangularReflectionMapping;
-      const rt = pmrem.fromEquirectangular(hdr);
-      hdr.dispose();
-      if (envTarget) envTarget.dispose();
-      envTarget = rt;
-      scene.environment = rt.texture;
-      scene.environmentIntensity = 0.42;
-    })
-    .catch((e) => console.warn('HDR failed, keeping the generated environment', e));
-  const got = await Promise.race([hdrReady.then(() => true), new Promise((r) => setTimeout(r, 4000, false))]);
-  if (!got || !scene.environment) {
-    envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envTarget.texture;
-    scene.environmentIntensity = 0.2; // a bright studio: dimmer, to sit closer to the night HDR
-  }
-  hdrReady.finally(() => pmrem.dispose());
+  const lend = lendLights(scene, TIERS[tierName].lights);
 
   // ---- sky dome and distant skyline (follow the camera, never reached) ----
+  onProgress(0.02, 'Lighting');
   const sky = makeSky(moonDir);
   scene.add(sky.mesh);
   const skyline = makeSkyline(TIERS[tierName].skyline);
   scene.add(skyline.mesh, skyline.blink);
+
+  // ---- what lights and is mirrored in everything: first the sky alone, then the city as it stands ----
+  let envTarget = null;
+  const setEnv = (make) => {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const t = make(pmrem);
+    envTarget?.dispose();
+    envTarget = t;
+    scene.environment = t.texture;
+    pmrem.dispose();
+  };
+  {
+    const dome = new THREE.Scene();
+    dome.add(sky.mesh);
+    setEnv((g) => g.fromScene(dome, 0, 1, 1500));
+    scene.add(sky.mesh);
+  }
 
   // ---- materials and effects ----
   const mats = createMaterials(renderer, {
@@ -120,76 +112,15 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
     quality: tierName,
     timeScale: 1,
     time: 0,
+    clock: { value: 0 }, // (the same time, as an input for shaders)
     moon,
   };
   engine.fx = createFx(engine);
 
-  // ---- post-processing ----
-  let composer, renderPass, aoPass, bloomPass, gradePass, outputPass, fxaaPass;
-  const grade = {
-    uniforms: {
-      tDiffuse: { value: null },
-      uTime: { value: 0 },
-      uFlash: { value: new THREE.Vector3() },
-      uFlashAmt: { value: 0 },
-      uDesat: { value: 0 },
-      uVignette: { value: 0.42 },
-      uGrain: { value: 0.02 },
-      uAberr: { value: 0.0016 },
-    },
-    vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D tDiffuse; uniform float uTime, uFlashAmt, uDesat, uVignette, uGrain, uAberr;
-      uniform vec3 uFlash; varying vec2 vUv;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
-      void main(){
-        vec2 c = vUv - 0.5; float r2 = dot(c,c);
-        vec2 off = c * r2 * uAberr * 8.0;
-        vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
-        // filmic split-tone: cool shadows, warm highlights
-        float l = dot(col, vec3(0.2126,0.7152,0.0722));
-        col *= mix(vec3(0.93,1.0,1.08), vec3(1.07,1.0,0.92), smoothstep(0.05, 1.2, l));
-        // a touch of contrast around mid-grey (linear HDR, before tone mapping)
-        col = 0.18 * pow(max(col, 0.0) / 0.18, vec3(1.07));
-        col = mix(col, vec3(l), uDesat);
-        // impact flash hugs the screen edges
-        col += uFlash * uFlashAmt * smoothstep(0.05, 0.5, r2 * 2.2);
-        col *= 1.0 - uVignette * smoothstep(0.12, 0.62, r2 * 1.6);
-        col += (h(vUv * 913.0 + fract(uTime) * 61.0) - 0.5) * uGrain * (0.35 + l);
-        gl_FragColor = vec4(max(col, 0.0), 1.0);
-      }`,
-  };
-
-  function buildComposer() {
-    const t = TIERS[tierName];
-    composer?.dispose();
-    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: t.msaa });
-    composer = new EffectComposer(renderer, rt);
-    renderPass = new RenderPass(scene, camera);
-    composer.addPass(renderPass);
-    aoPass = null;
-    if (t.ao) {
-      aoPass = new GTAOPass(scene, camera, size.x, size.y);
-      aoPass.output = GTAOPass.OUTPUT.Default;
-      aoPass.blendIntensity = 0.85;
-      aoPass.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.6, thickness: 2, scale: 1, samples: 12 });
-      aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
-      composer.addPass(aoPass);
-    }
-    const bs = new THREE.Vector2(size.x * t.bloomScale, size.y * t.bloomScale);
-    bloomPass = new UnrealBloomPass(bs, BLOOM, 0.4, 1.5);
-    composer.addPass(bloomPass);
-    gradePass = new ShaderPass(grade);
-    composer.addPass(gradePass);
-    outputPass = new OutputPass();
-    composer.addPass(outputPass);
-    fxaaPass = null;
-    if (t.fxaa) {
-      fxaaPass = new ShaderPass(FXAAShader);
-      composer.addPass(fxaaPass);
-    }
-  }
+  // ---- the picture's development ----
+  const post = createPost(renderer);
+  const grade = post.F;
+  let glow = 1; // (a hero's great blow lights the whole picture for a moment)
 
   function applyTier() {
     const t = TIERS[tierName];
@@ -200,8 +131,8 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
       moon.shadow.map.dispose();
       moon.shadow.map = null;
     }
+    post.setTier(t);
     resize();
-    buildComposer();
     engine.quality = tierName;
   }
 
@@ -211,14 +142,6 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    if (composer) {
-      composer.setPixelRatio(renderer.getPixelRatio());
-      composer.setSize(w, h);
-      if (fxaaPass) {
-        const pr = renderer.getPixelRatio();
-        fxaaPass.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
-      }
-    }
   }
   window.addEventListener('resize', () => resize());
 
@@ -245,14 +168,14 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
       focus.set(p.x, p.y, p.z);
     },
     pulse(kind) {
-      const u = grade.uniforms;
+      const u = grade;
       if (kind === 'hit') {
         u.uFlash.value.set(0.9, 0.05, 0.02);
         u.uFlashAmt.value = Math.max(u.uFlashAmt.value, 0.55);
       } else if (kind === 'ult') {
         u.uFlash.value.set(0.5, 0.7, 1);
         u.uFlashAmt.value = 0.35;
-        bloomPass.strength = 1.4;
+        glow = 3;
       } else if (kind === 'down') {
         u.uDesat.value = 0.85;
       } else if (kind === 'boss') {
@@ -264,7 +187,7 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
       }
     },
     setDesat(v) {
-      grade.uniforms.uDesat.value = v;
+      grade.uDesat.value = v;
     },
     worldToScreen(v) {
       tmp.set(v.x, v.y, v.z).project(camera);
@@ -282,7 +205,7 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
       engine.time += dt;
       renderer.info.reset();
       // shadow camera follows the hero, snapped to texels so shadows do not shimmer
-      const texel = 110 / moon.shadow.mapSize.x;
+      const texel = (REACH * 2) / moon.shadow.mapSize.x;
       const fx = Math.round(focus.x / texel) * texel;
       const fz = Math.round(focus.z / texel) * texel;
       moon.target.position.set(fx, 0, fz);
@@ -290,16 +213,19 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
       sky.mesh.position.copy(camera.position);
       skyline.mesh.position.set(camera.position.x * 0.92, 0, camera.position.z * 0.92);
       skyline.blink.position.copy(skyline.mesh.position);
+      engine.clock.value = engine.time;
       sky.uniforms.uTime.value = engine.time;
       skyline.uniforms.uTime.value = engine.time;
       engine.fx.update(sdt, dt);
       // post uniforms decay
-      const u = grade.uniforms;
-      u.uTime.value = engine.time;
+      const u = grade;
       u.uFlashAmt.value = Math.max(0, u.uFlashAmt.value - dt * 2.2);
       if (engine.keepDesat == null) u.uDesat.value = Math.max(0, u.uDesat.value - dt * 0.8);
-      bloomPass.strength += (BLOOM - bloomPass.strength) * Math.min(1, dt * 4);
-      composer.render(dt);
+      glow += (1 - glow) * Math.min(1, dt * 4);
+      u.uGlow.value = glow * 0.14;
+      lend(camera);
+      dress(camera);
+      post.render(scene, camera, { time: engine.time });
       // stats
       fpsHist.push(dt);
       if (fpsHist.length > 120) fpsHist.shift();
@@ -320,31 +246,46 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
         }
       }
     },
-    /** Compile every shader up front so the first lightning bolt does not hitch. */
+    /** Takes the city's picture all round from one spot: from now on it is what metal, glass and puddles mirror. */
+    surroundings(x, y, z) {
+      const t = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+      const eye = new THREE.CubeCamera(0.5, 1500, t);
+      eye.position.set(x, y, z);
+      sky.mesh.position.set(x, y, z);
+      skyline.mesh.position.set(x * 0.92, 0, z * 0.92);
+      const fog = scene.fog.density;
+      scene.fog.density = fog * 0.5;
+      eye.update(renderer, scene);
+      scene.fog.density = fog;
+      setEnv((g) => g.fromCubemap(t.texture));
+      t.dispose();
+    },
+    /** Draws everything once, however far away, into one small corner: every shader, shape and picture is then ready,
+     *  and the first bolt of lightning does not make the game stumble. */
     async warm() {
-      // async where the browser can compile in parallel, so phones do not freeze for seconds here
-      try {
-        // compile for where the scene really draws: the composer's linear buffer, not the screen (sRGB).
-        // Compiling for the screen built every material a second time on the first mission frame.
-        const prev = renderer.getRenderTarget();
-        renderer.setRenderTarget(composer.readBuffer);
-        let done = null;
-        try {
-          if (renderer.compileAsync)
-            done = renderer.compileAsync(scene, camera); // programs are created now
-          else renderer.compile(scene, camera);
-        } finally {
-          renderer.setRenderTarget(prev);
+      const off = [];
+      scene.traverse((o) => {
+        if (o.frustumCulled) {
+          o.frustumCulled = false;
+          off.push(o);
         }
-        // never wait more than 8 s: whatever is left compiles on first use
-        if (done) await Promise.race([done, new Promise((r) => setTimeout(r, 8000))]);
+      });
+      try {
+        // (where the browser can prepare shaders side by side, the page stays alive meanwhile; 8 s at most)
+        const prev = renderer.getRenderTarget();
+        renderer.setRenderTarget(post.target);
+        const done = renderer.compileAsync(scene, camera);
+        renderer.setRenderTarget(prev);
+        await Promise.race([done, new Promise((r) => setTimeout(r, 8000))]);
+        post.render(scene, camera, { tiny: true });
       } catch (e) {
         console.warn('[engine] shader warm-up skipped', e);
       }
+      for (const o of off) o.frustumCulled = true;
     },
     stats: () => stats,
     dispose() {
-      composer.dispose();
+      post.dispose();
       renderer.dispose();
     },
   });
@@ -352,8 +293,8 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Night sky: deep blue-black zenith, sodium-orange light pollution on the horizon, slow clouds lit from
-// below by the city, faint stars and a hazy moon. Rendered in linear HDR so the moon blooms.
+// The sky half an hour after sunset: deep blue overhead, a band of last light low in the west, slow clouds lit from
+// below by both the west and the city, the first stars and a hazy moon. In linear light, so the moon glows.
 
 function makeSky(moonDir) {
   const uniforms = { uTime: { value: 0 }, uMoon: { value: moonDir.clone() } };
@@ -374,32 +315,44 @@ function makeSky(moonDir) {
       void main(){
         vec3 d = normalize(vDir);
         float h = d.y;
-        vec3 zenith = vec3(0.004, 0.007, 0.018);
-        vec3 horizon = vec3(0.075, 0.06, 0.06);
-        vec3 col = mix(horizon, zenith, smoothstep(-0.02, 0.45, h));
-        col += vec3(0.32, 0.17, 0.08) * 0.22 * exp(-max(h,0.0) * 9.0);   // light pollution
+        vec3 zenith = vec3(0.012, 0.03, 0.085);
+        vec3 high = vec3(0.045, 0.085, 0.19);
+        float up = max(h, 0.0);
+        vec3 col = mix(high, zenith, smoothstep(0.0, 0.75, up));
+        // the west: rose, then orange, then a rim of light at the very edge
+        float west = dot(normalize(d.xz + 1e-5), normalize(vec2(-0.8, -0.6)));
+        float w = 0.35 + 0.65 * smoothstep(-0.6, 1.0, west);
+        col = mix(col, vec3(0.26, 0.17, 0.2), exp(-up * 5.5) * 0.75 * w);
+        col += vec3(0.75, 0.29, 0.09) * exp(-up * 11.0) * pow(max(west * 0.5 + 0.5, 0.0), 3.0) * 0.75;
+        col += vec3(0.1, 0.055, 0.03) * exp(-up * 9.0); // the city's own glow
         // clouds on a plane above the city
-        float hh = max(h, 0.015);
-        vec2 cp = d.xz / hh * 0.9 + vec2(uTime * 0.004, uTime * 0.0015);
-        float cl = smoothstep(0.42, 0.85, fbm(cp));
-        vec3 cloudCol = mix(vec3(0.05, 0.045, 0.05), vec3(0.16, 0.1, 0.07), exp(-hh * 5.0));
-        float cfade = smoothstep(0.0, 0.08, h);
-        // stars where the sky is clear
+        float hh = max(h, 0.02);
+        vec2 cp = d.xz / (hh + 0.06) * 0.75 + vec2(uTime * 0.004, uTime * 0.0015);
+        float f1 = fbm(cp), f2 = fbm(cp + vec2(0.11, 0.07));
+        float cl = smoothstep(0.46, 0.8, f1);
+        float edge = clamp((f1 - f2) * 5.0 + 0.4, 0.0, 1.0); // the side turned to the west
+        vec3 cloudCol = mix(vec3(0.035, 0.045, 0.08), mix(vec3(0.1, 0.09, 0.13), vec3(0.5, 0.23, 0.14), smoothstep(-0.2, 1.0, west) * exp(-up * 2.2)), edge);
+        cloudCol += vec3(0.05, 0.03, 0.018) * exp(-up * 4.0);
+        float cfade = smoothstep(0.0, 0.14, h);
+        // the first stars, where the sky is clear
         vec2 sp = d.xz / (h + 1.0) * 380.0;
-        float st = step(0.9965, hash(floor(sp))) * smoothstep(0.15, 0.5, h) * (0.6 + 0.4 * sin(uTime * 3.0 + hash(floor(sp)) * 40.0));
-        col += vec3(0.6, 0.7, 1.0) * st * (1.0 - cl) * 0.5;
+        float sr = hash(floor(sp));
+        vec2 sc = fract(sp) - 0.5;
+        float st = step(0.9972, sr) * smoothstep(0.3, 0.8, h) * smoothstep(0.35, 0.0, length(sc)) * (0.7 + 0.3 * sin(uTime * 3.0 + sr * 4000.0));
+        col += vec3(0.7, 0.8, 1.0) * st * (1.0 - cl) * 0.7;
         // moon disc and halo
         float md = dot(d, normalize(uMoon));
-        col += vec3(0.9, 0.95, 1.0) * smoothstep(0.99955, 0.9997, md) * 5.0;
-        col += vec3(0.25, 0.3, 0.45) * pow(max(md, 0.0), 180.0) * 0.6 + vec3(0.06, 0.07, 0.1) * pow(max(md,0.0), 12.0) * 0.25;
-        col = mix(col, cloudCol, cl * cfade * 0.92);
-        // below the horizon: dark haze (hidden by the skyline anyway)
-        col = mix(col, vec3(0.03, 0.035, 0.045), smoothstep(0.0, -0.05, h));
+        float disc = smoothstep(0.99972, 0.99984, md);
+        col += vec3(1.0, 0.95, 0.86) * disc * (3.2 + 1.4 * noise(d.xz * 260.0));
+        col += vec3(0.16, 0.18, 0.24) * pow(max(md, 0.0), 260.0) * 0.8 + vec3(0.03, 0.036, 0.05) * pow(max(md, 0.0), 14.0);
+        col = mix(col, cloudCol, cl * cfade * 0.85);
+        // below the horizon: haze (hidden by the skyline anyway)
+        col = mix(col, vec3(0.05, 0.05, 0.065), smoothstep(0.0, -0.05, h));
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1300, 48, 24), mat);
-  mesh.renderOrder = -10;
+  mesh.renderOrder = 4; // (last, only where nothing stands before it)
   mesh.frustumCulled = false;
   return { mesh, uniforms };
 }
@@ -418,8 +371,9 @@ function makeSkyline(count) {
     fog: false,
     vertexShader: /* glsl */ `
       attribute vec4 aInfo; // seed, window width, floor height, lit fraction
-      varying vec3 vW; varying vec3 vN; varying vec4 vInfo; varying vec3 vScale; varying vec3 vLocal;
+      varying vec3 vW; varying vec3 vN; varying vec4 vInfo; varying vec3 vScale; varying vec3 vLocal; varying float vEnd;
       void main(){
+        vEnd = abs(normal.x);
         vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
         vW = w.xyz; vN = normalize(mat3(instanceMatrix) * normal); vInfo = aInfo;
         vScale = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
@@ -428,16 +382,17 @@ function makeSkyline(count) {
       }`,
     fragmentShader: /* glsl */ `
       uniform float uTime; uniform vec3 uFog;
-      varying vec3 vW; varying vec3 vN; varying vec4 vInfo; varying vec3 vScale; varying vec3 vLocal;
+      varying vec3 vW; varying vec3 vN; varying vec4 vInfo; varying vec3 vScale; varying vec3 vLocal; varying float vEnd;
       float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
       void main(){
-        vec3 base = vec3(0.012, 0.014, 0.02);
-        vec3 col = base;
+        // the side towards the west still has some light
+        vec3 col = vec3(0.028, 0.034, 0.052) + vec3(0.1, 0.05, 0.03) * max(0.0, dot(vN.xz, vec2(-0.8, -0.6)));
         if (abs(vN.y) < 0.5) {
-          float u = abs(vN.x) > 0.5 ? vLocal.z : vLocal.x;
+          float u = vEnd > 0.5 ? vLocal.z : vLocal.x;
           vec2 cell = floor(vec2(u / vInfo.y, vLocal.y / vInfo.z));
           vec2 f = fract(vec2(u / vInfo.y, vLocal.y / vInfo.z));
-          float win = step(0.18, f.x) * step(f.x, 0.82) * step(0.25, f.y) * step(f.y, 0.8);
+          vec2 fw = fwidth(vec2(u / vInfo.y, vLocal.y / vInfo.z));
+          float win = mix(step(0.18, f.x) * step(f.x, 0.82) * step(0.25, f.y) * step(f.y, 0.8), 0.35, clamp(max(fw.x, fw.y) * 1.6 - 0.5, 0.0, 1.0));
           float r = hash(cell + vInfo.x * 31.7);
           float lit = step(1.0 - vInfo.w, r) * win;
           vec3 wc = mix(vec3(1.0, 0.62, 0.3), vec3(0.65, 0.8, 1.0), step(0.6, hash(cell * 1.7 + vInfo.x)));
@@ -447,7 +402,7 @@ function makeSkyline(count) {
         // atmospheric haze, thicker at the feet of the towers
         float d = length(vW.xz - cameraPosition.xz);
         float haze = clamp(1.0 - exp(-d * 0.0016), 0.0, 1.0) * mix(1.0, 0.55, smoothstep(0.0, 160.0, vW.y));
-        col = mix(col, uFog * 1.3 + vec3(0.05, 0.03, 0.015) * exp(-vW.y * 0.02), haze);
+        col = mix(col, uFog * 1.15 + vec3(0.07, 0.045, 0.03) * exp(-vW.y * 0.02), haze);
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -475,7 +430,7 @@ function makeSkyline(count) {
   }
   geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4));
   mesh.frustumCulled = false;
-  mesh.renderOrder = -5;
+  mesh.renderOrder = 3;
 
   // blinking aircraft warning lights
   const bGeo = new THREE.BufferGeometry().setFromPoints(tops);

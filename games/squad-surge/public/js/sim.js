@@ -65,6 +65,7 @@ export function createSim({ missionId, seed = 1, layout, heroCount = 4 }) {
 
   // ------------------------------------------------------------------------------- objective setup
   const obj = S.objective;
+  layout.placeObjective?.(obj.type, mission.area);
   if (obj.type === 'destroy') {
     obj.targets = (area.targets || []).map((p) => {
       const e = makeEnemy('pylon', { x: p.x, y: layout.groundAt(p.x, p.z), z: p.z });

@@ -187,15 +187,21 @@ h4 {
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: minmax(320px, 1fr) minmax(300px, 380px);
+  grid-template-columns: minmax(320px, 1fr) minmax(280px, 330px);
   align-items: center;
   align-content: safe center;
   overflow-y: auto;
   touch-action: pan-y;
   padding: 6vh 7vw;
   background:
-    linear-gradient(90deg, rgba(3, 5, 8, 0.82) 0%, rgba(3, 5, 8, 0.25) 55%, rgba(3, 5, 8, 0.7) 100%),
-    linear-gradient(0deg, rgba(3, 5, 8, 0.85), transparent 35%);
+    linear-gradient(
+      90deg,
+      rgba(3, 5, 8, 0.72) 0%,
+      rgba(3, 5, 8, 0) 46%,
+      rgba(3, 5, 8, 0) 62%,
+      rgba(3, 5, 8, 0.72) 100%
+    ),
+    linear-gradient(0deg, rgba(3, 5, 8, 0.7), transparent 24%);
 }
 .brand-k {
   font-size: 12px;
@@ -204,7 +210,7 @@ h4 {
   margin-bottom: 18px;
 }
 .brand h1 {
-  font-size: clamp(56px, 10vw, 148px);
+  font-size: clamp(56px, 7vw, 124px);
   line-height: 0.84;
   letter-spacing: 0.02em;
   font-weight: 800;
@@ -299,6 +305,58 @@ header .ping {
   gap: 22px;
   flex: 1;
   min-height: 0;
+}
+/* room for it: the chosen hero stands in the middle, alive, between the cards and the powers */
+@media (min-width: 1100px) {
+  .screen-solo .select-screen,
+  .screen-lobby .lobby-screen {
+    background:
+      linear-gradient(
+        90deg,
+        rgba(3, 5, 8, 0.9) 0%,
+        rgba(3, 5, 8, 0.72) 28%,
+        rgba(3, 5, 8, 0) 42%,
+        rgba(3, 5, 8, 0) 58%,
+        rgba(3, 5, 8, 0.72) 72%,
+        rgba(3, 5, 8, 0.9) 100%
+      ),
+      linear-gradient(180deg, rgba(3, 5, 8, 0.6), transparent 16%);
+  }
+  .select-grid,
+  .lobby-grid {
+    grid-template-columns: minmax(340px, 410px) 1fr minmax(320px, 400px);
+    grid-template-rows: auto 1fr;
+  }
+  .select-grid .heroes,
+  .lobby-grid .heroes {
+    grid-area: 1 / 1;
+  }
+  .select-grid .missions,
+  .lobby-grid .missions {
+    grid-area: 2 / 1;
+  }
+  .select-grid .detail,
+  .lobby-grid .seats {
+    grid-area: 1 / 3 / 3 / 4;
+  }
+  .select-grid .hero-card,
+  .lobby-grid .hero-card {
+    min-height: 102px;
+    padding: 8px 14px;
+  }
+  .select-grid .mission,
+  .lobby-grid .mission {
+    padding: 6px 12px;
+  }
+  .select-grid .missions,
+  .lobby-grid .missions {
+    gap: 6px;
+  }
+  .select-grid .brief {
+    margin: 2px 0 auto;
+    font-size: 13px;
+    min-height: 0;
+  }
 }
 .heroes {
   display: grid;
@@ -1600,5 +1658,108 @@ a.btn.ghost {
 @media (max-height: 500px) and (min-width: 600px) {
   .title-screen {
     grid-template-columns: 1fr minmax(260px, 340px);
+  }
+}
+
+/* a phone on its side: heroes on the left, missions and Deploy on the right, the chosen hero between them,
+   what each power does further down */
+@media (max-height: 500px) and (min-width: 600px) and (max-width: 1099px) {
+  .screen-solo .select-screen,
+  .screen-lobby .lobby-screen {
+    padding: 10px 3vw calc(10px + var(--safe-b));
+    gap: 8px;
+    background: linear-gradient(
+      90deg,
+      rgba(3, 5, 8, 0.85) 0%,
+      rgba(3, 5, 8, 0.6) 32%,
+      rgba(3, 5, 8, 0) 44%,
+      rgba(3, 5, 8, 0) 56%,
+      rgba(3, 5, 8, 0.6) 66%,
+      rgba(3, 5, 8, 0.85) 100%
+    );
+  }
+  .screen-solo h2,
+  .screen-lobby h2 {
+    font-size: 17px;
+  }
+  .select-grid,
+  .lobby-grid {
+    grid-template-columns: minmax(230px, 36%) 1fr minmax(230px, 36%);
+    grid-template-rows: auto auto;
+    gap: 10px;
+    flex: none;
+  }
+  .select-grid .heroes,
+  .lobby-grid .heroes {
+    grid-area: 1 / 1;
+    gap: 8px;
+  }
+  .select-grid .hero-card,
+  .lobby-grid .hero-card {
+    min-height: 118px;
+    padding: 8px 10px;
+  }
+  .hero-card .hc-name {
+    font-size: 18px;
+  }
+  .hero-card .hc-role {
+    font-size: 11px;
+    margin: 0 0 4px;
+  }
+  .hero-card .hc-sigil {
+    display: none;
+  }
+  .select-grid .missions,
+  .lobby-grid .missions {
+    grid-area: 1 / 3;
+    gap: 5px;
+  }
+  .select-grid .missions h4,
+  .select-grid .missions .brief,
+  .lobby-grid .missions h4 {
+    display: none;
+  }
+  .select-grid .mission,
+  .lobby-grid .mission {
+    padding: 5px 10px;
+    grid-template-columns: 24px 1fr auto;
+    gap: 8px;
+  }
+  .select-grid .missions .btn.big,
+  .lobby-grid .missions .btn.big {
+    padding-block: 11px;
+    margin-top: auto;
+  }
+  .select-grid .detail,
+  .lobby-grid .seats {
+    grid-area: 2 / 1 / 3 / 4;
+  }
+  .lobby-grid .seats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+}
+
+/* a phone held upright: the name at the top, the buttons at the thumb, the four heroes between them */
+@media (max-width: 599px) and (min-height: 620px) {
+  .title-screen {
+    align-content: space-between;
+    padding: calc(34px + env(safe-area-inset-top)) 7vw calc(30px + var(--safe-b));
+    background: linear-gradient(
+      0deg,
+      rgba(3, 5, 8, 0.88) 0%,
+      rgba(3, 5, 8, 0.6) 36%,
+      rgba(3, 5, 8, 0) 56%,
+      rgba(3, 5, 8, 0) 70%,
+      rgba(3, 5, 8, 0.72) 100%
+    );
+  }
+  .brand-k {
+    margin-bottom: 10px;
+  }
+  .brand-sub {
+    margin-top: 12px;
+    font-size: 16px;
   }
 }

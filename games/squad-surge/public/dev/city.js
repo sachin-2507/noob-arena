@@ -2,13 +2,16 @@
 import { createEngine } from '../js/engine.js';
 import { createLayout } from '../js/city-layout.js';
 import { buildCity } from '../js/city.js';
+import { loadStreet } from '../js/street.js';
 
 const q = new URLSearchParams(location.search);
 const engine = await createEngine(document.getElementById('c'), { quality: q.get('q') || 'high' });
 const layout = createLayout(1);
 engine.groundAt = layout.groundAt;
+engine.street = await loadStreet({ low: engine.quality === 'low', time: engine.clock });
 const city = buildCity(engine, layout);
 await engine.mats.ready;
+engine.surroundings(0, 9, 24);
 const views = [
   [
     [-20, 1.8, 62],

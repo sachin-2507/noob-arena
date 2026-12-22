@@ -2,16 +2,20 @@
 import { createEngine } from '../js/engine.js';
 import { createLayout } from '../js/city-layout.js';
 import { buildCity } from '../js/city.js';
+import { loadStreet } from '../js/street.js';
 import { createEnemyView } from '../js/enemy-models.js';
+import { loadBodies } from '../js/bodies.js';
 
 const q = new URLSearchParams(location.search);
 const engine = await createEngine(document.getElementById('c'), { quality: q.get('q') || 'high' });
 const layout = createLayout(1);
 engine.groundAt = layout.groundAt;
 engine.raycast = layout.raycast;
+engine.street = await loadStreet({ low: engine.quality === 'low', time: engine.clock });
 const city = buildCity(engine, layout);
+await Promise.all([engine.mats.ready, loadBodies({ low: engine.quality === 'low' })]);
+engine.surroundings(0, 9, 24);
 const ev = createEnemyView(engine);
-await engine.mats.ready;
 const c = layout.areas.arena.center;
 const types = ['drone', 'trooper', 'brute', 'bomber', 'titan'];
 const list = types.map((type, i) => ({
@@ -36,7 +40,7 @@ window.state = (s, aim) =>
     e.aim = aim ? { x: e.pos.x, y: 1, z: e.pos.z - 15 } : null;
   });
 let boss = null;
-window.boss = (b) => (boss = b);
+window.boss = (b) => (window.bossNow = boss = b);
 window.cam = (x, y, z, tx, ty, tz) => {
   engine.camera.position.set(x, y, z);
   engine.camera.lookAt(tx, ty, tz);

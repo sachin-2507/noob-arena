@@ -1,5 +1,8 @@
 # Squad Surge: build spec
 
+> The look described here is where the game started. Since December 2026 the city, the heroes and the robots are
+> made differently: see "How it works" in README.md. The rules of play below still hold.
+
 The contract every module is built against. Six people (agents) build modules at the same time, so the
 **interfaces below are fixed**: implement them exactly, add more if you need, never rename or remove. If a
 contract is truly wrong, keep it working and say so in your report.
@@ -145,16 +148,12 @@ metalness in B; normal maps are OpenGL convention):
 | name          | file                    | use                                       |
 | ------------- | ----------------------- | ----------------------------------------- |
 | asphalt       | asphalt_02              | roads (wet: lower roughness, puddle mask) |
-| pavement      | pavement_02             | sidewalks                                 |
 | concrete      | concrete_wall_008       | facades, barriers                         |
 | brick         | red_brick_03            | older buildings                           |
-| shutter       | painted_metal_shutter   | shop fronts                               |
 | metalPlate    | metal_plate             | floors, robots                            |
 | blueMetal     | blue_metal_plate        | robots, containers                        |
-| rust          | rusty_metal_02          | debris, dumpsters                         |
 | metalSheet    | box_profile_metal_sheet | roofs, warehouses                         |
 | concreteFloor | concrete_floor_worn_001 | plazas, rooftops                          |
-| leather       | fabric_leather_02       | hero undersuit                            |
 | grate         | metal_grate_rusty       | vents, catwalks                           |
 
 Diffuse maps are sRGB, the others linear; anisotropy max; mipmaps on. Wet asphalt: modify via

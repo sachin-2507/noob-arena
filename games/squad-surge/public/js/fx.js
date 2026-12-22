@@ -3,6 +3,7 @@
 // camera shake and hit-stop. One draw call per system, no allocations per particle.
 
 import * as THREE from 'three';
+import { Glow } from './light.js';
 
 const ADD_CAP = { low: 1400, medium: 2600, high: 4000 };
 const SMOKE_CAP = { low: 220, medium: 420, high: 640 };
@@ -245,7 +246,7 @@ export function createFx(engine) {
   const lights = [];
   const LIGHTS = quality === 'low' ? 4 : 8;
   for (let i = 0; i < LIGHTS; i++) {
-    const l = new THREE.PointLight(0xffffff, 0, 10, 2);
+    const l = new Glow(0xffffff, 0, 10);
     l.userData = { life: 0, max: 1, base: 0 };
     scene.add(l);
     lights.push(l);
@@ -349,8 +350,31 @@ export function createFx(engine) {
 
   // ------------------------------------------------------------------------------------------ debris
   const DEB = quality === 'low' ? 80 : 220;
-  const debGeo = new THREE.DodecahedronGeometry(0.5, 0);
-  const debris = new THREE.InstancedMesh(debGeo, engine.mats.robot('dark'), DEB);
+  // torn plates and lumps: no two corners alike; bare metal, paint, soot or concrete, by its own colour
+  const debGeo = (() => {
+    const g = new THREE.IcosahedronGeometry(0.5, 1);
+    const p = g.attributes.position;
+    const h = (x, y, z) => {
+      const s = Math.sin(x * 91.7 + y * 37.3 + z * 57.1) * 43758.5;
+      return s - Math.floor(s);
+    };
+    for (let i = 0; i < p.count; i++) {
+      const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 1e4) / 1e4);
+      const k = 0.62 + 0.75 * h(x, y, z);
+      p.setXYZ(i, x * k, y * k * 0.8, z * k);
+    }
+    g.computeVertexNormals();
+    return g;
+  })();
+  const debris = new THREE.InstancedMesh(
+    debGeo,
+    new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.35 }),
+    DEB,
+  );
+  debris.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(DEB * 3), 3);
+  debris.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  const METAL = [0x7d8083, 0x54585c, 0x33363a, 0x8d4a22, 0xa4a6a4].map((c) => new THREE.Color(c));
+  const STONE = [0x8b867c, 0x716d66, 0x9c978b, 0x5b5852].map((c) => new THREE.Color(c));
   debris.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   debris.castShadow = quality === 'high';
   debris.frustumCulled = false;
@@ -362,6 +386,7 @@ export function createFx(engine) {
     q: new THREE.Quaternion(),
     w: new THREE.Vector3(),
     s: new THREE.Vector3(),
+    c: METAL[0],
     life: 0,
     max: 0,
   }));
@@ -369,7 +394,7 @@ export function createFx(engine) {
   const _m = new THREE.Matrix4();
   const _q = new THREE.Quaternion();
   const _e = new THREE.Euler();
-  function addDebris(pos, n, speed, size) {
+  function addDebris(pos, n, speed, size, kinds = METAL) {
     for (let k = 0; k < n; k++) {
       if (debN >= DEB) return;
       const d = deb[debN++];
@@ -380,9 +405,15 @@ export function createFx(engine) {
         (Math.random() - 0.5) * speed * 2,
       );
       d.w.set(Math.random() * 12 - 6, Math.random() * 12 - 6, Math.random() * 12 - 6);
-      d.q.identity();
-      const s = size * (0.3 + Math.random() * 0.9);
-      d.s.set(s * (0.6 + Math.random()), s * (0.3 + Math.random() * 0.6), s * (0.6 + Math.random()));
+      d.q.setFromEuler(_e.set(Math.random() * 6, Math.random() * 6, Math.random() * 6));
+      d.c = kinds[Math.floor(Math.random() * kinds.length)];
+      // many small bits, few big ones; metal tears into thin plates
+      const s = size * (0.22 + Math.random() ** 2.5 * 1.1);
+      d.s.set(
+        s * (0.6 + Math.random()),
+        s * (kinds === METAL ? 0.12 + Math.random() * 0.4 : 0.4 + Math.random() * 0.5),
+        s * (0.6 + Math.random()),
+      );
       d.life = 0;
       d.max = 3 + Math.random() * 2;
     }
@@ -417,9 +448,10 @@ export function createFx(engine) {
       const shrink = d.life > d.max - 0.5 ? (d.max - d.life) / 0.5 : 1;
       _m.compose(d.p, d.q, _v.copy(d.s).multiplyScalar(shrink));
       debris.setMatrixAt(i, _m);
+      d.c.toArray(debris.instanceColor.array, i * 3);
     }
     debris.count = debN;
-    debris.instanceMatrix.needsUpdate = true;
+    debris.instanceMatrix.needsUpdate = debris.instanceColor.needsUpdate = true;
   }
   const _v = new THREE.Vector3();
 
@@ -564,7 +596,7 @@ export function createFx(engine) {
           rise: 2,
           alpha: 0.5,
         });
-        addDebris(pos, Math.round(6 * big), 9 * Math.sqrt(S2), 0.35 * S2);
+        addDebris(pos, Math.round(12 * big), 9 * Math.sqrt(S2), 0.35 * S2);
         fx.ring(pos, { radius: 7 * S2, color: 0xffa060, life: 0.45, intensity: 2.5 });
         fx.light(
           { x: pos.x, y: pos.y + 1.5, z: pos.z },
@@ -575,7 +607,7 @@ export function createFx(engine) {
         break;
       }
       case 'debris':
-        addDebris(pos, o.count || 8, 8 * s, 0.3 * s);
+        addDebris(pos, (o.count || 8) * 2, 7 * s, 0.3 * s, STONE);
         puffs(pos, 5, { color: 0x4a4640, size: 1 * s, grow: 3, life: 1.6, speed: 3, rise: 0.6, alpha: 0.5 });
         break;
       case 'smoke':

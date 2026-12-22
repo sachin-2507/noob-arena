@@ -1,6 +1,7 @@
 // Pure Web Audio API sound effects for Chameleon Hide (no external audio files).
 let ctx = null;
 let vol = 0.7;
+let near = null; // { loud, pan } while a sound from somewhere in the room is started
 
 export function unlockAudio() {
   if (!ctx) {
@@ -21,6 +22,25 @@ export function setVolume(v) {
   vol = Math.max(0, Math.min(1, Number(v) || 0));
 }
 
+/** A sound from a place in the room: loud 0..1, pan -1 (left) to 1 (right). */
+export function playAt(name, loud, pan = 0, ...args) {
+  if (loud < 0.02) return;
+  near = { loud: Math.min(1, loud), pan: Math.max(-1, Math.min(1, pan)) };
+  try {
+    sfx[name](...args);
+  } finally {
+    near = null;
+  }
+}
+function out(node) {
+  if (!near || !near.pan || !ctx.createStereoPanner) return node.connect(ctx.destination);
+  const p = ctx.createStereoPanner();
+  p.pan.value = near.pan;
+  node.connect(p);
+  p.connect(ctx.destination);
+}
+const level = (g) => g * vol * (near ? near.loud : 1);
+
 function tone(freq, dur, { type = 'sine', endFreq = null, gain = 0.16, delay = 0 } = {}) {
   if (!ctx || vol <= 0.01) return;
   const t = ctx.currentTime + delay;
@@ -30,10 +50,10 @@ function tone(freq, dur, { type = 'sine', endFreq = null, gain = 0.16, delay = 0
   osc.frequency.setValueAtTime(freq, t);
   if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(gain * vol, t + 0.01);
+  g.gain.linearRampToValueAtTime(Math.max(0.0001, level(gain)), t + 0.01);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   osc.connect(g);
-  g.connect(ctx.destination);
+  out(g);
   osc.start(t);
   osc.stop(t + dur + 0.02);
 }
@@ -50,10 +70,10 @@ function noiseBurst(dur = 0.08, gain = 0.08, filterFreq = 1800) {
   f.type = 'bandpass';
   f.frequency.value = filterFreq;
   const g = ctx.createGain();
-  g.gain.value = gain * vol;
+  g.gain.value = level(gain);
   src.connect(f);
   f.connect(g);
-  g.connect(ctx.destination);
+  out(g);
   src.start();
 }
 
@@ -75,22 +95,10 @@ export const sfx = {
   pose() {
     tone(300, 0.08, { type: 'triangle', endFreq: 420, gain: 0.12 });
   },
-  shoot() {
-    tone(780, 0.12, { type: 'sawtooth', endFreq: 180, gain: 0.14 });
-    noiseBurst(0.09, 0.08, 2200);
-  },
-  miss() {
-    tone(220, 0.14, { type: 'square', endFreq: 120, gain: 0.08 });
-  },
   catch() {
     tone(440, 0.12, { type: 'triangle', gain: 0.16 });
     tone(660, 0.14, { type: 'triangle', delay: 0.07, gain: 0.16 });
     tone(880, 0.24, { type: 'triangle', delay: 0.14, gain: 0.18 });
-  },
-  ping(closeness = 0.5) {
-    const base = 420 + Math.max(0, Math.min(1, closeness)) * 680;
-    tone(base, 0.18, { type: 'sine', endFreq: base * 1.15, gain: 0.14 });
-    tone(base * 1.25, 0.25, { type: 'sine', delay: 0.12, gain: 0.08 });
   },
   heartbeat(intensity = 0.5) {
     const g = 0.08 + intensity * 0.12;
@@ -111,6 +119,20 @@ export const sfx = {
   },
   overlook() {
     tone(880, 0.08, { type: 'sine', endFreq: 1175, gain: 0.065 });
+  },
+  step() {
+    noiseBurst(0.05, 0.07, 260 + Math.random() * 120);
+  },
+  alarm() {
+    tone(1180, 0.12, { type: 'square', endFreq: 900, gain: 0.07 });
+    tone(1180, 0.12, { type: 'square', endFreq: 900, gain: 0.07, delay: 0.16 });
+  },
+  jump() {
+    tone(240, 0.12, { type: 'sine', endFreq: 420, gain: 0.07 });
+  },
+  like() {
+    tone(784, 0.1, { type: 'sine', gain: 0.12 });
+    tone(1175, 0.16, { type: 'sine', delay: 0.08, gain: 0.12 });
   },
   clone() {
     tone(380, 0.09, { type: 'triangle', endFreq: 660, gain: 0.12 });

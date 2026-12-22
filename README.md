@@ -7,6 +7,7 @@ tablet, laptop or with a controller.
 
 | Game                                    | What it is                                                                                           | Live                                            |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [Chameleon Hide](games/chameleon-hide/) | Paint your body to match the room and hide in plain sight. Five modes, bots or up to 10 friends.     | <https://chameleon-hide.noob-arena.workers.dev> |
 | [Squad Surge](games/squad-surge/)       | 3D superhero co-op: four heroes against robot armies and a giant mech, with bots or friends online.  | <https://squad-surge.noob-arena.workers.dev>    |
 | [8 Ball Pool](games/pool/)              | 8-ball pool against the computer, pass-and-play, or online with a friend.                            | <https://pool.noob-arena.workers.dev>           |
 | [Carrom](games/carrom/)                 | Classic carrom: pocket your coins and cover the queen. Computer, pass-and-play or online.            | <https://carrom.noob-arena.workers.dev>         |

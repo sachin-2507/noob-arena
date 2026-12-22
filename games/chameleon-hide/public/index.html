@@ -6,13 +6,13 @@
       name="viewport"
       content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0d1220" />
+    <meta name="theme-color" content="#141416" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Chameleon Hide" />
     <meta
       name="description"
-      content="Paint yourself onto the walls, cling to ceilings, drop clones, farm Overlook Points, and outsmart the Hunter's paint shotgun!"
+      content="Paint your white body like the wall behind you, strike a pose and stand still while hunters walk past. Hide and seek for up to 10 friends, or with bots."
     />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" href="icon-192.png" />
@@ -21,7 +21,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700;800;900&family=Fredoka:wght@600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&family=Cormorant+Garamond:wght@500;600&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media = 'all'"
@@ -29,559 +29,365 @@
     <link rel="stylesheet" href="css/style.css" />
   </head>
   <body>
+    <svg width="0" height="0" class="defs" aria-hidden="true">
+      <defs>
+        <symbol id="i-person" viewBox="0 0 24 24">
+          <circle cx="12" cy="6.2" r="4.4" />
+          <path d="M4.8 21.4c0-5.6 2.7-9.3 7.2-9.3s7.2 3.7 7.2 9.3z" />
+        </symbol>
+        <symbol id="i-glass" viewBox="0 0 24 24">
+          <path
+            d="M5 2h14v2.6h-1.4c0 3.6-2 5.6-4 7.4 2 1.8 4 3.8 4 7.4H19V22H5v-2.6h1.4c0-3.6 2-5.6 4-7.4-2-1.8-4-3.8-4-7.4H5z"
+          />
+        </symbol>
+        <symbol id="i-bell" viewBox="0 0 24 24">
+          <path
+            d="M12 2.4c-3.8 0-6.2 2.8-6.2 6.6 0 4.6-1.9 5.9-1.9 7.6h16.2c0-1.7-1.9-3-1.9-7.6 0-3.8-2.4-6.6-6.2-6.6zM9.4 18.4a2.7 2.7 0 0 0 5.2 0z"
+          />
+        </symbol>
+        <symbol id="i-pose" viewBox="0 0 24 24">
+          <circle cx="12" cy="4.6" r="2.9" />
+          <path
+            d="M3 8.2l6 1.9v4.2L6.6 21.6l2.7.8L12 15.8l2.7 6.6 2.7-.8L15 14.3v-4.2l6-1.9-.8-2.3L14.4 8H9.6L3.8 5.9z"
+          />
+        </symbol>
+        <symbol id="i-brush" viewBox="0 0 24 24">
+          <path
+            d="M20.9 3.1c-1-1-2.4-.8-3.6.2L9 11.6l3.4 3.4 8.3-8.3c1-1.2 1.2-2.6.2-3.6zM7.7 13c-2.6.2-3.6 1.9-3.8 4.1-.1 1.6-.7 2.6-1.9 3.3 3.9 1.5 8.7.5 9-4z"
+          />
+        </symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24">
+          <path d="M7 10V7.4a5 5 0 0 1 10 0V10h1.4v11.4H5.6V10zm2.4 0h5.2V7.4a2.6 2.6 0 0 0-5.2 0z" />
+        </symbol>
+        <symbol id="i-clone" viewBox="0 0 24 24">
+          <circle cx="8.4" cy="6.4" r="3.4" />
+          <path d="M2.6 19c0-4.6 2.2-7.6 5.8-7.6s5.8 3 5.8 7.6z" />
+          <path
+            d="M14.6 9.7a3.4 3.4 0 1 0-.9-6.3 5.8 5.8 0 0 1 .9 6.3zM16.6 19h4.8c0-4.4-2-7.4-5.2-7.6-.5 0-.9.1-1.3.2 1.2 1.8 1.7 4.3 1.7 7.4z"
+          />
+        </symbol>
+        <symbol id="i-tag" viewBox="0 0 24 24">
+          <path d="M2.5 6h19v12h-19zm3 3.4v1.8h13V9.4zm0 4v1.8h8.6v-1.8z" fill-rule="evenodd" />
+        </symbol>
+        <symbol id="i-xray" viewBox="0 0 24 24">
+          <path
+            d="M12 5C6.8 5 3 9 1.4 12 3 15 6.8 19 12 19s9-4 10.6-7C21 9 17.2 5 12 5zm0 11.2a4.2 4.2 0 1 1 0-8.4 4.2 4.2 0 0 1 0 8.4zm0-2.4a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"
+            fill-rule="evenodd"
+          />
+        </symbol>
+        <symbol id="i-cam" viewBox="0 0 24 24">
+          <path d="M2 6.4h13v11.2H2zm14.4 4L22 7v10l-5.6-3.4z" />
+        </symbol>
+        <symbol id="i-gun" viewBox="0 0 24 24">
+          <path d="M2 8h20v3.2h-6.4l-1.4 2.4H9.8L7.4 18H3l2.2-5.2H2z" />
+        </symbol>
+        <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 4l8 9h-5v7H9v-7H4z" /></symbol>
+        <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 20l8-9h-5V4H9v7H4z" /></symbol>
+        <symbol id="i-turn" viewBox="0 0 24 24">
+          <path
+            d="M12 4a8 8 0 0 1 7.4 5H22l-4 5-4-5h2.1A5 5 0 0 0 7.6 9.6L5.2 7.8A8 8 0 0 1 12 4zM6 10l4 5H7.9a5 5 0 0 0 8.5-.6l2.4 1.8A8 8 0 0 1 4.6 15H2z"
+          />
+        </symbol>
+        <symbol id="i-off" viewBox="0 0 24 24">
+          <path d="M3 3h3v18H3zm6.5 7.6h6V7l5.5 5-5.5 5v-3.6h-6z" />
+        </symbol>
+        <symbol id="i-gear" viewBox="0 0 24 24">
+          <path
+            d="M10.2 2h3.6l.5 2.7 1.9.8 2.3-1.6L21 6.4l-1.6 2.3.8 1.9 2.8.5v3.6l-2.8.5-.8 1.9 1.6 2.3-2.5 2.5-2.3-1.6-1.9.8-.5 2.8h-3.6l-.5-2.8-1.9-.8-2.3 1.6L3 19.4l1.6-2.3-.8-1.9L1 14.7v-3.6l2.8-.5.8-1.9L3 6.4l2.5-2.5 2.3 1.6 1.9-.8zM12 15.8a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6z"
+            fill-rule="evenodd"
+          />
+        </symbol>
+        <symbol id="i-eye" viewBox="0 0 24 24">
+          <path
+            d="M19.7 4.3a3 3 0 0 0-4.2 0l-2.2 2.2-1-1-1.7 1.7 1 1L4 15.8 3 21l5.2-1 7.6-7.6 1 1 1.7-1.7-1-1 2.2-2.2a3 3 0 0 0 0-4.2zM7.2 18.2l-1.7.3.3-1.7 7.2-7.2 1.4 1.4z"
+            fill-rule="evenodd"
+          />
+        </symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 5h18v3H3zm0 5.5h18v3H3zM3 16h18v3H3z" /></symbol>
+        <symbol id="i-chat" viewBox="0 0 24 24"><path d="M2 4h20v13H10l-5 4v-4H2z" /></symbol>
+        <symbol id="i-like" viewBox="0 0 24 24">
+          <path
+            d="M2 10h4v11H2zm6 0l4-8c1.8 0 2.8 1.2 2.6 3L14 9h6c1.4 0 2.2 1.2 1.9 2.5l-1.8 7.6A2.4 2.4 0 0 1 17.7 21H8z"
+          />
+        </symbol>
+      </defs>
+    </svg>
+
     <div id="stage"></div>
-    <div id="dangerVignette" aria-hidden="true"></div>
-    <div id="paintVignette" aria-hidden="true" hidden></div>
-    <div id="crosshair" hidden></div>
+    <div id="shade" aria-hidden="true"></div>
 
-    <!-- Hunter blindfold during Hide & Paint -->
-    <div id="blindfold" class="blindfold" hidden>
-      <div class="bfCard">
-        <span class="bfEyebrow">HUNTER BLINDFOLD</span>
-        <h2>Chameleons are hiding &amp; painting…</h2>
-        <div id="bfTimer" class="bfTimer">1:30</div>
-        <p>
-          When the timer hits zero, scan every bookshelf, wall, desk, pipe, and ceiling with your paint
-          shotgun!
-        </p>
-      </div>
-    </div>
-
-    <!-- Home screen -->
-    <section id="home" class="screen">
-      <div class="topBar">
-        <a id="lobbyLink" class="back" href="https://lobby.noob-arena.workers.dev/">&larr; All games</a>
-        <div class="statsChip" id="homeStats"></div>
-      </div>
-      <div class="homeBody">
-        <div class="logo">CHAMELEON <span>HIDE</span></div>
-        <p class="tagline">
-          Paint your body, cling to ceilings, drop clones, and earn Overlook Points while Hunters walk past.
-        </p>
-        <div class="menu">
-          <button id="bSolo" class="btn big hot">Play Solo (vs AI)</button>
-          <button id="bOnline" class="btn big cool">Play with Friends</button>
-          <button id="bHow" class="btn">How to play</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Solo setup -->
-    <section id="solo" class="screen" hidden>
-      <div class="topBar">
-        <button class="back" data-go="home">&larr; Back</button>
-        <h2>Solo Match</h2>
-        <span></span>
-      </div>
-      <div class="panel setupPanel">
-        <div class="mapGrid" id="soloMaps"></div>
-        <div class="optRow">
-          <span>Mode</span>
-          <div class="seg" data-solo="mode">
-            <button data-v="classic" aria-pressed="true">Classic</button>
-            <button data-v="infection">Infection</button>
-            <button data-v="double">Double</button>
-            <button data-v="chicken">Chicken</button>
-          </div>
-        </div>
-        <div class="optRow">
-          <span>Your role</span>
-          <div class="seg" data-solo="role">
-            <button data-v="chameleon" aria-pressed="true">Chameleon</button>
-            <button data-v="hunter">Hunter</button>
-            <button data-v="random">Random</button>
-            <button data-v="explore">Free Paint</button>
-          </div>
-        </div>
-        <div class="optRow">
-          <span>Body type</span>
-          <div class="seg" data-solo="bodyType">
-            <button data-v="standard" aria-pressed="true">Standard</button>
-            <button data-v="cube">Cube</button>
-            <button data-v="chubby">Chubby</button>
-          </div>
-        </div>
-        <div class="optRow">
-          <span>Shotgun ammo</span>
-          <div class="seg" data-solo="ammoLimit">
-            <button data-v="5">5</button>
-            <button data-v="8" aria-pressed="true">8</button>
-            <button data-v="15">15</button>
-            <button data-v="0">∞</button>
-          </div>
-        </div>
-        <div class="optRow">
-          <span>Difficulty / Bots</span>
-          <div class="seg" data-solo="diff">
-            <button data-v="easy">Easy</button>
-            <button data-v="normal" aria-pressed="true">Normal</button>
-            <button data-v="hard">Hard</button>
-          </div>
-          <div class="seg" data-solo="bots">
-            <button data-v="3">3</button>
-            <button data-v="5" aria-pressed="true">5</button>
-          </div>
-        </div>
-        <button id="bStartSolo" class="btn big hot wide">Start Match</button>
-      </div>
-    </section>
-
-    <!-- Online room -->
-    <section id="online" class="screen" hidden>
-      <div class="topBar">
-        <button class="back" id="onBack">&larr; Back</button>
-        <h2>Play with Friends</h2>
-        <span></span>
-      </div>
-      <div class="panel onPanel" id="onJoin">
-        <label class="optRow">
-          <span>Your name</span>
-          <input id="onName" maxlength="14" placeholder="Camo" autocomplete="nickname" />
-        </label>
-        <button id="onCreate" class="btn big hot wide">Create a room</button>
-        <div class="or">or join with a code</div>
-        <div class="joinRow">
-          <input id="onCode" maxlength="8" placeholder="CODE" autocapitalize="characters" />
-          <button id="onJoinBtn" class="btn cool">Join</button>
-        </div>
-        <p id="onErr" class="note err"></p>
-      </div>
-      <div class="panel onPanel" id="onRoom" hidden>
-        <div class="roomHead">
-          <div>
-            <small>Room code</small>
-            <div id="onRoomCode" class="roomCode">-----</div>
-          </div>
-          <button id="onShare" class="btn small">Share link</button>
-        </div>
-        <ul id="onPlayers" class="playerList"></ul>
-        <div class="optRow">
-          <span>Your body</span>
-          <div class="seg" data-me="bodyType">
-            <button data-v="standard" aria-pressed="true">Standard</button>
-            <button data-v="cube">Cube</button>
-            <button data-v="chubby">Chubby</button>
-          </div>
-        </div>
-        <div id="onHostOpts">
-          <div class="optRow">
-            <span>Map</span>
-            <select id="onMap">
-              <option value="manor">Grand Manor</option>
-              <option value="office">Yellow Office</option>
-              <option value="drain">Metro Drain</option>
-              <option value="toyloft">Toy &amp; Candy Loft</option>
-            </select>
-          </div>
-          <div class="optRow">
-            <span>Mode</span>
-            <select id="onMode">
-              <option value="classic">Classic</option>
-              <option value="infection">Infection</option>
-              <option value="double">Double</option>
-              <option value="chicken">Reverse Chicken</option>
-            </select>
-          </div>
-          <div class="optRow">
-            <span>Hide time</span>
-            <div class="seg" data-on="hideTime">
-              <button data-v="60">60s</button>
-              <button data-v="90" aria-pressed="true">90s</button>
-              <button data-v="120">120s</button>
-              <button data-v="200">200s</button>
-            </div>
-          </div>
-          <div class="optRow">
-            <span>Shotgun ammo</span>
-            <div class="seg" data-on="ammoLimit">
-              <button data-v="5">5</button>
-              <button data-v="8" aria-pressed="true">8</button>
-              <button data-v="15">15</button>
-              <button data-v="0">∞</button>
-            </div>
-          </div>
-          <div class="optRow">
-            <span>Hunter role</span>
-            <select id="onHunterRole">
-              <option value="random">Random</option>
-              <option value="host">Host is Hunter</option>
-              <option value="guest">Guest is Hunter</option>
-            </select>
-          </div>
-          <div class="optRow">
-            <span>Fill with bots</span>
-            <div class="seg" data-on="bots">
-              <button data-v="true" aria-pressed="true">Yes</button>
-              <button data-v="false">No</button>
-            </div>
-          </div>
-          <button id="onStart" class="btn big hot wide">Start Match</button>
-        </div>
-        <p id="onWait" class="note"></p>
-        <button id="onLeave" class="btn small">Leave room</button>
-      </div>
-    </section>
-
-    <!-- How to play modal -->
-    <section id="how" class="screen overlay" hidden>
-      <div class="panel menuPanel">
-        <h2>How to play</h2>
-        <ol class="howList">
-          <li>
-            <b>Hide &amp; Paint:</b> Choose <b>Standard</b>, <b>Cube</b>, or <b>Chubby</b> body. Jump into any
-            wall (<b>Space</b> or <b>G</b>) to cling, then climb with <b>W</b> and <b>S</b>, all the way to
-            the <b>ceiling</b>. <b>Shift</b> lets go.
-          </li>
-          <li>
-            <b>Paint Studio (F / E / Tab):</b> Hold <b>Space</b> to use the <b>3D Eyedropper</b>,
-            <b>Left-Click</b> to paint, <b>Right-Click + drag</b> to resize brush,
-            <b>drag beside your body</b> to turn. Toggle <b>Glow Paint</b> for lights, <b>Eraser</b> to fix
-            strokes, <b>3</b> for <b>See-Through Trace</b>, <b>V</b> for shadows, and <b>4/5</b> for
-            <b>Free Cam</b>.
-          </li>
-          <li>
-            <b>Poses (R Wheel) &amp; Clones (Q / X):</b> Press <b>R</b> for 12 poses. Drop up to 2 clones with
-            <b>Q</b> (earns <b>0.5× Overlook Points</b> — if shot, YOU die too!). <b>X</b> clears all clones.
-          </li>
-          <li>
-            <b>Hunt Phase:</b> Hiders can <b>Right-Click</b> to lock their body &amp; look around, press
-            <b>1</b> to <b>Whistle</b> for bonus points, or sprint &amp; flee! Earn live
-            <b>Overlook Points</b> whenever a Hunter looks past you.
-          </li>
-          <li>
-            <b>Paint Shotgun &amp; Answer Time:</b> Hunters toggle <b>FPS/TPS (C)</b> with limited shells:
-            miss <b>-1</b>, hit <b>+1</b>, fleeing target <b>0 cost</b>. At <b>0 shells</b>, Hiders win! Round
-            end glows <b style="color: #ff4f79">RED (Survived)</b> and
-            <b style="color: #38bdf8">BLUE (Caught)</b>!
-          </li>
-        </ol>
-        <button class="btn big hot wide" data-go="home">Got it!</button>
-      </div>
-    </section>
-
-    <!-- Pause -->
-    <section id="pause" class="screen overlay" hidden>
-      <div class="panel menuPanel">
-        <h2 id="pauseTitle">Paused</h2>
-        <p id="pauseNote" class="note" hidden>The match goes on while you are here.</p>
-        <label class="optRow">
-          <span>Sound</span>
-          <input id="setSound" type="range" min="0" max="1" step="0.05" />
-        </label>
-        <label class="optRow">
-          <span>Look speed</span>
-          <input id="setSens" type="range" min="0.4" max="2.2" step="0.1" />
-        </label>
-        <button id="pResume" class="btn big hot wide">Resume</button>
-        <button id="pQuit" class="btn wide">Leave match</button>
-      </div>
-    </section>
-
-    <!-- Round Over / Answer Time -->
-    <section id="results" class="screen revealScreen" hidden>
-      <div class="panel resPanel">
-        <p id="rSub" class="resSub"></p>
-        <h2 id="rTitle">Chameleons Win!</h2>
-        <div class="legendRow">
-          <span class="legDot red">RED = Survived</span>
-          <span class="legDot blue">BLUE = Caught</span>
-        </div>
-        <div id="rBadges" class="badges"></div>
-        <div id="rRevealBar" class="revealBar" hidden>
-          <button id="rPrevRev" class="miniBtn alt" type="button">&lsaquo;</button>
-          <span id="rRevLabel">Answer Time</span>
-          <button id="rNextRev" class="miniBtn" type="button">Next Hider &rsaquo;</button>
-        </div>
-        <table id="rTable" class="resTable"></table>
-        <div class="row">
-          <button id="rAgain" class="btn big hot">Play again</button>
-          <button id="rMenu" class="btn">Menu</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Active HUD -->
+    <!-- what you see while playing -->
     <div id="hud" hidden>
-      <div class="hudTop">
-        <button id="bPause" class="pillBtn" aria-label="Pause">❚❚</button>
-        <div class="stickBar" id="stickBar">
-          <div id="hHiderIcons" class="stickGroup" aria-label="Hiders remaining"></div>
-          <div class="hourglassCenter">
-            <svg class="hourglassSvg" viewBox="0 0 24 28" aria-hidden="true">
-              <path
-                d="M4 2h16v3l-5.5 7L20 19v3H4v-3l5.5-7L4 5V2z"
-                fill="none"
-                stroke="#34d399"
-                stroke-width="2.2"
-                stroke-linejoin="round"
-              />
-              <path d="M7.5 6h9L12 11.5z" fill="#34d399" opacity="0.65" />
-              <path d="M7 20.5l5-4.5 5 4.5z" fill="#4ade80" />
-            </svg>
-            <div class="phaseCard">
-              <b id="hTimer">1:30</b>
-              <span id="hPhase">Until Search Starts</span>
-            </div>
-          </div>
-          <div id="hHunterIcons" class="stickGroup hunters" aria-label="Hunters"></div>
+      <div id="top">
+        <div id="hiders" class="heads"></div>
+        <div id="clock">
+          <svg><use href="#i-glass" /></svg>
+          <b id="time">0:00</b>
+          <span id="label"></span>
         </div>
-        <div class="topRight">
-          <button id="bSkipHide" class="pillBtn accent" hidden>Start Hunt Now</button>
-          <div class="alivePill">
-            <span id="hRoleBadge">CHAMELEON</span>
-            <b id="hAlive">5/5</b>
-          </div>
-        </div>
+        <div id="hunters" class="heads red"></div>
       </div>
-
-      <!-- Top-left Missed-Spot Ranking (shown during Hunt when Paint Studio closed) -->
-      <aside id="missedRank" class="missedRank" hidden>
-        <div class="mrHead">
-          <b>Missed-Spot Ranking</b>
-          <span id="mrNext">next update 3</span>
-        </div>
-        <ol id="mrList" class="mrList"></ol>
-      </aside>
-
-      <!-- Center Event Banner (Search Start! / You've Been Found! / Out of Ammo!) -->
-      <div id="eventBanner" class="eventBanner" hidden>
-        <b id="ebTitle">Search Start!</b>
-        <span id="ebSub"></span>
+      <div id="feed" aria-live="polite"></div>
+      <div id="title" aria-live="polite"></div>
+      <div id="rank" hidden>
+        <h3>Missed-Spot Ranking</h3>
+        <ol id="rankList"></ol>
+        <small id="rankNote"></small>
       </div>
-      <div id="killFeed" class="killFeed" hidden></div>
-
-      <!-- Chameleon live Blend + Overlook Points -->
-      <div id="hBlendWrap" class="blendWrap">
-        <div class="blendBar"><i id="hBlendFill"></i></div>
-        <span>BLEND <b id="hBlendPct">0%</b></span>
-        <span class="ovChip">👀 <b id="hOverlook">0</b></span>
-      </div>
-      <div id="overlookPop" class="overlookPop" hidden></div>
-      <div id="overlookFeed" class="overlookFeed"></div>
-
-      <!-- Bottom-center Cling keybind pills (matching official game) -->
-      <div id="clingHints" class="clingHints" hidden>
-        <span class="ckItem"><kbd class="green">SHIFT</kbd> Detach</span>
-        <span class="ckItem"><kbd>Z</kbd> Move Down</span>
-        <span class="ckItem"><kbd>SPACE</kbd> Move Up</span>
-      </div>
-
-      <!-- Bottom-right Mode Badge -->
-      <div id="modeBadge" class="modeBadge">
-        <b id="mbTitle">Classic</b>
-        <small id="mbDesc">Paint yourself &amp; hide. Survive until the timer hits zero.</small>
-      </div>
-
-      <!-- Hunter Shotgun shells + FPS/TPS + optional scan -->
-      <div id="hHunterWrap" class="hunterWrap" hidden>
-        <div id="hAmmo" class="hearts">🔫 8/8</div>
-        <button id="bCamToggle" class="pillBtn" type="button">FPS/TPS (C)</button>
-        <button id="bPing" class="pillBtn accent" hidden>SCAN (F)</button>
-        <button id="bShoot" class="pillBtn hot" type="button">FIRE</button>
-      </div>
-
-      <!-- Bottom Chameleon bar -->
-      <div id="hCamoBar" class="camoBar">
-        <button id="bPaintToggle" class="pillBtn hot" type="button">🎨 Paint (F)</button>
-        <button id="bPoseWheel" class="pillBtn" type="button">🕺 Pose (R)</button>
-        <button id="bStick" class="pillBtn" type="button">🧲 Cling (G)</button>
-        <button id="bClone" class="pillBtn" type="button">👥 Clone (Q) 0/2</button>
-        <button id="bLock" class="pillBtn" type="button">🔒 Lock (R-Click)</button>
-        <button id="bWhistle" class="pillBtn accent" type="button" hidden>🎵 Whistle (1)</button>
-        <button id="bRotLeft" class="pillBtn" type="button" title="Rotate -15°">↺</button>
-        <button id="bRotate" class="pillBtn" type="button" title="Rotate +15°">↻</button>
-      </div>
-
-      <!-- 12-Pose Wheel + 3D Angle & Tilt Controls (R) -->
-      <div id="poseWheel" class="poseWheel" hidden>
-        <div class="pwHead">
-          <b>Select Pose &amp; Angle</b>
-          <button id="pwClose" class="miniBtn" type="button">Done</button>
-        </div>
-        <div class="poseGrid" id="hPoses"></div>
-        <div class="tiltBox">
-          <div class="tiltPresets">
-            <button type="button" class="tBtn" data-tilt="0,0">0° Up</button>
-            <button type="button" class="tBtn" data-tilt="45,0">45° Tilt</button>
-            <button type="button" class="tBtn" data-tilt="90,0">90° Horiz</button>
-            <button type="button" class="tBtn" data-tilt="180,0">180° Flip</button>
-          </div>
-          <label class="psSliderLine"
-            ><span>Yaw</span><input id="pwYaw" type="range" min="-180" max="180" value="0" /><em id="pwYawVal"
-              >0°</em
-            ></label
-          >
-          <label class="psSliderLine"
-            ><span>Roll</span><input id="pwRoll" type="range" min="-180" max="180" value="0" /><em
-              id="pwRollVal"
-              >0°</em
-            ></label
-          >
-          <label class="psSliderLine"
-            ><span>Pitch</span><input id="pwPitch" type="range" min="-90" max="90" value="0" /><em
-              id="pwPitchVal"
-              >0°</em
-            ></label
-          >
-        </div>
-      </div>
-
-      <!-- Top-Left Mini-Photoshop Paint Studio (F) matching real MECCHA CHAMELEON -->
-      <aside id="paintStudio" class="paintStudio" hidden>
-        <div class="psHead">
-          <b>Paint</b>
-          <div class="psHeadBtns">
-            <button id="psTrace" class="miniBtn alt" type="button" title="See-Through Trace (3)">
-              3 Trace
-            </button>
-            <button id="psCamoCheck" class="miniBtn alt" type="button" title="Seeker POV (C)">POV</button>
-            <button id="psClose" class="miniBtn" type="button">Done</button>
-          </div>
-        </div>
-        <div class="psWheelRow">
-          <canvas id="psWheel" width="116" height="116" title="Pick Hue & Saturation"></canvas>
-          <canvas id="psValBar" width="14" height="116" title="Value / Brightness"></canvas>
-          <canvas id="psAlphaBar" width="14" height="116" title="Brush Opacity"></canvas>
-          <div class="psPreviewCol">
-            <div id="psPreview" class="psPreview" title="sRGB Preview"></div>
-            <span class="psMicro">sRGB</span>
-            <div class="psIconGrid">
-              <button id="psEyeBtn" class="psIco" type="button" title="3D Eyedropper (Hold Space)">💧</button>
-              <button id="psFillAll" class="psIco" type="button" title="Fill All">🪣</button>
-              <button id="psUndo" class="psIco" type="button" title="Undo">↩</button>
-              <button id="psReset" class="psIco danger" type="button" title="Reset White">↺</button>
-            </div>
-            <input id="psColor" type="color" value="#a16207" class="psColorMini" aria-label="Color picker" />
-          </div>
-        </div>
-        <div class="psHexRow">
-          <span>Hex sRGB</span>
-          <input id="psHex" maxlength="7" value="#A16207" aria-label="Hex color" />
-        </div>
-        <div class="psRgbBlock">
-          <label class="psSliderLine"
-            ><span>R</span><input id="psR" type="range" min="0" max="255" value="161" /><em id="psRVal"
-              >0.63</em
-            ></label
-          >
-          <label class="psSliderLine"
-            ><span>G</span><input id="psG" type="range" min="0" max="255" value="98" /><em id="psGVal"
-              >0.38</em
-            ></label
-          >
-          <label class="psSliderLine"
-            ><span>B</span><input id="psB" type="range" min="0" max="255" value="7" /><em id="psBVal"
-              >0.03</em
-            ></label
-          >
-          <label class="psSliderLine"
-            ><span>H</span><input id="psHue" type="range" min="0" max="360" value="32" /><em id="psHueVal"
-              >32</em
-            ></label
-          >
-          <label class="psSliderLine"
-            ><span>S</span><input id="psSat" type="range" min="0" max="100" value="90" /><em id="psSatVal"
-              >0.90</em
-            ></label
-          >
-          <label class="psSliderLine"
-            ><span>V</span><input id="psVal" type="range" min="0" max="100" value="63" /><em id="psValVal"
-              >0.63</em
-            ></label
-          >
-        </div>
-        <div class="swatches" id="psSwatches"></div>
-        <div class="psRow tools">
-          <button data-tool="brush" class="tBtn active">Brush</button>
-          <button data-tool="spray" class="tBtn">Spray</button>
-          <button data-tool="eraser" class="tBtn">Eraser</button>
-          <button data-tool="dropper" class="tBtn">Drop</button>
-          <button data-tool="fillPart" class="tBtn">Limb</button>
-        </div>
-        <div class="psRow patterns" id="psPatterns">
-          <button data-pat="solid" class="pBtn active">Solid</button>
-          <button data-pat="soft" class="pBtn">Soft</button>
-          <button data-pat="stripes" class="pBtn">Stripe</button>
-          <button data-pat="dots" class="pBtn">Dots</button>
-          <button data-pat="check" class="pBtn">Check</button>
-          <button data-pat="speckle" class="pBtn">Speck</button>
-        </div>
-        <div class="psRgbBlock">
-          <label class="psSliderLine"
-            ><span>Size</span><input id="psSize" type="range" min="4" max="48" value="24" /><em id="psSizeVal"
-              >24</em
-            ></label
-          >
-          <label class="psSliderLine"
-            ><span>Alpha</span
-            ><input id="psOpacity" type="range" min="0.15" max="1" step="0.05" value="0.95" /><em id="psOpVal"
-              >0.95</em
-            ></label
-          >
-          <label class="psSliderLine"
-            ><span>Metal</span><input id="psMetal" type="range" min="0" max="1" step="0.05" value="0" /><em
-              id="psMetalVal"
-              >0.0</em
-            ></label
-          >
-          <label class="psSliderLine"
-            ><span>Rough</span><input id="psRough" type="range" min="0.05" max="1" step="0.05" value="1" /><em
-              id="psRoughVal"
-              >1.0</em
-            ></label
-          >
-        </div>
-        <div class="psRow">
-          <button id="psGlow" class="tBtn" type="button">✨ Glow: OFF</button>
-        </div>
-      </aside>
-
-      <!-- Bottom-left Paint Mode keybind pills -->
-      <div id="paintKeyHints" class="paintKeyHints" hidden>
-        <div id="pkSpace" class="pkItem"><kbd class="gold">SPACE</kbd> <span>3D Eyedropper (Hold)</span></div>
-        <div class="pkItem"><kbd>RMB+Drag</kbd> <span id="pkSize">Brush Size 24</span></div>
-        <button id="pkShadow" class="pkItem pkBtn on" type="button">
-          <kbd class="green">V</kbd> <span id="pkShadowLbl">Shadow ON</span>
+      <ul id="keys"></ul>
+      <div id="hints"></div>
+      <div id="mode"><b id="modeName"></b><span id="modeLine"></span></div>
+      <div id="watch" hidden>
+        <button id="watchPrev" class="arrow" aria-label="Previous player">‹</button>
+        <span><small id="watchKind"></small><b id="watchName"></b></span>
+        <button id="watchNext" class="arrow" aria-label="Next player">›</button>
+        <button id="likeBtn" class="pill" hidden>
+          <svg><use href="#i-like" /></svg>Like
         </button>
-        <div class="pkItem"><kbd>Drag beside you</kbd> <span>Rotate · Wheel Zoom</span></div>
+      </div>
+      <button id="skip" class="pill" hidden></button>
+      <div id="cross" hidden></div>
+      <div id="reload" hidden><i></i></div>
+      <div id="points" aria-hidden="true"></div>
+      <div id="warn" hidden>
+        Your body is buried too much!<br /><small>If this continues, your location will be revealed.</small>
+      </div>
+      <div id="talk">
+        <div id="lines" aria-live="polite"></div>
+        <form id="sayForm" hidden>
+          <input
+            id="say"
+            maxlength="80"
+            placeholder="Say something"
+            autocomplete="off"
+            aria-label="Message"
+          />
+        </form>
       </div>
 
-      <!-- Touch joystick + Jump -->
-      <div id="touchPad" hidden>
-        <div id="joyBase"><i id="joyKnob"></i></div>
-        <button id="bJumpTouch" class="pillBtn jumpBtn" type="button">JUMP</button>
+      <!-- before a round -->
+      <div id="roomBar" hidden>
+        <button id="bRules" class="btn">Room settings</button>
+        <button id="bBody" class="btn">Body</button>
+        <button id="bStart" class="btn main">Start game</button>
+      </div>
+      <button id="invite" class="code" hidden>
+        <small>Room code</small><b id="code"></b><em id="copied">Tap to share</em>
+      </button>
+      <button id="bMenu" class="round" aria-label="Menu">
+        <svg><use href="#i-menu" /></svg>
+      </button>
+      <button id="bChat" class="round" aria-label="Chat" hidden>
+        <svg><use href="#i-chat" /></svg>
+      </button>
+
+      <!-- phones -->
+      <div id="touch" hidden>
+        <div id="stick"><i></i></div>
+        <div id="pads"></div>
       </div>
     </div>
 
-    <!-- Right-side compact toggle switches ([2], [3], [5]) — stays visible in Match AND Answer Check -->
-    <div id="rightToggles" class="rightToggles" hidden>
-      <button id="tNameplates" class="rtBtn on" type="button">
-        <span class="rtLbl">Nameplates</span>
-        <kbd>2</kbd>
-      </button>
-      <button id="tXray" class="rtBtn" type="button">
-        <span class="rtLbl">X-Ray / Trace</span>
-        <kbd>3</kbd>
-      </button>
-      <button id="tFreeCam" class="rtBtn" type="button">
-        <span class="rtLbl">Free Camera</span>
-        <kbd>5</kbd>
-      </button>
+    <!-- painting -->
+    <div id="ring" hidden>
+      <svg><use href="#i-brush" /></svg><i></i>
+    </div>
+    <section id="paint" hidden aria-label="Paint">
+      <div class="pick">
+        <canvas id="wheel" width="264" height="264" aria-label="Hue and saturation"></canvas>
+        <canvas id="barS" class="bar" width="36" height="264" aria-label="Saturation"></canvas>
+        <canvas id="barV" class="bar" width="36" height="264" aria-label="Brightness"></canvas>
+        <div class="swatch">
+          <i id="oldColor" title="Color before"></i><i id="newColor" title="Color now"></i>
+          <button id="dropper" class="tool" aria-pressed="false" aria-label="Eyedropper">
+            <svg><use href="#i-eye" /></svg>
+          </button>
+        </div>
+      </div>
+      <div class="nums">
+        <div id="rgb"></div>
+        <div id="hsv"></div>
+      </div>
+      <label class="hex"
+        ><span>Hex</span><input id="hex" maxlength="9" spellcheck="false" autocomplete="off"
+      /></label>
+      <div id="recent" aria-label="Recent colors"></div>
+      <div id="finish"></div>
+      <label class="tick"
+        ><input type="checkbox" id="keepPick" checked /><i></i>Overwrite color picker on sample</label
+      >
+      <label class="tick"><input type="checkbox" id="glow" /><i></i>Glow paint</label>
+      <button id="paintDone" class="btn main">Done</button>
+      <button id="paintFold" class="tool" aria-label="Show or hide the color panel">▾</button>
+    </section>
+
+    <!-- poses -->
+    <div id="poses" hidden>
+      <div id="poseWheel">
+        <div id="poseSlots"></div>
+        <div id="poseMid">
+          <button id="posePrev" class="arrow" aria-label="Page before">‹</button>
+          <span><b id="poseName"></b><small id="posePage"></small></span>
+          <button id="poseNext" class="arrow" aria-label="Next page">›</button>
+        </div>
+      </div>
     </div>
 
-    <div id="padCursor" aria-hidden="true" hidden></div>
-    <div id="toast" class="toast" hidden></div>
-    <button id="bExitCamoCheck" class="pillBtn hot camoCheckExit" hidden>← Back to Paint (C)</button>
-    <pre id="dbgOverlay" class="dbgOverlay" hidden></pre>
+    <!-- home -->
+    <section id="home" class="screen">
+      <a id="lobbyLink" class="back" href="https://lobby.noob-arena.workers.dev/">‹ All games</a>
+      <h1>Chameleon<br /><em>Hide</em></h1>
+      <nav>
+        <button id="bSolo" class="btn main">Play with bots</button>
+        <button id="bCreate" class="btn">Create a room</button>
+        <button id="bJoin" class="btn">Join a room</button>
+        <button id="bHow" class="btn">How to play</button>
+        <button id="bOptions" class="btn">Settings</button>
+      </nav>
+      <label class="name"
+        ><span>Your name</span><input id="name" maxlength="14" placeholder="Camo" autocomplete="nickname"
+      /></label>
+      <p id="stats"></p>
+      <p id="note" role="status"></p>
+    </section>
+
+    <!-- room settings -->
+    <section id="rules" class="sheet" hidden aria-label="Room settings">
+      <div class="cols">
+        <div class="card" id="ruleList"></div>
+        <div class="card">
+          <h3>Filter</h3>
+          <div id="filters" class="list"></div>
+          <p id="filterNote" class="dim"></p>
+        </div>
+        <div class="card">
+          <img id="mapPic" alt="" width="480" height="270" />
+          <div id="mapList" class="list"></div>
+        </div>
+      </div>
+      <footer>
+        <button class="btn" data-close>Close</button>
+        <button id="rulesStart" class="btn main">Start game</button>
+      </footer>
+    </section>
+
+    <section id="body" class="sheet small" hidden aria-label="Body">
+      <div class="card">
+        <h3>Body</h3>
+        <div id="types"></div>
+        <h3>Size</h3>
+        <div id="sizes" class="seg"></div>
+        <p class="dim">Every body can be found just as fairly: bigger ones earn the same points.</p>
+      </div>
+      <footer><button class="btn main" data-close>Done</button></footer>
+    </section>
+
+    <section id="join" class="sheet small" hidden aria-label="Join a room">
+      <form class="card" id="joinForm">
+        <h3>Join a room</h3>
+        <label class="name"
+          ><span>Room code</span
+          ><input id="joinCode" maxlength="8" autocomplete="off" autocapitalize="characters"
+        /></label>
+        <p id="joinNote" class="dim" role="status">Ask the host for their 5-letter code.</p>
+        <button class="btn main">Join</button>
+        <button type="button" class="btn" data-close>Back</button>
+      </form>
+    </section>
+
+    <section id="options" class="sheet small" hidden aria-label="Settings">
+      <div class="card">
+        <h3>Settings</h3>
+        <label class="row"
+          ><span>Sound</span><input type="range" id="oSound" min="0" max="1" step="0.05"
+        /></label>
+        <label class="row"
+          ><span>Look speed</span><input type="range" id="oSens" min="0.4" max="2.2" step="0.1"
+        /></label>
+        <label class="tick"><input type="checkbox" id="oInvert" /><i></i>Invert up and down</label>
+      </div>
+      <footer><button class="btn main" data-close>Done</button></footer>
+    </section>
+
+    <section id="pause" class="sheet small" hidden aria-label="Menu">
+      <div class="card menu">
+        <h3>Menu</h3>
+        <button class="btn main" data-close>Back to the game</button>
+        <button id="pHow" class="btn">How to play</button>
+        <button id="pOptions" class="btn">Settings</button>
+        <button id="pLeave" class="btn">Leave the room</button>
+      </div>
+    </section>
+
+    <section id="how" class="sheet" hidden aria-label="How to play">
+      <div class="card how">
+        <h3>How to play</h3>
+        <div class="two">
+          <div>
+            <h4>Chameleons</h4>
+            <p>
+              You start as a plain white figure. Before the hunters arrive, look for a place, strike a pose
+              and paint your body like what is behind you.
+            </p>
+            <p>
+              Pick up colors from the room with the eyedropper, and match the shine as well. You can stick to
+              walls and ceilings.
+            </p>
+            <p>
+              During the search you may still move, paint and run, but anything that moves is easy to see. A
+              hunter who looks past you gives you Missed-Spot points. One chameleon left at the end is enough
+              to win.
+            </p>
+          </div>
+          <div>
+            <h4>Hunters</h4>
+            <p>
+              Stand on the red circle if you want to hunt. You wait in the start room while the others hide.
+            </p>
+            <p>
+              Then go through every room and shoot what looks wrong. The shotgun needs two seconds between
+              shots. Look for shapes, not colors, and listen for whistles.
+            </p>
+            <p>Clones look just like their owner: hit one and the owner is out too.</p>
+          </div>
+        </div>
+        <h4>Modes</h4>
+        <dl id="howModes"></dl>
+        <h4>Controls</h4>
+        <div id="howKeys"></div>
+      </div>
+      <footer><button class="btn main" data-close>Got it</button></footer>
+    </section>
+
+    <div id="loading" hidden>
+      <p id="loadWord" aria-label="Loading"></p>
+      <p id="tip"></p>
+    </div>
+    <div id="toast" role="status"></div>
 
     <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
     <!-- module preloads: written by scripts/preload.mjs -->
     <link rel="modulepreload" href="js/logic.js" />
     <link rel="modulepreload" href="js/game.js" />
+    <link rel="modulepreload" href="js/match.js" />
     <link rel="modulepreload" href="js/maps.js" />
+    <link rel="modulepreload" href="js/builder.js" />
+    <link rel="modulepreload" href="js/surfaces.js" />
+    <link rel="modulepreload" href="js/shape.js" />
+    <link rel="modulepreload" href="js/props.js" />
+    <link rel="modulepreload" href="js/world.js" />
+    <link rel="modulepreload" href="js/scene.js" />
+    <link rel="modulepreload" href="js/art.js" />
     <link rel="modulepreload" href="js/avatar.js" />
+    <link rel="modulepreload" href="js/actor.js" />
+    <link rel="modulepreload" href="js/walker.js" />
+    <link rel="modulepreload" href="js/fx.js" />
+    <link rel="modulepreload" href="js/bots.js" />
     <link rel="modulepreload" href="js/audio.js" />
+    <link rel="modulepreload" href="js/controls.js" />
     <link rel="modulepreload" href="js/store.js" />
+    <link rel="modulepreload" href="js/paintpanel.js" />
+    <link rel="modulepreload" href="js/posewheel.js" />
     <link rel="modulepreload" href="js/net.js" />
     <!-- /module preloads -->
     <script type="module" src="js/main.js"></script>

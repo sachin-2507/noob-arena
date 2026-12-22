@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 
-const MAX_PLAYERS = 8;
+const MAX_PLAYERS = 10;
 const MAX_MSG = 64 * 1024;
 const PING = '{"t":"ping"}';
 const PONG = '{"t":"pong"}';
@@ -8,7 +8,7 @@ const PONG = '{"t":"pong"}';
 const STALE_MS = 30000;
 
 // One Durable Object per room code. Relays messages between players (including
-// compressed painted camo textures); game logic runs in each browser.
+// the strokes of paint on every body); game logic runs in each browser.
 export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);

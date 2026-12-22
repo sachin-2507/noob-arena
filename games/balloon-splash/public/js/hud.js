@@ -15,55 +15,100 @@ let vw = innerWidth,
 function fitView() {
   vw = innerWidth;
   vh = innerHeight;
+  renderer.setPixelRatio(pace.ratio);
   renderer.setSize(vw, vh, false);
   camera.aspect = vw / vh;
   camera.updateProjectionMatrix();
   fxResize();
 }
 addEventListener('resize', fitView);
+fitView();
 const sdrops = [];
 function screenSplash(n) {
   if (state !== 'play') return;
-  for (let i = 0; i < n && sdrops.length < 80; i++)
+  for (let i = 0; i < n && sdrops.length < 80; i++) {
+    const big = Math.random() ** 2.4;
     sdrops.push({
-      x: Math.random() * FW,
-      y: Math.random() * FH * 0.95,
-      r: ((4 + Math.random() * 11) * FW) / 700,
-      vy: Math.random() * 8,
-      life: 1.1 + Math.random() * 1.5,
+      x: Math.random(),
+      y: Math.random() * 0.95,
+      r: 0.006 + big * 0.03, // in screen heights
+      vy: 0,
+      runs: big > 0.3 && Math.random() < 0.6, // heavy enough to run down the glass
+      wait: Math.random() * 0.6,
+      k: Math.floor(Math.random() * 4),
+      life: 1.2 + Math.random() * 1.8,
     });
+  }
 }
+/* A drop, four sorts of it: red and green say which way it bends the light, blue is the glint in it. */
+const dropPics = (() => {
+  const S = 96;
+  return [0, 1, 2, 3].map((q) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d');
+    const d = g.createImageData(S, S);
+    for (let y = 0; y < S; y++)
+      for (let x = 0; x < S; x++) {
+        const [u, v] = [(x / S) * 2.2 - 1.1, (y / S) * 2.2 - 1.1];
+        const a = Math.atan2(v, u);
+        const R =
+          0.86 + 0.09 * Math.sin(a * 2 + q * 2.1) + 0.05 * Math.sin(a * 3 + q * 4.7) + (v > 0 ? 0.05 : 0);
+        const r = Math.hypot(u, v) / R;
+        const k = (y * S + x) * 4;
+        const bend = Math.min(1, r) ** 1.6 / (Math.hypot(u, v) || 1);
+        const glint =
+          Math.max(0, 1 - Math.hypot(u + 0.3, v + 0.42) * 5) +
+          0.45 * Math.max(0, 1 - Math.abs(r - 0.86) * 9) * (v > 0.2 ? 1 : 0);
+        d.data[k] = 127.5 + 127 * u * bend;
+        d.data[k + 1] = 127.5 + 127 * v * bend;
+        d.data[k + 2] = Math.min(1, glint) * 255;
+        d.data[k + 3] = clamp((1 - r) * 9, 0, 1) * 255;
+      }
+    g.putImageData(d, 0, 0);
+    return c;
+  });
+})();
 let fxDirty = false;
 function drawFx(dt) {
-  if (!sdrops.length) {
-    if (fxDirty) {
-      fg.clearRect(0, 0, FW, FH);
-      fxDirty = false;
-    }
-    return;
-  }
-  fxDirty = true;
-  fg.clearRect(0, 0, FW, FH);
+  if (!sdrops.length && !fxDirty) return;
+  // on High the picture itself is bent by them (post.js); on Low they are painted over it
+  const c = gfxPost ? gfxPost.lens : fx;
+  const g = gfxPost ? (c.g ??= c.getContext('2d')) : fg;
+  const [w, h] = [c.width, c.height];
+  g.clearRect(0, 0, w, h);
+  const wide = (w * vh) / (h * vw); // (the picture may be squeezed)
   for (let i = sdrops.length - 1; i >= 0; i--) {
     const d = sdrops[i];
     d.life -= dt;
-    if (d.life <= 0) {
+    if (d.life <= 0 || d.y > 1.1) {
       sdrops.splice(i, 1);
       continue;
     }
-    d.vy += dt * Math.random() * 40;
-    d.y += d.vy * dt;
-    const a = Math.min(1, d.life);
-    const g = fg.createRadialGradient(d.x - d.r * 0.35, d.y - d.r * 0.35, d.r * 0.05, d.x, d.y, d.r);
-    g.addColorStop(0, `rgba(255,255,255,${0.6 * a})`);
-    g.addColorStop(0.45, `rgba(180,220,255,${0.12 * a})`);
-    g.addColorStop(0.85, `rgba(20,60,100,${0.32 * a})`);
-    g.addColorStop(1, 'rgba(20,60,100,0)');
-    fg.fillStyle = g;
-    fg.beginPath();
-    fg.ellipse(d.x, d.y, d.r, d.r * 1.18, 0, 0, 7);
-    fg.fill();
+    if (d.runs && (d.wait -= dt) < 0) {
+      d.vy += dt * (0.25 + Math.random() * 0.9);
+      if (Math.random() < dt * 5) d.vy *= 0.3; // catches, and runs on
+      d.y += d.vy * dt;
+    }
+    const r = d.r * h * Math.min(1, d.life * 2.5);
+    const long = 1.1 + Math.min(1.3, d.vy * 3);
+    const [x, y, rx, ry] = [d.x * w, d.y * h, r * wide * (1.12 - long * 0.12), r * long];
+    if (gfxPost) g.drawImage(dropPics[d.k], x - rx * 1.1, y - ry * 1.1, rx * 2.2, ry * 2.2);
+    else {
+      const p = g.createRadialGradient(x - rx * 0.3, y - ry * 0.4, r * 0.05, x, y, r);
+      const a = Math.min(1, d.life);
+      p.addColorStop(0, `rgba(255,255,255,${0.55 * a})`);
+      p.addColorStop(0.3, `rgba(226,236,236,${0.1 * a})`);
+      p.addColorStop(0.86, `rgba(18,34,38,${0.3 * a})`);
+      p.addColorStop(1, 'rgba(18,34,38,0)');
+      g.fillStyle = p;
+      g.beginPath();
+      g.ellipse(x, y, rx, ry, 0, 0, 7);
+      g.fill();
+    }
   }
+  fxDirty = sdrops.length > 0;
+  if (gfxPost) gfxPost.wet(sdrops.length);
 }
 function banner(t, s) {
   const b = $('banner');
@@ -126,7 +171,7 @@ function feed(a, b, me, sys) {
     y.textContent = b;
     d.append(y, ' washed out');
   }
-  if (me) d.style.outline = '2px solid #ffd23f';
+  if (me) d.style.outline = '1px solid #ee8a58';
   $('feed').prepend(d);
   setTimeout(() => d.remove(), 5500);
   while ($('feed').children.length > 5) $('feed').lastChild.remove();
@@ -146,7 +191,7 @@ function renderBar() {
   const p = player;
   $('bar').innerHTML = TYPES.map((t, i) => {
     const n = t === 'water' ? '∞' : p.ammo[t];
-    return `<div class="slot${p.sel === t ? ' on' : ''}${t !== 'water' && !p.ammo[t] ? ' empty' : ''}" data-t="${t}"><span class="k">${i + 1}</span><div class="bl" style="background:${hexs(BT[t].c)}"></div><span class="n">${n}</span></div>`;
+    return `<div class="slot${p.sel === t ? ' on' : ''}${t !== 'water' && !p.ammo[t] ? ' empty' : ''}" data-t="${t}"><span class="k">${i + 1}</span><div class="bl" style="--c:${hexs(BT[t].c)}"></div><span class="n">${n}</span></div>`;
   }).join('');
 }
 function renderAbil() {
@@ -161,6 +206,69 @@ function renderAbil() {
 const mapC = $('map').getContext('2d');
 let mapT = 0,
   hudT = 0;
+/** The whole place from above, drawn once from the real ground, streets and roofs. */
+let chart = null;
+function drawChart() {
+  const S = 2 * W;
+  const base = document.createElement('canvas');
+  base.width = base.height = S;
+  const g = base.getContext('2d');
+  const px = g.createImageData(S, S);
+  for (let j = 0; j < S; j++)
+    for (let i = 0; i < S; i++) {
+      const [x, z] = [i - W + 0.5, j - W + 0.5];
+      const h = terrainH(x, z);
+      let c;
+      const way = paved(x, z);
+      if (inLake(x, z) && h < WATER_Y) c = h > WATER_Y - 1.1 ? [70, 132, 130] : [32, 86, 96];
+      else if (way === 1) c = [88, 90, 91];
+      else if (way && !LAND.lawnAt(x, z)) c = [178, 160, 138];
+      else if (Math.abs(shoreD(x, z)) < 9 && h < 1.4) c = [212, 194, 152];
+      else {
+        const l = way ? LAND.lawnAt(x, z) : 1 - LAND.pathAt(x, z);
+        c = [150 - 58 * l, 128 - 6 * l, 92 - 30 * l];
+      }
+      // slopes facing the sun are lighter
+      const s = way === 1 ? 1 : clamp(1 + (h - terrainH(x + 1.5, z + 1.5)) * 0.28, 0.72, 1.25);
+      const k = (j * S + i) * 4;
+      for (let n = 0; n < 3; n++) px.data[k + n] = c[n] * s;
+      px.data[k + 3] = 255;
+    }
+  g.putImageData(px, 0, 0);
+  const big = document.createElement('canvas');
+  const q = 4;
+  big.width = big.height = S * q;
+  const b = big.getContext('2d');
+  b.imageSmoothingQuality = 'high';
+  b.drawImage(base, 0, 0, S * q, S * q);
+  b.scale(q, q);
+  b.translate(W, W);
+  for (const d of MAP.decks) {
+    b.fillStyle = d.kind === 'slip' ? '#a59a8a' : '#a98a62';
+    b.fillRect(Math.min(d.x0, d.x1), Math.min(d.z0, d.z1), Math.abs(d.x1 - d.x0), Math.abs(d.z1 - d.z0));
+  }
+  for (const t of MAP.trees) {
+    b.fillStyle = '#3f5c30';
+    b.beginPath();
+    b.arc(t.x, t.z, 1.7, 0, 7);
+    b.fill();
+  }
+  for (const h of MAP.houses) {
+    const [x, z] = [h.x - h.w / 2, h.z - h.d / 2];
+    b.fillStyle = h.roof === 'flat' ? '#d5c8b0' : '#bb6644';
+    b.fillRect(x, z, h.w, h.d);
+    if (h.roof !== 'flat') {
+      // the side of the roof away from the sun
+      b.fillStyle = '#00000038';
+      if (h.roof === 'x') b.fillRect(x, z, h.w, h.d / 2);
+      else b.fillRect(x, z, h.w / 2, h.d);
+    }
+    b.strokeStyle = '#3a2418';
+    b.lineWidth = 0.35;
+    b.strokeRect(x, z, h.w, h.d);
+  }
+  return big;
+}
 function drawMap() {
   const c = mapC,
     S = 340,
@@ -171,7 +279,7 @@ function drawMap() {
   c.beginPath();
   c.roundRect ? c.roundRect(0, 0, S, S, 30) : c.rect(0, 0, S, S);
   c.clip();
-  c.fillStyle = '#2f5a2a';
+  c.fillStyle = '#1d4d55';
   c.fillRect(0, 0, S, S);
   c.translate(S / 2, S / 2);
   c.rotate(camYaw - Math.PI);
@@ -179,23 +287,11 @@ function drawMap() {
     oz = p.pos.z,
     X = (x) => (x - ox) * sc,
     Z = (z) => (z - oz) * sc;
-  c.fillStyle = '#2378a8';
-  c.beginPath();
-  c.arc(X(LAKE.x), Z(LAKE.z), (LAKE.r - 1) * sc, 0, 7);
-  c.fill();
-  c.fillStyle = '#3c3f44';
-  for (let k = -75; k <= 45; k += 30) {
-    c.fillRect(X(TOWN.x + k - 3), Z(TOWN.z - 79), 6 * sc, 128 * sc);
-    c.fillRect(X(TOWN.x - 79), Z(TOWN.z + k - 3), 128 * sc, 6 * sc);
-  }
-  c.fillStyle = '#e8dcc4';
-  for (const b of boxes) {
-    if (b.off || b.max.x - b.min.x < 2) continue;
-    c.fillRect(X(b.min.x), Z(b.min.z), (b.max.x - b.min.x) * sc, (b.max.z - b.min.z) * sc);
-  }
+  chart ??= drawChart();
+  c.drawImage(chart, X(-W), Z(-W), 2 * W * sc, 2 * W * sc);
   for (const cr of crates)
     if (!cr.open) {
-      c.fillStyle = cr.drop ? '#ffb700' : '#3aa0ff';
+      c.fillStyle = cr.drop ? '#e2683a' : '#c79a5c';
       c.fillRect(X(cr.pos.x) - 7, Z(cr.pos.z) - 7, 14, 14);
     }
   for (const it of items) {
@@ -205,14 +301,14 @@ function drawMap() {
     c.fill();
   }
   if (supply && supply.falling) {
-    c.fillStyle = '#ffb700';
+    c.fillStyle = '#e2683a';
     c.beginPath();
     c.arc(X(supply.pos.x), Z(supply.pos.z), 14, 0, 7);
     c.fill();
   }
   for (const o of chars) {
     if (o === p || !o.active) continue;
-    c.fillStyle = o.ko ? '#ffffff60' : o.kind === 'remote' ? hexs(ACCENTS[o.look.col]) : '#ff4f6b';
+    c.fillStyle = o.ko ? '#ffffff60' : o.kind === 'remote' ? hexs(ACCENTS[o.look.col]) : '#d9532c';
     c.beginPath();
     c.arc(X(o.pos.x), Z(o.pos.z), o.kind === 'remote' ? 11 : 8, 0, 7);
     c.fill();
@@ -220,8 +316,8 @@ function drawMap() {
   c.restore();
   c.save();
   c.translate(S / 2, S / 2);
-  c.fillStyle = '#ffd23f';
-  c.strokeStyle = '#062a4a';
+  c.fillStyle = '#f5ecdb';
+  c.strokeStyle = '#0c262c';
   c.lineWidth = 4;
   c.beginPath();
   c.moveTo(0, -18);
@@ -264,7 +360,7 @@ function updHUD(dt) {
     const cd = $('abcd');
     if (p.ability && p.abCd > 0) {
       const f = p.abCd / AB[p.ability].cd;
-      cd.style.background = `conic-gradient(#062a4ad8 ${f * 360}deg,transparent 0)`;
+      cd.style.background = `conic-gradient(#0c262cd8 ${f * 360}deg,transparent 0)`;
       $('abk').textContent = Math.ceil(p.abCd);
       $('tAb').textContent = Math.ceil(p.abCd);
     } else {

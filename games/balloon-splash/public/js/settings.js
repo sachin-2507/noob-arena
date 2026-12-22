@@ -172,6 +172,20 @@ $('sInv').addEventListener('change', (e) => {
   SET.invert = e.target.checked;
   saveSet();
 });
+$('gfxSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || b.dataset.g === SET.gfx) return;
+  SET.gfx = b.dataset.g;
+  saveSet();
+  showGfx();
+});
+$('gfxNow').addEventListener('click', () => location.reload());
+/** The world is built for one of the two, so a change waits for a reload (never in the middle of a match by itself). */
+function showGfx() {
+  for (const b of $('gfxSeg').children) b.setAttribute('aria-pressed', b.dataset.g === SET.gfx);
+  $('gfxNote').hidden = SET.gfx === GFX;
+}
+showGfx();
 $('sAssist').addEventListener('change', (e) => {
   SET.assist = e.target.checked;
   saveSet();

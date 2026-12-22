@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Balloon Splash: sculpting</title>
+    <style>
+      body {
+        font: 16px/1.6 system-ui;
+        margin: 40px;
+      }
+    </style>
+  </head>
+  <body>
+    <p>
+      Makes the otter files in <code>public/assets/otter</code>. Serve the <code>balloon-splash</code> folder
+      and open <code>/sculpt/</code>; save each file below into that folder.
+    </p>
+    <ul id="files"></ul>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script>
+      window.LOW_GRAPHICS = false;
+    </script>
+    <script src="../public/js/real.js"></script>
+    <script src="sculpt.js"></script>
+    <script src="otter.js"></script>
+    <script>
+      /** Every file of the otter: [name, Blob]. */
+      async function bake(ids = Object.keys(BEASTS)) {
+        const out = [];
+        for (const id of ids)
+          for (const low of [false, true]) {
+            SCULPT.low = low;
+            const { S, ...more } = BEASTS[id]();
+            S.more = more;
+            out.push([id + (low ? '-low' : '') + '.bin', await SCULPT.file(SCULPT.pack(S))]);
+          }
+        return out;
+      }
+      if (!location.search)
+        bake().then((all) => {
+          for (const [name, blob] of all) {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = a.textContent = name;
+            const li = document.createElement('li');
+            li.append(a, ` ${Math.round(blob.size / 1024)} KB`);
+            document.getElementById('files').append(li);
+          }
+        });
+    </script>
+  </body>
+</html>

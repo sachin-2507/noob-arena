@@ -5,6 +5,7 @@ if (!window.THREE) {
   throw new Error('no three');
 }
 const V3 = THREE.Vector3;
+/* helpers */
 const $ = (id) => document.getElementById(id);
 function mulberry(a) {
   return function () {
@@ -35,28 +36,24 @@ const UP = new V3(0, 1, 0),
   XA = new V3(1, 0, 0);
 const hdist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const G = 15;
+/* end of helpers */
 const MOBILE = matchMedia('(pointer:coarse)').matches;
 const IOS =
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-let LOWFX = MOBILE,
-  inputMode = MOBILE ? 'touch' : 'kb';
+let inputMode = MOBILE ? 'touch' : 'kb';
 const isTouch = () => inputMode === 'touch';
 
-/* ================= renderer ================= */
-const renderer = new THREE.WebGLRenderer({ antialias: !MOBILE, powerPreference: 'high-performance' });
-const QL = [1.75, 1.5, 1.25, 1, 0.85, 0.72, 0.6],
-  PRMAX = Math.min(devicePixelRatio || 1, MOBILE ? 1.5 : 1.75);
-let QBEST = QL.findIndex((v) => v <= PRMAX + 1e-6);
-if (QBEST < 0) QBEST = QL.length - 1;
-let qi = MOBILE ? Math.max(QBEST, QL.indexOf(1.25)) : QBEST;
-renderer.setPixelRatio(QL[qi]);
-renderer.setSize(innerWidth, innerHeight, false);
-renderer.outputEncoding = THREE.sRGBEncoding;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-$('game').appendChild(renderer.domElement);
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 1000);
+/* ================= graphics: High or Low ================= */
+/** What was picked in the settings; until then phones start on Low. (state.js keeps the settings themselves.) */
+const GFX = (() => {
+  try {
+    const g = JSON.parse(localStorage.getItem('bs-settings') || '{}').gfx;
+    if (g === 'high' || g === 'low') return g;
+  } catch {}
+  return MOBILE ? 'low' : 'high';
+})();
+const LOWGFX = GFX === 'low';
+let LOWFX = LOWGFX; // fewer drops of water: also switched on when a machine cannot keep up
+// real.js reads this as it loads: smaller pictures, simpler shapes
+window.LOW_GRAPHICS = LOWGFX;

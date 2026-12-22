@@ -5,17 +5,12 @@ function updateChar(c, dt, rdt) {
   if (!c.active) return;
   if (!owned(c)) {
     remoteUpdate(c, dt);
-    c.wetT -= rdt;
-    if (c.wetT <= 0) {
-      c.wetT = 0.15;
-      wetLook(c);
-    }
     return;
   }
   c.spawnProt -= dt;
   c.slow -= dt;
   c.frozen -= dt;
-  c.shield -= dt;
+  if (c.shield > 0 && (c.shield -= dt) <= 0 && !c.ko) popBubble(c);
   c.stun -= dt;
   c.squint -= dt;
   c.throwCd -= dt;
@@ -91,16 +86,11 @@ function updateChar(c, dt, rdt) {
       const dy = c.pos.y - (c.J[PEL].y - PH);
       if (Math.abs(dy) > 0.001) for (let i = 0; i < 15; i++) c.J[i].y += dy;
     }
-    if (c.frozen > 0 && Math.random() < dt * 10) sprayAt(c.J[CH], UP, 1, 0xe8fbff, 1, 0.05);
-  }
-  c.wetT -= rdt;
-  if (c.wetT <= 0) {
-    c.wetT = 0.15;
-    wetLook(c);
+    if (c.frozen > 0 && Math.random() < dt * 6) mist(c.J[CH], UP, 1, 0.35, 0.22, 0xe8f6fb);
   }
   if (c.hp < 70 && !c.ko && Math.random() < dt * (1 - c.hp / 100) * 6) {
     const j = c.J[Math.floor(Math.random() * 15)];
-    drop(j.x, j.y, j.z, Math.random() * 0.6 - 0.3, -0.5, Math.random() * 0.6 - 0.3, 0.035, 0x9fd4ff, 0.8);
+    drop(j.x, j.y, j.z, Math.random() * 0.6 - 0.3, -0.5, Math.random() * 0.6 - 0.3, 0.026, BT.water.w, 0.8);
   }
 }
 function sep() {
@@ -122,68 +112,21 @@ function sep() {
     }
   }
 }
-const Q = { t0: 0, n: 0, drops: 0, fps0: 0, lock: false, noUp: 0, good: 0 };
-function setShadow(sz) {
-  sun.shadow.mapSize.set(sz, sz);
-  if (sun.shadow.map) {
-    sun.shadow.map.dispose();
-    sun.shadow.map = null;
+/** The soap bubble of a shield bursts: a ring of fine drops. */
+function popBubble(c) {
+  const p = c.J[CH];
+  for (let i = 0; i < (LOWFX ? 16 : 40); i++) {
+    const [a, h] = [rand(0, 6.28), rand(-1, 1)];
+    const r = Math.sqrt(1 - h * h);
+    const [x, y, z] = [Math.cos(a) * r, h, Math.sin(a) * r];
+    drop(p.x + x, p.y - 0.12 + y, p.z + z, x * 1.6, y * 1.6, z * 1.6, rand(0.012, 0.03), 0xf2f6f8, 0.5);
   }
+  sfx('pop', p, 0.7);
 }
-function qualityTick(now) {
-  if (document.hidden || state === 'paused' || state === 'menu') {
-    Q.t0 = 0;
-    return;
-  }
-  if (!Q.t0) {
-    Q.t0 = now;
-    Q.n = 0;
-    return;
-  }
-  Q.n++;
-  const el = now - Q.t0;
-  if (el < 2500) return;
-  const fps = (Q.n * 1000) / el;
-  Q.t0 = now;
-  Q.n = 0;
-  Q.noUp = Math.max(0, Q.noUp - 2.5);
-  if (fps < 45) {
-    Q.good = 0;
-    if (Q.lock) return;
-    if (Q.drops >= 2 && fps < Q.fps0 * 1.1) {
-      Q.lock = true;
-      LOWFX = true;
-      if (qi !== Q.q0) {
-        qi = Q.q0;
-        renderer.setPixelRatio(QL[qi]);
-        fitView();
-      }
-      return;
-    }
-    if (!Q.drops) {
-      Q.fps0 = fps;
-      Q.q0 = qi;
-    }
-    Q.drops++;
-    Q.noUp = 40;
-    if (qi < QL.length - 1) {
-      qi++;
-      renderer.setPixelRatio(QL[qi]);
-      fitView();
-    } else if (!LOWFX) {
-      LOWFX = true;
-    } else if (sun.shadow.mapSize.x > 512) setShadow(sun.shadow.mapSize.x / 2);
-  } else {
-    Q.drops = 0;
-    if (fps > 57) {
-      if (++Q.good >= 3 && Q.noUp <= 0 && qi > QBEST) {
-        qi--;
-        renderer.setPixelRatio(QL[qi]);
-        fitView();
-        Q.good = 0;
-      }
-    } else Q.good = 0;
-  }
+/** Fewer pixels, and in the end fewer drops, on a machine that cannot keep up. */
+function keepPace(gap) {
+  pace.tick(gap);
+  if (pace.ratio < 0.72) LOWFX = true;
 }
 let touchShown = false,
   rotT = 0,
@@ -250,29 +193,51 @@ function worldStep(rdt) {
   updLoot(wdt);
   updBalls(wdt);
   updHydrants(wdt);
-  updDrops(wdt);
-  updDecals(rdt);
-  updRipples(wdt);
+  updEffects(wdt, rdt);
   for (const p of pads) {
     p.wob = Math.max(0, p.wob - rdt * 2);
-    const s = 1 + Math.sin(time * 30) * 0.18 * p.wob;
-    p.mesh.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
   }
-  for (let i = 0; i < (LOWFX ? 2 : 3); i++) {
-    const a = Math.random() * 6.28;
-    drop(
-      FTN.x + Math.cos(a) * 0.1,
-      FTN.y + 3.2, // the jet off the bowl's finial
-      FTN.z + Math.sin(a) * 0.3,
-      Math.cos(a) * (1.2 + Math.random() * 0.8),
-      4 + Math.random() * 2,
-      Math.sin(a) * (1.2 + Math.random() * 0.8),
-      0.04 + Math.random() * 0.03,
-      0xd6f1ff,
-      1.6,
-    );
-  }
+  // what the fountain's jets break into (its water itself is in town.js)
+  if (camera.position.distanceToSquared(FTN) < 1600)
+    for (let i = 0; i < (LOWFX ? 1 : 3); i++) {
+      const p = TOWNSCAPE.spouts[Math.floor(Math.random() * TOWNSCAPE.spouts.length)];
+      const [dx, dz] = [p.x - FTN.x, p.z - FTN.z];
+      const l = Math.hypot(dx, dz) || 1;
+      drop(
+        p.x,
+        p.y,
+        p.z,
+        (dx / l) * rand(0.2, 1) + rand(-0.3, 0.3),
+        rand(-1.5, 0.4),
+        (dz / l) * rand(0.2, 1) + rand(-0.3, 0.3),
+        rand(0.012, 0.035),
+        BT.water.w,
+        0.6,
+      );
+    }
   netTick(rdt);
+}
+/** Everything the eye sees that is not a rule of the game: grass, lake, boats, light, otters. */
+const ahead = new V3();
+function drawWorld(dt) {
+  REAL.tick(state === 'paused' && !NET.on ? 0 : slowOwner ? dt * 0.3 : dt);
+  drawChars(time);
+  // the grass lies down under the otters near you
+  PAWS.value.forEach((v, i) => {
+    const c = seen[i];
+    if (!c || c.away > 26) v.set(0, 0, 0);
+    else v.set(c.pos.x, c.pos.z, c.onGround ? 1 : 0.3);
+  });
+  dome.position.copy(camera.position);
+  // shadows where you look, a little ahead of you
+  camera.getWorldDirection(ahead).setY(0);
+  if (ahead.lengthSq() < 0.01) ahead.set(0, 0, 1);
+  ahead.normalize();
+  const f = state === 'menu' ? PREVIEW : player.state === 'ragdoll' ? player.J[PEL] : player.pos;
+  const k = state === 'menu' ? 0 : LOWGFX ? 7 : 12;
+  sun.follow(f.x + ahead.x * k, f.z + ahead.z * k, f.y);
+  LAND.update();
+  TOWNSCAPE.update(REAL.U.time.value);
 }
 let last = performance.now(),
   lastRaf = 0;
@@ -292,7 +257,7 @@ function frame(now, bg) {
   if (rdt <= 0) return;
   if (!bg) {
     pollPad(rdt);
-    qualityTick(now);
+    if (state === 'play') keepPace(gone);
     uiTick(now);
     touchpadTick(rdt);
     gyroTick(rdt);
@@ -307,16 +272,6 @@ function frame(now, bg) {
       left -= d;
       worldStep(d);
     }
-    ftnSheetTex.offset.y = (time * 0.9) % 1; // the fountain's falling sheet flows down
-    const wa = water.geometry.attributes.position,
-      wb = water.userData.base;
-    for (let i = 0; i < wa.count; i++) {
-      const x = wb[i * 3],
-        z = wb[i * 3 + 2];
-      wa.setY(i, Math.sin(x * 0.35 + time * 1.3) * 0.06 + Math.sin(z * 0.27 + time * 1.7 + x * 0.1) * 0.05);
-    }
-    wa.needsUpdate = true;
-    if (((time * 60) | 0) % 3 === 0) water.geometry.computeVertexNormals();
   }
   if (state === 'menu') {
     const p = player;
@@ -324,142 +279,161 @@ function frame(now, bg) {
     p.vel.set(0, 0, 0);
     p.onGround = true;
     p.pos.copy(PREVIEW);
-    p.root.visible = true;
+    p.here = true;
     p.pose(rdt);
     for (let i = 0; i < 15; i++) p.J[i].copy(p.T[i]);
     p.blink -= rdt;
     if (p.blink < 0) p.blink = 2 + Math.random() * 3;
-    drawChar(p, time);
   }
-  for (const c of chars) if (c.active) drawChar(c, time);
-  updTraj();
   updCamera(rdt);
-  const fo = state === 'menu' ? PREVIEW : player.pos;
-  sun.position.copy(fo).addScaledVector(sunDir, 110);
-  sun.target.position.copy(fo);
-  sky.position.copy(camera.position);
+  updTraj();
+  drawWorld(rdt);
   $('slowv').style.opacity = slowOwner ? 1 : 0;
   if (bg) return;
   if (state === 'play' || state === 'paused') updHUD(rdt);
   updTags(rdt);
   drawFx(rdt);
-  renderer.render(scene, camera);
+  renderFrame();
 }
 
 /* ================= boot ================= */
-for (let i = 0; i < 9; i++) {
-  const b = new Char('b' + i, 'bot', BOTN[i], {
-    fur: randi(0, FURS.length - 1),
-    acc: randi(0, 2),
-    col: i % ACCENTS.length,
-  });
-  bots.push(b);
+/* The otters' shape comes in a file of its own; everything else is ready by now. */
+function boot() {
+  NAV.build();
+  for (let i = 0; i < 9; i++) {
+    const b = new Char('b' + i, 'bot', BOTN[i], {
+      fur: randi(0, FURS.length - 1),
+      acc: randi(0, 2),
+      col: i % ACCENTS.length,
+    });
+    bots.push(b);
+  }
+  rng = Math.random;
+  player = new Char('me', 'me', 'You', LOOK);
+  renderPickers();
+  renderKeys();
+  applyLayout();
+  $('sens').value = SET.sens;
+  if (IOS && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches) {
+    $('tip').textContent =
+      'Tip for iPhone and iPad: tap Share, then Add to Home Screen, to play full screen.';
+    $('tip').hidden = false;
+  }
+  for (const b of bots) spawnFar(b);
+  toMenu();
+  const qs = new URLSearchParams(location.search).get('room');
+  if (qs) {
+    // an invite link: joining is the obvious next step (the big "Play solo" button used to catch friends,
+    // who then played alone), so it gets the big button and solo becomes an ordinary one
+    const code = qs.toUpperCase().slice(0, 8);
+    $('code').value = code;
+    note(`You were invited to room ${code}. Pick your otter, then join.`);
+    const b = document.createElement('button');
+    b.id = 'joinInvite';
+    b.className = 'big';
+    b.disabled = true;
+    b.textContent = `Join room ${code}`;
+    b.addEventListener('click', () => $('join').click());
+    $('solo').classList.remove('big');
+    $('solo').before(b);
+  }
+  if (/^(127\.0\.0\.1|localhost|.*\.localhost)$/.test(location.hostname) && /debug/.test(location.search))
+    window.BS = {
+      renderer,
+      scene,
+      camera,
+      chars,
+      bots,
+      crates,
+      items,
+      balls,
+      balloons,
+      NET,
+      SET,
+      GY,
+      pace,
+      useAbility,
+      startMatch,
+      openCrate,
+      throwBalloon,
+      launch,
+      pollPad,
+      spawnSupply,
+      spawnFar,
+      endMatch,
+      damage,
+      knockdown,
+      ko,
+      cycleType,
+      applyItem,
+      addItem,
+      send,
+      setGyro,
+      pressUse,
+      worldStep,
+      frame,
+      keys,
+      toMenu,
+      renderFrame,
+      drawWorld,
+      get player() {
+        return player;
+      },
+      get state() {
+        return state;
+      },
+      set state(v) {
+        state = v;
+      },
+      get time() {
+        return time;
+      },
+      get supply() {
+        return supply;
+      },
+      get inputMode() {
+        return inputMode;
+      },
+      get noLock() {
+        return noLock;
+      },
+      set noLock(v) {
+        noLock = v;
+      },
+      get camYaw() {
+        return camYaw;
+      },
+      set camYaw(v) {
+        camYaw = v;
+      },
+      get camPitch() {
+        return camPitch;
+      },
+      set camPitch(v) {
+        camPitch = v;
+      },
+      set mouse(v) {
+        mouseL = v;
+      },
+      set release(v) {
+        release = v;
+      },
+      get LOWFX() {
+        return LOWFX;
+      },
+    };
+  drawWorld(0.016);
+  updCamera(1);
+  chart ??= drawChart();
+  warmShaders();
+  $('solo').disabled = $('create').disabled = $('join').disabled = false;
+  $('solo').textContent = 'Play solo';
+  if ($('joinInvite')) $('joinInvite').disabled = false;
+  requestAnimationFrame(frame);
 }
-rng = Math.random;
-player = new Char('me', 'me', 'You', LOOK);
-renderPickers();
-renderKeys();
-applyLayout();
-$('sens').value = SET.sens;
-if (IOS && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches) {
-  $('tip').textContent = 'Tip for iPhone and iPad: tap Share, then Add to Home Screen, to play full screen.';
-  $('tip').hidden = false;
-}
-for (const b of bots) spawnFar(b);
-toMenu();
-const qs = new URLSearchParams(location.search).get('room');
-if (qs) {
-  // an invite link: joining is the obvious next step (the big "Play solo" button used to catch friends,
-  // who then played alone), so it gets the big button and solo becomes an ordinary one
-  const code = qs.toUpperCase().slice(0, 8);
-  $('code').value = code;
-  note(`You were invited to room ${code}. Pick your otter, then join.`);
-  const b = document.createElement('button');
-  b.id = 'joinInvite';
-  b.className = 'big';
-  b.disabled = true;
-  b.textContent = `Join room ${code}`;
-  b.addEventListener('click', () => $('join').click());
-  $('solo').classList.remove('big');
-  $('solo').before(b);
-}
-if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && /debug/.test(location.search))
-  window.BS = {
-    renderer,
-    scene,
-    get player() {
-      return player;
-    },
-    chars,
-    bots,
-    crates,
-    items,
-    NET,
-    get state() {
-      return state;
-    },
-    useAbility,
-    startMatch,
-    openCrate,
-    throwBalloon,
-    pollPad,
-    camera,
-    get camYaw() {
-      return camYaw;
-    },
-    set camYaw(v) {
-      camYaw = v;
-    },
-    set camPitch(v) {
-      camPitch = v;
-    },
-    get camPitch() {
-      return camPitch;
-    },
-    get inputMode() {
-      return inputMode;
-    },
-    get balloons() {
-      return balloons;
-    },
-    spawnSupply,
-    endMatch,
-    damage,
-    cycleType,
-    send,
-    GY,
-    setGyro,
-    SET,
-    get supplyN() {
-      return supplyN;
-    },
-    set supplyN(v) {
-      supplyN = v;
-    },
-    get supply() {
-      return supply;
-    },
-    items,
-    pressUse,
-    get noLock() {
-      return noLock;
-    },
-    set noLock(v) {
-      noLock = v;
-    },
-    get keys() {
-      return keys;
-    },
-    get qi() {
-      return qi;
-    },
-    Q,
-    get LOWFX() {
-      return LOWFX;
-    },
-    qualityTick,
-  };
-$('solo').disabled = false;
-$('solo').textContent = 'Play solo';
-if ($('joinInvite')) $('joinInvite').disabled = false;
-requestAnimationFrame(frame);
+FUR.ready.then(boot).catch((e) => {
+  console.error(e);
+  $('solo').textContent = 'Could not load. Reload to try again';
+  $('solo').disabled = false;
+  $('solo').onclick = () => location.reload();
+});

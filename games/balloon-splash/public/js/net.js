@@ -19,6 +19,7 @@ function stateOf(c) {
     ch: c.charging ? r2(c.charge) : 0,
     sel: TYPES.indexOf(c.sel),
     hp: Math.round(c.hp),
+    g: c.isPlayer ? r2(camPitch) : 0,
     f,
   };
   if (rag) {
@@ -31,7 +32,7 @@ function stateOf(c) {
 function netState(c, s) {
   const was = c.active;
   c.active = !!s.a;
-  c.root.visible = c.active;
+  c.here = c.root.visible = c.active;
   if (!c.active) {
     c.held.visible = c.bub.visible = false;
     return;
@@ -43,7 +44,9 @@ function netState(c, s) {
   c.charge = s.ch;
   c.sel = TYPES[s.sel] || 'water';
   c.hp = s.hp;
+  c.gaze = +s.g || 0;
   const f = s.f | 0;
+  if (c.shield > 0 && !(f & 1) && !(f & 8)) popBubble(c);
   c.shield = f & 1 ? 1 : 0;
   c.frozen = f & 2 ? 1 : 0;
   c.slow = f & 4 ? 1 : 0;

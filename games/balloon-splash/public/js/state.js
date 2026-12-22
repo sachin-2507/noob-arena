@@ -95,6 +95,7 @@ const SET = (() => {
     gyroSens: 1.6,
     gyroInvX: false,
     gyroInvY: false,
+    gfx: GFX, // (core.js reads it before anything is drawn)
   };
   // field by field, only values of the right kind: a damaged save must not stop the sound, the
   // menus (key names) or the touch buttons from working
@@ -103,6 +104,7 @@ const SET = (() => {
   for (const k of Object.keys(d))
     if (k !== 'layout' && typeof j[k] === typeof d[k] && (typeof d[k] !== 'number' || isFinite(j[k])))
       o[k] = j[k];
+  if (o.gfx !== 'high' && o.gfx !== 'low') o.gfx = GFX;
   o.sens = clamp(o.sens, 0.2, 3);
   o.vol = clamp(o.vol, 0, 1);
   o.tbo = clamp(o.tbo, 0.2, 1);

@@ -34,6 +34,7 @@ function playerThrowDir(p, speed, out) {
   return out.set(_pv.x * Math.cos(el), Math.sin(el), _pv.z * Math.cos(el));
 }
 function playerControl(p, dt) {
+  p.gaze = camPitch;
   p.wish.set(0, 0, 0);
   p.wantJump = false;
   p.wantSprint = false;
@@ -150,37 +151,88 @@ function cycleType(d) {
   p.sel = av[i];
   renderBar();
 }
+const _white = new THREE.Color(1, 1, 1);
+/* Where a throw would go: a string of clear drops running along the way, and a ring where it comes down. */
+const BEADS = 44;
 const trajG = new THREE.BufferGeometry();
-trajG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(120 * 3), 3));
-const traj = new THREE.Line(
+trajG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BEADS * 3), 3));
+trajG.setAttribute('color', new THREE.BufferAttribute(new Float32Array(BEADS * 4), 4));
+const aimPic = (w, draw) => {
+  const c = document.createElement('canvas');
+  c.width = c.height = w;
+  draw(c.getContext('2d'), w / 2);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.encoding = THREE.sRGBEncoding;
+  return t;
+};
+const traj = new THREE.Points(
   trajG,
-  new THREE.LineDashedMaterial({
-    color: 0xffffff,
-    dashSize: 0.25,
-    gapSize: 0.18,
+  new THREE.PointsMaterial({
+    size: 0.17,
+    vertexColors: true,
     transparent: true,
-    opacity: 0.85,
     depthTest: false,
+    depthWrite: false,
+    map: aimPic(64, (g, r) => {
+      const a = g.createRadialGradient(r, r, 0, r, r, r);
+      a.addColorStop(0, 'rgba(255,255,255,1)');
+      a.addColorStop(0.55, 'rgba(255,255,255,1)');
+      a.addColorStop(0.72, 'rgba(20,40,50,0.75)');
+      a.addColorStop(1, 'rgba(20,40,50,0)');
+      g.fillStyle = a;
+      g.fillRect(0, 0, r * 2, r * 2);
+    }),
   }),
 );
+// never smaller than a few pixels, however far off
+traj.material.onBeforeCompile = (o) => {
+  o.vertexShader = o.vertexShader.replace(
+    'gl_PointSize *= ( scale / - mvPosition.z );',
+    'gl_PointSize = max( gl_PointSize * scale / - mvPosition.z, scale * 0.019 );',
+  );
+};
 traj.frustumCulled = false;
 traj.renderOrder = 5;
 scene.add(traj);
 const land = new THREE.Mesh(
-  new THREE.RingGeometry(0.35, 0.5, 32),
+  new THREE.PlaneGeometry(1.5, 1.5),
   new THREE.MeshBasicMaterial({
-    color: 0xffd23f,
     transparent: true,
-    opacity: 0.9,
     depthTest: false,
+    depthWrite: false,
     side: THREE.DoubleSide,
+    map: aimPic(256, (g, r) => {
+      const a = g.createRadialGradient(r, r, 0, r, r, r * 0.8);
+      a.addColorStop(0, 'rgba(255,255,255,0.05)');
+      a.addColorStop(1, 'rgba(255,255,255,0.3)');
+      g.fillStyle = a;
+      g.arc(r, r, r * 0.8, 0, 7);
+      g.fill();
+      for (const [w, c] of [
+        [r * 0.2, 'rgba(15,32,40,0.5)'],
+        [r * 0.11, '#fff'],
+      ]) {
+        g.strokeStyle = c;
+        g.lineWidth = w;
+        g.beginPath();
+        g.arc(r, r, r * 0.8, 0, 7);
+        g.stroke();
+      }
+      g.fillStyle = '#fff';
+      g.beginPath();
+      g.arc(r, r, r * 0.09, 0, 7);
+      g.fill();
+    }),
   }),
 );
 land.renderOrder = 6;
 scene.add(land);
 const _tp = new V3(),
   _tvv = new V3(),
-  _tn = new V3();
+  _tn = new V3(),
+  _to = new V3(),
+  _tb = new V3();
 function updTraj() {
   const p = player;
   const show = state === 'play' && p.charging && p.state === 'alive' && p.active;
@@ -190,14 +242,19 @@ function updTraj() {
   playerThrowDir(p, sp, _tvv);
   _tvv.multiplyScalar(sp).addScaledVector(p.vel, 0.4);
   throwOrigin(p, _tp);
-  const a = trajG.attributes.position;
-  let n = 0;
-  for (; n < 118; n++) {
-    a.setXYZ(n, _tp.x, _tp.y, _tp.z);
+  const { position: a, color: k } = trajG.attributes;
+  const SPACE = 0.62;
+  let n = 0,
+    run = 0, // how far along
+    next = 0.5 + ((time * 1.6) % 1) * SPACE,
+    hit = false;
+  for (let i = 0; i < 150 && !hit; i++) {
+    _to.copy(_tp);
     _tvv.y -= G * 0.025;
     _tp.addScaledVector(_tvv, 0.025);
+    const l = _to.distanceTo(_tp);
     const g = terrainH(_tp.x, _tp.z);
-    let hit = _tp.y < g;
+    hit = _tp.y < g;
     if (!hit)
       for (const b of near(_tp.x, _tp.z))
         if (!b.off && sphereBox(_tp, 0.05, b, _tn) >= 0) {
@@ -208,21 +265,27 @@ function updTraj() {
       hit = true;
       _tn.set(0, 1, 0);
     }
+    for (; next < run + l && n < BEADS; next += next < 12 ? SPACE : SPACE * 1.6) {
+      _tb.copy(_to).lerp(_tp, (next - run) / l);
+      a.setXYZ(n, _tb.x, _tb.y, _tb.z);
+      k.setXYZW(n++, 1, 1, 1, Math.min(0.95, (next - 0.4) * 0.7));
+    }
+    run += l;
     if (hit) {
-      n++;
-      a.setXYZ(n, _tp.x, _tp.y, _tp.z);
-      n++;
       land.position.copy(_tp);
       if (_tp.y < g + 0.3) tNormal(_tp.x, _tp.z, _tn);
-      land.lookAt(_tn.add(_tp));
+      // as easy to see far off as near by: bigger, and turned a little to the eye
+      const d = camera.position.distanceTo(_tp);
+      _tb.subVectors(camera.position, _tp).multiplyScalar(clamp(d / 40, 0, 0.6) / d);
+      land.lookAt(_tn.add(_tb).add(_tp));
       land.position.addScaledVector(UP, 0.05);
-      break;
+      land.scale.setScalar(clamp(d / 14, 0.8, 5));
     }
   }
+  land.visible = hit;
   trajG.setDrawRange(0, n);
-  a.needsUpdate = true;
-  traj.computeLineDistances();
-  land.material.color.set(BT[p.sel].c);
+  a.needsUpdate = k.needsUpdate = true;
+  land.material.color.set(BT[p.sel].c).lerp(_white, 0.35);
 }
 
 /* ================= camera ================= */
@@ -230,21 +293,23 @@ const _cp2 = new V3(),
   _cd = new V3(),
   _cl = new V3();
 let menuAng = 0;
+/* The menu: your otter on the promenade in the low sun, the town and the mountains behind it. */
+const PREVIEW_YAW = 0.86;
 const PREVIEW = (() => {
-  for (let i = 0; i < 60; i++) {
-    const a = i * 0.7,
-      r = 11 + i * 0.2;
-    const x = FTN.x + Math.cos(a) * r,
-      z = FTN.z + Math.sin(a) * r;
-    if (spotFree(x, z, 3.5) && pads.every((p) => hdist(p.pos, { x, z }) > 4) && roadD(x, z) > 4)
-      return new V3(x, terrainH(x, z), z);
+  for (let i = 0; i < 90; i++) {
+    const a = i * 2.4,
+      r = Math.sqrt(i) * 1.2;
+    const x = 34 + Math.cos(a) * r,
+      z = 33 + Math.sin(a) * r;
+    if (spotFree(x, z, 2.4) && pads.every((p) => hdist(p.pos, { x, z }) > 5) && roadD(x, z) > 2)
+      return new V3(x, groundAt(x, z, 2), z);
   }
   return new V3(FTN.x + 12, terrainH(FTN.x + 12, FTN.z), FTN.z);
 })();
 function updCamera(dt) {
   if (state === 'menu') {
     menuAng += dt * 0.12;
-    const a = Math.atan2(FTN.x - PREVIEW.x, FTN.z - PREVIEW.z) + Math.sin(menuAng) * 0.5;
+    const a = PREVIEW_YAW + Math.sin(menuAng) * 0.16;
     const wide = innerWidth > 760;
     _cl.set(Math.sin(a), 0, Math.cos(a));
     camera.position.copy(PREVIEW).addScaledVector(_cl, 3.3).addScaledVector(UP, 1.15);
@@ -252,11 +317,11 @@ function updCamera(dt) {
     camera.lookAt(
       _cp2
         .copy(PREVIEW)
-        .addScaledVector(UP, 0.75)
-        .addScaledVector(_cd, wide ? 1.05 : 0)
-        .addScaledVector(_cl, wide ? 0 : -0.6),
+        // on a phone held upright it stands over the menu, not behind it
+        .addScaledVector(UP, wide ? 0.75 : -0.42)
+        .addScaledVector(_cd, wide ? 1.05 : 0),
     );
-    camera.fov = wide ? 52 : 62;
+    camera.fov = wide ? 52 : 60;
     camera.updateProjectionMatrix();
     return;
   }
@@ -264,7 +329,7 @@ function updCamera(dt) {
   aimBlend = lerp(aimBlend, mouseR && p.state === 'alive' ? 1 : 0, 1 - Math.exp(-dt * 12));
   const tgt = _cp2;
   if (p.state === 'ragdoll') tgt.copy(p.J[PEL]).addScaledVector(UP, 0.8);
-  else tgt.copy(p.pos).addScaledVector(UP, 1.25);
+  else tgt.copy(p.pos).addScaledVector(UP, 1.25 - (p.lag || 0));
   aimDir(camF);
   camR.set(-Math.cos(camYaw), 0, Math.sin(camYaw));
   const dist = lerp(4, 2, aimBlend),

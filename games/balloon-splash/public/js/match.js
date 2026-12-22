@@ -29,9 +29,10 @@ function clearWorld() {
     bPool.push(b.mesh);
   }
   balloons.length = 0;
-  for (const it of items) freeLoot(it.m);
+  for (const it of items) scene.remove(it.m);
   items.length = 0;
-  for (const w of [...waves, ...vortices, ...clouds]) scene.remove(w.m);
+  for (const w of [...waves, ...vortices]) POWERS.rest(w.m);
+  clearEffects();
   waves.length = vortices.length = clouds.length = 0;
   clearSupply();
   supplyT = 25;
@@ -76,25 +77,30 @@ function startMatch() {
   $('hud').hidden = false;
   lockPointer();
   banner('SPLASH!', `First to ${GOAL} splashes wins`);
-  warmShaders();
 }
-/* Build every shader once, at the start of the first match, while the banner is up: hidden things
-   (the aim line, splashes, loot glows) would otherwise each stall a frame the first time they show. */
-let warmed = false;
+/* Everything there is is drawn once, very small, before the first match can start: shaders are built, pictures and
+   shapes go to the graphics card. Hidden things (the aim line, splashes, powers) would otherwise each stop the game
+   for a moment the first time they show. */
 function warmShaders() {
-  if (warmed) return;
-  warmed = true;
-  const hidden = [];
+  const hidden = [],
+    culled = [];
   scene.traverse((o) => {
     if (!o.visible) {
       hidden.push(o);
       o.visible = true;
     }
+    if (o.frustumCulled) {
+      culled.push(o);
+      o.frustumCulled = false;
+    }
   });
   try {
-    renderer.compile(scene, camera);
-  } catch (e) {}
+    renderFrame(true);
+  } catch (e) {
+    console.error(e);
+  }
   for (const o of hidden) o.visible = false;
+  for (const o of culled) o.frustumCulled = true;
 }
 function checkWin() {
   if (!(state === 'play' || (state === 'paused' && NET.on)) || !isHost()) return;
@@ -153,13 +159,13 @@ function toMenu() {
   $('touch').hidden = true;
   $('menu').hidden = false;
   player.hide();
-  player.root.visible = true;
+  player.here = true;
   player.state = 'alive';
   player.ko = false;
   player.hp = 100;
   player.pos.copy(PREVIEW);
   player.vel.set(0, 0, 0);
-  player.yaw = Math.atan2(FTN.x - PREVIEW.x, FTN.z - PREVIEW.z);
+  player.yaw = PREVIEW_YAW + 0.34;
   player.onGround = true;
   if (document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
   showLobby();

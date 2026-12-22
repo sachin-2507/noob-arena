@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#062a4a" />
+    <meta name="theme-color" content="#0c262c" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -17,12 +17,12 @@
     <title>Balloon Splash</title>
     <meta
       name="claude:search"
-      content="Balloon Splash is a 3D third-person water balloon battle game played in the browser, starring cartoon otters in swim goggles and bucket hats. You throw wobbly water, jelly, frost, cluster and mega balloons at bots or friends in an online room across an open lakeside town, open loot crates and supply drops, and use abilities like Tidal Wave and Whirlpool. Soaked otters flop over as physics ragdolls. It plays like an arena shooter or battle royale with water balloons instead of guns."
+      content="Balloon Splash is a 3D third-person water balloon battle game played in the browser, starring lifelike otters in swim goggles and bucket hats. You throw wobbly water, jelly, frost, cluster and mega balloons at bots or friends in an online room across an open lakeside town, open loot crates and supply drops, and use abilities like Tidal Wave and Whirlpool. Soaked otters flop over as physics ragdolls. It plays like an arena shooter or battle royale with water balloons instead of guns."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@700;900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600;700;800&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media = 'all'"
@@ -47,7 +47,7 @@
             id="chg"
             r="22"
             fill="none"
-            stroke="#ffd23f"
+            stroke="#ee8a58"
             stroke-width="4"
             stroke-dasharray="138.2"
             stroke-dashoffset="138.2"
@@ -131,9 +131,9 @@
             ><button class="seg" data-d="normal" aria-pressed="true">Normal</button
             ><button class="seg" data-d="soaker" aria-pressed="false">Soaker</button>
           </div>
-          <div class="row"><button id="solo" class="big" disabled>Loading…</button></div>
+          <div class="row" id="playRow"><button id="solo" class="big" disabled>Loading…</button></div>
           <div class="row">
-            <button id="create">Create online room</button
+            <button id="create" disabled>Create online room</button
             ><input
               id="code"
               type="text"
@@ -141,7 +141,7 @@
               placeholder="Code"
               autocomplete="off"
               aria-label="Room code"
-            /><button id="join">Join</button>
+            /><button id="join" disabled>Join</button>
           </div>
           <div class="note" id="mnote"></div>
           <div class="keys" id="keys">
@@ -212,6 +212,18 @@
           ><button data-tab="pad" aria-selected="false">Controller</button>
         </div>
         <div data-panel="gen">
+          <div class="srow">
+            <span
+              >Graphics<small>High: real fur, full shadows and water. Low: smoother on phones</small></span
+            >
+            <span class="gseg" id="gfxSeg"
+              ><button data-g="high" aria-pressed="false">High</button
+              ><button data-g="low" aria-pressed="false">Low</button></span
+            >
+          </div>
+          <div class="gnote ok" id="gfxNote" hidden>
+            Changes when the game loads again. <button id="gfxNow">Reload now</button>
+          </div>
           <div class="srow">
             <label for="sens">Look speed</label
             ><input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1" />
@@ -304,7 +316,7 @@
       ><button id="eSmall">Smaller</button><button id="eBig">Bigger</button><button id="eReset">Reset</button
       ><button id="eMove">Move panel</button><button id="eDone" class="big">Done</button>
     </div>
-    <div id="dead" class="screen dim" hidden style="background: #031a2e66; pointer-events: none">
+    <div id="dead" class="screen dim" hidden style="background: #08191d55; pointer-events: none">
       <div class="card">
         <h2>Soaked!</h2>
         <p id="deadby"></p>
@@ -326,15 +338,28 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
     <!-- Game code: plain scripts that share one global scope, loaded in this order. See README. -->
     <script src="js/core.js"></script>
-    <script src="js/world.js"></script>
+    <script src="js/real.js"></script>
+    <script src="js/cars.js"></script>
+    <script src="js/flesh.js"></script>
+    <script src="js/fur.js"></script>
+    <script src="js/stage.js"></script>
+    <script src="js/post.js"></script>
+    <script src="js/map.js"></script>
+    <script src="js/far.js"></script>
+    <script src="js/land.js"></script>
+    <script src="js/houses.js"></script>
+    <script src="js/town.js"></script>
     <script src="js/effects.js"></script>
     <script src="js/audio.js"></script>
     <script src="js/defs.js"></script>
     <script src="js/otters.js"></script>
     <script src="js/state.js"></script>
+    <script src="js/powers.js"></script>
     <script src="js/combat.js"></script>
+    <script src="js/goods.js"></script>
     <script src="js/loot.js"></script>
     <script src="js/movement.js"></script>
+    <script src="js/nav.js"></script>
     <script src="js/bots.js"></script>
     <script src="js/player.js"></script>
     <script src="js/hud.js"></script>

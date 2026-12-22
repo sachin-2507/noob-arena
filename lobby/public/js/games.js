@@ -10,6 +10,36 @@
    and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'rat-rollers',
+    name: 'Rat Rollers',
+    url: 'https://rat-rollers.noob-arena.workers.dev/',
+    path: '/play/rat-rollers/',
+    img: '/img/rat-rollers.jpg',
+    genre: 'Rat on a cheese wheel',
+    cat: 'racing',
+    pitch:
+      'A fluffy little rat, a rolling wheel of cheese and a very long way down. Roll through clouds, jungle, snow, sea, canyon and a volcano, alone or with friends.',
+    tags: ['online', 'players:1–8', 'phone', 'pad', 'kb'],
+    added: '2026-12-22',
+    save: 'rat-rollers-save',
+    about: {
+      goal: 'Keep your rat on its cheese wheel and roll to the big cheese at the end. In a race, be there first.',
+      how: [
+        'Pick one of 8 rats, then any of 35 courses in 6 worlds. Earn a star for finishing, one for the gold time and one for all the cheese.',
+        'Jump the gaps and mind the mallets, paws, boulders, ice, wind and fire. Fall, and you go on from the last checkpoint.',
+        'Tease button: your rat sticks its tongue out at the one next to it. That one gets cross.',
+        'Race up to 7 bots, roll as far as you can in Endless Roll, or be the last rat up in Cracker Drop.',
+        'Play online: make a room and send friends the link. Up to 8 rats, and bots fill the free places.',
+      ],
+      controls: {
+        phone:
+          'Left side of the screen rolls, drag on the right to look. Buttons to jump (hold for higher), dash and tease.',
+        pad: 'Left stick rolls, right stick looks, A jumps, X or RT dashes, B teases, Y goes back to the checkpoint, Start pauses.',
+        kb: 'WASD or arrows roll, Space jumps, Shift dashes, E teases, R goes back to the checkpoint, drag to look, Esc pauses.',
+      },
+    },
+  },
+  {
     id: 'dead-sprint',
     name: 'Dead Sprint',
     url: 'https://dead-sprint.noob-arena.workers.dev/',

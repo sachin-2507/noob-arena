@@ -7,6 +7,7 @@ tablet, laptop or with a controller.
 
 | Game                                    | What it is                                                                                           | Live                                            |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [Rat Rollers](games/rat-rollers/)       | A fluffy rat on a rolling cheese wheel: 35 courses in six worlds, bots, or up to 8 friends online.   | <https://rat-rollers.noob-arena.workers.dev>    |
 | [Chameleon Hide](games/chameleon-hide/) | Paint your body to match the room and hide in plain sight. Five modes, bots or up to 10 friends.     | <https://chameleon-hide.noob-arena.workers.dev> |
 | [Squad Surge](games/squad-surge/)       | 3D superhero co-op: four heroes against robot armies and a giant mech, with bots or friends online.  | <https://squad-surge.noob-arena.workers.dev>    |
 | [8 Ball Pool](games/pool/)              | 8-ball pool against the computer, pass-and-play, or online with a friend.                            | <https://pool.noob-arena.workers.dev>           |
@@ -42,6 +43,7 @@ noob-arena/
 │   ├── palmora/               open-world city (three.js, single player, no Durable Objects)
 │   ├── saddle-smash/          3D horse race (three.js, bots), with test/ for the race physics
 │   ├── squad-surge/           3D superhero co-op (three.js, bots, online rooms), test/ plays whole missions
+│   ├── rat-rollers/           3D rats on cheese wheels (three.js, bots, online rooms), test/ rolls every course
 │   ├── pool/, carrom/         8 Ball Pool and Carrom: deterministic physics, bots, online rooms, test/
 │   ├── chess/, sudoku/        Chess (rules engine, bot, online clocks) and Sudoku (generator), test/
 │   └── ludo/                  same layout, plus test/ for the rules and bots

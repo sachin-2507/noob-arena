@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <title>Rat Rollers</title>
+    <meta
+      name="description"
+      content="Balance a tiny rat on a rolling wheel of cheese, through six worlds: clouds, jungle, snow, sea, desert and a volcano. 35 courses, races with bots, and online rooms for up to eight."
+    />
+    <meta name="theme-color" content="#2a100a" />
+    <meta name="color-scheme" content="light" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Rat Rollers" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Grandstander:wght@600;800;900&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body data-screen="boot">
+    <canvas id="game" tabindex="-1" aria-label="Game view"></canvas>
+    <div id="fade" aria-hidden="true"></div>
+    <div id="curtain" role="status" aria-label="Loading" hidden><i></i></div>
+
+    <!-- In play -->
+    <div id="hud" hidden>
+      <div id="tags" aria-hidden="true"></div>
+      <div class="hudTop">
+        <button id="bPause" class="round" aria-label="Pause"><i class="ico pause"></i></button>
+        <div id="clock" class="tab"><b id="time">0:00.0</b><small id="best"></small></div>
+        <div id="track" aria-hidden="true">
+          <div class="rope"></div>
+          <div id="flags"></div>
+          <div id="runners"></div>
+        </div>
+        <div id="cheese" class="tab">
+          <i class="ico wedge"></i><b id="cheeseN">0</b><small id="cheeseOf"></small>
+        </div>
+        <div id="place" class="tab" hidden><b id="placeN">1</b><small id="placeTh">st</small></div>
+      </div>
+      <div id="big" aria-live="polite"></div>
+      <div id="note" aria-live="polite"></div>
+      <div id="blehh" aria-hidden="true" hidden></div>
+      <div id="tip" hidden></div>
+      <div id="dashBar" aria-hidden="true"><i></i></div>
+      <div id="watch" hidden>
+        <button class="round" id="wPrev" aria-label="Previous rat"><i class="ico left"></i></button>
+        <span id="wName"></span>
+        <button class="round" id="wNext" aria-label="Next rat"><i class="ico right"></i></button>
+      </div>
+      <div id="emotes" hidden></div>
+      <div id="touch" aria-hidden="true">
+        <div id="stick"><i></i></div>
+        <button id="tDash" tabindex="-1"><i class="ico dash"></i><span class="cool"></span></button>
+        <button id="tBleh" tabindex="-1"><i class="ico bleh"></i><span class="cool"></span></button>
+        <button id="tJump" tabindex="-1"><i class="ico jump"></i></button>
+      </div>
+    </div>
+
+    <!-- Menus -->
+    <main id="ui">
+      <section id="boot" class="screen">
+        <div class="logo small" aria-hidden="true"></div>
+        <p id="bootMsg">Setting the cheese rolling&hellip;</p>
+      </section>
+
+      <section id="home" class="screen" hidden>
+        <div class="topRow">
+          <a id="lobbyLink" class="chip" href="https://lobby.noob-arena.workers.dev/">&larr; All games</a>
+          <button id="bSettings" class="chip">Settings</button>
+        </div>
+        <div class="homeCol">
+          <h1 class="logo" aria-label="Rat Rollers"></h1>
+          <nav class="menu">
+            <button class="btn main" data-go="levels">
+              <b>Play</b><small id="hProgress">35 courses in six worlds</small>
+            </button>
+            <button class="btn" data-go="race"><b>Race the bots</b><small>Up to seven rivals</small></button>
+            <button class="btn" data-go="online">
+              <b>Play online</b><small>Rooms for up to eight</small>
+            </button>
+            <div class="pair">
+              <button class="btn" id="bEndless">
+                <b>Endless Roll</b><small id="hEndless">Three lives</small>
+              </button>
+              <button class="btn" id="bDrop">
+                <b>Cracker Drop</b><small id="hDrop">Last rat up wins</small>
+              </button>
+            </div>
+          </nav>
+        </div>
+        <button id="bRat" class="ratTag" data-go="pick">
+          <img id="hRatPic" alt="" width="64" height="64" /><span
+            ><b id="hRat">Pip</b><small>Change rat or wheel</small></span
+          >
+        </button>
+      </section>
+
+      <section id="pick" class="screen" hidden>
+        <div class="topRow"><button class="chip back">&larr; Back</button></div>
+        <div class="card sheet">
+          <div class="tabs" role="tablist">
+            <button id="tabRat" role="tab" aria-selected="true">Rats</button>
+            <button id="tabWheel" role="tab" aria-selected="false">Wheels</button>
+          </div>
+          <div class="who">
+            <h2 id="pName"></h2>
+            <p id="pLine"></p>
+          </div>
+          <div id="pRow" class="pickRow"></div>
+          <button id="pOk" class="btn main back"><b id="pOkT">Roll with Pip</b></button>
+        </div>
+      </section>
+
+      <section id="levels" class="screen" hidden>
+        <div class="card wide">
+          <header>
+            <button class="chip back">&larr; Back</button>
+            <h2>Courses</h2>
+            <span id="lStars" class="count"></span>
+          </header>
+          <div id="lWorlds" class="worlds"></div>
+          <p id="lLine" class="worldLine"></p>
+          <div id="lGrid" class="levels"></div>
+        </div>
+      </section>
+
+      <section id="race" class="screen" hidden>
+        <div class="card">
+          <header>
+            <button class="chip back">&larr; Back</button>
+            <h2>Race the bots</h2>
+          </header>
+          <div class="field">
+            <label for="rLevel">Course</label
+            ><select id="rLevel"></select>
+          </div>
+          <div class="field">
+            <span>Rivals</span>
+            <div id="rBots" class="seg"></div>
+          </div>
+          <div class="field">
+            <span>How good</span>
+            <div id="rHard" class="seg"></div>
+          </div>
+          <button id="rGo" class="btn main"><b>Start race</b></button>
+        </div>
+      </section>
+
+      <section id="online" class="screen" hidden>
+        <div class="card">
+          <header>
+            <button class="chip back">&larr; Back</button>
+            <h2>Play online</h2>
+          </header>
+          <div class="field">
+            <label for="oName">Your name</label
+            ><input
+              id="oName"
+              maxlength="12"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Name your rat"
+            />
+          </div>
+          <button id="oNew" class="btn main">
+            <b>Make a room</b><small>and send friends the link</small>
+          </button>
+          <form id="oJoin" class="join">
+            <label for="oCode">Got a code?</label>
+            <input
+              id="oCode"
+              maxlength="8"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              placeholder="ABCDE"
+            />
+            <button class="btn"><b>Join</b></button>
+          </form>
+          <p class="err" id="oErr" role="alert"></p>
+        </div>
+      </section>
+
+      <section id="room" class="screen" hidden>
+        <div class="card wide">
+          <header>
+            <button id="roomLeave" class="chip">&larr; Leave</button>
+            <h2>Room <span id="roomCode"></span></h2>
+            <button id="roomLink" class="chip">Copy link</button>
+          </header>
+          <div class="roomCols">
+            <ul id="people" class="people"></ul>
+            <div id="roomSet">
+              <div class="field">
+                <span>Game</span>
+                <div id="oMode" class="seg"></div>
+              </div>
+              <div class="field" id="oLevelF">
+                <label for="oLevel" id="oLevelL">Course</label
+                ><select id="oLevel"></select>
+              </div>
+              <div class="field">
+                <span>Bots</span>
+                <div id="oBots" class="seg"></div>
+              </div>
+              <div class="field" id="oHardF">
+                <span>How good</span>
+                <div id="oHard" class="seg"></div>
+              </div>
+            </div>
+          </div>
+          <div class="roomFoot">
+            <button id="roomRat" class="btn"><b>Change rat</b></button>
+            <button id="roomGo" class="btn main"><b>Start</b></button>
+          </div>
+          <p id="roomMsg" class="quiet" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section id="pause" class="screen" hidden>
+        <div class="card slim">
+          <h2 id="pauseT">Paused</h2>
+          <button id="pGo" class="btn main"><b>Keep rolling</b></button>
+          <button id="pAgain" class="btn"><b>Start over</b></button>
+          <button id="pSettings" class="btn"><b>Settings</b></button>
+          <button id="pQuit" class="btn"><b>Quit</b></button>
+          <div id="keys" class="keys"></div>
+        </div>
+      </section>
+
+      <section id="settings" class="screen" hidden>
+        <div class="card">
+          <header>
+            <button class="chip back">&larr; Back</button>
+            <h2>Settings</h2>
+          </header>
+          <div class="field">
+            <label for="sSound">Sound</label><input id="sSound" type="range" min="0" max="1" step="0.05" />
+          </div>
+          <div class="field">
+            <label for="sMusic">Music</label><input id="sMusic" type="range" min="0" max="1" step="0.05" />
+          </div>
+          <div class="field">
+            <label for="sLook">Look speed</label
+            ><input id="sLook" type="range" min="0.3" max="2.5" step="0.1" />
+          </div>
+          <div class="field">
+            <span>Balance<small id="sBalT"></small></span>
+            <div id="sBal" class="seg"></div>
+          </div>
+          <div class="field">
+            <span>Graphics<small>Changing it reloads the game</small></span>
+            <div id="sGfx" class="seg"></div>
+          </div>
+          <div class="field">
+            <span>Vibration</span>
+            <div id="sBuzz" class="seg"></div>
+          </div>
+          <div class="field">
+            <span>Flip look</span>
+            <div id="sFlip" class="seg multi"></div>
+          </div>
+          <div class="keys" id="keys2"></div>
+        </div>
+      </section>
+
+      <section id="result" class="screen" hidden>
+        <div class="card slim">
+          <h2 id="resT">Finished!</h2>
+          <div id="resStars" class="stars"></div>
+          <p id="resLine"></p>
+          <ol id="resTable" class="table"></ol>
+          <p id="resNew" class="new"></p>
+          <button id="resNext" class="btn main"><b>Next course</b></button>
+          <div class="pair">
+            <button id="resAgain" class="btn"><b>Again</b></button>
+            <button id="resHome" class="btn"><b>Menu</b></button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <div id="toast" role="status"></div>
+    <!-- module preloads: written by scripts/preload.mjs -->
+    <link rel="modulepreload" href="js/store.js" />
+    <link rel="modulepreload" href="js/looks.js" />
+    <link rel="modulepreload" href="js/levels.js" />
+    <link rel="modulepreload" href="js/worlds.js" />
+    <link rel="modulepreload" href="js/course.js" />
+    <link rel="modulepreload" href="js/input.js" />
+    <link rel="modulepreload" href="js/audio.js" />
+    <link rel="modulepreload" href="js/hud.js" />
+    <link rel="modulepreload" href="js/sim.js" />
+    <link rel="modulepreload" href="js/tease.js" />
+    <link rel="modulepreload" href="js/bot.js" />
+    <link rel="modulepreload" href="js/net.js" />
+    <!-- /module preloads -->
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

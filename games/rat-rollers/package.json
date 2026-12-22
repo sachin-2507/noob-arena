@@ -1,0 +1,13 @@
+{
+  "name": "rat-rollers",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cute rats balancing on rolling cheese wheels, high above the clouds. Solo levels, bots and online rooms. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/rat-rollers",
+    "deploy": "wrangler deploy"
+  }
+}

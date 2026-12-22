@@ -59,6 +59,18 @@ const RECORD = {
       pos(j.stats.runs) &&
       `${plural(pos(j.stats.escapes), 'escape')} · ${plural(pos(j.stats.kills), 'kill')}`,
   ],
+  'rat-rollers': [
+    'rat-rollers-save',
+    (j) => {
+      let n = 0;
+      if (j.levels && typeof j.levels === 'object')
+        for (const l of Object.values(j.levels)) {
+          const v = pos(l && l.stars); // one bit for each star
+          n += (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1);
+        }
+      return n && `${n} ★ earned`;
+    },
+  ],
   'chameleon-hide': [
     'chameleon-hide-save',
     (j) =>

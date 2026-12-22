@@ -30,6 +30,8 @@ const renderer = new THREE.WebGLRenderer({
   antialias: false,
   powerPreference: 'high-performance',
 });
+// the browser makes the shaders side by side as long as nobody asks after each one (?debug asks)
+renderer.debug.checkShaderErrors = /[?&]debug/.test(location.search);
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1;
@@ -53,6 +55,7 @@ function draw(scene, cam, o = {}) {
   }
   HULL_ALPHA.value = 1;
   renderer.setRenderTarget(null);
+  if (o.order) return REAL.order(renderer, scene, cam);
   if (o.tiny) renderer.setViewport(0, 0, 8, 8);
   renderer.render(scene, cam);
   if (o.tiny) renderer.setViewport(0, 0, innerWidth, innerHeight);
@@ -353,10 +356,11 @@ function startRace(cfg) {
     built = true;
     try {
       buildTrack(cfg);
+      draw(world.scene, camera, { order: true });
       // the photographed surfaces come over the network: nobody races on a road without its asphalt (a slow
       // line is not waited for longer than this; the surfaces then turn up during the race)
       await Promise.race([REAL.ready(), new Promise((r) => setTimeout(r, 7000))]);
-      if (token === startRace.token) buildRace(cfg);
+      if (token === startRace.token) await buildRace(cfg, token);
     } catch (err) {
       if (token !== startRace.token) return;
       // never leave the player stuck on the loading screen
@@ -382,7 +386,9 @@ function buildTrack(cfg) {
   if (world.setQuality) world.setQuality(worldTier());
 }
 
-function buildRace(cfg) {
+/** The race stands ready but is not run or drawn yet: its shaders are being made. */
+let opening = false;
+async function buildRace(cfg, token) {
   const def = TRACKS.find((t) => t.id === cfg.track),
     theme = THEMES[def.theme],
     path = paths[def.id];
@@ -447,8 +453,17 @@ function buildRace(cfg) {
   // The warm-up frame draws the whole world, not only what the opening shot sees, so every shape is
   // already on the GPU when the camera swings to the grid (else ~20 uploads land in the countdown).
   const culled = [];
+  opening = true;
   try {
     race.render(0);
+    draw(world.scene, camera, { order: true });
+    await REAL.linked(renderer);
+  } catch (e) {
+    console.warn('shaders', e);
+  }
+  opening = false;
+  if (token !== startRace.token || !race) return; // left while it was loading
+  try {
     world.scene.traverse((o) => {
       if (o.frustumCulled && (o.isMesh || o.isPoints || o.isLine)) {
         culled.push(o);
@@ -1069,7 +1084,9 @@ function tick(now, bg = false) {
       inp.boost = false;
       inp.brake = true;
     }
-    if (race) {
+    if (opening && race) {
+      // (behind the loading screen)
+    } else if (race) {
       if (dbg.auto && race.player && !race.player.done) autopilot(inp);
       pumpNet();
       stepRace(dt, inp);
@@ -1100,7 +1117,7 @@ requestAnimationFrame(frame);
 // Browsers stop animation frames in background tabs. In an online race the host runs the bots for
 // everyone, so while its frames are stopped it keeps the race going on a timer.
 setInterval(() => {
-  if (!race || !raceCfg || !raceCfg.online || !net.isHost) return;
+  if (!race || opening || !raceCfg || !raceCfg.online || !net.isHost) return;
   const now = performance.now();
   if (now - last < 300) return; // frames are running
   // timers in a background tab may only fire once a second: catch up in steps the loop accepts

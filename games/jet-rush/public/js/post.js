@@ -146,7 +146,7 @@ void main() {
   return {
     F,
     /**
-     * o: { tiny (into one corner, only to get everything ready), sun: { dir, color, power }, flow: { dir, k },
+     * o: { order (draw nothing: only have the shaders made), tiny (into one corner, to get everything ready), sun: { dir, color, power }, flow: { dir, k },
      *      heat: [{ pos, size, k }], time, grade: { cool, warm, sat, glow, vig } }
      */
     render(scene, camera, o = {}) {
@@ -154,6 +154,10 @@ void main() {
       const auto = renderer.shadowMap.autoUpdate;
       if (o.tiny) main.viewport.set(0, 0, 8, 8);
       renderer.setRenderTarget(main);
+      if (o.order) {
+        REAL.order(renderer, scene, camera);
+        return renderer.setRenderTarget(null);
+      }
       renderer.setClearColor(0x000000, 1);
       renderer.clear();
       renderer.render(scene, camera);

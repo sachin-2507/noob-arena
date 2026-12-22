@@ -52,6 +52,8 @@ export class Game {
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // the browser makes the shaders side by side as long as nobody asks after each one (?debug asks)
+    this.renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has('debug');
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -401,8 +403,10 @@ export class Game {
     sc.add(this.showChopper.group);
   }
 
+  /** Resolves when everything is ready to be seen; until then the loading picture stays. */
   startMatch(cfg) {
     this.cleanupMatch();
+    this.opening = true;
     this.mode = 'match';
     this.paused = false;
     this.fullMapOpen = false;
@@ -530,8 +534,7 @@ export class Game {
 
     const me = this.getLocal();
     const isZ = me?.role === 'zombie';
-    this.flashlightOn = !isZ;
-    this.flashlight.visible = !isZ;
+    this.switchLamp(!isZ);
     this.vm.root.visible = true;
     this.vm.setActive(isZ ? 'claws' : 'smg');
     this.cb.onScope?.(false);
@@ -549,6 +552,7 @@ export class Game {
           : 'Power 3 Evac Beacons in any order · Shoot red fuel barrels!',
     );
     this.emitHud();
+    return this.rehearse();
   }
 
   cleanupMatch() {
@@ -590,6 +594,7 @@ export class Game {
 
   leaveMatch() {
     this.cleanupMatch();
+    this.opening = false;
     this.mode = 'showroom';
     REAL.lamps(this.showLights);
     this.paused = false;
@@ -734,11 +739,67 @@ export class Game {
     dom.addEventListener('contextmenu', this._onContext);
   }
 
+  /** (dark, but never taken away: one light less, and every shader of the street is made again, a second of standstill) */
+  switchLamp(on) {
+    this.flashlightOn = on;
+    this.flashlight.intensity = on ? 1.15 : 0;
+  }
+
+  /**
+   * Behind the loading picture: one tiny drawing of everything a match can bring, seen or not, so that nothing is built
+   * for the first time while someone runs for their life.
+   */
+  async rehearse() {
+    const R = this.renderer;
+    const extra = ['runner', 'leaper', 'brute'].map((type) => createZombieModel({ type }));
+    extra.push(createSurvivorModel({ name: 'x' }));
+    const at = this.mapMeta.spawn;
+    for (const m of extra) {
+      m.group.position.set(at.x, 0, at.z);
+      this.scene.add(m.group);
+    }
+    this.camera.position.set(at.x, 1.7, at.z + 6);
+    const shown = [];
+    const culled = [];
+    for (const s of [this.scene, this.vmScene])
+      s.traverse((o) => {
+        if (!o.visible) {
+          o.visible = true;
+          shown.push(o);
+        }
+        if (o.frustumCulled) {
+          o.frustumCulled = false;
+          culled.push(o);
+        }
+      });
+    try {
+      REAL.order(R, this.scene, this.camera);
+      REAL.order(R, this.vmScene, this.vmCam);
+      await REAL.linked(R);
+      const size = R.getSize(new THREE.Vector2());
+      R.setViewport(0, 0, 8, 8);
+      R.autoClear = false;
+      R.clear();
+      R.render(this.scene, this.camera);
+      R.render(this.vmScene, this.vmCam);
+      R.setViewport(0, 0, size.x, size.y);
+    } catch (e) {
+      console.warn('rehearsal', e);
+    }
+    for (const o of shown) o.visible = false;
+    for (const o of culled) o.frustumCulled = true;
+    for (const m of extra) {
+      this.scene.remove(m.group);
+      m.dispose();
+    }
+    this.lastFrame = performance.now();
+    this.opening = false;
+  }
+
   toggleFlashlight() {
     const me = this.getLocal();
     if (!me || me.role !== 'human' || this.stagePhase === 'over') return;
-    this.flashlightOn = !this.flashlightOn;
-    this.flashlight.visible = this.flashlightOn;
+    this.switchLamp(!this.flashlightOn);
     sfx.click();
     this.cb.onToast?.(
       this.touchMode
@@ -1416,8 +1477,7 @@ export class Game {
     sfx.infect();
     this.cb.onKillFeed?.(`${byName} infected ${target.name}!`);
     if (isLocal) {
-      this.flashlightOn = false;
-      this.flashlight.visible = false;
+      this.switchLamp(false);
       this.adsHeld = false;
       this.cb.onScope?.(false);
       this.vm.setActive('claws');
@@ -1693,6 +1753,7 @@ export class Game {
     const gap = Math.max(0.001, (now - this.lastFrame) / 1000);
     const dt = Math.min(0.05, gap);
     this.lastFrame = Math.max(now, this.lastFrame);
+    if (this.opening) return;
     this.pace.tick(gap);
 
     if (this.mode === 'showroom') {

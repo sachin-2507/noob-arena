@@ -375,10 +375,10 @@ export function buildOpenWorldMap(scene, mapId = 'city', renderer = null) {
       '#a5a5a8',
     );
     const kerb = vm('concrete', { macro: 0.25, tile: 1.6, wet: 0.4 });
-    const slabs = mat('concreteFloor', { vc: true, macro: 0.3, wet: 0.45, puddles: 0.3, slab: 1.6 });
+    const slabs = mat('concreteFloor', { vc: true, macro: 0.3, wet: 0.2, puddles: 0.3, slab: 1.6 });
     for (const [x0, x1] of BLOCK)
       for (const [z0, z1] of BLOCKZ) {
-        flat(slabs, x0, z0, x1, z1, 0.035, '#b9b8b4');
+        flat(slabs, x0, z0, x1, z1, 0.035, '#a3a29e');
         const w = x1 - x0;
         const d = z1 - z0;
         const cx = (x0 + x1) / 2;

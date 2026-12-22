@@ -697,7 +697,11 @@ function deadHand(b, s) {
     b,
     M.cloth,
     [
-      [0, -0.038, 0.46, 0.064],
+      // (on past the elbow to behind the eye: a slash swings the arm out, and its end must never show)
+      [0, -0.3, 1.05, 0.085],
+      [0, -0.16, 0.76, 0.078],
+      [0, -0.045, 0.5, 0.066],
+      [0, -0.034, 0.38, 0.061],
       [0, -0.03, 0.31, 0.062],
       [0, -0.026, 0.27, 0.066],
       [0, -0.024, 0.255, 0.06],
@@ -746,15 +750,29 @@ function deadHand(b, s) {
       '#5c5d4a',
       5,
     );
-  const blood = '#3d0a07';
-  for (const [x, y, z, r] of [
-    [0.02, 0.026, 0.12, 0.018],
-    [-0.018, 0.034, 0.18, 0.022],
-    [0.012, 0.012, -0.05, 0.014],
+  // bites and tears lie in the skin: a dried rim, raw flesh inside it, a wet line down the middle
+  const onArm = (z, turn, draw) => {
+    const k = clamp((z - 0.08) / 0.16, 0, 1);
+    b.at(0, lerp(-0.008, -0.02, k), z, 0, 0, turn);
+    draw(lerp(0.034, 0.05, k));
+    b.pop();
+  };
+  for (const [z, turn, w, l] of [
+    [0.13, -0.5, 0.011, 0.026],
+    [0.2, 0.45, 0.009, 0.034],
+    [0.09, 0.9, 0.006, 0.014],
   ])
-    b.ball(M.glass, x, y - 0.004, z, [r, 0.008, r * 1.7], blood, 10);
-  for (let i = 0; i < 3; i++)
-    b.ball(M.skin, 0.01 * i - 0.01, 0.03, 0.08 + i * 0.045, [0.01, 0.006, 0.014], dark, 8);
+    onArm(z, turn, (R) => {
+      b.ball(M.skin, 0, R - 0.0012, 0, [w, 0.0024, l], '#3a2018', 18);
+      b.ball(M.skin, w * 0.1, R - 0.0008, l * 0.08, [w * 0.68, 0.0026, l * 0.78], '#5c1610', 18);
+      b.ball(M.glass, -w * 0.1, R, 0, [w * 0.26, 0.0022, l * 0.55], '#3d0a07', 8);
+      // what ran out of it, dry by now
+      b.ball(M.skin, w * 0.9, R - 0.0016, -l * 0.9, [w * 0.24, 0.002, l * 0.8], '#40180f', 8);
+    });
+  for (let i = 0; i < 7; i++)
+    onArm(0.07 + i * 0.026, REAL.hash(i, s + 5) * 2.4 - 1.2, (R) =>
+      b.ball(M.skin, 0, R - 0.0014, 0, [0.004 + REAL.hash(i, 9) * 0.005, 0.0018, 0.008], dark, 7),
+    );
 }
 
 let flashTex = null;

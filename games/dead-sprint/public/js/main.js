@@ -6,7 +6,7 @@ import { save, persist } from './store.js';
 import { unlockAudio, setVolume, sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
-const SCREENS = ['home', 'solo', 'online', 'how', 'pause', 'results'];
+const SCREENS = ['home', 'solo', 'online', 'how', 'pause', 'results', 'loading'];
 
 if (location.pathname.startsWith('/play/')) $('lobbyLink').href = '/';
 setVolume(save.settings.sound);
@@ -642,7 +642,7 @@ const net = new Net({
     renderRoom();
   },
   onLeave(msg) {
-    game.playerLeft(msg.id);
+    inTurn(() => game.playerLeft(msg.id));
     renderRoom();
   },
   onError(msg) {
@@ -651,14 +651,16 @@ const net = new Net({
   },
   onClose() {
     room.err = 'You were disconnected from the room.';
-    if (game.mode === 'match' && game.isOnline && !game.finished)
-      toast('Connection lost. You are on your own!');
-    game.goSolo();
+    inTurn(() => {
+      if (game.mode === 'match' && game.isOnline && !game.finished)
+        toast('Connection lost. You are on your own!');
+      game.goSolo();
+    });
     renderRoom();
   },
   onMsg(from, m) {
     if (m.t === 'quit') {
-      game.playerLeft(from);
+      inTurn(() => game.playerLeft(from));
     } else if (m.t === 'start') {
       // only the room's host starts a round, and only with this player in it
       if (from !== net.hostId || !Array.isArray(m.players)) return;
@@ -666,8 +668,7 @@ const net = new Net({
         .filter((p) => p && typeof p.id === 'string' && (p.id === net.id || net.peers.has(p.id)))
         .slice(0, 8);
       if (!list.some((p) => p.id === net.id)) return;
-      showScreen(null);
-      game.startMatch({
+      launch({
         online: true,
         isHost: false,
         localId: net.id,
@@ -681,7 +682,7 @@ const net = new Net({
         })),
       });
     } else {
-      game.applyNetMsg(from, m);
+      inTurn(() => game.applyNetMsg(from, m));
     }
   },
 });
@@ -743,23 +744,55 @@ $('bStartSolo').onclick = () => {
   startSolo();
 };
 
+/**
+ * Into a match: the loading picture first, then (once it is on the screen) the building, which holds everything up for a
+ * moment. What the room says meanwhile waits its turn.
+ */
+let queue = null;
+const inTurn = (fn) => (queue ? queue.push(fn) : fn());
+function launch(cfg, lock) {
+  if (queue) return;
+  queue = [];
+  const map = MAPS_META.find((m) => m.id === cfg.mapId) || MAPS_META[0];
+  $('ldMap').textContent = map.name;
+  $('ldPic').src = `assets/maps/${map.id}.jpg`;
+  showScreen('loading');
+  setTimeout(async () => {
+    try {
+      await game.startMatch(cfg);
+      const waiting = queue;
+      queue = null;
+      showScreen(null);
+      if (lock) game.tryPointerLock();
+      for (const fn of waiting) fn();
+    } catch (e) {
+      console.error(e);
+      queue = null;
+      game.leaveMatch();
+      showScreen('home');
+      toast('That did not start. Please try again.');
+    }
+  }, 90);
+}
+
 function startSolo() {
   const players = [{ id: 'me', name: save.name || 'You', role: soloCfg.role, kind: 'local' }];
   const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
   for (let i = 0; i < 4; i++) {
     players.push({ id: `bot${i}`, name: names[i % names.length], role: 'human', kind: 'bot' });
   }
-  showScreen(null);
-  game.startMatch({
-    online: false,
-    isHost: true,
-    localId: 'me',
-    mapId: soloCfg.mapId,
-    diff: soloCfg.diff,
-    seed: Number.isFinite(urlSeed) ? urlSeed : null,
-    players,
-  });
-  game.tryPointerLock();
+  launch(
+    {
+      online: false,
+      isHost: true,
+      localId: 'me',
+      mapId: soloCfg.mapId,
+      diff: soloCfg.diff,
+      seed: Number.isFinite(urlSeed) ? urlSeed : null,
+      players,
+    },
+    true,
+  );
 }
 
 function renderRoom() {
@@ -824,16 +857,17 @@ $('onStart').onclick = () => {
   for (const [id, name] of net.peers.entries()) players.push({ id, name, role: 'human' });
   const msg = { t: 'start', mapId: $('onMap').value, diff: $('onDiff').value, players };
   net.send(msg);
-  showScreen(null);
-  game.startMatch({
-    online: true,
-    isHost: true,
-    localId: net.id,
-    mapId: msg.mapId,
-    diff: msg.diff,
-    players: players.map((p) => ({ ...p, kind: p.id === net.id ? 'local' : 'remote' })),
-  });
-  game.tryPointerLock();
+  launch(
+    {
+      online: true,
+      isHost: true,
+      localId: net.id,
+      mapId: msg.mapId,
+      diff: msg.diff,
+      players: players.map((p) => ({ ...p, kind: p.id === net.id ? 'local' : 'remote' })),
+    },
+    true,
+  );
 };
 $('onLeave').onclick = () => {
   net.close();

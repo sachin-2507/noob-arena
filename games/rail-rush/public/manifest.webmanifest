@@ -1,13 +1,13 @@
 {
   "name": "Rail Rush",
   "short_name": "Rail Rush",
-  "description": "3D subway runner with gravity portals, close-call overdrive and train-top parkour.",
+  "description": "Run the tracks of an old city railway: over the trains, under the gates, across the bay.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "any",
-  "background_color": "#140b2e",
-  "theme_color": "#140b2e",
+  "background_color": "#101214",
+  "theme_color": "#101214",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }

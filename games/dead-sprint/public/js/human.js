@@ -85,7 +85,27 @@ float bodN(vec3 x) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(bodH(i), bodH(i + vec3(1, 0, 0)), f.x), mix(bodH(i + vec3(0, 1, 0)), bodH(i + vec3(1, 1, 0)), f.x), f.y),
     mix(mix(bodH(i + vec3(0, 0, 1)), bodH(i + vec3(1, 0, 1)), f.x), mix(bodH(i + vec3(0, 1, 1)), bodH(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}`,
+}
+#ifdef BOD_DETAIL
+// cloth at p: its height, and how much light its folds let in
+vec2 bodCloth(vec3 p) {
+  vec3 q = vec3(p.x + p.y * 0.7, p.y - p.x * 0.5, p.z - p.y * 0.6) * vec3(11.0, 13.0, 11.0);
+  q += 1.5 * vec3(bodN(q * 0.4 + 3.0), bodN(q * 0.4 + 9.0), 0.0);
+  float r = 2.0 * bodN(q) - 1.0;
+  r = 1.0 - sqrt(r * r + 0.03);
+  // long folds hanging from the shoulders and drawn across the back
+  float dr = bodN(vec3(p.x * 19.0 + p.y * 6.0, p.y * 3.2 + 4.0, p.z * 19.0 - p.y * 5.0));
+  dr = 1.0 - sqrt(pow(2.0 * dr - 1.0, 2.0) + 0.012);
+  // it bunches where the body bends: behind the knees, over the shoes, at the waist, inside the elbows
+  float arm = smoothstep(0.2, 0.23, abs(p.x));
+  vec3 jd = (vec3(p.y) - mix(vec3(0.5, 0.13, 0.99), vec3(1.13, 0.9, 1.36), arm)) / vec3(0.1, 0.07, 0.07);
+  float bun = min(1.0, dot(exp(-jd * jd), vec3(1.0, 1.2, 0.8)));
+  float fo = 0.5 + 0.5 * sin(p.y * 62.0 + 5.0 * bodN(vec3(p.x * 15.0, p.y * 9.0, p.z * 15.0)) + p.x * 14.0);
+  fo *= bun * (0.35 + 0.65 * bodN(p * vec3(26.0, 12.0, 26.0) + 2.0));
+  return vec2(r * r * 0.0055 + bodN(q * 0.5 + 5.0) * 0.008 + dr * dr * 0.0085 + fo * 0.0055,
+    1.0 - (0.3 * (1.0 - r * r) * 0.6 + 0.3 * bun * (1.0 - fo) + 0.2 * (1.0 - dr)) * 0.7);
+}
+#endif`,
         )
         .replace(
           '#include <roughnessmap_fragment>',
@@ -130,25 +150,17 @@ if (uGore > 0.0) {
   // creases in cloth and strands in hair, as a height the light catches; gone by the time they would shimmer
   float px = length(fwidth(vQ));
   float bodHt = 0.0;
+  vec2 bodD = vec2(0.0);
   if (vK < 0.5) {
-    vec3 q = vec3(vQ.x + vQ.y * 0.7, vQ.y - vQ.x * 0.5, vQ.z - vQ.y * 0.6) * vec3(11.0, 13.0, 11.0);
-    q += 1.5 * vec3(bodN(q * 0.4 + 3.0), bodN(q * 0.4 + 9.0), 0.0);
-    float r = 2.0 * bodN(q) - 1.0;
-    r = 1.0 - sqrt(r * r + 0.03);
-    float nearK = 1.0 - smoothstep(0.006, 0.02, px);
-    bodHt = r * r * 0.0036 + bodN(q * 0.5 + 5.0) * 0.005;
-    // cloth bunches where the body bends: behind the knees, over the shoes, at the waist, inside the elbows
-    float arm = smoothstep(0.2, 0.23, abs(vQ.x));
-    vec3 jd = (vec3(vQ.y) - mix(vec3(0.5, 0.13, 0.99), vec3(1.13, 0.9, 1.36), arm)) / vec3(0.1, 0.07, 0.07);
-    float bun = min(1.0, dot(exp(-jd * jd), vec3(1.0, 1.2, 0.8)));
-    float w = vQ.y * 62.0 + 5.0 * bodN(vec3(vQ.x * 15.0, vQ.y * 9.0, vQ.z * 15.0)) + vQ.x * 14.0;
-    float fo = 0.5 + 0.5 * sin(w);
-    fo *= bun * (0.35 + 0.65 * bodN(vQ * vec3(26.0, 12.0, 26.0) + 2.0));
-    bodHt = (bodHt + fo * 0.0055) * nearK;
-    diffuseColor.rgb *= 1.0 - (0.3 * (1.0 - r * r) * 0.6 + 0.3 * bun * (1.0 - fo)) * 0.7;
-    diffuseColor.rgb *= 0.86 + 0.28 * bodN(vQ * 17.0 + 30.0);
-    float weave = bodN(vQ * vec3(620.0, 620.0, 620.0));
-    diffuseColor.rgb *= 1.0 + (weave - 0.5) * 0.22 * (1.0 - smoothstep(0.0005, 0.002, px));
+    if (px < 0.03) {
+      float nearK = 1.0 - smoothstep(0.01, 0.03, px);
+      vec2 h0 = bodCloth(vQ);
+      bodD = (vec2(bodCloth(vQ + dFdx(vQ)).x, bodCloth(vQ + dFdy(vQ)).x) - h0.x) * nearK;
+      diffuseColor.rgb *= mix(0.86, h0.y, nearK);
+      diffuseColor.rgb *= 0.86 + 0.28 * bodN(vQ * 17.0 + 30.0);
+      float weave = bodN(vQ * vec3(620.0, 620.0, 620.0));
+      diffuseColor.rgb *= 1.0 + (weave - 0.5) * 0.22 * (1.0 - smoothstep(0.0005, 0.002, px));
+    } else diffuseColor.rgb *= 0.86;
   } else if (vK > 1.5 && vK < 2.5) {
     // strands: back over the top of the head, and down the sides
     float top = bodN(vec3(vQ.x * 380.0, vQ.y * 16.0, vQ.z * 22.0)) + 0.5 * bodN(vec3(vQ.x * 120.0, vQ.y * 8.0, vQ.z * 9.0));
@@ -162,11 +174,12 @@ if (uGore > 0.0) {
     diffuseColor.rgb *= 1.0 + (s - 0.5) * 0.09 * (1.0 - smoothstep(0.0004, 0.0015, px));
     diffuseColor.rgb *= 1.0 + (bodN(vQ * 60.0) - 0.5) * vec3(0.05, 0.1, 0.09);
   }
-  if (bodHt != 0.0) {
+  if (vK > 0.5) bodD = vec2(dFdx(bodHt), dFdy(bodHt));
+  if (bodD != vec2(0.0)) {
     vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
     vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
     float det = dot(sx, r1) * faceDirection;
-    vec3 gr = sign(det) * (dFdx(bodHt) * r1 + dFdy(bodHt) * r2);
+    vec3 gr = sign(det) * (bodD.x * r1 + bodD.y * r2);
     normal = normalize(abs(det) * normal - gr);
   }
 }
@@ -1683,6 +1696,7 @@ if (uGore > 0.0) {
       col = colors ? new Float32Array(nv * 3) : null,
       // what each part is made of (body.js), when the parts say
       kind = colors && list.some((p) => p.k !== undefined) ? new Float32Array(nv) : null,
+      sewn = list.some((p) => p.sewn) ? new Uint8Array(nv) : null,
       idx = nv > 65000 ? new Uint32Array(ni) : new Uint16Array(ni);
     let ov = 0,
       oi = 0;
@@ -1696,6 +1710,7 @@ if (uGore > 0.0) {
         mix = p.mix && p.g.userData.mix,
         nm = mix ? p.mix.length : 0;
       if (kind && p.k) kind.fill(p.k, ov, ov + n);
+      if (sewn && p.sewn) sewn.fill(p.sewn, ov, ov + n);
       for (let i = 0; i < n; i++) {
         _av
           .fromBufferAttribute(P, i)
@@ -1735,6 +1750,7 @@ if (uGore > 0.0) {
     if (col) g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     if (kind) g.setAttribute('aK', new THREE.BufferAttribute(kind, 1));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.userData.sewn = sewn;
     g.computeBoundingSphere();
     return g;
   }
@@ -1832,6 +1848,7 @@ if (uGore > 0.0) {
       part.k = kind !== undefined ? kind : c === SKIN ? KD.skin : c === GOLD_C ? KD.metal : KD.cloth;
       if (mix) part.mix = mix;
       b.solid.push(part);
+      return part;
     };
     // a spot on the torso surface at height y, angle a (0 = front), pushed out by d
     const onTorso = (y, a, d = 0) => {
@@ -1844,25 +1861,28 @@ if (uGore > 0.0) {
       { hoodie: -0.01, jacket: -0.03, suit: -0.06, hawaii: 0.0, dress: 0.19, gown: 0.19 }[L.top] ?? 0.04;
     const loose = { hoodie: 0.013, jacket: 0.015, suit: 0.011, hawaii: 0.01 }[L.top] ?? 0.008;
     const shirtTop = sleeveless ? 0.47 : D.topY;
-    add(
+    const shirt = add(
       'spine',
       geo(`bod:shirt${B}${loose},${shirt0},${shirtTop}`, () =>
         BOD_torso(D, fem, loose, shirt0, shirtTop, {
           hem: { hoodie: 0.006, jacket: 0.004, suit: 0.014, dress: 0, gown: 0 }[L.top] ?? 0.012,
           openTop: false,
+          rows: 30,
         }),
       ),
       TOP,
       TM(),
     );
+    // (sewn: 1 = the outer cloth at the shoulder, 2 = what is under it; see SKN_sew)
+    shirt.sewn = sleeveless ? 2 : 1;
     if (sleeveless) {
       // bare shoulders above a strappy top
       add(
         'spine',
-        geo('bod:chest' + B, () => BOD_torso(D, fem, 0, 0.4, D.topY, { rows: 12, openEnd: true })),
+        geo('bod:chest' + B, () => BOD_torso(D, fem, 0, 0.4, D.topY, { rows: 14, openEnd: true })),
         SKIN,
         TM(),
-      );
+      ).sewn = 1;
       // straps go over the shoulders (a gown is strapless); tank tops have wide ones
       if (L.top !== 'gown')
         for (const s of [-1, 1])
@@ -1880,6 +1900,53 @@ if (uGore > 0.0) {
           TM(0, 0.465, 0, Math.PI / 2, 0, 0, [1, zs, 1]),
         );
     }
+    /* a flat band lying on the clothes (a strap, a sling, a sash): path is [height, angle in degrees from the
+     front, + to the left][], w half its width, t its thickness, d how far off the cloth it lies */
+    const band = (path, w, t = 0.006, d = 0.004, n = 44) => {
+      const c = new THREE.CatmullRomCurve3(path.map(([y, a, e = 0]) => new V3(y, (a * Math.PI) / 180, e)));
+      const at = (q, e) => {
+        const p = c.getPoint(Math.min(1, Math.max(0, q)));
+        return new V3(...onTorso(p.x, p.y, loose + e + p.z));
+      };
+      const pos = [];
+      const idx = [];
+      const [a, b, o, tan, side] = Array.from({ length: 5 }, () => new V3());
+      const m = LOD ? n >> 2 : n;
+      for (let i = 0; i <= m; i++) {
+        const q = i / m;
+        a.copy(at(q, d));
+        o.copy(at(q, d + 0.02))
+          .sub(a)
+          .normalize();
+        tan
+          .copy(at(q + 0.01, d))
+          .sub(at(q - 0.01, d))
+          .normalize();
+        side.crossVectors(tan, o).normalize();
+        o.crossVectors(side, tan);
+        for (const [s, h] of [
+          [-1, -0.4],
+          [-0.86, 1],
+          [0.86, 1],
+          [1, -0.4],
+        ]) {
+          b.copy(a)
+            .addScaledVector(side, s * w)
+            .addScaledVector(o, h * t);
+          pos.push(b.x, b.y, b.z);
+        }
+        if (i)
+          for (let j = 0; j < 3; j++) {
+            const e = (i - 1) * 4 + j;
+            idx.push(e, e + 1, e + 4, e + 1, e + 5, e + 4);
+          }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    };
     const front = (y, d = 0.004) => onTorso(y, 0, loose + d);
     const strip = (key, rows, d) => BOD_strip(key + loose, D, fem, rows, loose + d);
     if (L.top === 'tee' || L.top === 'hawaii' || L.top === 'polo')
@@ -2362,7 +2429,7 @@ if (uGore > 0.0) {
         fo = 'fore' + k;
       if (longSl) {
         const e = { hoodie: 0.014, jacket: 0.014 }[L.top] || 0.01;
-        add(up, BOD_sleeve(B, 'upper', e, e, -0.288, 0, s), TOP, TM());
+        add(up, BOD_sleeve(B, 'upper', e, e, -0.288, 0, s), TOP, TM()).sewn = 1;
         add(fo, BOD_sleeve(B, 'fore', e, e * 0.75, -RIG.fo + 0.006), TOP, TM());
         // a cuff: ribbed on a hoodie or a bomber, a strip of shirt under a suit
         if (L.top === 'suit') add(fo, CYL(), 0xeceae4, TM(0, -RIG.fo, 0, 0, 0, 0, [0.026, 0.02, 0.034]));
@@ -2374,7 +2441,7 @@ if (uGore > 0.0) {
             TM(0, -RIG.fo + 0.008, 0, Math.PI / 2, 0, 0, [0.8, 1, 1.5]),
           );
       } else {
-        add(up, BOD_limb(B, 'upper', s), SKIN, TM());
+        add(up, BOD_limb(B, 'upper', s), SKIN, TM()).sewn = shortSl ? 2 : 1;
         if (shortSl)
           add(
             up,
@@ -2389,7 +2456,7 @@ if (uGore > 0.0) {
             ),
             TOP,
             TM(),
-          );
+          ).sewn = 1;
         add(fo, BOD_limb(B, 'fore'), SKIN, TM());
       }
       if (camo && longSl)
@@ -2545,7 +2612,7 @@ if (uGore > 0.0) {
     }
 
     // a game's own gear, on any joint, merged in with the rest
-    if (L.gear) L.gear(add, { D, fem, onTorso, front, strip, loose, TOP, BOT, SKIN, HAIR });
+    if (L.gear) L.gear(add, { D, fem, onTorso, front, strip, band, loose, TOP, BOT, SKIN, HAIR });
 
     /* swap in the new meshes */
     for (const me of P.meshes) {
@@ -3196,6 +3263,81 @@ if (uGore > 0.0) {
     _sn = new THREE.Matrix3(),
     _sv = new V3(),
     _sv2 = new V3();
+  /* Sews the sleeves on. The arm and the body are two shapes that run through each other: where they meet, both are
+     drawn out into one rounded surface with the same normals, and both follow the arm half way when it moves, so there
+     is no step at the shoulder in any pose. */
+  function SKN_sew(hosts, inv, pos, nor, si, sw, sewn) {
+    const R = 0.05;
+    const body = [];
+    for (let v = 0; v < sewn.length; v++)
+      if (sewn[v] && si[v * 4] === 1 && pos[v * 3 + 1] > 1.2) body.push(v);
+    for (const arm of [9, 11]) {
+      const m = _sm.multiplyMatrices(inv, hosts[arm].matrixWorld);
+      const back = _sm2.copy(m).invert();
+      const side = Math.sign(m.elements[12]);
+      const high = (v) =>
+        sstep(-0.105, -0.045, _sv.fromArray(pos, v * 3).applyMatrix4(back).y / hosts[arm].scale.y);
+      const A = [];
+      for (let v = 0; v < sewn.length; v++) if (sewn[v] && si[v * 4] === arm && high(v) > 0) A.push(v);
+      const T = body.filter((v) => pos[v * 3] * side > 0.03);
+      const [oa, ot] = [A.filter((v) => sewn[v] === 1), T.filter((v) => sewn[v] === 1)];
+      if (!oa.length || !ot.length) continue;
+      const p0 = Float32Array.from(pos);
+      const n0 = Float32Array.from(nor);
+      // how far p stands off the other shape, and which way that shape faces there (from its nearest few points)
+      const off = (v, set) => {
+        const [x, y, z] = [p0[v * 3], p0[v * 3 + 1], p0[v * 3 + 2]];
+        const best = [];
+        for (const u of set) {
+          const d = (p0[u * 3] - x) ** 2 + (p0[u * 3 + 1] - y) ** 2 + (p0[u * 3 + 2] - z) ** 2;
+          if (best.length < 4 || d < best[3][0]) {
+            best.push([d, u]);
+            best.sort((a, b) => a[0] - b[0]);
+            if (best.length > 4) best.pop();
+          }
+        }
+        let [W, D, X, Y, Z] = [0, 0, 0, 0, 0];
+        for (const [d, u] of best) {
+          const w = 1 / (d + 2e-5);
+          const [a, b, c] = [n0[u * 3], n0[u * 3 + 1], n0[u * 3 + 2]];
+          W += w;
+          D += w * ((x - p0[u * 3]) * a + (y - p0[u * 3 + 1]) * b + (z - p0[u * 3 + 2]) * c);
+          X += w * a;
+          Y += w * b;
+          Z += w * c;
+        }
+        const l = Math.hypot(X, Y, Z) || 1;
+        return [D / W, X / l, Y / l, Z / l];
+      };
+      const sew = (list, other, isArm) => {
+        for (const v of list) {
+          const [d, X, Y, Z] = off(v, other);
+          if (d > R) continue;
+          const hi = high(v);
+          const u = d <= 0 ? 1 : 1 - d / R;
+          const k = u * u * (3 - 2 * u) * hi;
+          // (what lies inside the other shape stays there, and goes with it)
+          const w = 0.5 * k;
+          si[v * 4] = isArm ? arm : 1;
+          sw[v * 4] = 1 - w - (sw[v * 4 + 1] || 0);
+          si[v * 4 + 2] = isArm ? 1 : arm;
+          sw[v * 4 + 2] = w;
+          if (sewn[v] !== 1 || d < -0.03) continue;
+          const e = v * 3;
+          const [a, b, c] = [n0[e], n0[e + 1], n0[e + 2]];
+          const turn = 1 - Math.max(-0.2, a * X + b * Y + c * Z);
+          const n = _sv2.set(a + X * k, b + Y * k, c + Z * k).normalize();
+          const out = R * 0.3 * u * u * hi * Math.min(1, turn) * sstep(-0.03, 0, d);
+          n.toArray(nor, e);
+          pos[e] += n.x * out;
+          pos[e + 1] += n.y * out;
+          pos[e + 2] += n.z * out;
+        }
+      };
+      sew(A, ot, true);
+      sew(T, oa, false);
+    }
+  }
   function SKN_merge(P) {
     P.root.updateMatrixWorld(true);
     const hosts = SKN_HOSTS(P),
@@ -3218,6 +3360,7 @@ if (uGore > 0.0) {
       kind = new Float32Array(nv),
       si = new Uint8Array(nv * 4),
       sw = new Float32Array(nv * 4),
+      sewn = new Uint8Array(nv),
       idx = nv > 65000 ? new Uint32Array(ni) : new Uint16Array(ni);
     let v0 = 0,
       i0 = 0;
@@ -3252,10 +3395,12 @@ if (uGore > 0.0) {
         kind[v] = flat ? BOD_KIND.eye : aK ? aK.getX(i) : 0;
       }
       col.set(gc.array, v0 * 3);
+      if (g.userData.sewn) sewn.set(g.userData.sewn, v0);
       for (let i = 0; i < g.index.count; i++) idx[i0 + i] = v0 + g.index.getX(i);
       v0 += n;
       i0 += g.index.count;
     }
+    SKN_sew(hosts, inv, pos, nor, si, sw, sewn);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
@@ -3385,6 +3530,65 @@ if (uGore > 0.0) {
       SKN.delete(e.key);
     }
   }
+  /* A crowd that only stands about: people posed once and frozen into one ordinary mesh (one draw call for all).
+     list: [look, pose, x, y, z, ry][]; pose is a mode of anim, or a function (P) that sets the joints itself. */
+  function SKN_crowd(list, { near = true, receive = false } = {}) {
+    const pos = [],
+      nor = [],
+      col = [],
+      kind = [],
+      idx = [],
+      v = new V3(),
+      a = new V3(),
+      q = new V3();
+    let two = false;
+    for (const [look, pose, x, y, z, ry] of list) {
+      const P = SKN_make(look, { keep: true });
+      if (!near) SKN_near(P, false);
+      two = two || P.entry.two;
+      for (let i = 0; i < 40; i++) animPerson(P, 0.05, typeof pose === 'string' ? pose : 'idle', 0);
+      if (typeof pose === 'function') pose(P);
+      P.root.position.set(x, y, z);
+      P.root.rotation.y = ry;
+      P.root.updateMatrixWorld(true);
+      P.skeleton.update();
+      const g = P.mesh.geometry,
+        { position, normal, color, aK, skinIndex, skinWeight } = g.attributes,
+        bones = P.skeleton.bones.map((b, i) =>
+          new THREE.Matrix4().multiplyMatrices(b.matrixWorld, P.skeleton.boneInverses[i]),
+        ),
+        base = pos.length / 3;
+      const norms = bones.map((m) => new THREE.Matrix3().setFromMatrix4(m));
+      for (let i = 0; i < position.count; i++) {
+        q.set(0, 0, 0);
+        a.set(0, 0, 0);
+        for (let k = 0; k < 3; k++) {
+          const w = skinWeight.array[i * 4 + k];
+          if (!w) continue;
+          const j = skinIndex.array[i * 4 + k];
+          q.addScaledVector(v.fromBufferAttribute(position, i).applyMatrix4(bones[j]), w);
+          a.addScaledVector(v.fromBufferAttribute(normal, i).applyMatrix3(norms[j]), w);
+        }
+        a.normalize();
+        pos.push(q.x, q.y, q.z);
+        nor.push(a.x, a.y, a.z);
+        col.push(color.getX(i), color.getY(i), color.getZ(i));
+        kind.push(aK.getX(i));
+      }
+      for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i));
+      SKN_dispose(P);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('aK', new THREE.Float32BufferAttribute(kind, 1));
+    g.setIndex(pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : idx);
+    const m = new THREE.Mesh(g, (SKN_shared[+two] ||= SKN_mat(two)));
+    m.castShadow = true;
+    m.receiveShadow = receive;
+    return m;
+  }
   // a place to hold things: the palm of a hand, its -y pointing on along the forearm, +z to the thumb side
   function SKN_hand(P, side) {
     const A = side === 'L' ? P.armL : P.armR;
@@ -3402,6 +3606,9 @@ if (uGore > 0.0) {
     anim: animPerson,
     near: SKN_near,
     hand: SKN_hand,
+    crowd: SKN_crowd,
+    /** The materials people are drawn with, for a game that adds something to them. */
+    mats: SKN_MATS,
     look: defaultLook,
     random: randomLook,
     RIG,

@@ -6,14 +6,14 @@
       name="viewport"
       content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#140b2e" />
+    <meta name="theme-color" content="#101214" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Rail Rush" />
     <meta
       name="description"
-      content="3D subway runner with Gravity Portals, Close-Call Overdrive and train-top parkour."
+      content="Run the tracks of an old city railway: over the trains, under the gates, across the bay, with the guard right behind you."
     />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" href="icon-192.png" />
@@ -22,7 +22,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Titan+One&family=Nunito:wght@700;800;900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media = 'all'"
@@ -51,7 +51,7 @@
 
       <div class="hudMetaRow">
         <div class="odWrap">
-          <div class="odLabel"><span id="odTitle">OVERDRIVE</span><b id="biomeTag">Sunset Yards</b></div>
+          <div class="odLabel"><span id="odTitle">Overdrive</span><b id="biomeTag">Sunset Yards</b></div>
           <div class="odBar"><i id="odFill"></i></div>
         </div>
         <div class="speedPill" aria-label="Speed and distance">
@@ -65,18 +65,18 @@
 
       <div id="trainAlert" class="trainAlert" hidden aria-live="polite">
         <span class="warnIcon">⚠</span>
-        <span id="trainAlertText">EXPRESS TRAIN</span>
+        <span id="trainAlertText">Express train</span>
         <span class="laneDots" id="trainLaneDots"><i></i><i></i><i></i></span>
       </div>
 
       <div id="missionToast" class="missionToast" hidden aria-live="polite">
-        <span class="mtBadge">MISSION COMPLETE</span>
+        <span class="mtBadge">Mission complete</span>
         <b id="missionToastText"></b>
         <span class="mtReward" id="missionToastReward"></span>
       </div>
 
       <button id="boardBtn" class="boardBtn" type="button" aria-label="Hoverboard">
-        <span>BOARD</span><small id="boardSub">READY</small>
+        <span>Board</span><small id="boardSub">Ready</small>
       </button>
     </div>
 
@@ -84,7 +84,7 @@
 
     <div id="countdown" class="countdown" hidden aria-live="assertive">
       <b id="countdownNum">3</b>
-      <small>GET READY</small>
+      <small>Get ready</small>
     </div>
 
     <!-- Title screen -->
@@ -94,12 +94,13 @@
           <a id="lobbyLink" class="pillBtn" href="https://lobby.noob-arena.workers.dev/">← All games</a>
           <div class="coinPill"><i>★</i><span id="bankCoins">0</span></div>
         </div>
-        <h1 class="logo">RAIL<span>RUSH</span></h1>
-        <p class="tag">
-          Dash across subway roofs, flip upside-down through <b>Gravity Portals</b> &amp; unleash
-          <b>Overdrive Smash</b>!
-        </p>
-        <button id="playBtn" class="playBtn" type="button">PLAY</button>
+        <h1 class="logo">Rail <span>Rush</span></h1>
+        <div class="lines" aria-hidden="true">
+          <i style="--c: #d3321f">A</i><i style="--c: #e2781c">B</i><i style="--c: #2f8f56">G</i
+          ><i style="--c: #2c5f8f">7</i>
+        </div>
+        <p class="tag">Over the trains, under the gates, across the bay. Don’t let the guard catch you.</p>
+        <button id="playBtn" class="playBtn" type="button">Play</button>
         <div class="btnGrid">
           <button id="shopBtn" class="midBtn" type="button">Shop</button>
           <button id="missBtn" class="midBtn" type="button">Missions</button>
@@ -113,7 +114,7 @@
     <!-- Shop (Live 3D Preview Drawer) -->
     <div id="shop" class="screen shopScreen" hidden>
       <div class="previewBadge" id="shopPreviewBadge">
-        <small>LIVE 3D PREVIEW</small>
+        <small>Now showing</small>
         <b id="shopPreviewLabel">Kai · Pulse Board</b>
       </div>
       <div class="card wideCard shopCard">
@@ -149,20 +150,18 @@
         <h2>How to play</h2>
         <ol class="howList">
           <li>
-            <b>Swipe / Arrows / WASD</b> to switch lanes, jump over red barriers, and roll under yellow gates.
+            <b>Swipe, arrow keys or WASD:</b> change track, jump the red and white barriers, slide under the
+            low gates.
           </li>
-          <li><b>Climb yellow ramps</b> to sprint along train roofs for safe lanes and bonus coins.</li>
+          <li><b>Take the ramps</b> up onto the train roofs: a clear way ahead and more coins.</li>
           <li>
-            <b>Close Calls:</b> dodge trains and barriers at the last split-second to charge
-            <b>Overdrive</b> — when full, smash straight through everything!
+            <b>Close calls:</b> dodge at the last moment to fill <b>Overdrive</b>. When it is full you smash
+            through everything.
           </li>
+          <li><b>Gravity rings</b> turn the world upside down and double your score.</li>
           <li>
-            <b>Gravity Portals:</b> enter glowing cyan-magenta rings to flip the entire city 180° upside-down
-            with <b>2× Score</b>!
-          </li>
-          <li>
-            <b>Hoverboard:</b> double-tap, press <b>Shift / E</b>, or tap <b>BOARD</b> for a crash-saving
-            shield.
+            <b>Hoverboard:</b> double-tap, press <b>Shift</b> or <b>E</b>, or tap <b>Board</b>. It takes one
+            crash for you.
           </li>
         </ol>
         <button id="howBack" class="midBtn full" type="button">Got it</button>
@@ -173,7 +172,7 @@
     <div id="pause" class="screen dim" hidden>
       <div class="card">
         <h2>Paused</h2>
-        <button id="resumeBtn" class="playBtn" type="button">RESUME</button>
+        <button id="resumeBtn" class="playBtn" type="button">Resume</button>
         <div class="btnGrid">
           <button id="restartBtn" class="midBtn" type="button">Restart</button>
           <button id="soundBtn2" class="midBtn" type="button">Sound: ON</button>
@@ -185,10 +184,10 @@
     <!-- Game Over -->
     <div id="end" class="screen dim" hidden>
       <div class="card">
-        <h2 id="endTitle">Busted!</h2>
-        <p id="endBadge" class="newBest" hidden>NEW BEST SCORE!</p>
+        <h2 id="endTitle">Caught!</h2>
+        <p id="endBadge" class="newBest" hidden>New best score</p>
         <div class="stats" id="stats"></div>
-        <button id="againBtn" class="playBtn" type="button">RUN AGAIN</button>
+        <button id="againBtn" class="playBtn" type="button">Run again</button>
         <div class="btnGrid">
           <button id="endShopBtn" class="midBtn" type="button">Shop</button>
           <button id="menuBtn" class="midBtn" type="button">Menu</button>
@@ -200,13 +199,20 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script src="js/human.js"></script>
+    <script src="js/real.js"></script>
+    <script src="js/cars.js"></script>
     <!-- module preloads: written by scripts/preload.mjs -->
     <link rel="modulepreload" href="js/data.js" />
     <link rel="modulepreload" href="js/rules.js" />
     <link rel="modulepreload" href="js/store.js" />
     <link rel="modulepreload" href="js/world.js" />
-    <link rel="modulepreload" href="js/tex.js" />
     <link rel="modulepreload" href="js/models.js" />
+    <link rel="modulepreload" href="js/trains.js" />
+    <link rel="modulepreload" href="js/people.js" />
+    <link rel="modulepreload" href="js/scenery.js" />
+    <link rel="modulepreload" href="js/signs.js" />
+    <link rel="modulepreload" href="js/fx.js" />
     <link rel="modulepreload" href="js/audio.js" />
     <link rel="modulepreload" href="js/input.js" />
     <!-- /module preloads -->

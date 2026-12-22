@@ -253,17 +253,17 @@ const GAMES = [
     genre: '3D runner',
     cat: 'racing',
     pitch:
-      'Dash across subway train roofs, dodge oncoming express cars, flip 180° upside-down through Gravity Portals and unleash Overdrive Smash!',
+      'Run the tracks of an old city railway: over the trains, under the gates, through the tiled stations and out across the bay, with the guard right behind you.',
     tags: ['players:1', 'phone', 'pad', 'kb'],
     added: '2026-12-16',
     save: 'rail-rush-save',
     about: {
-      goal: 'Outrun the Robo-Warden, rack up Close Calls and set the highest score across Sunset Yards, Neon Subway and Sky Bridge.',
+      goal: 'Outrun the guard and the police drone, rack up close calls and set the highest score through Sunset Yards, the subway and over Meridian Bridge.',
       how: [
-        'Swipe or steer across 3 tracks, jump over red barriers, roll under yellow gates and climb ramps onto train roofs.',
+        'Swipe or steer across 3 tracks, jump over the red and white barriers, slide under the yellow and black gates and climb ramps onto train roofs.',
         'Dodge trains and barriers at the last split-second to score Close Calls and charge Overdrive.',
         'When Overdrive fills, you automatically smash straight through every train and barrier in your path!',
-        'Enter glowing cyan-magenta Gravity Portals to flip the entire city 180° upside-down for 2× Score.',
+        'Run through a gravity ring to turn the whole world upside down for a double score.',
         'Double-tap or press Shift / E to ride your Hoverboard shield, and spend coins on runners, boards and power-up upgrades.',
       ],
       controls: {

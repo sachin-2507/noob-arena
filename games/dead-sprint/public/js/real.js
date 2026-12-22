@@ -150,6 +150,121 @@
         });
       }
     });
+  /** Crushed stone: sharp-edged pieces of n a side, each its own size, tilt and shade (field: height; .shade). */
+  const crushed = (() => {
+    let f = null;
+    return () => {
+      if (f) return f;
+      const n = 30;
+      const cell = S / n;
+      const P = [];
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const r = (k) => hash(i * 7.1 + k * 3.3, j * 5.7 + k * 9.1);
+          P.push([
+            (i + 0.12 + r(1) * 0.76) * cell,
+            (j + 0.12 + r(2) * 0.76) * cell,
+            r(3), // how high it lies
+            (r(4) - 0.5) * 0.11,
+            (r(5) - 0.5) * 0.11,
+            r(6),
+            0.75 + r(7) * 0.5,
+          ]);
+        }
+      f = new Float32Array(S * S);
+      f.shade = new Float32Array(S * S);
+      for (let y = 0; y < S; y++)
+        for (let x = 0; x < S; x++) {
+          const ci = Math.floor(x / cell);
+          const cj = Math.floor(y / cell);
+          let d1 = 1e9;
+          let d2 = 1e9;
+          let b = null;
+          let bx = 0;
+          let by = 0;
+          for (let v = -1; v <= 1; v++)
+            for (let u = -1; u <= 1; u++) {
+              const p = P[((cj + v + n) % n) * n + ((ci + u + n) % n)];
+              let dx = x - p[0];
+              let dy = y - p[1];
+              if (dx > S / 2) dx -= S;
+              else if (dx < -S / 2) dx += S;
+              if (dy > S / 2) dy -= S;
+              else if (dy < -S / 2) dy += S;
+              // corners, not circles
+              const d = (Math.max(Math.abs(dx), Math.abs(dy)) * 0.55 + Math.hypot(dx, dy) * 0.45) * p[6];
+              if (d < d1) {
+                d2 = d1;
+                d1 = d;
+                b = p;
+                bx = dx;
+                by = dy;
+              } else if (d < d2) d2 = d;
+            }
+          const e = clamp((d2 - d1) / 4.2);
+          f[y * S + x] = clamp(e * (0.45 + b[2] * 0.4 + bx * b[3] * 0.55 + by * b[4] * 0.55));
+          f.shade[y * S + x] = b[5];
+        }
+      return f;
+    };
+  })();
+  /** Rock where it has broken: tilted faces of two sizes, some of the joints between them open (field: height; .crack). */
+  const broken = (() => {
+    let f = null;
+    /** Faces, about n across; each a plane of its own. fn(index, height, distance to the next face). */
+    const faces = (n, seed, squash, warp, fn) => {
+      const P = [];
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const r = (k) => hash(i * 5.3 + k * 7.7 + seed, j * 8.9 + k * 2.1 + seed);
+          P.push([
+            i + 0.05 + r(1) * 0.9,
+            j + 0.05 + r(2) * 0.9,
+            r(3),
+            (r(4) - 0.5) * 1.5,
+            (r(5) - 0.62) * 1.5,
+            r(6),
+          ]);
+        }
+      const cell = S / n;
+      for (let y = 0; y < S; y++)
+        for (let x = 0; x < S; x++) {
+          const px = (x + (at(cloud(), x + seed, y) - 0.5) * warp) / cell;
+          const py = (y + (at(cloud(), x, y + 170 + seed) - 0.5) * warp) / cell;
+          const ci = Math.floor(px);
+          const cj = Math.floor(py);
+          let [d1, d2, h, open] = [1e9, 1e9, 0, 0];
+          for (let v = -2; v <= 2; v++)
+            for (let u = -2; u <= 2; u++) {
+              const p = P[((cj + v + n * 2) % n) * n + ((ci + u + n * 2) % n)];
+              const dx = px - (ci + u + (p[0] % 1));
+              const dy = py - (cj + v + (p[1] % 1));
+              const d = Math.hypot(dx * (1 + squash), dy) + Math.abs(dx + dy) * 0.22;
+              if (d < d1) {
+                d2 = d1;
+                d1 = d;
+                h = p[2] + dx * p[3] + dy * p[4];
+                open = p[5];
+              } else if (d < d2) d2 = d;
+            }
+          fn(y * S + x, h, (d2 - d1) * cell, open);
+        }
+    };
+    return () => {
+      if (f) return f;
+      f = new Float32Array(S * S);
+      f.crack = new Float32Array(S * S).fill(1);
+      faces(5, 11, 0.5, 90, (i, h, e, o) => {
+        f[i] = h * 0.62;
+        if (o > 0.35) f.crack[i] = smooth(0, 5, e);
+      });
+      faces(15, 37, 0.25, 46, (i, h, e, o) => {
+        f[i] = clamp(f[i] + (h - 0.4) * 0.34 + 0.12);
+        if (o > 0.7) f.crack[i] *= 0.45 + 0.55 * smooth(0, 2.6, e);
+      });
+      return f;
+    };
+  })();
   const woodPx = (o, x, y, ring = 1) => {
     const bend = at(cloud(), x, y >> 1) * 26;
     const s = at(streak(), x * 2 + bend, y);
@@ -233,12 +348,15 @@
       rough: 0.93,
       bump: 2.6,
       px(o, x, y) {
-        const n = at(cloud(), x, y);
-        const c = Math.abs(at(blob(), x + 40, y + 90) - 0.5) * 2;
+        const f = broken();
+        const i = (y & 511) * S + (x & 511);
+        const n = at(cloud(), x + 60, y + 20);
         const g = at(grain(), x, y);
-        const v = 0.55 + n * 0.5 + (g - 0.5) * 0.2 - smooth(0.1, 0, c) * 0.22;
-        rgb(o, 226, 221, 212, v);
-        o.h = n * 0.7 + smooth(0, 0.14, c) * 0.25 + g * 0.12;
+        const c = f.crack[i];
+        const v = (0.62 + f[i] * 0.36 + (n - 0.5) * 0.34 + (g - 0.5) * 0.2) * (0.42 + 0.58 * c);
+        const warm = smooth(0.45, 0.72, at(cloud(), x + 210, y + 330)); // iron in some of it
+        rgb(o, lerp(218, 228, warm), lerp(217, 206, warm), lerp(212, 180, warm), v);
+        o.h = f[i] * 0.86 * (0.5 + 0.5 * c) + g * 0.1;
       },
     },
     bark: {
@@ -282,6 +400,39 @@
         const rim = 1 - smooth(0.02, 0.12, st) * (1 - k) * 0.4;
         rgb(o, lerp(128, 142, k), lerp(110, 136, k), lerp(90, 126, k), lerp(v, 0.45 + st * 0.75, k) * rim);
         o.h = n * 0.4 + g * 0.2 + st * 0.9;
+      },
+    },
+    // the stones a railway lies on
+    ballast: {
+      tile: 1.7,
+      rough: 0.95,
+      bump: 4.2,
+      px(o, x, y) {
+        const F = crushed();
+        const h = at(F, x, y);
+        const k = at(F.shade, x, y);
+        const g = at(grain(), x, y);
+        const v = (0.42 + k * 0.42) * (0.32 + 0.78 * smooth(0, 0.34, h)) + (g - 0.5) * 0.1;
+        const rust = smooth(0.62, 0.9, k) * 0.5 + at(blob(), x, y) * 0.24;
+        rgb(o, 214, lerp(208, 186, rust), lerp(202, 160, rust), v);
+        o.h = h;
+      },
+    },
+    // small square tiles with rounded edges, eight to a picture
+    tiles: {
+      tile: 1.2,
+      rough: 0.28,
+      bump: 0.9,
+      px(o, x, y) {
+        const row = Math.floor(y / 64);
+        const xs = (x + (row % 2) * 64) % S;
+        const c = Math.floor(xs / 128);
+        const e = smooth(0.8, 4, Math.min(xs - c * 128, (c + 1) * 128 - xs, y % 64, 64 - (y % 64)));
+        const n = at(cloud(), x, y);
+        o.v =
+          lerp(0.42, 0.9 + hash(c, row) * 0.08 - smooth(0.6, 0.9, at(streak(), x, y >> 1)) * 0.1, e) -
+          n * 0.05;
+        o.h = e;
       },
     },
     // the floor of a wood: needles, twigs and moss
@@ -517,6 +668,18 @@
     lampMap: { value: null },
     lampBox: { value: new THREE.Vector4(0, 0, 1, 0) }, // centre x and z, 1 / width, strength
     wind: { value: 1 },
+    // a world that slides past a player who stays put: how far it has come (see scroll())
+    shift: { value: new THREE.Vector2(0, 0) }, // wrapped to the lamps' box, and the whole way
+    // a stretch of the way that is under cover (a tunnel): from z, to z, how soft its ends are, strength
+    cover: { value: new THREE.Vector4(0, 0, 1, 0) },
+    coverSun: { value: new THREE.Vector3(0.2, 0.2, 0.2) }, // what is left of the sun in there
+    coverSky: { value: new THREE.Vector3(0.2, 0.2, 0.2) }, // and of the light of the sky
+    coverFog: { value: new THREE.Color(0, 0, 0) },
+    coverAmb: { value: new THREE.Color(0, 0, 0) }, // light that is everywhere in there
+    // two rows of strip lights overhead, seen again in whatever is shiny: x (left and right), height, how far
+    // apart, half a tube's length; their colour
+    rows: { value: new THREE.Vector4(6, 7, 12.5, 1.2) },
+    rowGlow: { value: new THREE.Color(0, 0, 0) },
   };
   {
     const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat);
@@ -525,6 +688,9 @@
   }
   const VERT_HEAD = `
 varying vec3 vRlW;
+#ifdef RL_OWN
+varying vec3 vRlT;
+#endif
 uniform float rlTime, rlWind;
 #ifdef RL_WORLD
 uniform float rlTile;
@@ -537,7 +703,9 @@ uniform float rlTile;
   #ifdef USE_INSTANCING
     rlB = instanceMatrix * rlB;
   #endif
+  #ifndef RL_OWN
   rlB = modelMatrix * rlB;
+  #endif
   float rlS = sin( rlTime * 1.3 + rlB.x * 0.35 + rlB.z * 0.27 ) * 0.6 + sin( rlTime * 3.1 + rlB.x * 1.7 + rlB.y * 2.3 ) * 0.25;
   transformed.xz += vec2( 1.0, 0.6 ) * rlS * RL_SWAY * rlWind;
 }
@@ -549,14 +717,22 @@ uniform float rlTile;
   #ifdef USE_INSTANCING
     rlP = instanceMatrix * rlP;
   #endif
-  rlP = modelMatrix * rlP;
-  vRlW = rlP.xyz;
+  #ifdef RL_OWN
+    vRlT = rlP.xyz;
+    vRlW = ( modelMatrix * rlP ).xyz;
+  #else
+    rlP = modelMatrix * rlP;
+    vRlW = rlP.xyz;
+  #endif
   #ifdef RL_WORLD
     vec3 rlN = normal;
     #ifdef USE_INSTANCING
       rlN = mat3( instanceMatrix ) * rlN;
     #endif
-    rlN = normalize( mat3( modelMatrix ) * rlN );
+    #ifndef RL_OWN
+      rlN = mat3( modelMatrix ) * rlN;
+    #endif
+    rlN = normalize( rlN );
     vec3 rlA = abs( rlN );
     vUv = ( rlA.y > 0.72 ? vec2( rlP.x, -rlP.z )
       : rlA.x > rlA.z ? vec2( -rlP.z * sign( rlN.x ), rlP.y ) : vec2( rlP.x * sign( rlN.z ), rlP.y ) ) / rlTile;
@@ -565,8 +741,20 @@ uniform float rlTile;
 `;
   const FRAG_HEAD = `
 varying vec3 vRlW;
+#ifdef RL_OWN
+varying vec3 vRlT; // where on the thing itself, wherever that has moved to
+#else
+#define vRlT vRlW
+#endif
 uniform sampler2D rlLampMap;
-uniform vec4 rlLampBox;
+uniform vec4 rlLampBox, rlCover;
+uniform vec2 rlShift;
+uniform vec3 rlCovSun, rlCovSky, rlCovFog, rlCovAmb, rlRowGlow;
+uniform vec4 rlRows;
+float rlUnder() {
+  // (a hall is never wider than 12.4 m either side, nor higher than 14.4)
+  return rlCover.w * step( abs( vRlW.x ), 12.4 ) * step( vRlW.y, 14.4 ) * smoothstep( rlCover.x - rlCover.z, rlCover.x, vRlW.z ) * smoothstep( rlCover.y + rlCover.z, rlCover.y, vRlW.z );
+}
 #ifdef RL_MACRO
 uniform vec4 rlLook; // macro variation, grime at the foot, wetness, puddles
 #endif
@@ -577,7 +765,7 @@ float rlNoise( vec2 p ) {
   return mix( mix( rlHash( i ), rlHash( i + vec2( 1, 0 ) ), u.x ), mix( rlHash( i + vec2( 0, 1 ) ), rlHash( i + vec2( 1, 1 ) ), u.x ), u.y );
 }
 vec3 rlLampAt( vec2 p ) {
-  vec2 q = ( p - rlLampBox.xy ) * rlLampBox.z + 0.5;
+  vec2 q = ( p - vec2( 0.0, rlShift.x ) - rlLampBox.xy ) * rlLampBox.z + 0.5;
   vec3 c = texture2D( rlLampMap, q ).rgb;
   return c * c * rlLampBox.w;
 }
@@ -592,7 +780,7 @@ float rlPud = 0.0;
 #ifdef RL_SLAB
   // cast slabs: a joint all round, each its own shade, a corner cracked here and there, trodden gum
   {
-    vec2 rlG2 = vRlW.xz / RL_SLAB, rlC2 = floor( rlG2 ), rlF2 = abs( fract( rlG2 ) - 0.5 );
+    vec2 rlG2 = vRlT.xz / RL_SLAB, rlC2 = floor( rlG2 ), rlF2 = abs( fract( rlG2 ) - 0.5 );
     float rlA2 = fwidth( rlG2.x ) + fwidth( rlG2.y ), rlE2 = 0.5 - max( rlF2.x, rlF2.y );
     float rlH2 = rlHash( rlC2 );
     float rlJ = smoothstep( 0.004, 0.011 + rlA2, rlE2 ) * ( 0.8 + 0.2 * smoothstep( 0.0, 0.07, rlE2 ) );
@@ -600,28 +788,36 @@ float rlPud = 0.0;
     diffuseColor.rgb *= mix( mix( 0.34, 1.0, rlJ ) * ( 0.82 + 0.3 * rlH2 ), 0.95, rlFar );
     if ( rlH2 > 0.8 ) {
       vec2 q = fract( rlG2 ) - 0.5;
-      float cr = abs( dot( q, normalize( vec2( rlH2 - 0.88, 0.07 ) ) ) - 0.12 + ( rlNoise( vRlW.xz * 5.0 ) - 0.5 ) * 0.16 );
+      float cr = abs( dot( q, normalize( vec2( rlH2 - 0.88, 0.07 ) ) ) - 0.12 + ( rlNoise( vRlT.xz * 5.0 ) - 0.5 ) * 0.16 );
       diffuseColor.rgb *= mix( 0.4, 1.0, max( rlFar, smoothstep( 0.002, 0.007 + rlA2, cr ) ) );
     }
-    vec2 rlQ = floor( vRlW.xz * 1.9 );
+    vec2 rlQ = floor( vRlT.xz * 1.9 );
     vec2 rlO = vec2( rlHash( rlQ + 3.1 ), rlHash( rlQ + 8.7 ) ) * 0.8 + 0.1;
-    float rlGum = length( fract( vRlW.xz * 1.9 ) - rlO ) - 0.03 * rlHash( rlQ + 1.3 );
+    float rlGum = length( fract( vRlT.xz * 1.9 ) - rlO ) - 0.03 * rlHash( rlQ + 1.3 );
     diffuseColor.rgb *= mix( 0.55, 1.0, max( rlFar, smoothstep( 0.0, 0.012, rlGum ) ) );
   }
 #endif
 #ifdef RL_MACRO
 {
-  vec2 rlP = vRlW.xz + vRlW.y * vec2( 0.37, 0.61 );
+  vec2 rlP = vRlT.xz + vRlT.y * vec2( 0.37, 0.61 );
   float rlN1 = rlNoise( rlP * 0.13 ) * 0.62 + rlNoise( rlP * 0.61 + 7.1 ) * 0.38;
+  #ifdef RL_SEG
+    // pieces of a way laid end to end: whatever is random dies down at the joints
+    float rlEnd = smoothstep( 0.0, 5.0, min( -vRlT.z, RL_SEG + vRlT.z ) );
+    rlN1 = mix( 0.5, rlN1, rlEnd );
+  #endif
   diffuseColor.rgb *= 1.0 + ( rlN1 - 0.5 ) * 2.0 * rlLook.x;
   #ifdef RL_FOOT
-    float rlF = smoothstep( 1.7, 0.0, vRlW.y + ( rlN1 - 0.5 ) * 1.6 );
-    float rlRun = rlNoise( vec2( ( vRlW.x + vRlW.z ) * 3.1, vRlW.y * 0.22 ) );
+    float rlF = smoothstep( 1.7, 0.0, vRlT.y + ( rlN1 - 0.5 ) * 1.6 );
+    float rlRun = rlNoise( vec2( ( vRlT.x + vRlT.z ) * 3.1, vRlT.y * 0.22 ) );
     diffuseColor.rgb *= 1.0 - rlLook.y * ( rlF * 0.62 + smoothstep( 0.55, 0.85, rlRun ) * 0.3 );
   #endif
   #ifdef RL_WET
     float rlT = 0.72 - rlLook.w * 0.22;
-    float rlW = rlNoise( vRlW.xz * 0.09 ) * 0.6 + rlNoise( vRlW.xz * 0.31 + 7.1 ) * 0.28 + rlNoise( vRlW.xz * 1.7 + 3.3 ) * 0.12;
+    float rlW = rlNoise( vRlT.xz * 0.09 ) * 0.6 + rlNoise( vRlT.xz * 0.31 + 7.1 ) * 0.28 + rlNoise( vRlT.xz * 1.7 + 3.3 ) * 0.12;
+    #ifdef RL_SEG
+      rlW = mix( 0.4, rlW, rlEnd );
+    #endif
     rlPud = rlLook.w > 0.0 ? smoothstep( rlT, rlT + 0.04, rlW ) : 0.0;
     float rlD = smoothstep( rlT - 0.18, rlT, rlW ) * rlLook.z;
     diffuseColor.rgb *= mix( 1.0, 0.6, max( rlPud, max( rlD * 0.65, rlLook.z * 0.25 ) ) );
@@ -641,6 +837,9 @@ float rlPud = 0.0;
   const FRAG_LAMP = `
 {
   vec3 rlL = rlLampAt( vRlW.xz );
+  #ifdef RL_COVER
+    rlL *= rlUnder();
+  #endif
   if ( rlLampBox.w > 0.0 && max( rlL.r, max( rlL.g, rlL.b ) ) > 0.002 ) {
     vec3 rlK = vec3( 0.4, 0.45, 0.15 );
     float rlC = dot( rlL, rlK );
@@ -656,12 +855,60 @@ float rlPud = 0.0;
   }
 }
 `;
+  // under cover: little sun, little sky
+  const FRAG_COVER = `
+{
+  float rlU = rlUnder();
+  if ( rlU > 0.0 ) {
+    vec3 rlS = mix( vec3( 1.0 ), rlCovSun, rlU ), rlK = mix( vec3( 1.0 ), rlCovSky, rlU );
+    reflectedLight.directDiffuse *= rlS;
+    reflectedLight.directSpecular *= rlS;
+    #if defined( RE_IndirectDiffuse )
+      irradiance = irradiance * rlK + rlCovAmb * rlU;
+    #endif
+    #if defined( RE_IndirectSpecular )
+      iblIrradiance *= rlK;
+      radiance = radiance * rlK + rlCovAmb * rlU * 0.12;
+      {
+        // where the reflected line of sight meets the height of the lamps, and how near a tube that is
+        vec3 rlV = normalize( vRlW - cameraPosition );
+        vec3 rlR = reflect( rlV, inverseTransformDirection( normal, viewMatrix ) );
+        float rlT2 = ( rlRows.y - vRlW.y ) / ( abs( rlR.y ) < 0.001 ? 0.001 : rlR.y );
+        if ( rlT2 > 0.0 && rlT2 < 90.0 ) {
+          vec2 rlQ2 = vRlW.xz + rlR.xz * rlT2;
+          float rlB2 = 0.12 + rlT2 * material.roughness * material.roughness * 1.5;
+          float rlX2 = abs( abs( rlQ2.x ) - rlRows.x );
+          float rlZ2 = abs( ( fract( ( rlQ2.y - rlShift.y ) / rlRows.z ) - 0.5 ) * rlRows.z );
+          float rlE3 = smoothstep( rlB2 + 0.1, 0.0, rlX2 ) * smoothstep( rlRows.w + rlB2, max( 0.0, rlRows.w - rlB2 ), rlZ2 );
+          radiance += rlRowGlow * rlU * rlE3 * ( 0.14 / ( 0.1 + rlB2 ) ) * smoothstep( 90.0, 30.0, rlT2 );
+        }
+      }
+    #endif
+  }
+}
+`;
+  const FRAG_FOG = `
+#ifdef USE_FOG
+  #ifdef FOG_EXP2
+    float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+  #else
+    float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+  #endif
+  #ifdef RL_HAZE
+    fogFactor = RL_HAZE; // far off and staying there: always as deep in the haze
+  #endif
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( fogColor, rlCovFog, rlUnder() ), fogFactor );
+#endif
+`;
   /** Give any standard material the street lamps' light (and, with options, true-size tiling, wear and wet). */
   function patch(m, o = {}) {
     if (m.userData.real) return m;
     m.userData.real = true;
     const defs = {};
     if (o.world) defs.RL_WORLD = 1;
+    if (cfg.own || o.own) defs.RL_OWN = 1;
+    if (cfg.seg) defs.RL_SEG = cfg.seg.toFixed(1);
+    if (cfg.cover) defs.RL_COVER = 1;
     if (o.macro || o.foot || o.wet || o.puddles) defs.RL_MACRO = 1;
     if (o.foot) defs.RL_FOOT = 1;
     if (o.wet || o.puddles) defs.RL_WET = 1;
@@ -669,6 +916,7 @@ float rlPud = 0.0;
     if (o.slab) defs.RL_SLAB = o.slab.toFixed(3);
     if (o.sway) defs.RL_SWAY = o.sway.toFixed(3);
     if (o.grey) defs.RL_GREY = o.grey.toFixed(3);
+    if (o.haze) defs.RL_HAZE = o.haze.toFixed(3);
     const look = { value: new THREE.Vector4(o.macro || 0, o.foot || 0, o.wet || 0, o.puddles || 0) };
     m.userData.look = look;
     const before = m.onBeforeCompile;
@@ -683,6 +931,14 @@ float rlPud = 0.0;
       sh.uniforms.rlWind = U.wind;
       sh.uniforms.rlLampMap = U.lampMap;
       sh.uniforms.rlLampBox = U.lampBox;
+      sh.uniforms.rlShift = U.shift;
+      sh.uniforms.rlCover = U.cover;
+      sh.uniforms.rlCovSun = U.coverSun;
+      sh.uniforms.rlCovSky = U.coverSky;
+      sh.uniforms.rlCovFog = U.coverFog;
+      sh.uniforms.rlCovAmb = U.coverAmb;
+      sh.uniforms.rlRows = U.rows;
+      sh.uniforms.rlRowGlow = U.rowGlow;
       sh.uniforms.rlTile = { value: o.world || 1 };
       sh.uniforms.rlLook = look;
       sh.vertexShader = (head + VERT_HEAD + sh.vertexShader)
@@ -692,7 +948,12 @@ float rlPud = 0.0;
         .replace('#include <common>', `#include <common>\n${FRAG_HEAD}`)
         .replace('#include <map_fragment>', `#include <map_fragment>\n${FRAG_MAP}`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${FRAG_ROUGH}`)
-        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${FRAG_LAMP}`);
+        .replace(
+          '#include <lights_fragment_end>',
+          `${defs.RL_COVER ? FRAG_COVER : ''}#include <lights_fragment_end>\n${FRAG_LAMP}`,
+        );
+      if (defs.RL_COVER || defs.RL_HAZE)
+        sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', FRAG_FOG);
       if (defs.RL_WET)
         sh.fragmentShader = sh.fragmentShader.replace(
           '#include <normal_fragment_maps>',
@@ -753,6 +1014,7 @@ float rlPud = 0.0;
       arm: !!P,
       grey: P && P.grey,
       sway: o.sway,
+      haze: o.haze,
     });
     mats.set(key, m);
     return m;
@@ -771,12 +1033,13 @@ float rlPud = 0.0;
     m.onBeforeCompile = (sh) => {
       sh.uniforms.rlAmp = amp;
       sh.uniforms.rlTime = U.time;
+      sh.uniforms.rlShift = U.shift;
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float rlAmp, rlTime;')
         .replace(
           '#include <normal_fragment_maps>',
           `{
-  vec2 q = vRlW.xz;
+  vec2 q = vRlW.xz - vec2( 0.0, rlShift.y );
   vec3 a = texture2D( normalMap, q * 0.105 + rlTime * vec2( 0.021, 0.013 ) ).xyz * 2.0 - 1.0;
   vec3 b = texture2D( normalMap, q.yx * 0.041 - rlTime * vec2( 0.009, 0.016 ) ).xyz * 2.0 - 1.0;
   vec3 c = texture2D( normalMap, q * 0.37 + rlTime * vec2( -0.04, 0.03 ) ).xyz * 2.0 - 1.0;
@@ -809,6 +1072,11 @@ float rlPud = 0.0;
     }
     return g;
   }
+  /** How far the world has slid past the player along +z, in metres. */
+  function scroll(way) {
+    const w = 1 / U.lampBox.value.z;
+    U.shift.value.set(way % w, way);
+  }
   /** The lamp light at one spot, for things drawn in a scene of their own (what the player holds). */
   function lampAt(x, z, out) {
     const t = U.lampMap.value;
@@ -824,7 +1092,8 @@ float rlPud = 0.0;
     const f = (k) => (d[q + k] / 255) ** 2 * box.w;
     return out.setRGB(f(0), f(1), f(2));
   }
-  function lamps(list, { x = 0, z = 0, size = 170, side = 256 } = {}) {
+  /** wrap: the picture repeats along z, for a way made of equal pieces (size is then one piece's length). */
+  function lamps(list, { x = 0, z = 0, size = 170, side = 256, wrap = false } = {}) {
     if (U.lampMap.value && U.lampMap.value.userData.own) U.lampMap.value.dispose();
     const f = new Float32Array(side * side * 3);
     const px = size / side;
@@ -834,12 +1103,13 @@ float rlPud = 0.0;
       const cy = (l.z - z) / px + side / 2;
       const R = l.r / px;
       const w = l.power ?? 1;
-      for (let j = Math.max(0, Math.floor(cy - R)); j < Math.min(side, cy + R); j++)
+      const j0 = wrap ? Math.floor(cy - R) : Math.max(0, Math.floor(cy - R));
+      for (let j = j0; j < (wrap ? cy + R : Math.min(side, cy + R)); j++)
         for (let i = Math.max(0, Math.floor(cx - R)); i < Math.min(side, cx + R); i++) {
           const d2 = ((i + 0.5 - cx) ** 2 + (j + 0.5 - cy) ** 2) / (R * R);
           if (d2 >= 1) continue;
           const k = (w * (1 - d2) ** 2) / (1 + d2 * 5);
-          const n = (j * side + i) * 3;
+          const n = ((((j % side) + side) % side) * side + i) * 3;
           f[n] += c.r * k;
           f[n + 1] += c.g * k;
           f[n + 2] += c.b * k;
@@ -853,6 +1123,7 @@ float rlPud = 0.0;
     }
     const t = new THREE.DataTexture(data, side, side, THREE.RGBAFormat);
     t.magFilter = t.minFilter = THREE.LinearFilter;
+    if (wrap) t.wrapT = THREE.RepeatWrapping;
     t.needsUpdate = true;
     t.userData = { own: true };
     U.lampMap.value = t;
@@ -1743,45 +2014,73 @@ float rlPud = 0.0;
         4,
       );
   }
-  /** Buildings far away: one box each with a wall of windows painted on (whole city blocks for a few triangles). */
+  /** Buildings far away: one box each with its front painted on, in one of three ways (single windows, long bands of
+   glass, glass between piers): whole city blocks for a few triangles. */
   let farTex = null;
-  function farCity(list, { light = 0.8, color = '#ffffff' } = {}) {
+  function farCity(list, { light = 0.8, color = '#ffffff', haze = 0 } = {}) {
     if (!farTex) {
-      const draw = (k) => (g, W) => {
-        const r = rng(31);
-        rect(g, k ? '#000' : '#8d8a85', 0, 0, W, W);
-        for (let y = 0; y < 16; y++)
+      const draw = (kind, k) => (g, W) => {
+        const r = rng(31 + kind * 7);
+        rect(g, k ? '#000' : ['#9a958e', '#a3a29e', '#7d8790'][kind], 0, 0, W, W);
+        const q = W / 16;
+        const glass = (v) => `rgb(${[52, 62, 72].map((c) => Math.round(c * (0.75 + v * 0.6)))})`;
+        for (let y = 0; y < 16; y++) {
+          const row = r();
+          const y0 = y * q;
+          if (!k && kind === 1) rect(g, glass(row), 0, y0 + q * 0.3, W, q * 0.5);
+          if (!k && kind === 2) rect(g, glass(row * 0.6 + 0.3), 0, y0 + q * 0.12, W, q * 0.8);
           for (let x = 0; x < 16; x++) {
-            const on = r() < 0.16;
             const v = r();
-            const c = k
-              ? on
-                ? `rgba(255,${200 + v * 40},${130 + v * 60},${0.4 + v * 0.6})`
-                : '#000'
-              : on
-                ? '#6b5a42'
-                : `rgb(${[34, 40, 46].map((q) => Math.round(q * (0.7 + v * 0.7)))})`;
-            rect(g, c, x * 32 + 7, y * 32 + 7, 18, 19);
+            const on = r() < 0.16;
+            const w = [
+              [0.24, 0.24, 0.5, 0.56],
+              [0.04, 0.3, 0.92, 0.5],
+              [0.1, 0.12, 0.8, 0.8],
+            ][kind];
+            const at = [x * q + w[0] * q, y0 + w[1] * q, w[2] * q, w[3] * q];
+            if (k) {
+              if (on) rect(g, `rgba(255,${200 + v * 40},${130 + v * 60},${0.4 + v * 0.6})`, ...at);
+            } else if (kind === 0) rect(g, on ? '#7a6a52' : glass(v), ...at);
+            else if (v > 0.6) rect(g, glass(v * 1.3), ...at);
           }
+          // a band between the floors now and then
+          if (!k && kind === 0 && y % 5 === 0) rect(g, '#b3aca2', 0, y0, W, q * 0.14);
+        }
+        // piers
+        if (!k)
+          for (let x = 0; x < 16; x += kind === 0 ? 4 : 1)
+            rect(
+              g,
+              kind === 2 ? '#a7adb0' : kind ? 'rgba(150,150,146,.5)' : '#a8a298',
+              x * q,
+              0,
+              q * (kind ? 0.09 : 0.2),
+              W,
+            );
       };
-      farTex = [canvas(512, 512, draw(0), { repeat: true }), canvas(512, 512, draw(1), { repeat: true })];
+      const two = (kind) => [0, 1].map((k) => canvas(512, 512, draw(kind, k), { repeat: true }));
+      farTex = [two(0), two(1), two(2)];
     }
-    const m = new THREE.MeshStandardMaterial({
-      map: farTex[0],
-      emissiveMap: farTex[1],
-      roughness: 0.85,
-      vertexColors: true,
+    const ms = farTex.map(([map, emissiveMap], i) => {
+      const m = new THREE.MeshStandardMaterial({
+        map,
+        emissiveMap,
+        roughness: i === 2 ? 0.35 : 0.85,
+        vertexColors: true,
+      });
+      m.color.copy(C(color));
+      m.emissive.setRGB(light, light * 0.9, light * 0.75);
+      patch(m, { world: 0, haze });
+      return m;
     });
-    m.color.copy(C(color));
-    m.emissive.setRGB(light, light * 0.9, light * 0.75);
-    patch(m, { world: 0 });
     const b = new Batch();
-    const roof = vm('plain', { rough: 0.95 });
-    for (const [x, z, w, h, d, ry = 0, tint = '#8a8a8a'] of list) {
+    const roof = vm('plain', haze ? { rough: 0.95, haze } : { rough: 0.95 });
+    for (const [x, z, w, h, d, ry = 0, tint = '#8a8a8a', style] of list) {
       b.at(x, 0, z, ry);
       const u = (n) => Math.max(1, Math.round(n / 3)) / 16;
       const V = u(h);
       const o = hash(Math.round(x * 7), Math.round(z * 5));
+      const m = ms[style ?? (h < 34 ? 0 : o < 0.45 ? 0 : o < 0.72 ? 1 : 2)];
       const f = (a, c, L) =>
         b.quad(m, a, c, [c[0], h, c[2]], [a[0], h, a[2]], tint, [o, o * 3, o + u(L), o * 3 + V]);
       f([-w / 2, 0, d / 2], [w / 2, 0, d / 2], w);
@@ -1789,7 +2088,7 @@ float rlPud = 0.0;
       f([w / 2, 0, d / 2], [w / 2, 0, -d / 2], d);
       f([-w / 2, 0, -d / 2], [-w / 2, 0, d / 2], d);
       b.quad(roof, [-w / 2, h, d / 2], [w / 2, h, d / 2], [w / 2, h, -d / 2], [-w / 2, h, -d / 2], '#2e2f31');
-      if (o > 0.5) b.box(roof, 0, h + 2, 0, w * 0.4, 4, d * 0.4, '#47484a', 'y');
+      if (o > 0.5 && w > 4) b.box(roof, 0, h + 2, 0, w * 0.4, 4, d * 0.4, '#47484a', 'y');
       b.pop();
     }
     return b.build({ cast: false, receive: false });
@@ -2440,6 +2739,7 @@ geometryNormal = normal;`,
     madeOnce(`glow${k}`, () => {
       const m = new THREE.MeshBasicMaterial({ vertexColors: true });
       m.color.setRGB(k, k, k);
+      m.fog = !cfg.cover; // (lamps in a tunnel shine through what haze there is)
       m.userData.noShadow = true;
       return m;
     });
@@ -3433,6 +3733,7 @@ void main() {
     lit,
     lamps,
     lampAt,
+    scroll,
     governor,
     canvas,
     cutout,

@@ -439,7 +439,7 @@ function frame(now) {
 
 /* ---------- start ---------- */
 /** Draws everything that will turn up later once, out of sight, so nothing stutters the first time it does. */
-function warmUp() {
+async function warmUp() {
   const far = new V3(0, 0, -20);
   const list = [];
   for (const type of ['grunt', 'zapper', 'shield', 'titan']) {
@@ -465,7 +465,8 @@ function warmUp() {
   updateFx(0.02);
   camera.position.set(0, 3, -10);
   camera.lookAt(far);
-  renderer.compile(scene, camera);
+  orderShaders();
+  await REAL.linked(renderer, (k) => ($('bootMsg').textContent = `Loading ${Math.round(30 + k * 65)}%`));
   renderFrame();
   for (const r of list) MECH.free(r);
   for (const o of extra) scene.remove(o);
@@ -475,14 +476,17 @@ function warmUp() {
   clearFx();
 }
 async function start() {
+  orderShaders(); // the town is there already
   await Promise.all([BEAST.ready, Promise.race([REAL.ready(), new Promise((ok) => setTimeout(ok, 12000))])]);
+  $('bootMsg').textContent = 'Loading 30%';
+  await REAL.breathe();
   buildRigs();
   resetPlayer(true);
   resetCrates();
   hudForm();
   renderControls();
   showBest();
-  warmUp();
+  await warmUp();
   showScreen('menu');
   $('boot').hidden = false;
   $('boot').classList.add('gone');

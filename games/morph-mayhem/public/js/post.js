@@ -102,6 +102,7 @@ const gfxPost = (() => {
     return pair[1];
   }
   return {
+    target: main,
     render() {
       renderer.setRenderTarget(main);
       renderer.render(scene, camera);
@@ -118,6 +119,12 @@ const gfxPost = (() => {
 })();
 
 function renderFrame() {
-  if (gfxPost) gfxPost.render();
-  else renderer.render(scene, camera);
+  if (gfxPost) return gfxPost.render();
+  renderer.render(scene, camera);
+}
+/** Orders the shaders of all that stands in the scene; the browser makes them while the game goes on loading. */
+function orderShaders() {
+  renderer.setRenderTarget(gfxPost ? gfxPost.target : null);
+  REAL.order(renderer, scene, camera);
+  renderer.setRenderTarget(null);
 }

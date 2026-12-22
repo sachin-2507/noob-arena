@@ -295,3 +295,49 @@ test('bots finish a whole race without getting stuck, and hard ones are quicker'
   }
   assert.ok(winner[0] > winner[2] + 4, `easy ${winner[0].toFixed(0)} s, hard ${winner[2].toFixed(0)} s`);
 });
+
+test('nobody gets stuck: gallop held and nothing else still goes round', () => {
+  for (const start of [0, 0.23, 0.51, 0.77]) {
+    const race = soloRace();
+    const r = race.riders[0];
+    place(r, start * course.L, 4, 0);
+    let gone = 0,
+      last = r.s,
+      still = 0,
+      worst = 0;
+    for (let t = 0; t < 150; t += DT) {
+      stepRace(race, DT, { [r.id]: { ...NONE, urge: true } });
+      gone += sdiff(r.s, last, course.L);
+      last = r.s;
+      const v = Math.hypot(r.vx, r.vz);
+      still = v < 0.8 && r.fallT <= 0 ? still + DT : 0;
+      worst = Math.max(worst, still);
+    }
+    assert.ok(gone > course.L * 0.9, `only ${gone.toFixed(0)} m from ${start}`);
+    assert.ok(worst < 4, `stood still for ${worst.toFixed(1)} s from ${start}`);
+  }
+});
+
+test('nobody gets stuck: after ten wild seconds anywhere, riding on works at once', () => {
+  const rnd = rngFrom(5);
+  for (let k = 0; k < 60; k++) {
+    const race = soloRace();
+    const r = race.riders[0];
+    place(r, rnd() * course.L, (rnd() - 0.5) * 48, 0);
+    r.yaw = rnd() * 6.28;
+    let inp = NONE;
+    for (let t = 0, n = 0; t < 10; t += DT, n++) {
+      if (n % 40 === 0)
+        inp = { ...NONE, steer: Math.sign(rnd() - 0.5), urge: rnd() < 0.8, jump: rnd() < 0.2 };
+      stepRace(race, DT, { [r.id]: inp });
+    }
+    let gone = 0,
+      last = r.s;
+    for (let t = 0; t < 25; t += DT) {
+      stepRace(race, DT, { [r.id]: { ...NONE, urge: true, steer: autoSteer(course, r) } });
+      gone += sdiff(r.s, last, course.L);
+      last = r.s;
+    }
+    assert.ok(gone > 60, `run ${k}: only ${gone.toFixed(0)} m in 25 s`);
+  }
+});

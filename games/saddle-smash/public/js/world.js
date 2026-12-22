@@ -156,7 +156,8 @@ function shadeOf(trees) {
   };
 }
 
-export function buildWorld(scene, course, renderer) {
+/** step(0..1): says how far it is and lets the page breathe. */
+export async function buildWorld(scene, course, renderer, camera, step) {
   const c = course;
   const bin = [];
   const keep = (o) => (bin.push(o), o);
@@ -171,14 +172,10 @@ export function buildWorld(scene, course, renderer) {
   const sky = new THREE.HemisphereLight(0xbcd4ee, 0x77784a, 0.42);
   scene.add(sky);
 
-  const { clear, fences, seats } = buildTrackside(scene, c, keep);
+  await step(0.08);
+  const { clear, fences, seats } = await buildTrackside(scene, c, keep, (k) => step(0.08 + k * 0.32));
   const trees = plant(c, clear);
   const standAt = seats.at;
-  const land = buildLand(scene, c, {
-    keep,
-    shade: shadeOf(trees),
-    tidy: (x, z) => Math.max(0, 1 - Math.max(0, Math.hypot(x - standAt.x, z - standAt.z) - 34) / 26),
-  });
   scene.add(range(renderer, sun, sky, keep));
   const wood = REAL.grove(renderer, trees, {
     sun,
@@ -187,6 +184,16 @@ export function buildWorld(scene, course, renderer) {
     opts: { oak: { full: 1 }, birch: { full: 0.7 } },
   });
   scene.add(wood);
+  // (from here on nothing is drawn until the end: the shaders are made while the ground is laid)
+  REAL.order(renderer, scene, camera);
+  await step(0.44);
+  const land = buildLand(scene, c, {
+    keep,
+    shade: shadeOf(trees),
+    tidy: (x, z) => Math.max(0, 1 - Math.max(0, Math.hypot(x - standAt.x, z - standAt.z) - 34) / 26),
+  });
+  REAL.order(renderer, scene, camera);
+  await step(0.66);
 
   const way = new THREE.Vector3();
   let heat = 0;

@@ -1894,13 +1894,16 @@ function reeds(scene, c, keep) {
   scene.add(b.build({ keep }));
 }
 
-export function buildTrackside(scene, c, keep) {
+export async function buildTrackside(scene, c, keep, step) {
   const spot = spotter(c);
   const clear = country(scene, c, keep, spot);
+  await step(0.25);
   rails(scene, c, keep, spot);
   const fences = jumps(scene, c, keep);
+  await step(0.5);
   finish(scene, c, keep, spot);
   const seats = stand(scene, c, keep, spot);
+  await step(0.8);
   railbirds(scene, c, keep, spot);
   reeds(scene, c, keep);
   birds(scene, keep);

@@ -369,6 +369,23 @@ input {
   font-family: var(--serif);
   font-size: 26px;
 }
+.ldTrack {
+  display: block;
+  width: min(240px, 60vw);
+  height: 4px;
+  margin-top: 14px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+}
+#ldBar {
+  display: block;
+  height: 100%;
+  background: #f4ecd8;
+  transform: scaleX(0.02);
+  transform-origin: 0 0;
+  transition: transform 0.25s;
+}
 /* a passing hint at the start of a race on a tall screen: above the stamina bars, clear of the race
    buttons (it used to sit on Gallop and Jump and swallow the first taps) and of the feed at the top */
 #rotate {

@@ -231,12 +231,17 @@ export function buildCourse() {
     return best < 0 ? null : { i: best, dist: Math.sqrt(bd) };
   }
   /** Distance to the stream's middle line, and the water surface height there. */
+  const line = Float64Array.from(water.line.flat()); // (asked for at every corner of the land: plain numbers are quicker)
   function distToStream(x, z) {
     let bd = Infinity,
       by = water.y;
-    for (let k = 0; k < water.line.length - 1; k++) {
-      const [ax, az, ay] = water.line[k],
-        [bx, bz, bY] = water.line[k + 1];
+    for (let k = 0; k < line.length - 3; k += 3) {
+      const ax = line[k],
+        az = line[k + 1],
+        ay = line[k + 2],
+        bx = line[k + 3],
+        bz = line[k + 4],
+        bY = line[k + 5];
       if (Math.abs(x - ax) > bd + 4 && Math.abs(x - bx) > bd + 4) continue; // can't be closer than the best
       if (Math.abs(z - az) > bd + 4 && Math.abs(z - bz) > bd + 4) continue;
       const vx = bx - ax,

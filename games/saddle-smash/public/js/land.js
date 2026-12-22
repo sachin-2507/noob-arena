@@ -303,6 +303,7 @@ export function buildLand(scene, c, { shade = () => 0, tidy = () => 0, keep }) {
   const [green, lush, dry, dark, bare] = ['#ffffff', '#d3ecbb', '#f1dfa6', '#5d6a4d', '#b39a74'].map((h) =>
     C(h),
   );
+  const [hayC, soilC] = [C('#fff0b4', 1.45), C('#e2b98f', 1.1)];
   for (let iz = 0; iz < G.nz; iz++)
     for (let ix = 0; ix < G.nx; ix++) {
       const k = iz * G.nx + ix;
@@ -328,15 +329,15 @@ export function buildLand(scene, c, { shade = () => 0, tidy = () => 0, keep }) {
       const f = fieldAt(x, z);
       const past = smooth(RULES.fence + 1, RULES.fence + 9, d) * (1 - t);
       if (past > 0) {
-        const [hay, soil] = [
-          f.id >= 0.58 && f.id < 0.8 ? 1 : f.id >= 0.9 ? 0.45 : 0,
-          f.id >= 0.8 && f.id < 0.9 ? 1 : 0,
-        ];
-        k0.lerp(C('#fff0b4', 1.45), hay * past * 0.85);
-        k0.lerp(C('#e2b98f', 1.1), soil * past * 0.8);
+        const hay = f.id >= 0.58 && f.id < 0.8 ? 1 : f.id >= 0.9 ? 0.45 : 0;
+        const soil = f.id >= 0.8 && f.id < 0.9 ? 1 : 0;
+        k0.lerp(hayC, hay * past * 0.85);
+        k0.lerp(soilC, soil * past * 0.8);
         if (f.id >= 0.36 && f.id < 0.58) k0.multiplyScalar(1 - 0.22 * past);
       }
-      tone.set([k0.r, k0.g, k0.b], k * 3);
+      tone[k * 3] = k0.r;
+      tone[k * 3 + 1] = k0.g;
+      tone[k * 3 + 2] = k0.b;
       const lawnH = mix(0.36, 0.2, t);
       tall[k] =
         smooth(half + 0.6, half + 2.6, d) *

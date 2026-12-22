@@ -81,6 +81,8 @@ try {
   throw err;
 }
 
+// the browser makes the shaders side by side as long as nobody asks after each one (?debug asks)
+renderer.debug.checkShaderErrors = /[?&]debug/.test(location.search);
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
@@ -94,7 +96,9 @@ HUMAN.quality(hi);
 const pace = REAL.governor({ max: hi ? 2 : 1.25, min: 0.7, set: () => resize() });
 
 const course = buildCourse();
-const world = buildWorld(scene, course, renderer);
+/** How far the loading is (0..1); lets the page draw itself before the work goes on. */
+const step = (k) => (($('ldBar').style.transform = `scaleX(${k})`), REAL.breathe());
+const world = await buildWorld(scene, course, renderer, camera, step);
 const ground = course.ground;
 const fx = new Particles(scene, ground);
 
@@ -1319,7 +1323,9 @@ if (save.tilt) enableTilt(true).then((on) => (save.tilt = on ? 1 : 0));
 /* Behind the loading screen, draw the whole scene once with everything shown and nothing culled, so
    every shader (shadow passes too) is built and every shape is on the GPU before the first race:
    otherwise things that come into view mid-race (dust, hidden effects, far fences) stall a frame. */
-function warmUp() {
+async function warmUp() {
+  REAL.order(renderer, scene, camera);
+  await REAL.linked(renderer, (k) => ($('ldBar').style.transform = `scaleX(${0.78 + k * 0.2})`));
   const shown = [],
     culled = [];
   scene.traverse((o) => {
@@ -1333,9 +1339,10 @@ function warmUp() {
     }
   });
   try {
-    renderer.compile(scene, camera);
     renderer.render(scene, camera);
-  } catch (e) {}
+  } catch (e) {
+    console.warn('warm-up', e);
+  }
   for (const o of shown) o.visible = false;
   for (const o of culled) o.frustumCulled = true;
 }
@@ -1343,7 +1350,8 @@ function warmUp() {
 // ---------- go
 renderHome();
 spawn(false);
-warmUp();
+await step(0.78);
+await warmUp();
 requestAnimationFrame((t) => {
   last = t;
   loop(t);

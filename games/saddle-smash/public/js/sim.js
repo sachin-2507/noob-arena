@@ -46,6 +46,7 @@ export const C = {
   fallT: 3.3, // seconds on the ground before you're back in the saddle
   safeT: 1.6, // can't be hit just after remounting
   fence: 25,
+  railTurn: 2.6, // how quickly (rad/s) the rail turns a horse that is ridden at it
   bodyR: 0.58,
   bodyHalf: 0.8,
   countdown: 3.5,
@@ -477,6 +478,14 @@ function stepRider(race, r, inp, dt) {
         emit(race, 'fence', { id: r.id, v: out });
         hurt(race, r, 0.05 * out, -1, -nx, -nz, 'fence');
       }
+    }
+    // a horse does not stand with its nose against the rail: it turns along it, the way of the race unless it was
+    // clearly going the other way
+    const [hx, hz] = [Math.sin(r.yaw), Math.cos(r.yaw)];
+    if (!r.air && hx * nx + hz * nz > -0.1) {
+      const way = hx * c.tx[loc.i] + hz * c.tz[loc.i] < -0.35 ? -1 : 1;
+      const [wx, wz] = [c.tx[loc.i] * way - nx * 0.16, c.tz[loc.i] * way - nz * 0.16];
+      r.yaw += clamp(Math.atan2(hz * wx - hx * wz, hx * wx + hz * wz) * 3, -1, 1) * C.railTurn * dt;
     }
   }
 

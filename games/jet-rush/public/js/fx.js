@@ -8,13 +8,14 @@
 //   fx.update(dt, race);                                // once per frame, after race.step()
 //   fx.clear();                                         // drop every particle (restart)
 //   fx.dispose();                                       // remove from the scene and free the GPU buffers
+import { GLOWING } from './jets.js';
 import { HOVER, XEDGE, THEMES } from './data.js';
 
 const G = 9.81;
 const DENSITY = { low: 0.4, medium: 0.7, high: 1, auto: 0.85 };
 const SIZES = { low: [420, 300], medium: [800, 520], high: [1100, 700], auto: [1100, 700] };
 
-// display-space colours (the particle shader writes them straight out, with no tone mapping)
+// colours as you would pick them on a screen (the shader turns them into light)
 const C = {
   white: [1, 1, 1],
   sparkHot: [1, 0.92, 0.6],
@@ -48,8 +49,9 @@ uniform float uAspect;
 attribute vec3 iPos;
 attribute vec3 iTail;
 attribute vec4 iCol;
-attribute float iSize;
+attribute vec2 iSize; // radius, a number of its own
 varying vec4 vCol;
+varying float vS;
 varying vec2 vC;
 varying float vL;
 void main() {
@@ -58,7 +60,8 @@ void main() {
   if (cT.w < 0.05) cT = cH; // the tail is behind the camera: draw just the head
   float wH = max(cH.w, 0.05), wT = max(cT.w, 0.05);
   vec2 dv = (cT.xy / wT - cH.xy / wH) * vec2(uAspect, 1.0);
-  float rH = iSize * projectionMatrix[1][1] / wH, rT = iSize * projectionMatrix[1][1] / wT;
+  float rH = iSize.x * projectionMatrix[1][1] / wH, rT = iSize.x * projectionMatrix[1][1] / wT;
+  vS = iSize.y;
   float len = length(dv);
   vec2 dir = len > 1e-6 ? dv / len : vec2(1.0, 0.0);
   float L = len / (0.5 * (rH + rT)); // streak length in radii
@@ -74,16 +77,36 @@ void main() {
   vC = vec2(position.x * (1.0 + 0.5 * L), position.y);
 }`;
 const FRAG = /* glsl */ `
-uniform float uLight;
+uniform float uLight, uGlow;
 varying vec4 vCol;
 varying vec2 vC;
-varying float vL;
+varying float vL, vS;
+float hs(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float ns(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main() {
   float x = max(0.0, abs(vC.x) - 0.5 * vL);
-  float a = max(0.0, 1.0 - x * x - vC.y * vC.y);
+  float q = x * x + vC.y * vC.y;
+  float a = max(0.0, 1.0 - q);
   a *= a;
-  if (a < 0.004) discard;
-  gl_FragColor = vec4(vCol.rgb * uLight, vCol.a * a);
+  vec3 c = pow(vCol.rgb, vec3(2.2));
+  if (uGlow > 0.5) {
+    // a hot thing: a small core far brighter than its rim
+    c *= 1.2 + 5.0 * a * a * a;
+  } else if (vL < 0.6) {
+    // a puff: lumpy, ragged at the edge, lit from above
+    vec2 p = vC * 1.7 + vS * 37.0;
+    float n = ns(p) * 0.6 + ns(p * 2.3 + 5.0) * 0.4;
+    a *= smoothstep(0.12, 0.62, n + a * 0.35);
+    c *= 0.72 + 0.34 * n + 0.2 * vC.y * (vS > 0.0 ? 1.0 : 0.0);
+  }
+  if (a < 0.003) discard;
+  gl_FragColor = vec4(c * uLight, vCol.a * a);
+  #include <tonemapping_fragment>
+  #include <encodings_fragment>
 }`;
 
 /** A fixed ring of particles drawn as one instanced mesh. */
@@ -106,6 +129,7 @@ class Pool {
     this.dr = new Float32Array(n); // drag, 1/s
     this.fin = new Float32Array(n); // fade-in, fraction of life
     this.fy = new Float32Array(n); // floor height (sparks bounce off it)
+    this.seed = new Float32Array(n).map(() => 0.01 + Math.random() * 0.99);
     this.live = 0;
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute(
@@ -118,7 +142,7 @@ class Pool {
     this.aPos = attr(3);
     this.aTail = attr(3);
     this.aCol = attr(4);
-    this.aSize = attr(1);
+    this.aSize = attr(2);
     g.setAttribute('iPos', this.aPos);
     g.setAttribute('iTail', this.aTail);
     g.setAttribute('iCol', this.aCol);
@@ -127,12 +151,12 @@ class Pool {
     g.instanceCount = 0;
     this.geo = g;
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uLight: { value: 1 }, uAspect: { value: 1 } },
+      uniforms: { uLight: { value: 1 }, uAspect: { value: 1 }, uGlow: { value: additive ? 1 : 0 } },
       vertexShader: VERT,
       fragmentShader: FRAG,
       transparent: true,
       depthWrite: false,
-      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      ...(additive ? GLOWING : {}),
     });
     this.mesh = new THREE.Mesh(g, this.mat);
     this.mesh.frustumCulled = false;
@@ -216,7 +240,8 @@ class Pool {
       Cc[k4 + 2] = c0[i3 + 2] + (c1[i3 + 2] - c0[i3 + 2]) * t;
       const fi = fin[i] > 0 ? Math.min(1, t / fin[i]) : 1;
       Cc[k4 + 3] = a0[i] * fi * (1 - t) * (1 - t * 0.35);
-      S[k] = s0[i] + (s1[i] - s0[i]) * t;
+      S[k * 2] = s0[i] + (s1[i] - s0[i]) * t;
+      S[k * 2 + 1] = this.seed[i];
       k++;
     }
     this.live = k;
@@ -292,7 +317,12 @@ export function createFx(scene, opts = {}) {
     };
     const rock = hex(th.rock && th.rock[0]);
     const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-    if (snow) {
+    const w = race.world;
+    if (w && w.dust) {
+      dust = hex(w.dust);
+      dustEnd = hex(w.dust, 0.92);
+      shoulder = hex(w.dust, 1.04).map((v) => Math.min(1, v));
+    } else if (snow) {
       dust = [0.92, 0.95, 1];
       dustEnd = [0.85, 0.9, 0.98];
       shoulder = [0.95, 0.97, 1];
@@ -396,7 +426,7 @@ export function createFx(scene, opts = {}) {
       if (d.on) {
         for (const nz of r.jet.nozzles) {
           worldOf(r, nz, tw);
-          flash(tw.x, tw.y, tw.z, 2.1, C.boostFlash, 0.18, 0.7);
+          flash(tw.x, tw.y, tw.z, 1.1, C.boostFlash, 0.14, 0.35);
           const n = Math.round(10 * Q);
           for (let i = 0; i < n; i++) {
             const sp = 8 + rnd() * 10;
@@ -408,8 +438,8 @@ export function createFx(scene, opts = {}) {
               tv.y * 0.7 - r.fwd.y * sp + sr(4),
               tv.z * 0.7 - r.fwd.z * sp + sr(5),
               0.22 + rnd() * 0.2,
-              0.12,
-              0.04,
+              0.06,
+              0.02,
               C.ember,
               C.emberEnd,
               1,
@@ -430,8 +460,8 @@ export function createFx(scene, opts = {}) {
       }
     } else if (type === 'pad' && ok(r)) {
       const y = roadY(r);
-      flash(r.pos.x, y + 0.6, r.pos.z, 7, C.padGold, 0.28, 0.7);
-      flash(r.pos.x, y + 1.2, r.pos.z, 3.5, C.cyan, 0.2, 0.9);
+      flash(r.pos.x, y + 0.6, r.pos.z, 4.5, C.padGold, 0.24, 0.16);
+      flash(r.pos.x, y + 1.2, r.pos.z, 2.2, C.cyan, 0.18, 0.2);
       velOf(r, tv);
       const n = Math.round(22 * Q);
       for (let i = 0; i < n; i++)
@@ -474,7 +504,7 @@ export function createFx(scene, opts = {}) {
         4 + hit * 0.35,
         roadY(r),
       );
-      if (hit > 3) flash(p.x, p.y, p.z, 1.2 + k * 2, C.flash, 0.12, 0.55);
+      if (hit > 3) flash(p.x, p.y, p.z, 0.8 + k * 1.2, C.flash, 0.1, 0.4);
       if (hit > 6) puff(p.x, p.y, p.z, 2 + k * 5, tv.x * 0.3, 1, tv.z * 0.3, 2, 0.8, 3.5, 0.8, 0.25);
     } else if (type === 'bump' && ok(d.a) && ok(d.b)) {
       const hit = Math.max(0, d.hit || 0),
@@ -487,7 +517,7 @@ export function createFx(scene, opts = {}) {
         vy = (tv.y + tw.y) / 2,
         vz = (tv.z + tw.z) / 2;
       sparks(p.x, p.y, p.z, 6 + hit * 3, vx, vy, vz, 4 + hit * 0.6, 3 + hit * 0.3, roadY(A));
-      if (hit > 2) flash(p.x, p.y, p.z, 1.1 + Math.min(2, hit * 0.12), C.flash, 0.12, 0.6);
+      if (hit > 2) flash(p.x, p.y, p.z, 0.8 + Math.min(1.2, hit * 0.09), C.flash, 0.1, 0.4);
     } else if (type === 'takeoff' && ok(r)) {
       velOf(r, tv);
       puff(
@@ -535,7 +565,7 @@ export function createFx(scene, opts = {}) {
           0.08,
         );
       }
-      flash(r.pos.x, y + 0.3, r.pos.z, 4 + Math.min(4, hit * 0.4), C.cyan, 0.2, 0.55);
+      flash(r.pos.x, y + 0.3, r.pos.z, 2.6 + Math.min(2.4, hit * 0.3), C.cyan, 0.18, 0.14);
       if (hit > 3)
         sparks(r.pos.x, y + 0.25, r.pos.z, hit * 2.5, tv.x * 0.8, 0, tv.z * 0.8, 3 + hit * 0.3, 2.5, y);
     } else if (type === 'finish' && ok(r) && r.kind === 'player') {
@@ -581,8 +611,7 @@ export function createFx(scene, opts = {}) {
       themeFor(race);
       // smoke and dust are unlit: dim them at night and in tunnels, as the world's light dims
       const w = race.world;
-      const light = w && w.hemi && w.base && w.base.hemi ? Math.min(1, w.hemi.intensity / w.base.hemi) : 1;
-      soft.mat.uniforms.uLight.value = (night ? 0.45 : 1) * (0.35 + 0.65 * light);
+      soft.mat.uniforms.uLight.value = w.smokeLight ?? 1;
       camPos.copy(race.camera.position);
       // the camera's velocity: a streak shows how a spark moves on screen, not through the world
       camVel.subVectors(camPos, camPrev).divideScalar(dt);
@@ -711,11 +740,11 @@ export function createFx(scene, opts = {}) {
             sr(1),
             tv.z * 0.6 + sr(2),
             0.18 + rnd() * 0.12,
-            0.35,
-            0.1,
+            0.2,
+            0.06,
             C.heat,
             C.emberEnd,
-            0.7,
+            0.3,
             0,
             3,
             0.02,
@@ -738,8 +767,8 @@ export function createFx(scene, opts = {}) {
           tv.y * 0.65 + sr(1.5),
           tv.z * 0.65 - r.fwd.z * sp + sr(2),
           0.16 + rnd() * 0.16,
-          0.11,
-          0.04,
+          0.05,
+          0.02,
           C.ember,
           C.emberEnd,
           1,
@@ -783,7 +812,7 @@ export function createFx(scene, opts = {}) {
 
     // wingtip vapour: thin trails at high speed or pulling hard in a turn
     const latG = Math.abs((r.u || 0) * (r.yr || 0)) / G;
-    const vap = Math.max(smooth(68, 100, v), smooth(2.2, 5, latG) * smooth(30, 55, v));
+    const vap = Math.max(smooth(78, 112, v) * 0.55, smooth(2.2, 5, latG) * smooth(30, 55, v));
     // segments go down at a fixed rate (not once per frame), so a 144 Hz screen doesn't use up the pool
     if (vap > 0.02 && lod === 1 && !(s.vapT >= 0 && clock - s.vapT < (Q < 0.6 ? 1 / 25 : 1 / 45))) {
       for (let k = 0; k < 2; k++) {
@@ -797,12 +826,12 @@ export function createFx(scene, opts = {}) {
             0,
             0,
             0,
-            0.32 + 0.2 * vap,
-            0.06 + 0.05 * vap,
-            0.22,
+            0.24 + 0.16 * vap,
+            0.02 + 0.02 * vap,
+            0.11,
             C.vapour,
             C.vapour,
-            0.22 + 0.4 * vap,
+            0.07 + 0.2 * vap,
             0,
             0,
             0,

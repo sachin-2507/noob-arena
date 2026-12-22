@@ -238,26 +238,35 @@ function renderHome() {
 }
 
 /* ---------- tracks ---------- */
-function thumb(canvas, def) {
+function thumb(canvas, def, pic) {
   const path = app.paths[def.id],
     th = THEMES[def.theme];
   const g = canvas.getContext('2d'),
-    w = (canvas.width = 320),
-    h = (canvas.height = 200);
+    w = (canvas.width = 480),
+    h = (canvas.height = 300);
   const grd = g.createLinearGradient(0, 0, 0, h);
   grd.addColorStop(0, th.skyTop);
   grd.addColorStop(1, th.skyHor);
   g.fillStyle = grd;
   g.fillRect(0, 0, w, h);
-  g.fillStyle = th.ground[0];
-  g.globalAlpha = 0.55;
-  g.fillRect(0, h * 0.18, w, h);
-  g.globalAlpha = 1;
-  const vg = g.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, w * 0.7);
+  // a photograph taken on the track, and the way it runs on a small dark plate in the corner
+  if (!pic) {
+    const im = new Image();
+    im.onload = () => thumb(canvas, def, im);
+    im.src = `assets/cards/${def.id}.jpg`;
+  } else g.drawImage(pic, 0, 0, w, h);
+  const vg = g.createLinearGradient(0, h * 0.55, 0, h);
   vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(1, 'rgba(0,0,0,0.45)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.4)');
   g.fillStyle = vg;
   g.fillRect(0, 0, w, h);
+  const [pw, ph] = [150, 112],
+    [px, py] = [w - pw - 12, h - ph - 12];
+  g.fillStyle = 'rgba(14,14,15,0.72)';
+  g.beginPath();
+  if (g.roundRect) g.roundRect(px, py, pw, ph, 12);
+  else g.rect(px, py, pw, ph);
+  g.fill();
   let a = 1e9,
     b = -1e9,
     c = 1e9,
@@ -268,8 +277,8 @@ function thumb(canvas, def) {
     c = Math.min(c, path.Z[i]);
     d = Math.max(d, path.Z[i]);
   }
-  const k = Math.min((w - 40) / (b - a), (h - 40) / (d - c));
-  const P = (i) => [w / 2 + (path.X[i] - (a + b) / 2) * k, h / 2 + (path.Z[i] - (c + d) / 2) * k];
+  const k = Math.min((pw - 24) / (b - a), (ph - 24) / (d - c));
+  const P = (i) => [px + pw / 2 + (path.X[i] - (a + b) / 2) * k, py + ph / 2 + (path.Z[i] - (c + d) / 2) * k];
   const stroke = (col, wd, test) => {
     g.strokeStyle = col;
     g.lineWidth = wd;
@@ -285,16 +294,15 @@ function thumb(canvas, def) {
     }
     g.stroke();
   };
-  stroke('rgba(0,0,0,0.45)', 11);
-  stroke('#f4f4f4', 6);
-  stroke('#3a3d45', 6.5, (i) => path.TUN[i]);
-  stroke('#ffb13d', 6, (i) => path.Y[i] > 3);
+  stroke('#f4f4f4', 5);
+  stroke('#6d6f75', 5.4, (i) => path.TUN[i]);
+  stroke('#e8624a', 5, (i) => path.Y[i] > 3);
   const [sx, sy] = P(0);
-  g.fillStyle = '#ff5a2a';
+  g.fillStyle = '#e0321f';
   g.strokeStyle = '#fff';
   g.lineWidth = 2;
   g.beginPath();
-  g.arc(sx, sy, 6, 0, 7);
+  g.arc(sx, sy, 5, 0, 7);
   g.fill();
   g.stroke();
 }
@@ -1087,14 +1095,14 @@ function drawMapBase(path) {
   };
   line('rgba(0,0,0,0.55)', 10);
   line('rgba(255,255,255,0.9)', 4.5);
-  line('rgba(40,46,60,0.95)', 3.5, (i) => path.TUN[i]);
-  line('rgba(255,177,61,0.95)', 3.5, (i) => path.Y[i] > 3);
+  line('rgba(44,45,49,0.95)', 3.5, (i) => path.TUN[i]);
+  line('rgba(232,98,74,0.95)', 3.5, (i) => path.Y[i] > 3);
   // start/finish line across the road
   const x0 = mx(path.X[0]),
     z0 = mz(path.Z[0]),
     sx = path.SX[0] * 7,
     sz = path.SZ[0] * 7;
-  g.strokeStyle = '#ff5a2a';
+  g.strokeStyle = '#e0321f';
   g.lineWidth = 3;
   g.beginPath();
   g.moveTo(x0 - sx, z0 - sz);

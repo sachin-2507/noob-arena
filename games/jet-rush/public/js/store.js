@@ -8,6 +8,7 @@ export const QUALITIES = ['auto', 'low', 'high'];
 export const DEFAULT_SETTINGS = {
   quality: 'auto', // auto (adapts to the frame rate) | low | high
   shake: true, // camera shake on hits and boosts
+  blur: true, // the world streaks past at speed (not on Low)
   camera: 'chase', // chase | far | cockpit
   units: 'kmh', // kmh | mph
   sound: 0.8,

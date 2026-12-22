@@ -1,30 +1,33 @@
 // Jet Rush: start-up, the renderer, the garage showroom, races (solo and online) and the main loop.
 import { JETS, TRACKS, THEMES, BOT_NAMES, PAINTS, HOVER, jetStats, jetPhysics, raceReward } from './data.js';
 import { buildPath } from './track.js';
-import { buildWorld, freeEnv } from './world.js';
-import { makeJet } from './jets.js';
+import { buildWorld, freeEnv, startWorld } from './world.js';
+import { makePost } from './post.js';
+import { makeJet, HULL_ALPHA } from './jets.js';
+import { makeHangar } from './hangar.js';
 import { Race } from './race.js';
 import { Net, SnapBuffer } from './net.js';
 import { save, persist, S, jetDef, jetLevels, jetPaint, addCoins } from './store.js';
 import { input, read, bindTouch, initTilt, clearInput, padFx, padFrame, stopRumble } from './input.js';
-import { unlockAudio, setVolumes, playMusic, stopMusic, sfx, audioEvent, audioFrame, buzz } from './audio.js';
+import { unlockAudio, setVolumes, playMusic, sfx, audioEvent, audioFrame, buzz } from './audio.js';
 import { createFx } from './fx.js';
-import { setAniso, glowTex, canvasTex } from './tex.js';
+import { setAniso } from './tex.js';
 import { cleanName, cleanCode, newCode, mulberry, standings, clamp } from './logic.js';
 import * as UI from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const MOBILE = matchMedia('(pointer:coarse)').matches;
 const params = new URLSearchParams(location.search);
-const DEBUG = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && params.has('debug');
+const DEBUG = /^(localhost|127\.0\.0\.1|.*\.localhost)$/.test(location.hostname) && params.has('debug');
 // test switches (localhost ?debug): speed = sim speed, auto = autopilot, noAutoPause = ignore blur
 const dbg = { speed: 1, auto: false, noAutoPause: false };
 THREE.ColorManagement.legacyMode = false;
 
 /* ---------- renderer ---------- */
-// antialiasing can only be chosen when the context is made: off on phones (cost) and on Low
+// on computers the picture goes through post.js, which smooths edges itself; phones and Low draw straight to
+// the screen without antialiasing (cost)
 const renderer = new THREE.WebGLRenderer({
-  antialias: !MOBILE && S.quality !== 'low',
+  antialias: false,
   powerPreference: 'high-performance',
 });
 renderer.outputEncoding = THREE.sRGBEncoding;
@@ -34,7 +37,26 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('game').appendChild(renderer.domElement);
 setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
-const camera = new THREE.PerspectiveCamera(66, 1, 0.3, 3200);
+startWorld({
+  aniso: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
+  msaa: !MOBILE && S.quality !== 'low' && renderer.capabilities.isWebGL2,
+});
+const camera = new THREE.PerspectiveCamera(66, 1, 0.3, 6500);
+let post = null;
+const usePost = () => !MOBILE && S.quality !== 'low';
+/** Draws a scene, with the finishing touches where the device can afford them (see post.js for o). */
+function draw(scene, cam, o = {}) {
+  if (usePost()) {
+    if (!post) post = makePost(renderer) || { render: null };
+    HULL_ALPHA.value = 0;
+    if (post.render) return post.render(scene, cam, o);
+  }
+  HULL_ALPHA.value = 1;
+  renderer.setRenderTarget(null);
+  if (o.tiny) renderer.setViewport(0, 0, 8, 8);
+  renderer.render(scene, cam);
+  if (o.tiny) renderer.setViewport(0, 0, innerWidth, innerHeight);
+}
 
 /* ---------- graphics quality ----------
    Low / Medium / High are fixed. Auto builds tracks at Medium (phones) or High (computers) and then
@@ -89,7 +111,7 @@ const auto = {
 };
 {
   const top = autoTop(),
-    learned = save.perf && save.perf.dpr === DPR() ? save.perf.level : undefined;
+    learned = save.perf && save.perf.dpr === DPR() && save.perf.look === LOOKS ? save.perf.level : undefined;
   auto.ceil = top;
   auto.level = Number.isInteger(learned) ? Math.max(0, Math.min(top, learned)) : top; // computers start at the top and step down if they must
   // phones start at Medium (1.25x)
@@ -153,7 +175,7 @@ function setAutoLevel(l, why) {
   auto.level = l;
   auto.skip = 30;
   auto.n = 0;
-  save.perf = { level: l, dpr: DPR() };
+  save.perf = { look: LOOKS, level: l, dpr: DPR() };
   persist();
   applyQuality();
   if (DEBUG) console.log(`[quality] auto level ${l} (${why}): ${JSON.stringify(AUTO_LEVELS[l])}`);
@@ -211,106 +233,55 @@ function autoQuality(ms) {
 const paths = {};
 for (const t of TRACKS) paths[t.id] = buildPath(t);
 
-/* ---------- garage showroom ---------- */
-/** Studio reflections: a dark room with bright light panels (made again if the GPU context is lost). */
-function studioEnv() {
-  const pm = new THREE.PMREMGenerator(renderer),
-    room = new THREE.Scene();
-  room.add(
-    new THREE.Mesh(
-      new THREE.BoxGeometry(30, 14, 30),
-      new THREE.MeshBasicMaterial({ color: '#10141f', side: THREE.BackSide }),
-    ),
-  );
-  for (const [w, h, x, y, z, rx, ry, c] of [
-    [18, 6, 0, 6.9, 0, Math.PI / 2, 0, '#ffffff'],
-    [10, 5, -14.9, 3, 0, 0, Math.PI / 2, '#9fd4ff'],
-    [8, 4, 14.9, 3, 4, 0, -Math.PI / 2, '#ffd2a8'],
-    [12, 2, 0, 2, -14.9, 0, 0, '#ffffff'],
-  ]) {
-    const p = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, h),
-      new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }),
-    );
-    p.position.set(x, y, z);
-    p.rotation.set(rx, ry, 0);
-    room.add(p);
-  }
-  const rt = pm.fromScene(room, 0.03),
-    tex = rt.texture;
-  tex.userData.rt = rt;
-  pm.dispose();
-  room.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) o.material.dispose();
-  });
-  return tex;
-}
+/* ---------- the hangar behind the menus ---------- */
 const show = {
-  scene: new THREE.Scene(),
-  cam: new THREE.PerspectiveCamera(40, 1, 0.1, 400),
+  cam: new THREE.PerspectiveCamera(40, 1, 0.1, 1200),
   jet: null,
   key: '',
   view: 'home',
-  spin: 0.6,
+  hangar: makeHangar(renderer, { low: S.quality === 'low' }),
+  in: false, // whether the light in there is the hangar's (a race changes it)
 };
-{
-  const s = show.scene;
-  s.background = new THREE.Color('#0a1020');
-  s.fog = new THREE.Fog('#0a1020', 30, 90);
-  s.environment = studioEnv();
-  s.add(new THREE.HemisphereLight('#bcd2ff', '#20242e', 0.7));
-  const key = new THREE.DirectionalLight('#ffffff', 2.2);
-  key.position.set(6, 10, 8);
-  key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
-  Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
-  s.add(key);
-  const rim = new THREE.DirectionalLight('#5fc4ff', 1.6);
-  rim.position.set(-8, 4, -10);
-  s.add(rim);
-  const floorTex = canvasTex(512, 512, (g, w, h) => {
-    g.fillStyle = '#121826';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(120,170,255,0.16)';
-    g.lineWidth = 2;
-    for (let i = 0; i <= w; i += 32) {
-      g.beginPath();
-      g.moveTo(i, 0);
-      g.lineTo(i, h);
-      g.moveTo(0, i);
-      g.lineTo(w, i);
-      g.stroke();
-    }
-  });
-  floorTex.repeat.set(6, 6);
-  const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(60, 64).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ map: floorTex, metalness: 0.6, roughness: 0.35 }),
-  );
-  floor.receiveShadow = true;
-  s.add(floor);
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(5.6, 6, 64).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: '#ff7a1a', transparent: true, opacity: 0.7 }),
-  );
-  ring.position.y = 0.02;
-  s.add(ring);
-}
+show.scene = show.hangar.scene;
 function showroomJet(id, color) {
   const k = id + color;
   if (show.key === k) return;
   show.key = k;
   if (show.jet) {
     show.scene.remove(show.jet.group);
-    show.jet.group.traverse((o) => o.geometry && o.geometry.dispose());
+    show.jet.dispose();
   }
-  show.jet = makeJet(jetDef(id), color, {});
+  show.jet = makeJet(jetDef(id), color, { show: true, quality: S.quality === 'low' ? 'low' : 'high' });
   show.jet.group.position.y = HOVER + 0.3;
   show.jet.group.rotation.y = show.rot || 0.6;
   show.scene.add(show.jet.group);
 }
+/** One picture of the race. tiny: a warm-up frame nobody sees. */
+const look = { flow: { dir: new THREE.Vector3(), k: 0 }, was: new THREE.Vector3(), t: 0, heat: [] };
+function drawRace(tiny = false) {
+  const dt = Math.max(1 / 240, T - look.t);
+  look.t = T;
+  // where the camera is heading, and how fast
+  const v = look.flow.dir.copy(camera.position).sub(look.was);
+  look.was.copy(camera.position);
+  const speed = v.length() / dt;
+  look.flow.k =
+    S.blur === false || speed > 260 || race.paused ? 0 : Math.min(0.1, Math.max(0, speed - 18) * 0.00072);
+  v.normalize();
+  renderer.toneMappingExposure = world.exposure * world.eyes;
+  draw(world.scene, camera, {
+    tiny,
+    time: T,
+    sun: world.shafts,
+    flow: look.flow,
+    heat: race.heat ? race.heat(camera) : [],
+    grade: world.grade,
+  });
+}
 function renderShowroom(dt, t) {
+  if (!show.in) show.hangar.enter();
+  show.in = true;
+  REAL.tick(dt);
   if (!show.jet) showroomJet(save.jet, jetPaint(save.jet));
   const g = show.jet.group;
   show.rot = (show.rot || 0.6) + dt * 0.35;
@@ -322,7 +293,8 @@ function renderShowroom(dt, t) {
     target = show.target || (show.target = new THREE.Vector3());
   // garage on narrow or near-square screens: pull back so the whole jet fits beside / above the stats
   // card (19 m crops it there); 16:9 and wider stay as they were
-  const zWant = show.view === 'garage' ? 19 * Math.max(1, (wide ? 1.6 : 0.9) / show.cam.aspect) ** 0.8 : 19;
+  const zWant =
+    show.view === 'garage' ? 19 * Math.max(1, (wide ? 1.6 : 0.9) / show.cam.aspect) ** 0.8 : wide ? 17 : 19;
   show.z = show.z ? show.z + (zWant - show.z) * (1 - Math.exp(-dt * 4)) : zWant;
   if (show.view === 'garage') wide ? target.set(3.6, 1.2, 0) : target.set(0, -1.6, 0);
   else if (show.view === 'home')
@@ -332,7 +304,8 @@ function renderShowroom(dt, t) {
   else show.look.lerp(target, 1 - Math.exp(-dt * 4));
   show.cam.position.set(show.look.x * 0.4 + 3, 3.6, show.z);
   show.cam.lookAt(show.look);
-  renderer.render(show.scene, show.cam);
+  renderer.toneMappingExposure = 0.92;
+  draw(show.scene, show.cam, { time: t, sun: show.hangar.shafts, grade: show.hangar.grade });
 }
 
 /* ---------- races ---------- */
@@ -375,12 +348,17 @@ function startRace(cfg) {
   // so a timer starts it there
   const token = (startRace.token = (startRace.token || 0) + 1);
   let built = false;
-  const build = () => {
+  const build = async () => {
     if (built || token !== startRace.token) return;
     built = true;
     try {
-      buildRace(cfg);
+      buildTrack(cfg);
+      // the photographed surfaces come over the network: nobody races on a road without its asphalt (a slow
+      // line is not waited for longer than this; the surfaces then turn up during the race)
+      await Promise.race([REAL.ready(), new Promise((r) => setTimeout(r, 7000))]);
+      if (token === startRace.token) buildRace(cfg);
     } catch (err) {
+      if (token !== startRace.token) return;
       // never leave the player stuck on the loading screen
       console.error('Jet Rush: could not start the race', err);
       endRace();
@@ -392,17 +370,30 @@ function startRace(cfg) {
   setTimeout(build, 250);
 }
 
+function buildTrack(cfg) {
+  const def = TRACKS.find((t) => t.id === cfg.track),
+    theme = THEMES[def.theme],
+    path = paths[def.id];
+  show.in = false;
+  world = buildWorld(renderer, def, theme, path, {
+    level: worldTier(),
+    low: S.quality === 'low',
+  });
+  if (world.setQuality) world.setQuality(worldTier());
+}
+
 function buildRace(cfg) {
   const def = TRACKS.find((t) => t.id === cfg.track),
     theme = THEMES[def.theme],
     path = paths[def.id];
-  world = buildWorld(renderer, def, theme, path, Q());
-  if (world.setQuality) world.setQuality(worldTier());
   fx = createFx(world.scene, { quality: quality.tier });
   renderer.toneMappingExposure = theme.exposure || 1;
   let list;
   if (cfg.online)
-    list = cfg.grid.map((e) => ({ ...e, kind: e.id === net.id ? 'player' : e.bot ? 'bot' : 'remote' }));
+    // (whoever left while the track was loading does not get a jet)
+    list = cfg.grid
+      .filter((e) => e.bot || e.id === net.id || net.peers.has(e.id))
+      .map((e) => ({ ...e, kind: e.id === net.id ? 'player' : e.bot ? 'bot' : 'remote' }));
   else if (cfg.mode === 'trial') list = [{ ...myEntry(), kind: 'player' }];
   else
     list = [...botEntries(5, Date.now() % 9999), { ...myEntry(), kind: 'player' }].map((e) => ({
@@ -458,14 +449,13 @@ function buildRace(cfg) {
   const culled = [];
   try {
     race.render(0);
-    renderer.compile(world.scene, camera);
     world.scene.traverse((o) => {
       if (o.frustumCulled && (o.isMesh || o.isPoints || o.isLine)) {
         culled.push(o);
         o.frustumCulled = false;
       }
     });
-    renderer.render(world.scene, camera);
+    drawRace(true);
   } catch (e) {
     console.warn('shader warm-up', e);
   }
@@ -776,7 +766,7 @@ const net = new Net({
     if (s === 'closed') {
       room.err = why || 'Could not reach the room. It may be full (6 players), or your connection dropped.';
       room.code = '';
-      if (race && raceCfg && raceCfg.online) {
+      if ((race || world) && raceCfg && raceCfg.online) {
         endRace();
         UI.show('online');
       }
@@ -936,9 +926,7 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
   const boot = $('boot');
   boot.onclick = null;
   boot.classList.add('gone');
-  const old = show.scene.environment;
-  show.scene.environment = studioEnv();
-  freeEnv(old);
+  show.hangar.light(renderer);
   if (world) {
     if (world.rebuildEnv) world.rebuildEnv(renderer);
     else if (world.scene.environment) {
@@ -1087,13 +1075,13 @@ function tick(now, bg = false) {
       stepRace(dt, inp);
       raceFrame(dt);
       if (!gpu.lost && !bg) {
-        renderer.render(world.scene, camera);
+        drawRace();
       }
       UI.hud(race, Math.min(0.1, dt), fps);
       if (resultsShown && raceCfg.online) refreshResults();
       if (!race.paused && race.state !== 'intro' && !resultsShown) autoQuality(raw);
     } else {
-      if (!gpu.lost) renderShowroom(Math.min(0.1, dt), T);
+      if (!gpu.lost && !world) renderShowroom(Math.min(0.1, dt), T);
       UI.tickSettings();
     }
     errors = 0;
@@ -1141,6 +1129,7 @@ if (DEBUG)
     input,
     dbg,
     startRace,
+    mk: (i, c) => makeJet(JETS[i], c, { show: true }),
     paths,
     renderer,
     standings,
@@ -1153,6 +1142,16 @@ if (DEBUG)
     get fx() {
       return fx;
     },
+    look,
+    get world() {
+      return world;
+    },
+    get post() {
+      return post;
+    },
+    camera,
+    draw,
+    drawRace,
     tick, // JR.tick(performance.now()) runs one frame by hand (for tests while the tab gets no frames)
     autoQuality,
   };

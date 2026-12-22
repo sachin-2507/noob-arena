@@ -100,6 +100,7 @@ export class Race {
       label: e.kind === 'player' ? null : e.name,
       seed: k * 1.7,
       quality: this.quality && this.quality.tier === 'low' ? 'low' : 'high',
+      show: e.kind === 'player',
     });
     this.world.scene.add(jet.group);
     const D = this.D;
@@ -159,6 +160,7 @@ export class Race {
     if (!r) return;
     r.gone = true;
     this.world.scene.remove(r.jet.group);
+    r.jet.dispose();
     this.racers = this.racers.filter((x) => x !== r);
     if (this.focus === r) this.focus = this.player || this.racers[0];
   }
@@ -1074,10 +1076,9 @@ export class Race {
     const f = this.focus;
     this.updateCamera(dt);
     this.unblock();
-    // darker inside tunnels, as if your eyes had to adjust
+    // (tunnels are dark by themselves, see air.js; your eyes take a moment to get used to it)
     const tun = smooth(2, 30, this.path.tunnelDepth(f.d - 6));
-    this.world.hemi.intensity = this.world.base.hemi * (1 - 0.55 * tun);
-    this.world.sun.intensity = this.world.base.sun * (1 - 0.85 * tun);
+    this.world.inside = tun;
     this.world.follow(f.pos);
     this.world.update(dt, this.camera);
     this.updateFx(dt);
@@ -1234,6 +1235,26 @@ export class Race {
       cam.fov = damp(cam.fov, fov, 4, dt);
       cam.updateProjectionMatrix();
     }
+  }
+
+  /** The air shaking behind the nearest engines: [{ pos, size, k }], at most three (see post.js). */
+  heat(camera) {
+    const H = this.hot || (this.hot = [0, 1, 2].map(() => ({ pos: new V3(), size: 2.3, k: 0, d: 0 })));
+    for (const h of H) {
+      h.k = 0;
+      h.d = 80 * 80;
+    }
+    for (const r of this.racers) {
+      if (!r.jet.group.visible) continue;
+      const d = r.pos.distanceToSquared(camera.position);
+      const h = H.reduce((a, b) => (b.d > a.d ? b : a)); // the farthest one so far makes room
+      if (d >= h.d) continue;
+      h.d = d;
+      h.k = r.jet.heat * 0.4;
+      h.pos.copy(r.pos).addScaledVector(r.fwd, -(3 * r.jet.len + 2));
+      h.size = 1.5 + r.jet.heat * 1.2;
+    }
+    return H;
   }
 
   /** A jet sitting right between the chase camera and yours would fill the screen: hide it while it does. */

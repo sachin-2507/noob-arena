@@ -56,8 +56,8 @@ Coins come from race places, coins picked up on the track, perfect starts and la
 only. Hold it the way you like and tap **Set straight ahead** to calibrate. iPhone and iPad ask for motion
 permission the first time.
 
-**Settings → Display:** Graphics quality (Auto adapts to the frame rate; Low and High are fixed) and
-Camera shake on or off.
+**Settings → Display:** Graphics quality (Auto adapts to the frame rate; Low and High are fixed),
+Speed blur and Camera shake on or off.
 
 ## Online
 
@@ -70,21 +70,34 @@ race carries on.
 
 Plain ES modules with no build step; [three.js](https://threejs.org/) r149 from a CDN.
 
-| File                 | What it does                                                             |
-| -------------------- | ------------------------------------------------------------------------ |
-| `public/js/data.js`  | Jets, upgrades, tracks, themes and rewards                               |
-| `public/js/track.js` | Builds a track path (curve, bridges, tunnels, pads, coins) and checks it |
-| `public/js/world.js` | Builds the 3D world: road, tunnels, bridges, scenery, sky and lights     |
-| `public/js/jets.js`  | Builds a jet model (4 draw calls, a cheaper version on Low)              |
-| `public/js/fx.js`    | Pooled particles: dust, drift smoke, boost embers, sparks, landings      |
-| `public/js/audio.js` | Web Audio engine, wind, tunnels, impacts and music (no sound files)      |
-| `public/js/race.js`  | One race: physics, bots, collisions, laps, camera and effects            |
-| `public/js/input.js` | Keyboard, touch buttons, tilt and controllers                            |
-| `public/js/ui.js`    | Menus, garage, settings, online room, results and the race HUD           |
-| `public/js/main.js`  | Start-up, the garage showroom, races, online rooms, quality and wiring   |
-| `public/js/net.js`   | Room connection and smooth playback of other players' jets               |
-| `src/worker.js`      | Online rooms: a Durable Object per room that relays messages             |
+| File                     | What it does                                                             |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `public/js/data.js`      | Jets, upgrades, tracks, themes and rewards                               |
+| `public/js/track.js`     | Builds a track path (curve, bridges, tunnels, pads, coins) and checks it |
+| `public/js/world.js`     | Puts a track's world together: light, sky, weather, quality levels       |
+| `public/js/land.js`      | The ground: hills, cliffs, water, and what grows where                   |
+| `public/js/course.js`    | Road, kerbs, walls, tunnels, bridges, stands, crowd, pads and coins      |
+| `public/js/country.js`   | What stands around the track: woods, farms, a city, a village, a beach   |
+| `public/js/air.js`       | Sunlight baked over the land, haze, and light inside tunnels             |
+| `public/js/real.js`      | Materials, textures, trees and props shared by the Noob Arena games      |
+| `public/js/post.js`      | Bloom, heat shimmer, motion blur, colour and edges (computers only)      |
+| `public/js/airframes.js` | The five jets' shapes in numbers                                         |
+| `public/js/jets.js`      | Builds a jet from them: hull, livery, engines, cockpit and pilot         |
+| `public/js/hangar.js`    | The hangar behind the menus                                              |
+| `public/js/fx.js`        | Pooled particles: dust, drift smoke, boost embers, sparks, landings      |
+| `public/js/audio.js`     | Web Audio engine, wind, tunnels, impacts and music (no sound files)      |
+| `public/js/race.js`      | One race: physics, bots, collisions, laps, camera and effects            |
+| `public/js/input.js`     | Keyboard, touch buttons, tilt and controllers                            |
+| `public/js/ui.js`        | Menus, garage, settings, online room, results and the race HUD           |
+| `public/js/main.js`      | Start-up, the garage showroom, races, online rooms, quality and wiring   |
+| `public/js/net.js`       | Room connection and smooth playback of other players' jets               |
+| `src/worker.js`          | Online rooms: a Durable Object per room that relays messages             |
 
 `npm test` runs `test/game.test.mjs`: every track is checked for overlaps, tight corners and tunnel
 clearance, plus tilt steering maths, upgrades and rewards. Open the game on localhost with `?debug` to
 get `window.JR` for testing.
+
+## Credits
+
+Asphalt, concrete, brick, paving, shutter and metal textures: [Poly Haven](https://polyhaven.com) (CC0).
+Everything else (jets, land, trees, buildings, crowd, sounds) is made in code.

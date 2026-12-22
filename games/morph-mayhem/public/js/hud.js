@@ -1,6 +1,6 @@
 /* On-screen info: health, the Morphband, waves, combo, banners, the form dial and the menus. */
 
-const ICON = { kiro: '🙂', magmaw: '🔥', zippit: '⚡', boulderback: '🪨' };
+const face = (id) => `url(assets/ui/${id}.jpg)`; // a picture of each of them, taken in the game
 let toastT = 0,
   bannerT = 0;
 
@@ -20,7 +20,7 @@ function toast(msg, cls = '') {
 function hudForm() {
   const f = def();
   $('formName').textContent = f.name;
-  $('bandIc').textContent = ICON[P.form];
+  $('bandIc').style.backgroundImage = face(P.form);
   document.body.dataset.form = P.form;
   $('band').style.setProperty('--fc', f.color);
   hudHealth();
@@ -163,12 +163,7 @@ const SET_OPTS = [
   ['invertY', 'Invert camera up/down', [false, true], (v) => (v ? 'On' : 'Off')],
   ['shake', 'Screen shake', [0, 0.5, 1, 1.5], (v) => (v ? Math.round(v * 100) + '%' : 'Off')],
   ['music', 'Music volume', [0, 0.35, 0.7, 1], (v) => (v ? Math.round(v * 100) + '%' : 'Off')],
-  [
-    'quality',
-    'Graphics',
-    ['low', 'high'],
-    (v) => (v === 'high' ? 'High (bloom, sharper shadows)' : 'Low (faster)'),
-  ],
+  ['quality', 'Graphics', ['low', 'high'], (v) => (v === 'high' ? 'High' : 'Low (faster)')],
   ['haptics', 'Vibration', [true, false], (v) => (v ? 'On' : 'Off')],
 ];
 let setFrom = 'menu';
@@ -224,7 +219,7 @@ function openDial() {
     const f = FORMS[id],
       locked = !P.unlocked.includes(id);
     return `<button class="opt${locked ? ' locked' : ''}" data-form="${id}" style="--fc:${f.color};--i:${i}" ${locked ? 'disabled' : ''}>
-      <span class="hex">${locked ? '🔒' : ICON[id]}</span><b>${locked ? '???' : f.name}</b><small>${locked ? 'Locked' : f.tag}</small>
+      <span class="pic" style="background-image:${face(id)}"></span><b>${locked ? '???' : f.name}</b><small>${locked ? 'Locked' : f.tag}</small>
       <em>${i + 1}</em></button>`;
   }).join('');
   dialSel = Math.max(0, FORM_IDS.indexOf(P.lastForm));
@@ -302,9 +297,9 @@ const CONTROLS = {
     ['Left side', 'Move'],
     ['Right side drag', 'Look around'],
     ['Big button', 'Attack'],
-    ['⚡ button', 'Power move'],
-    ['↑ button', 'Jump'],
-    ['↻ button', 'Dodge (Boulderback: block)'],
+    ['Burst button', 'Power move'],
+    ['Up button', 'Jump'],
+    ['Turn button', 'Dodge (Boulderback: block)'],
     ['Morphband (top left)', 'Pick a creature'],
   ],
 };
@@ -317,7 +312,7 @@ function renderControls() {
 window.onInputMode = renderControls;
 $('formCards').innerHTML = FORM_IDS.map(
   (id) =>
-    `<div class="fc" style="--fc:${FORMS[id].color}"><span class="hex">${ICON[id]}</span><b>${FORMS[id].name}</b><small>${FORMS[id].tag}</small></div>`,
+    `<div class="fc" style="--fc:${FORMS[id].color}"><span class="pic" style="background-image:${face(id)}"></span><b>${FORMS[id].name}</b><small>${FORMS[id].tag}</small></div>`,
 ).join('');
 
 function showScreen(id) {

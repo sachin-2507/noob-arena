@@ -23,7 +23,9 @@ const P = {
   dodgeCd: 0,
   blocking: false,
   hurtFlash: 0,
-  walkPh: 0,
+  pop: 0, // how much of the burst into a new body is still to come (1..0)
+  roarT: 0, // seconds left of a creature's first roar
+  roarFor: 1,
   rollHit: new Map(),
   unlocked: ['magmaw', 'zippit'],
   morphTo: null,
@@ -51,7 +53,10 @@ function showRig(id) {
   for (const k in P.rigs) P.rigs[k].root.visible = k === id;
   P.rig = P.rigs[id];
   P.rig.root.position.copy(P.pos);
-  P.rig.root.scale.setScalar(1);
+  P.rig.root.scale.setScalar(P.rig.scale);
+  P.rig.walk.reset();
+  P.rig.walk.onStep = footfall;
+  ANIM.yaw = P.yaw;
 }
 function resetPlayer(full = true) {
   P.form = 'kiro';
@@ -66,7 +71,7 @@ function resetPlayer(full = true) {
   P.invuln = 1;
   P.powerCd = P.dodgeCd = 0;
   P.blocking = false;
-  P.counter = 0;
+  P.counter = P.pop = P.roarT = P.hurtFlash = 0;
   for (const k in BUF) BUF[k] = 0;
   P.rollHit.clear();
 }
@@ -84,7 +89,19 @@ function startMorph(id) {
   P.vel.set(0, P.onGround ? 6 : P.vel.y, 0);
   P.onGround = false;
   SFX.morph();
-  flash(P.pos.clone().setY(1), '#3cf0ff', 2.5, 0.5);
+  flash(P.pos.clone().setY(1), '#5ce9ff', 1.8, 0.4);
+  scorch(P.pos, 1.6, 0.5, '#38c8ff');
+}
+/** While the Morphband works: lightning runs up out of it and round him. */
+function morphing(dt) {
+  if (Math.random() > dt * 42) return;
+  const a = rand(0, 6.283);
+  const k = P.st / 0.6;
+  const r = lerp(1.7, 0.5, k);
+  const p = P.pos.clone().add(new V3(Math.cos(a) * r, rand(0, 0.4), Math.sin(a) * r));
+  const q = P.pos.clone().add(new V3(Math.cos(a + 1.2) * 0.35, rand(0.9, 1.9), Math.sin(a + 1.2) * 0.35));
+  beam(p, q, '#5ce9ff', 0.1, 0.12);
+  sparks(q, ['#8ff2ff', '#ffffff'], 5, 4, 0.1, 0.3);
 }
 function finishMorph() {
   const id = P.morphTo;
@@ -96,9 +113,18 @@ function finishMorph() {
   P.state = 'free';
   P.invuln = 0.8;
   const c = P.pos.clone().setY(1.2);
-  flash(c, '#bffcff', 4, 0.45);
-  ring(P.pos, '#3cf0ff', 9, 0.6);
-  sparks(c, ['#3cf0ff', '#ffffff', FORMS[id].color], 40, 12, 0.18, 0.7);
+  P.pop = 1;
+  P.roarT = P.roarFor = id === 'zippit' ? 0.75 : 1.15;
+  flash(c, '#a8f4ff', 3.4, 0.4);
+  ring(P.pos, '#5ce9ff', 9, 0.6);
+  sparks(c, ['#8ff2ff', '#ffffff', FORMS[id].color], 46, 13, 0.16, 0.7);
+  dust(P.pos, 14, 1.6);
+  scorch(P.pos, 2.2);
+  if (id === 'magmaw') fire(c, 1.6, 12);
+  else if (id === 'zippit')
+    for (let i = 0; i < 6; i++)
+      beam(c, c.clone().add(new V3(rand(-3, 3), rand(-1, 1.6), rand(-3, 3))), '#8fe6ff', 0.2, 0.3);
+  else scrap(P.pos.clone().setY(0.4), ['#8f8678', '#7a7266', '#6d7a4c'], 22);
   shake(0.5);
   fovPunch(9);
   buzz(30);
@@ -114,8 +140,18 @@ function finishMorph() {
 function unmorph(forced) {
   if (!transformed()) return;
   const c = P.pos.clone().setY(1.2);
-  flash(c, '#3cf0ff', 3, 0.4);
-  sparks(c, ['#3cf0ff', '#ffffff'], 26, 9);
+  flash(c, '#5ce9ff', 2.4, 0.35);
+  sparks(c, ['#8ff2ff', '#ffffff'], 34, 9);
+  puffs.add(c, '#5f6468', {
+    n: 9,
+    size: 0.8,
+    grow: 2.4,
+    life: 0.9,
+    alpha: 0.4,
+    speed: 1.6,
+    rise: 0.8,
+    spread: 1,
+  });
   SFX.unmorph();
   P.form = 'kiro';
   showRig('kiro');
@@ -190,8 +226,18 @@ function breakCrate(c) {
   c.alive = false;
   removeCrateMesh(c);
   const p = new V3(c.x, 0.6, c.z);
-  scrap(p, ['#d99a4e', '#9a5f28', '#f0c27a'], 14);
-  SFX.hit(false);
+  boards(p, 16, Math.atan2(c.x - P.pos.x, c.z - P.pos.z));
+  puffs.add(p, '#a08a68', {
+    n: 5,
+    size: 0.7,
+    grow: 2.2,
+    life: 0.8,
+    alpha: 0.34,
+    speed: 1.2,
+    rise: 0.6,
+    spread: 0.8,
+  });
+  sfxAt(p, SFX.crate);
   dropPickup(p, Math.random() < 0.5 ? 'hp' : 'energy');
 }
 const COMBO_TIME = { kiro: 0.34, magmaw: 0.42, zippit: 0.2, boulderback: 0.62 };
@@ -225,9 +271,11 @@ function attackHit() {
     // double-fist smash: a small fire ring in front
     const c = P.pos.clone().add(new V3(Math.sin(P.yaw) * 1.6, 0, Math.cos(P.yaw) * 1.6));
     ring(c, '#ff7a1a', 4, 0.4);
-    sparks(c.clone().setY(0.4), ['#ff7a1a', '#ffd23a', '#ff3a10'], 24, 9, 0.16);
-    scorch(c, 1.6);
-    dust(c, 8, 1);
+    sparks(c.clone().setY(0.4), ['#ff7a1a', '#ffd23a', '#ff3a10'], 30, 10, 0.16);
+    scorch(c, 2.2, 1);
+    scrap(c.clone().setY(0.2), ['#8f8678', '#7a7266'], 9);
+    fire(c.clone().setY(0.4), 1.2, 8);
+    dust(c, 10, 1.2);
     shake(0.35);
     fovPunch(3);
     let n = 0;
@@ -249,10 +297,42 @@ function attackHit() {
     hitstop(last || counter ? 0.09 : 0.04);
     shake(last ? 0.3 : 0.12);
     if (last) fovPunch(2.5);
-    if (P.form === 'boulderback') dust(front.clone().setY(0), 4, 0.8);
+    if (P.form === 'boulderback') {
+      dust(front.clone().setY(0), 6, 1.1);
+      flash(front, '#ffe0b0', 1.1, 0.14);
+    } else if (P.form === 'magmaw') fire(front, 0.8, 5);
+    else if (P.form === 'kiro')
+      puffs.add(front, '#a3937f', {
+        n: 2,
+        size: 0.25,
+        grow: 2.4,
+        life: 0.35,
+        alpha: 0.25,
+        speed: 0.8,
+        rise: 0.2,
+      });
+    if (P.form === 'zippit')
+      for (let i = 0; i < (last ? 5 : 2); i++)
+        beam(
+          front,
+          front.clone().add(new V3(rand(-1.3, 1.3), rand(-0.5, 0.9), rand(-1.3, 1.3))),
+          '#8fe6ff',
+          0.12,
+          0.14,
+        );
     SFX.hit(last || P.form === 'boulderback');
     if (P.form === 'zippit') SFX.zap();
-  } else if (P.form === 'magmaw') sparks(front, col, 5, 3);
+  } else if (P.form === 'magmaw') {
+    sparks(front, col, 6, 3);
+    fire(front, 0.45, 2);
+  } else if (P.form === 'boulderback' && last) {
+    // both fists into the ground
+    const c = front.clone().setY(0);
+    dust(c, 9, 1.3);
+    scorch(c, 1.7);
+    shake(0.3);
+    SFX.hit(true);
+  }
 }
 
 /* ---------- special moves ---------- */
@@ -287,8 +367,8 @@ function startPower() {
 function lavaSlam() {
   const pw = FORMS.magmaw.power;
   ring(P.pos, '#ff7a1a', pw.radius, 0.55, 0.12, true);
-  ring(P.pos, '#ffd23a', pw.radius * 0.7, 0.45);
-  flash(P.pos.clone().setY(0.5), '#ff8a2a', 3, 0.3);
+
+  flash(P.pos.clone().setY(0.5), '#ff9a3a', 3.4, 0.35);
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * Math.PI * 2;
     sparks(
@@ -296,7 +376,7 @@ function lavaSlam() {
       ['#ff7a1a', '#ffd23a', '#ff3a10'],
       4,
       8,
-      0.2,
+      0.16,
       0.7,
     );
   }
@@ -305,8 +385,17 @@ function lavaSlam() {
   hitstop(0.1);
   fovPunch(8);
   buzz(60);
-  scorch(P.pos, pw.radius * 0.55);
-  dust(P.pos, 12, 1.3);
+  scorch(P.pos, pw.radius * 0.72, 1.5);
+  dust(P.pos, 16, 2);
+  scrap(P.pos.clone().setY(0.3), ['#8f8678', '#7a7266', '#5a4a40'], 24);
+  fire(P.pos.clone().setY(0.5), 2, 10);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + rand(-0.2, 0.2);
+    const r = rand(2.4, 5);
+    later(0.03 + r * 0.02, () =>
+      fire(new V3(P.pos.x + Math.cos(a) * r, 0.2, P.pos.z + Math.sin(a) * r), 0.9, 4),
+    );
+  }
   for (const b of liveEnemies()) {
     const d = hdist(b.pos, P.pos) - b.radius;
     if (d < pw.radius) hitEnemy(b, Math.round(pw.dmg * (1 - (d / pw.radius) * 0.4)), P.pos, 8, 11, 'slam');
@@ -322,13 +411,27 @@ function boltDash(dt) {
   collideWorld(P.pos, def().radius);
   const moved = hdist(from, P.pos);
   if (P.st > 0.04 && moved < sp * dt * 0.3) P.st = 1; // hit a wall: stop early
-  sparks(P.pos.clone().setY(0.6), ['#7fe9ff', '#ffffff'], 3, 3, 0.1, 0.3);
+  sparks(P.pos.clone().setY(0.6), ['#8fe6ff', '#ffffff'], 4, 3, 0.1, 0.35);
+  const c = P.pos.clone().setY(0.5);
+  beam(c, c.clone().add(new V3(rand(-1.6, 1.6), rand(-0.5, 1.4), rand(-1.6, 1.6))), '#8fe6ff', 0.14, 0.2);
 }
 function endDash() {
   const a = P.dashFrom.clone().setY(0.7),
     b = P.pos.clone().setY(0.7);
-  beam(a, b, '#9ff3ff', 0.7, 0.4);
-  beam(a, b, '#ffffff', 0.25, 0.3);
+  beam(a, b, '#5cc4ff', 0.32, 0.42);
+  beam(a, b, '#a8e4ff', 0.16, 0.3);
+  flash(b, '#8fe6ff', 1.6, 0.22);
+  for (let i = 1; i < 6; i++)
+    scorch(
+      a
+        .clone()
+        .lerp(b, i / 5)
+        .setY(0),
+      0.7,
+      0.7,
+      '#3aa8ff',
+    );
+  dust(b, 6, 0.8);
   const ab = b.clone().sub(a),
     L = ab.length() || 1;
   let n = 0;
@@ -337,6 +440,7 @@ function endDash() {
     const q = a.clone().addScaledVector(ab, t);
     if (hdist(q, e.pos) - e.radius < 1.6 && hitEnemy(e, FORMS.zippit.power.dmg, P.dashFrom, 6, 4, 'dash')) {
       n++;
+      beam(q, e.pos.clone().setY(1.2), '#8fe6ff', 0.3, 0.3);
       e.stun = Math.max(e.stun || 0, 1.2);
     }
   }
@@ -357,7 +461,14 @@ function hurtPlayer(dmg, from, kb = 6) {
   if (!P.perfect && P.state === 'dodge' && P.st < 0.2) return (perfectDodge(), false);
   if (P.blocking && game.time - P.blockAt < 0.25 && Math.abs(angDiff(P.yaw, a0)) < 1.6) {
     perfectDodge(true);
-    sparks(P.pos.clone().add(new V3(Math.sin(a0), 1.4, Math.cos(a0))), ['#ffffff', '#9fe6ff'], 14, 7);
+    sparks(
+      P.pos.clone().add(new V3(Math.sin(a0), 1.4, Math.cos(a0))),
+      ['#ffffff', '#ffd9a0'],
+      26,
+      9,
+      0.12,
+      0.4,
+    );
     return false;
   }
   if (P.invuln > 0) return false;
@@ -367,7 +478,7 @@ function hurtPlayer(dmg, from, kb = 6) {
     dmg = Math.ceil(dmg * 0.2);
     kb *= 0.2;
     SFX.block();
-    sparks(P.pos.clone().add(new V3(Math.sin(a), 1.4, Math.cos(a))), ['#ffffff', '#cfe3ff'], 8, 5);
+    sparks(P.pos.clone().add(new V3(Math.sin(a), 1.4, Math.cos(a))), ['#ffffff', '#ffd9a0'], 14, 7);
     pop(P.pos.clone().setY(2.8), 'BLOCK', 'blk');
   } else SFX.hurt();
   if (P.form === 'boulderback') kb *= 0.4;
@@ -411,7 +522,7 @@ function perfectDodge(block = false) {
   P.powerCd = Math.max(0, P.powerCd - 1.5);
   slowMo(0.55, 0.25);
   fovPunch(-6);
-  ring(P.pos, '#9fe6ff', 3.5, 0.45);
+
   pop(P.pos.clone().setY(3), block ? 'PERFECT BLOCK!' : 'PERFECT DODGE!', 'crit');
   SFX.perfect();
   buzz(20);
@@ -482,7 +593,8 @@ function updatePlayer(dt) {
       } else if (P.airJumps > 0) {
         P.airJumps--;
         P.vel.y = 10;
-        sparks(P.pos.clone(), ['#7fe9ff', '#ffffff'], 8, 4);
+        sparks(P.pos.clone(), ['#8fe6ff', '#ffffff'], 14, 5);
+        ring(P.pos, '#8fe6ff', 1.4, 0.25, P.pos.y);
         SFX.jump();
       }
     }
@@ -580,6 +692,17 @@ function updatePlayer(dt) {
         }
       }
       for (const c of crates) if (c.alive && Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 2) breakCrate(c);
+      if (Math.random() < dt * 40) {
+        const p = P.pos.clone().setY(0.1);
+        sparks(p, ['#ffd9a0', '#ffb04a'], 3, 5, 0.1, 0.35);
+        dust(p, 1, 1.2);
+        if (Math.random() < 0.4) scrap(p, ['#8f8678', '#7a7266'], 2);
+      }
+      if ((P.rumble = (P.rumble || 0) - dt) < 0) {
+        P.rumble = 0.13;
+        SFX.step('boulderback');
+        shake(0.12);
+      }
       if (P.st > FORMS.boulderback.power.time) P.state = 'free';
       break;
     }
@@ -591,6 +714,7 @@ function updatePlayer(dt) {
     case 'morph':
       spd = 0;
       k = 6;
+      morphing(dt);
       if (P.st > 0.6) finishMorph();
       break;
     case 'dead':

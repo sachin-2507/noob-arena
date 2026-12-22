@@ -37,9 +37,9 @@ const gfxPost = (() => {
   // keep only the bright parts (soft threshold)
   const brightM = mat(
     `uniform sampler2D tex; uniform float thr; varying vec2 vUv;
-     void main(){ vec3 c = texture2D(tex, vUv).rgb; float l = max(c.r, max(c.g, c.b));
+     void main(){ vec3 c = clamp(texture2D(tex, vUv).rgb, 0.0, 40.0); float l = max(c.r, max(c.g, c.b));
        float k = clamp((l - thr) / (l + 0.0001), 0.0, 1.0); gl_FragColor = vec4(c * k * k, 1.0); }`,
-    { tex: { value: null }, thr: { value: 1.6 } },
+    { tex: { value: null }, thr: { value: 1.35 } },
   );
   // 9-tap gaussian blur in one direction
   const blurM = mat(
@@ -56,8 +56,8 @@ const gfxPost = (() => {
      void main(){
        vec3 c = texture2D(tex, vUv).rgb + (texture2D(b1, vUv).rgb * 0.6 + texture2D(b2, vUv).rgb * 0.9) * strength;
        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-       c = mix(vec3(l), c, 1.12);                                  // a touch more colour
-       c *= mix(vec3(0.97, 0.99, 1.05), vec3(1.05, 1.0, 0.94), clamp(l, 0.0, 1.0)); // cool shadows, warm highlights
+       c = mix(vec3(l), c, 1.04);                                  // a touch more colour
+       c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.96), clamp(l, 0.0, 1.0)); // cool shadows, warm highlights
        vec2 d = vUv - 0.5; c *= 1.0 - dot(d, d) * vig;
        gl_FragColor = vec4(c, 1.0);
        #include <tonemapping_fragment>
@@ -67,8 +67,8 @@ const gfxPost = (() => {
       tex: { value: null },
       b1: { value: null },
       b2: { value: null },
-      strength: { value: 0.45 },
-      vig: { value: 0.9 },
+      strength: { value: 0.4 },
+      vig: { value: 0.5 },
     },
     true,
   );

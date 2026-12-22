@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Morph Mayhem: sculpting</title>
+    <style>
+      body {
+        font: 16px/1.6 system-ui;
+        margin: 40px;
+      }
+    </style>
+  </head>
+  <body>
+    <p>
+      Makes the creature files in <code>public/assets/beasts</code>. Serve the
+      <code>morph-mayhem</code> folder and open <code>/sculpt/</code>; save each file below into that folder.
+    </p>
+    <ul id="files"></ul>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script>
+      window.LOW_GRAPHICS = false;
+    </script>
+    <script src="../public/js/real.js"></script>
+    <script src="sculpt.js"></script>
+    <script src="beasts.js"></script>
+    <script>
+      /** Every file of the creatures: [name, Blob]. */
+      async function bake(ids = Object.keys(BEASTS)) {
+        const out = [];
+        const picture = (n, px, q) => {
+          const c = document.createElement('canvas');
+          c.width = c.height = n;
+          c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), n), 0, 0);
+          return new Promise((k) => c.toBlob(k, 'image/jpeg', q));
+        };
+        for (const id of ids)
+          for (const low of [false, true]) {
+            SCULPT.low = low;
+            const { S, shell, ...more } = BEASTS[id]();
+            S.more = more;
+            const bytes = SCULPT.pack(S, shell ? [shell.geo] : []);
+            out.push([id + (low ? '-low' : '') + '.bin', await SCULPT.file(bytes)]);
+            if (shell && !low)
+              out.push(
+                ['shell_color.jpg', await picture(shell.size, shell.color, 0.86)],
+                ['shell_nor.jpg', await picture(shell.size, shell.normal, 0.9)],
+              );
+          }
+        return out;
+      }
+      if (!location.search)
+        bake().then((all) => {
+          for (const [name, blob] of all) {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = a.textContent = name;
+            const li = document.createElement('li');
+            li.append(a, ` ${Math.round(blob.size / 1024)} KB`);
+            document.getElementById('files').append(li);
+          }
+        });
+    </script>
+  </body>
+</html>

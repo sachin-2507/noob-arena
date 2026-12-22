@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#120a2a" />
+    <meta name="theme-color" content="#14110f" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -22,7 +22,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Titan+One&family=Nunito:wght@700;800;900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Saira+Extra+Condensed:wght@700;800;900&family=Saira:wght@500;600;700&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media = 'all'"
@@ -39,10 +39,20 @@
       <div id="stick"><div id="knob"></div></div>
       <div class="pad">
         <button class="tb atk" data-btn="attack" aria-label="Attack">
-          <svg viewBox="0 0 24 24"><path d="M5 13l4-9 3 6 3-3 4 9H5z" fill="currentColor" /></svg>
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M8.2 2.5C8.6 8.4 7 14.6 3.4 20.4 4 14.5 5 8.6 8.2 2.5zM14 2c.5 6.8-1.5 13.9-5.4 20C9 15.4 10.3 8.7 14 2zM19.6 3.2c.6 6-1.2 12.3-4.6 17.6.3-6 1.5-11.8 4.6-17.6z"
+              fill="currentColor"
+            />
+          </svg>
         </button>
         <button class="tb pow" data-btn="power" aria-label="Power move">
-          <svg viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" fill="currentColor" /></svg>
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M12 1.5l2.3 6 5.7-2.7-2.7 5.7 6.2 1.5-6.2 1.5 2.7 5.7-5.7-2.7-2.3 6-2.3-6L4 19.2l2.7-5.7L.5 12l6.2-1.5L4 4.8l5.7 2.7z"
+              fill="currentColor"
+            />
+          </svg>
         </button>
         <button class="tb jmp" data-btn="jump" aria-label="Jump">
           <svg viewBox="0 0 24 24"><path d="M12 4l7 8h-4v8H9v-8H5z" fill="currentColor" /></svg>
@@ -66,7 +76,7 @@
             <circle cx="50" cy="50" r="44" class="trk" />
             <circle cx="50" cy="50" r="44" class="arc" id="bandArc" pathLength="100" />
           </svg>
-          <span class="hex" id="bandIc">🙂</span>
+          <span class="face" id="bandIc"></span>
           <span class="key" id="bandKey">E</span>
         </button>
         <div class="bars">
@@ -115,9 +125,11 @@
       <a class="allGames" id="lobbyLink" href="https://lobby.noob-arena.workers.dev/">&larr; All games</a>
       <div class="card title">
         <div class="logo">MORPH<span>MAYHEM</span></div>
-        <p class="tag">Kiro found the <b>Morphband</b>. Turn into creatures and smash Vexx's robot army!</p>
+        <p class="tag">
+          Kiro found the <b>Morphband</b>. Turn into creatures and tear Vexx's robot army apart.
+        </p>
         <div class="forms" id="formCards"></div>
-        <button class="btn big" id="playBtn">PLAY</button>
+        <button class="btn big" id="playBtn">Play</button>
         <div class="row">
           <button class="btn sm" id="howBtn">How to play</button>
           <button class="btn sm" id="soundBtn">Sound: on</button>
@@ -190,10 +202,18 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
     <script src="js/rules.js"></script>
     <script src="js/core.js"></script>
+    <script src="js/real.js"></script>
+    <script src="js/human.js"></script>
+    <script src="js/cars.js"></script>
+    <script src="js/flesh.js"></script>
+    <script src="js/beasts.js"></script>
+    <script src="js/mech.js"></script>
+    <script src="js/stage.js"></script>
     <script src="js/audio.js"></script>
     <script src="js/music.js"></script>
     <script src="js/world.js"></script>
     <script src="js/fx.js"></script>
+    <script src="js/motion.js"></script>
     <script src="js/models.js"></script>
     <script src="js/anim.js"></script>
     <script src="js/post.js"></script>

@@ -1,87 +1,8 @@
-/* Animation: how Kiro, the creature forms and the Scrapbots move their bodies each frame.
-   (Models are built in models.js; game logic lives in player.js and enemies.js.)
+/* What everybody's body is doing right now: picks the pose for the state Kiro, a creature or a robot is in and hands
+   it to whatever moves the bones (motion.js, models.js). */
 
-   Each frame we build a target pose from scratch (walk cycle + the current action), then blend every
-   joint from last frame's pose toward it. The blend keeps changes between actions smooth, without
-   slowing down the fast parts of a punch. */
-
-const ANIM_JOINTS = ['body', 'head', 'armL', 'armR', 'legL', 'legR'];
-function animJoints(r) {
-  if (r._joints) return r._joints;
-  const j = [];
-  for (const k of ANIM_JOINTS) if (r[k]) j.push(r[k]);
-  for (const k of ['armL', 'armR']) if (r[k] && r[k].elbow) j.push(r[k].elbow);
-  for (const k of ['legL', 'legR']) if (r[k] && r[k].knee) j.push(r[k].knee, r[k].end);
-  return (r._joints = j);
-}
-// Put every joint back to its rest angle before building this frame's pose.
-function poseReset(r) {
-  for (const j of animJoints(r)) {
-    const p = j.userData.p || (j.userData.p = j.rotation.clone());
-    p.copy(j.rotation); // remember last frame's (blended) pose
-    j.rotation.set(0, 0, 0);
-  }
-}
-// Blend from last frame's pose toward the new one. rate is how fast (per second).
-function poseBlend(r, dt, rate) {
-  const a = 1 - Math.exp(-rate * dt);
-  for (const j of animJoints(r)) {
-    const p = j.userData.p;
-    if (!p || j.userData.fresh === undefined) {
-      j.userData.fresh = false;
-      continue;
-    }
-    j.rotation.set(lerp(p.x, j.rotation.x, a), lerp(p.y, j.rotation.y, a), lerp(p.z, j.rotation.z, a));
-  }
-}
-
-/* A walk / run cycle shared by every two-legged model, with knees and elbows.
-   speed 0..1, ph = walk phase, time drives idle breathing. Positive rotation.x on a hip swings the leg back. */
-function walkAnim(r, speed, ph, time, swing = 0.9) {
-  const s = Math.sin(ph),
-    c = Math.cos(ph),
-    A = swing * speed;
-  r.legL.rotation.x = -s * A;
-  r.legR.rotation.x = s * A;
-  r.armL.rotation.x = s * A * 0.8;
-  r.armR.rotation.x = -s * A * 0.8;
-  r.armL.rotation.z = -0.06 - speed * 0.05;
-  r.armR.rotation.z = 0.06 + speed * 0.05;
-  // the knee folds while the leg swings forward, and stays slightly soft while it carries weight
-  if (r.legL.knee) {
-    r.legL.knee.rotation.x = 0.08 + Math.max(0, c) * 1.3 * speed;
-    r.legR.knee.rotation.x = 0.08 + Math.max(0, -c) * 1.3 * speed;
-    for (const l of [r.legL, r.legR]) l.end.rotation.x = -(l.rotation.x + l.knee.rotation.x) * 0.8;
-  }
-  if (r.armL.elbow) {
-    r.armL.elbow.rotation.x = -0.25 - speed * 0.9 - Math.max(0, s) * 0.3 * speed;
-    r.armR.elbow.rotation.x = -0.25 - speed * 0.9 - Math.max(0, -s) * 0.3 * speed;
-  }
-  // the body bobs twice per cycle, breathes when standing still and twists against the legs
-  r.body.position.y =
-    r.hip + Math.abs(c) * 0.08 * speed - 0.03 * speed + Math.sin(time * 2) * 0.015 * (1 - speed);
-  r.body.rotation.x = speed * 0.14;
-  r.body.rotation.y = s * 0.12 * speed;
-  r.body.rotation.z = 0;
-  if (r.head) {
-    r.head.rotation.y = -s * 0.1 * speed;
-    r.head.rotation.x = -speed * 0.08 + Math.sin(time * 2) * 0.02 * (1 - speed);
-  }
-}
-
-// Tails and tail-chains swing behind the body: they react to turning and sway on their own.
-function swingTail(segs, dt, time, turn, speed, amp = 0.18) {
-  if (!segs) return;
-  segs.forEach((g, i) => {
-    const target =
-      Math.sin(time * (3 + speed * 6) - i * 0.7) * amp * (0.5 + speed) - turn * 0.06 * (1 + i * 0.4);
-    g.rotation.y += (clamp(target, -0.7, 0.7) - g.rotation.y) * (1 - Math.exp(-dt * (10 - i * 1.4)));
-    g.rotation.x = Math.sin(time * 2 - i) * 0.04;
-  });
-}
-
-// The nearest robot in front of us, for the head to look at.
-function lookTarget(pos, yaw, range) {
+/** The nearest robot in front of us, for the head to turn to: [how far round, how far up]. */
+function lookTarget(pos, yaw, range, eye) {
   let best = null,
     bd = range;
   for (const b of game.bots) {
@@ -89,251 +10,394 @@ function lookTarget(pos, yaw, range) {
     const d = hdist(pos, b.pos);
     if (d < bd) ((bd = d), (best = b));
   }
-  if (game.boss && game.boss.hp > 0 && hdist(pos, game.boss.pos) < range * 1.5) best = game.boss;
-  if (!best) return 0;
-  let a = Math.atan2(best.pos.x - pos.x, best.pos.z - pos.z) - yaw;
-  a = Math.atan2(Math.sin(a), Math.cos(a));
-  return Math.abs(a) < 1.6 ? clamp(a, -0.9, 0.9) : 0;
+  let up = 1.5;
+  if (game.boss && game.boss.hp > 0 && hdist(pos, game.boss.pos) < range * 1.8) {
+    best = game.boss;
+    up = 5.5;
+  }
+  if (!best) return [0, 0];
+  const a = angDiff(yaw, Math.atan2(best.pos.x - pos.x, best.pos.z - pos.z));
+  if (Math.abs(a) > 1.7) return [0, 0];
+  const e = Math.atan2(best.pos.y + up - pos.y - eye, Math.max(1.5, hdist(pos, best.pos)));
+  return [clamp(a, -1, 1), clamp(e, -0.35, 0.6)];
 }
 
-const ANIM = { yaw: 0, turn: 0, squash: 0, air: false, look: 0 };
+const ANIM = { yaw: 0, air: false, vy: 0 };
+const POSE = MOTION.ACT;
+// (the band is on the arm the poses call R, so the morph is played the other way round)
+POSE.kiro.morphR = POSE.kiro.morph.map(([t, p, how]) => [t, MOTION.mirror(p), how]);
+const smooth = (k) => k * k * (3 - 2 * k);
+
+/** Which key poses this hit of the chain is, and what the body does besides. */
+function attackPose(form, combo, last) {
+  const A = POSE[form];
+  if (last && A.big) return A.big;
+  return A.hit[combo % A.hit.length];
+}
+
 function animatePlayer(dt, sp) {
   const r = P.rig;
-  r.root.position.copy(P.pos);
-  r.root.rotation.set(0, P.yaw, 0);
-  // how fast we are turning, for leaning and the tail
-  let dy = P.yaw - ANIM.yaw;
-  dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  const w = r.walk;
+  const A = POSE[P.form];
+  const turn = angDiff(ANIM.yaw, P.yaw) / Math.max(dt, 1e-3);
   ANIM.yaw = P.yaw;
-  ANIM.turn += (clamp(dy / Math.max(dt, 1e-3), -8, 8) - ANIM.turn) * (1 - Math.exp(-dt * 10));
-  // landing squash
-  if (ANIM.air && P.onGround) ANIM.squash = Math.max(ANIM.squash, P.form === 'boulderback' ? 1 : 0.7);
+  if (ANIM.air && P.onGround) w.bump(clamp(-ANIM.vy * 0.17, 0.6, 3.4));
   ANIM.air = !P.onGround;
-  ANIM.squash = Math.max(0, ANIM.squash - dt * 5);
-
-  poseReset(r);
-  const speed = P.onGround ? Math.min(1, sp) : 0.2;
-  const ph0 = P.walkPh;
-  P.walkPh += dt * (P.form === 'zippit' ? 17 : P.form === 'boulderback' ? 7 : 10.5) * Math.min(1.3, 0.3 + sp);
-  // a footstep each time a foot comes down
-  if (
-    Math.floor(P.walkPh / Math.PI) !== Math.floor(ph0 / Math.PI) &&
-    P.onGround &&
-    sp > 0.25 &&
-    P.state === 'free'
-  ) {
-    SFX.step(P.form);
-    if (P.form === 'boulderback') {
-      shake(0.05);
-      dust(P.pos, 3, 0.7);
-    }
-  }
-  walkAnim(r, speed, P.walkPh, game.time, P.form === 'boulderback' ? 0.6 : 0.9);
-  r.body.rotation.z = -ANIM.turn * 0.035 * speed; // lean into turns
-  if (r.shell) r.shell.rotation.set(0, 0, 0);
-  for (const l of [r.armL, r.armR, r.legL, r.legR]) l.visible = true;
-  if (r.head) r.head.visible = true;
-  r.root.scale.setScalar(1);
-  // look at the nearest robot
-  ANIM.look += (lookTarget(P.pos, P.yaw, 9) - ANIM.look) * (1 - Math.exp(-dt * 6));
-  if (r.head) r.head.rotation.y += ANIM.look * 0.7;
-  r.body.rotation.y += ANIM.look * 0.2;
-  swingTail(r.tailSegs || r.segs, dt, game.time, ANIM.turn, speed);
-  if (r.jaw) r.jaw.rotation.x = 0.05 + Math.sin(game.time * 1.7) * 0.04;
-  let rate = 16;
-  if (P.form === 'boulderback') r.head.position.z = 0.82;
-
-  if (!P.onGround && P.state === 'free') {
-    // airborne: tuck one leg, reach with the arms
-    const up = P.vel.y > 0;
-    r.legL.rotation.x = -0.9;
-    r.legR.rotation.x = 0.2;
-    if (r.legL.knee) {
-      r.legL.knee.rotation.x = 1.4;
-      r.legR.knee.rotation.x = up ? 0.4 : 0.9;
-    }
-    r.armL.rotation.x = r.armR.rotation.x = up ? -2.2 : -1.0;
-    r.armL.rotation.z = -0.5;
-    r.armR.rotation.z = 0.5;
-    r.body.rotation.x = up ? -0.1 : 0.2;
-  }
+  if (!P.onGround) ANIM.vy = P.vel.y;
+  const eye = def().height * 0.85;
+  const [look, lookUp] = P.state === 'dead' ? [0, 0] : lookTarget(P.pos, P.yaw, 11, eye);
+  const o = { vx: P.vel.x, vz: P.vel.z, yaw: P.yaw, turn, look, lookUp, rate: 16, feet: 1, arms: 1 };
+  const to = Object.assign(w.to, w.base);
+  const act = (list, k, rate = 30) => {
+    MOTION.keys(to, w.base, list, clamp(k, 0, 1));
+    o.feet = o.arms = 0;
+    o.rate = rate;
+  };
+  const hold = (pose, rate = 16) => {
+    Object.assign(to, pose);
+    o.feet = o.arms = 0;
+    o.rate = rate;
+  };
+  P.roarT = Math.max(0, (P.roarT || 0) - dt);
   switch (P.state) {
     case 'attack': {
-      rate = 30;
-      const T = COMBO_TIME[P.form],
-        k = clamp(P.st / T, 0, 1),
-        wind = k < 0.35,
-        e = wind ? k / 0.35 : 1 - Math.min(1, (k - 0.35) / 0.65);
-      const left = P.combo % 2;
-      const arm = left ? r.armL : r.armR,
-        other = left ? r.armR : r.armL,
-        side = left ? 1 : -1;
+      const k = P.st / COMBO_TIME[P.form];
       const last = P.combo === def().combo.length - 1;
-      // plant the feet in a fighting stance
-      r.legL.rotation.x = -0.35;
-      r.legR.rotation.x = 0.3;
-      if (r.legL.knee) r.legL.knee.rotation.x = r.legR.knee.rotation.x = 0.35;
-      r.body.position.y = r.hip - 0.05;
-      if (
-        (P.form === 'magmaw' || P.form === 'boulderback') &&
-        (last || (P.form === 'boulderback' && P.combo > 0))
-      ) {
-        // two-handed overhead smash
-        const a = wind ? -2.9 * e : -2.9 + Math.min(1, (k - 0.35) / 0.25) * 3.4;
-        r.armL.rotation.x = r.armR.rotation.x = a;
-        if (r.armL.elbow) r.armL.elbow.rotation.x = r.armR.elbow.rotation.x = wind ? -1.2 : -0.2;
-        r.body.rotation.x = wind ? -0.25 * e : 0.45;
-      } else if (P.form === 'boulderback' && P.combo === 0) {
-        // shell bash: lean back, then throw the whole body forward
-        r.body.rotation.x = wind ? -0.35 : 0.55;
-        r.head.position.z = 0.82 + (wind ? -0.1 : 0.3);
-      } else {
-        // a punch or claw swipe: pull the fist back, then drive it forward with the hips
-        arm.rotation.x = wind ? 0.5 * e : -1.55;
-        arm.rotation.z = side * (wind ? 0.2 : -0.25);
-        if (arm.elbow) arm.elbow.rotation.x = wind ? -1.9 : -0.15 - (1 - e) * 0.2;
-        other.rotation.x = -0.9;
-        if (other.elbow) other.elbow.rotation.x = -1.7; // guard up
-      }
-      r.body.rotation.y = side * (wind ? -0.45 * e : 0.4);
+      act(attackPose(P.form, P.combo, last), k, P.form === 'zippit' ? 48 : 34);
+      // the gecko ends its chain with a lash of the tail, all the way round
+      if (last && P.form === 'zippit') to.spin = Math.PI * 2 * smooth(clamp(k * 1.05, 0, 1));
       break;
     }
     case 'dodge':
-      rate = 30;
-      r.body.rotation.x = 1.0;
-      r.legL.rotation.x = -1.2;
-      r.legR.rotation.x = -0.9;
-      if (r.legL.knee) r.legL.knee.rotation.x = r.legR.knee.rotation.x = 2;
-      r.armL.rotation.x = r.armR.rotation.x = -1.2;
-      r.root.scale.y = 0.85;
+      act(A.dodge, P.st / 0.3, 34);
       break;
     case 'slam':
-      r.armL.rotation.x = r.armR.rotation.x = -3;
-      if (r.armL.elbow) r.armL.elbow.rotation.x = r.armR.elbow.rotation.x = -0.6;
-      r.legL.rotation.x = r.legR.rotation.x = -0.8;
-      if (r.legL.knee) r.legL.knee.rotation.x = r.legR.knee.rotation.x = 1.6;
+      hold(P.vel.y > 0 ? A.rise : A.dive, P.vel.y > 0 ? 14 : 24);
       break;
     case 'land':
-      rate = 40;
-      r.armL.rotation.x = r.armR.rotation.x = 0.4;
-      r.armL.rotation.z = -0.7;
-      r.armR.rotation.z = 0.7;
-      r.legL.rotation.x = r.legR.rotation.x = -0.7;
-      if (r.legL.knee) r.legL.knee.rotation.x = r.legR.knee.rotation.x = 1.3;
-      r.body.rotation.x = 0.4;
-      r.body.position.y = r.hip - 0.28;
+      act(A.land, P.st / 0.35, 40);
       break;
     case 'dash':
-      r.body.rotation.x = 1.1;
-      r.armL.rotation.x = r.armR.rotation.x = 1.2;
-      r.root.scale.set(0.85, 0.85, 1.5);
+      hold(A.dash, 40);
       break;
     case 'roll':
-      for (const l of [r.armL, r.armR, r.legL, r.legR]) l.visible = false;
-      r.head.visible = false;
-      r.body.position.y = 1.0;
-      r.shell.rotation.x = P.st * 14;
-      if (Math.random() < 0.4) sparks(P.pos.clone().setY(0.2), ['#c7ccd6', '#8a8f9a'], 2, 3, 0.15, 0.4);
+      Object.assign(to, { tuck: 1 });
+      o.feet = o.arms = 0;
+      o.rate = 18;
+      w.rolled = (w.rolled || 0) + (Math.hypot(P.vel.x, P.vel.z) / 1.1) * dt;
       break;
     case 'hurt':
-      rate = 40;
-      r.body.rotation.x = -0.45;
-      if (r.head) r.head.rotation.x = -0.4;
-      r.armL.rotation.x = r.armR.rotation.x = -0.6;
-      r.armL.rotation.z = -0.6;
-      r.armR.rotation.z = 0.6;
+      act(A.hurt, P.st / 0.35, 40);
       break;
-    case 'morph': {
-      const k = P.st / 0.6;
-      r.root.rotation.y = P.yaw + k * 14;
-      r.root.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.3);
-      r.armL.rotation.x = -2.8;
+    case 'morph':
+      act(A.morphR, P.st / 0.6, 22);
+      break;
+    case 'dead':
+      act(A.dead, P.st / 1.1, 20);
+      break;
+    default:
+      if (P.blocking) {
+        hold(A.block, 26);
+        o.feet = 0.8;
+      } else if (!P.onGround) {
+        hold(P.vel.y > 1 ? A.up : A.fall, 12);
+      } else if (P.roarT > 0) {
+        // the first moment in a new body
+        MOTION.keys(to, w.base, A.roar, 1 - P.roarT / P.roarFor);
+        o.feet = 1;
+        o.arms = clamp(sp * 1.2, 0, 0.85);
+        o.rate = 16;
+      } else if (P.form === 'kiro')
+        o.mode =
+          sp > 0.5 ? 'run' : sp > 0.06 ? 'walk' : game.state === 'menu' || !game.bots.length ? 'idle' : null;
+  }
+  if (P.state !== 'roll') w.rolled = 0;
+  w.squint = P.state === 'attack' || P.state === 'hurt' || P.state === 'slam' ? 1 : 0;
+
+  /* size and light: a creature bursts out of a glow, a blow lights it up for a blink */
+  P.pop = Math.max(0, (P.pop || 0) - dt * 2.4);
+  r.root.scale.setScalar(r.scale * (1 - 0.3 * P.pop * P.pop * Math.cos(P.pop * 5)));
+  const hurt = P.hurtFlash > 0 ? P.hurtFlash / 0.3 : 0;
+  if (P.state === 'morph') r.glow(Math.pow(P.st / 0.6, 2) * 1.5);
+  else r.glow(Math.max(P.pop * P.pop * 2.2, hurt * hurt * 0.5), hurt > 0 && !P.pop);
+
+  w.update(dt, P.pos, o);
+  P.rigs.kiro.crystal.emissiveIntensity = canMorph()
+    ? 2.4 + Math.sin(game.time * 5) * 1.1
+    : P.state === 'morph'
+      ? 9
+      : 0.12;
+}
+/** Feet of whoever we are: sound, dust, and the ground shaking under the heavy ones. */
+function footfall(side, v) {
+  if (!P.onGround || P.state !== 'free' || game.state === 'menu') return;
+  SFX.step(P.form);
+  if (P.form === 'kiro') return;
+  const s = side * (P.form === 'zippit' ? 0.1 : 0.4);
+  const p = { x: P.pos.x + Math.cos(P.yaw) * s, y: 0.1, z: P.pos.z - Math.sin(P.yaw) * s };
+  if (P.form === 'boulderback') {
+    shake(0.09);
+    dust(p, 4, 0.6);
+  } else if (v > 5)
+    puffs.add(p, '#a3937f', {
+      n: 1,
+      size: P.form === 'magmaw' ? 0.5 : 0.25,
+      grow: 2.6,
+      life: 0.6,
+      alpha: 0.22,
+      speed: 0.4,
+      rise: 0.4,
+    });
+}
+
+const EYE = { red: REAL.C('#ff1408'), cut: REAL.C('#ffb020'), dizzy: REAL.C('#58d8ff') };
+
+function animateBot(b, dt) {
+  const r = b.rig;
+  const w = r.walk;
+  const A = POSE[b.type];
+  const Q = MOTION.BOT;
+  if (!w.onStep)
+    w.onStep = (side, v) => {
+      if (b.state === 'chase' && v > 0.7 && hdist(b.pos, P.pos) < 16)
+        sfxAt(b.pos, b.type === 'shield' ? SFX.heavyStep : SFX.botStep);
+    };
+  const turn = b.yaw0 === undefined ? 0 : angDiff(b.yaw0, b.yaw) / Math.max(dt, 1e-3);
+  b.yaw0 = b.yaw;
+  const o = { vx: b.vel.x, vz: b.vel.z, yaw: b.yaw, turn, rate: 14, feet: 1, arms: 1 };
+  const to = Object.assign(w.to, w.base);
+  const act = (list, k, rate) => {
+    MOTION.keys(to, w.base, list, clamp(k, 0, 1));
+    o.feet = o.arms = 0;
+    o.rate = rate;
+  };
+  const T = WINDUP[b.type];
+  let eyeK = 1.7;
+  let eye = EYE.red;
+  switch (b.state) {
+    case 'drop':
+      Object.assign(to, Q.drop);
+      o.feet = o.arms = 0;
+      break;
+    case 'windup':
+      act(b.hand && A.wind2 ? A.wind2 : A.wind, b.st / T, 22);
+      eyeK = 2.4 + 5 * Math.max(0, Math.sin(b.st * 26)) * (b.st / T);
+      eye = EYE.cut;
+      break;
+    case 'strike':
+      act(b.hand && A.blow2 ? A.blow2 : A.blow, b.st / 0.5, 44);
+      eyeK = 4;
+      break;
+    case 'air':
+      Object.assign(to, Q.air);
+      o.feet = o.arms = 0;
+      o.rate = 11;
+      break;
+    case 'getup':
+      act(Q.up, b.st / 0.6, 18);
+      break;
+    case 'stagger':
+      act(A.hurt, b.st / 0.3, 36);
+      break;
+    default:
+      if (b.stun > 0) {
+        Object.assign(to, Q.stun);
+        o.feet = o.arms = 0;
+        o.rate = 9;
+        to.hz += Math.sin(game.time * 23) * 0.05;
+      } else {
+        const a = angDiff(b.yaw, Math.atan2(P.pos.x - b.pos.x, P.pos.z - b.pos.z));
+        o.look = clamp(a, -0.9, 0.9);
+      }
+  }
+  w.update(dt, b.pos, o);
+  const u = r.u;
+  if (b.stun > 0) {
+    eye = EYE.dizzy;
+    eyeK = Math.random() < 0.4 ? 0.2 : 2;
+    if (Math.random() < dt * 9) {
+      const p = b.pos.clone().add(new V3(rand(-0.4, 0.4), rand(0.5, 1.8), rand(-0.4, 0.4)));
+      sparks(p, ['#8fe6ff', '#ffffff'], 4, 3, 0.09, 0.3);
+      if (Math.random() < 0.4)
+        beam(
+          p,
+          p.clone().add(new V3(rand(-0.6, 0.6), rand(-0.6, 0.6), rand(-0.6, 0.6))),
+          '#8fe6ff',
+          0.08,
+          0.12,
+        );
+    }
+  }
+  u.eye.value.lerp(eye, 0.3);
+  u.eyeK.value += (eyeK - u.eyeK.value) * 0.4;
+  u.flash.value = b.flash > 0 ? b.flash / 0.12 : 0;
+  // damage shows: a hurt robot smokes
+  if (b.hp < b.t.hp * 0.45 && b.state !== 'drop' && Math.random() < dt * 7)
+    puffs.add(
+      { x: b.pos.x - Math.sin(b.yaw) * 0.3, y: b.pos.y + 1.35, z: b.pos.z - Math.cos(b.yaw) * 0.3 },
+      '#2c2a29',
+      { n: 1, size: 0.28, grow: 3.4, life: 1.1, alpha: 0.42, speed: 0.25, rise: 1.3 },
+    );
+}
+
+const CORE = { shut: REAL.C('#16808f'), open: REAL.C('#48ecff') };
+function animateBoss(b, dt) {
+  const r = b.rig;
+  const w = r.walk;
+  const A = POSE.titan;
+  if (!w.onStep)
+    w.onStep = (side) => {
+      if (!b.alive || b.state !== 'walk') return;
+      SFX.titanStep();
+      const near = clamp(1 - (hdist(b.pos, P.pos) - 6) / 26, 0.15, 1);
+      shake(0.5 * near);
+      const p = new V3(b.pos.x + Math.cos(b.yaw) * side * 1, 0, b.pos.z - Math.sin(b.yaw) * side * 1);
+      dust(p, 7, 1.5);
+      scorch(p, 1.5);
+    };
+  const turn = b.yaw0 === undefined ? 0 : angDiff(b.yaw0, b.yaw) / Math.max(dt, 1e-3);
+  b.yaw0 = b.yaw;
+  const v = b.v || 0;
+  const o = { vx: Math.sin(b.yaw) * v, vz: Math.cos(b.yaw) * v, yaw: b.yaw, turn, rate: 9, feet: 1, arms: 1 };
+  const to = Object.assign(w.to, w.base);
+  const act = (list, k, rate = 14, feet = 0) => {
+    MOTION.keys(to, w.base, list, k);
+    o.feet = feet;
+    o.arms = 0;
+    o.rate = rate;
+  };
+  const hold = (pose, rate) => {
+    Object.assign(to, pose);
+    o.feet = o.arms = 0;
+    o.rate = rate;
+  };
+  switch (b.state) {
+    case 'intro': {
+      const since = b.landT === undefined ? -1 : b.st - b.landT;
+      if (since < 0) hold(A.fall, 12);
+      else if (since < 0.7) hold(A.land, 24);
+      else act(A.roar, clamp((since - 0.7) / 1.3, 0, 1), 10);
       break;
     }
-    case 'dead':
-      rate = 6;
-      r.body.rotation.x = -1.3;
-      r.body.position.y = 0.3;
-      r.armL.rotation.z = -1.2;
-      r.armR.rotation.z = 1.2;
+    case 'stomp':
+      act(A.stomp, Math.min(1.3, b.st / 0.95), b.st > 0.9 ? 30 : 12);
       break;
+    case 'kneel':
+      hold(A.kneel, 7);
+      to.hz += Math.sin(game.time * 17) * 0.02;
+      if (b.st > 2.6) o.rate = 5;
+      break;
+    case 'missiles':
+      act(A.missiles, clamp(b.st / 1.4, 0, 1), 12);
+      break;
+    case 'sweep':
+      act(A.sweep, clamp(b.st / 1.55, 0, 1), b.st > 0.7 ? 26 : 12);
+      break;
+    case 'roar':
+      act(A.roar, clamp(b.st / 1.6, 0, 1), 10);
+      break;
+    case 'dying':
+      act(A.dying, clamp(b.st / 2.6, 0, 1), 8);
+      break;
+    default: {
+      const a = angDiff(b.yaw, Math.atan2(P.pos.x - b.pos.x, P.pos.z - b.pos.z));
+      o.look = clamp(a, -0.8, 0.8);
+      o.lookUp = -0.25;
+    }
   }
-  if (P.blocking) {
-    r.armL.rotation.x = r.armR.rotation.x = -1.4;
-    r.armL.rotation.z = 0.5;
-    r.armR.rotation.z = -0.5;
-    if (r.armL.elbow) r.armL.elbow.rotation.x = r.armR.elbow.rotation.x = -1.6;
-  }
-  poseBlend(r, dt, rate);
-  // landing squash and stretch (applied after the blend so it stays snappy)
-  if (ANIM.squash > 0 && P.state !== 'morph') {
-    const q = ANIM.squash * 0.18;
-    r.root.scale.set(
-      r.root.scale.x * (1 + q * 0.5),
-      r.root.scale.y * (1 - q),
-      r.root.scale.z * (1 + q * 0.5),
+  w.update(dt, b.pos, o);
+  const u = r.u;
+  const open = b.state === 'kneel';
+  const angry = b.state === 'stomp' || b.state === 'sweep' || b.state === 'missiles' || b.state === 'roar';
+  u.core.value.lerp(open ? CORE.open : CORE.shut, 0.12);
+  const coreK = b.alive ? (open ? 4.5 + Math.sin(game.time * 12) * 1.6 : 0.7) : Math.random() * 5;
+  u.coreK.value += (coreK - u.coreK.value) * 0.25;
+  u.eyeK.value += ((angry ? 5 : 2) - u.eyeK.value) * 0.2;
+  u.flash.value = b.flash > 0 ? b.flash / 0.1 : 0;
+  // smoke from the exhausts, and from everywhere once it is badly hurt
+  if (Math.random() < dt * (b.phase === 2 ? 16 : 7)) {
+    const back = new V3(
+      b.pos.x - Math.sin(b.yaw) * 0.9,
+      b.pos.y + (open ? 6 : 7.6),
+      b.pos.z - Math.cos(b.yaw) * 0.9,
     );
-  }
-  // blink while invulnerable after a hit, glow the Morphband when it is ready
-  r.root.visible = !(P.hurtFlash > 0 && Math.floor(game.time * 30) % 2);
-  if (P.rigs.kiro.crystal) {
-    const ready = canMorph();
-    P.rigs.kiro.crystal.emissiveIntensity = ready ? 2 + Math.sin(game.time * 8) : 0.3;
+    puffs.add(back, b.phase === 2 ? '#211e1c' : '#4a4643', {
+      n: 1,
+      size: 0.7,
+      grow: 3.4,
+      life: 1.6,
+      alpha: 0.4,
+      speed: 0.4,
+      rise: 2.4,
+      spread: 1.4,
+    });
+    if (b.phase === 2 && Math.random() < 0.3) sparks(back, ['#ffb04a', '#ff6a1e'], 6, 5, 0.12, 0.5);
   }
 }
 
-function animateBot(b, dt) {
-  const r = b.rig,
-    t = b.t;
-  r.root.position.copy(b.pos);
-  r.root.rotation.set(0, b.yaw, 0);
-  const sp = Math.hypot(b.vel.x, b.vel.z) / t.spd;
-  const ph0 = b.ph;
-  b.ph += dt * 10 * Math.min(1.2, 0.2 + sp);
-  if (sp > 0.3 && Math.floor(b.ph / Math.PI) !== Math.floor(ph0 / Math.PI) && hdist(b.pos, P.pos) < 14)
-    sfxAt(b.pos, SFX.botStep);
-  poseReset(r);
-  walkAnim(r, Math.min(1, sp), b.ph, game.time + b.ph, 0.7);
-  // a slightly mechanical twitch in the head
-  r.head.rotation.y += Math.sin(game.time * 1.3 + b.ph) > 0.97 ? 0.4 : 0;
-  // a pure red at a moderate glow: brighter, the tone mapping washed the eye out to a flat peach disc
-  r.eyeM.emissiveIntensity = b.state === 'windup' ? 2.6 + Math.sin(b.st * 40) * 1.2 : 1.5;
-  r.eyeM.emissive.set(b.flash > 0 ? '#ffffff' : b.stun > 0 ? '#7fe9ff' : '#ff1206');
-  let rate = 14;
-  if (b.state === 'windup') {
-    rate = 20;
-    if (b.type === 'zapper') {
-      r.armR.rotation.x = -1.5;
-      if (r.armR.elbow) r.armR.elbow.rotation.x = -0.1;
-    } else {
-      r.armR.rotation.x = r.armL.rotation.x = -2.5;
-      if (r.armL.elbow) r.armL.elbow.rotation.x = r.armR.elbow.rotation.x = -1.2;
-      r.body.rotation.x = -0.3;
+/** The title screen: Kiro waits by the fountain, the three he can turn into round him. */
+const CAST = [
+  ['magmaw', -2.35, -1.5, 0.42],
+  ['boulderback', 2.45, -1.9, -0.42],
+  ['zippit', 1.35, 0.55, -0.5],
+];
+const TITLE = { x: 0, z: 12.5, yaw: 0 };
+function animateTitle(dt, t) {
+  const at = new V3();
+  for (const [id, x, z, ry] of CAST) {
+    const r = P.rigs[id];
+    r.root.visible = true;
+    r.root.scale.setScalar(r.scale);
+    r.glow(0);
+    const w = r.walk;
+    Object.assign(w.to, w.base);
+    const turn = Math.sin(t * 0.37 + x) * 0.35;
+    // now and then one of them roars
+    const k = ((t * 0.09 + x * 0.21 + 3) % 1) * 11;
+    let arms = 1;
+    if (k < 1.5) {
+      MOTION.keys(w.to, w.base, POSE[id].roar, k / 1.5);
+      arms = 0;
     }
-  } else if (b.state === 'strike' && b.type !== 'zapper') {
-    rate = 40;
-    r.armR.rotation.x = r.armL.rotation.x = -1.1;
-    if (r.armL.elbow) r.armL.elbow.rotation.x = r.armR.elbow.rotation.x = -0.1;
-    r.body.rotation.x = 0.4;
-  } else if (b.state === 'air' || b.state === 'getup') {
-    rate = 20;
-    r.body.rotation.x = b.state === 'air' ? -0.8 : -1.2 + b.st * 2;
-    r.armL.rotation.x = r.armR.rotation.x = -2;
-    r.legL.rotation.x = -0.5;
-  } else if (b.state === 'stagger') {
-    rate = 30;
-    r.body.rotation.x = -0.45;
-    r.head.rotation.x = -0.4;
-    r.armL.rotation.z = -0.7;
-    r.armR.rotation.z = 0.7;
+    w.squint = 0;
+    w.update(dt, at.set(TITLE.x + x, 0, TITLE.z + z), {
+      vx: 0,
+      vz: 0,
+      yaw: ry,
+      look: turn,
+      rate: 9,
+      arms,
+      feet: 1,
+    });
   }
-  if (b.flash > 0) {
-    // flinch from a hit
-    r.body.rotation.x -= 0.25;
-    r.head.rotation.x -= 0.3;
-    rate = 40;
-  }
-  poseBlend(r, dt, rate);
-  if (b.stun > 0 && Math.random() < dt * 8) sparks(b.pos.clone().setY(1.6), ['#7fe9ff'], 2, 2, 0.08, 0.3);
-  r.root.scale.setScalar(b.flash > 0 ? 1.06 : 1);
+  const k = P.rigs.kiro;
+  k.root.visible = true;
+  k.root.scale.setScalar(k.scale);
+  k.glow(0);
+  k.crystal.emissiveIntensity = 2.4 + Math.sin(t * 2.4) * 1.1;
+  // at ease, one arm up in front with the Morphband on it; now and then he looks down at it
+  const down = clamp(Math.sin(t * 0.42) * 3 - 1.7, 0, 1);
+  const breath = Math.sin(t * 1.7);
+  Object.assign(k.walk.to, k.walk.base, {
+    y: -0.012,
+    lean: 0.01 + breath * 0.008,
+    twist: 0.1,
+    aRu: 0.42 + down * 0.22 + breath * 0.012,
+    aRe: 1.35 + down * 0.35,
+    aRo: 0.16,
+    aLu: 0.02,
+    aLe: 0.3 + breath * 0.02,
+    aLo: 0.14,
+    fRz: 0.05,
+    fLz: -0.03,
+    fRx: 0.05,
+    fLx: 0.03,
+    hy: 0,
+  });
+  k.walk.update(dt, at.set(TITLE.x - 0.35, 0, TITLE.z + 0.6), {
+    yaw: 0.22,
+    look: down ? 0.35 : Math.sin(t * 0.3) * 0.3,
+    lookUp: -0.5 * down,
+    rate: 4,
+  });
 }

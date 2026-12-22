@@ -181,103 +181,254 @@ function ambienceTick(dt) {
     }
 }
 
+/** Struck metal: a handful of partials that do not agree with one another, the high ones dying first. */
+function metal(f0, dur, vol, parts = [1, 1.52, 2.31, 3.43, 4.67], delay = 0, hit = 0.6) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay;
+  const g = AC.createGain();
+  g.gain.value = vol * SP.vol;
+  const f1 = f0 * rand(0.93, 1.07);
+  parts.forEach((p, i) => {
+    const o = AC.createOscillator(),
+      a = AC.createGain(),
+      d = (dur * rand(0.8, 1.2)) / (1 + i * 0.55);
+    o.frequency.value = Math.min(9000, f1 * p * rand(0.985, 1.015));
+    a.gain.setValueAtTime(0.0001, t);
+    a.gain.linearRampToValueAtTime(1 / (1.3 + i * 0.8), t + 0.002);
+    a.gain.exponentialRampToValueAtTime(0.0008, t + d);
+    o.connect(a).connect(g);
+    o.start(t);
+    o.stop(t + d + 0.03);
+  });
+  sfxOut(g);
+  if (hit) noise(0.035, vol * hit, 5200, 0.8, 'highpass', delay);
+}
+/** An electric motor or a pump, running up or down. */
+function motor(f0, f1, dur, vol, cutoff = 1400, delay = 0) {
+  if (!AC || muted) return;
+  const t = AC.currentTime + delay,
+    f = AC.createBiquadFilter(),
+    g = AC.createGain();
+  f.type = 'lowpass';
+  f.frequency.value = cutoff;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol * SP.vol, t + dur * 0.2);
+  g.gain.setValueAtTime(vol * SP.vol, t + dur * 0.7);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  for (const d of [1, 1.013, 2.02]) {
+    const o = AC.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f0 * d, t);
+    o.frequency.exponentialRampToValueAtTime(f1 * d, t + dur);
+    o.connect(f);
+    o.start(t);
+    o.stop(t + dur + 0.03);
+  }
+  sfxOut(f.connect(g));
+}
+/** Electricity breaking loose: a rattle of tiny snaps. */
+function crackle(dur, vol, n = 9, delay = 0) {
+  for (let i = 0; i < n; i++)
+    noise(
+      rand(0.008, 0.03),
+      vol * rand(0.4, 1),
+      rand(2500, 7000),
+      1.5,
+      'bandpass',
+      delay + Math.random() * dur,
+    );
+}
+
 const SFX = {
-  swing: () => noise(0.12, 0.12, 2400, 0.7, 'bandpass'),
+  swing: () => {
+    noise(0.16, 0.14, 1500, 0.9, 'bandpass');
+    noise(0.1, 0.06, 3200, 0.8, 'bandpass', 0.03);
+  },
+  bigSwing: () => {
+    noise(0.5, 0.4, 420, 0.7, 'bandpass');
+    noise(0.35, 0.16, 1300, 0.8, 'bandpass', 0.06);
+  },
   hit: (big) => {
-    noise(big ? 0.25 : 0.12, big ? 0.5 : 0.32, big ? 700 : 1400);
-    tone('square', big ? 160 : 260, 50, big ? 0.2 : 0.1, big ? 0.25 : 0.15);
+    tone('sine', big ? 130 : 170, 42, big ? 0.24 : 0.13, big ? 0.55 : 0.34);
+    noise(big ? 0.16 : 0.08, big ? 0.5 : 0.32, big ? 900 : 1700);
+    metal(big ? 210 : 340, big ? 0.4 : 0.2, big ? 0.13 : 0.08);
   },
   clank: () => {
-    tone('square', 900, 600, 0.08, 0.12);
-    tone('triangle', 1500, 1100, 0.12, 0.1);
+    metal(rand(300, 460), 0.3, 0.1);
+    noise(0.05, 0.12, 2600, 1, 'bandpass');
   },
   block: () => {
-    tone('triangle', 1800, 1200, 0.15, 0.15);
-    noise(0.08, 0.15, 4000, 2, 'highpass');
+    metal(rand(190, 240), 0.75, 0.2, [1, 1.41, 2.17, 2.93, 4.1, 5.6]);
+    tone('sine', 150, 70, 0.12, 0.2);
+  },
+  crate: () => {
+    noise(0.07, 0.5, 1500, 0.7, 'bandpass');
+    tone('triangle', 210, 90, 0.1, 0.3);
+    for (let i = 0; i < 4; i++) tone('triangle', rand(260, 520), rand(140, 240), 0.05, 0.1, 0.05 + i * 0.05);
+  },
+  crunch: () => {
+    metal(150, 0.9, 0.24, [1, 1.37, 1.9, 2.71, 3.8, 5.2]);
+    noise(0.28, 0.5, 900);
+    metal(420, 0.4, 0.1, undefined, 0.09);
+    metal(300, 0.5, 0.08, undefined, 0.2);
+  },
+  wreck: () => {
+    noise(0.55, 0.55, 520);
+    tone('sine', 120, 32, 0.45, 0.5);
+    metal(170, 0.7, 0.16, [1, 1.43, 2.2, 3.1, 4.4]);
+    for (let i = 0; i < 4; i++)
+      metal(rand(260, 700), 0.25, 0.06, undefined, 0.12 + i * rand(0.07, 0.13), 0.4);
+  },
+  debris: () => {
+    metal(rand(240, 620), 0.22, 0.055);
+    noise(0.05, 0.06, 1800, 1, 'bandpass');
+  },
+  landed: () => {
+    tone('sine', 95, 34, 0.28, 0.5);
+    noise(0.22, 0.4, 420);
+    metal(180, 0.5, 0.13, [1, 1.5, 2.3, 3.3]);
+    noise(0.4, 0.07, 2600, 0.7, 'bandpass', 0.05); // grit settling
   },
   boom: () => {
-    noise(0.7, 0.6, 400);
-    tone('sine', 120, 30, 0.6, 0.5);
+    noise(0.05, 0.5, 3500, 0.6, 'bandpass');
+    noise(0.95, 0.65, 330);
+    tone('sine', 110, 26, 0.7, 0.6);
+    noise(0.9, 0.1, 1500, 0.6, 'bandpass', 0.12);
   },
   slam: () => {
-    noise(0.9, 0.7, 300);
-    tone('sawtooth', 90, 25, 0.7, 0.35);
+    tone('sine', 82, 24, 0.95, 0.75);
+    noise(0.75, 0.7, 260);
+    noise(0.12, 0.4, 1600, 0.7, 'bandpass');
+    noise(1.1, 0.12, 900, 0.6, 'bandpass', 0.1); // stones coming down
   },
   zap: () => {
-    tone('sawtooth', 1400, 200, 0.25, 0.14);
-    noise(0.2, 0.18, 5000, 3, 'highpass');
+    noise(0.05, 0.4, 4200, 0.6, 'bandpass');
+    crackle(0.32, 0.3, 12);
+    tone('sawtooth', 190, 60, 0.2, 0.12);
   },
-  laser: () => tone('square', 1200, 300, 0.18, 0.08),
-  jump: () => tone('sine', 300, 620, 0.14, 0.12),
-  dodge: () => noise(0.18, 0.16, 1800, 0.8, 'bandpass'),
+  charge: () => {
+    motor(90, 420, 0.75, 0.035, 1600);
+    crackle(0.7, 0.09, 9, 0.1);
+  },
+  laser: () => {
+    noise(0.06, 0.34, 3600, 0.7, 'bandpass');
+    tone('sawtooth', 520, 90, 0.16, 0.1);
+    crackle(0.14, 0.16, 5);
+  },
+  rocket: () => {
+    noise(0.7, 0.24, 900, 0.7, 'bandpass');
+    noise(0.12, 0.3, 260);
+  },
+  servo: () => motor(120, 210, 0.34, 0.03, 1100),
+  bigServo: () => {
+    motor(42, 88, 0.85, 0.14, 700);
+    noise(0.6, 0.07, 2400, 1.2, 'bandpass', 0.1); // hydraulics
+  },
+  powerDown: () => {
+    motor(150, 28, 1.3, 0.12, 900);
+    noise(0.8, 0.14, 3000, 0.8, 'bandpass', 0.1);
+    crackle(1.1, 0.16, 12, 0.2);
+  },
+  jump: () => {
+    noise(0.13, 0.12, 700, 0.7, 'bandpass');
+    tone('sine', 120, 70, 0.08, 0.12);
+  },
+  dodge: () => {
+    noise(0.24, 0.16, 1100, 0.7, 'bandpass');
+    noise(0.12, 0.1, 380, 1, 'lowpass', 0.09);
+  },
   hurt: () => {
-    tone('square', 320, 120, 0.22, 0.18);
-    noise(0.15, 0.2, 900);
+    tone('sine', 190, 60, 0.16, 0.42);
+    noise(0.12, 0.34, 1100);
   },
   pickup: () => {
-    tone('sine', 700, 1300, 0.12, 0.15);
-    tone('sine', 1000, 1800, 0.14, 0.12, 0.07);
+    metal(880, 0.4, 0.07, [1, 2.01, 3.02], 0, 0.2);
+    motor(180, 520, 0.24, 0.03, 2200);
   },
-  dial: () => tone('triangle', 520, 900, 0.1, 0.12),
-  tick: () => tone('square', 1300, 1300, 0.04, 0.06),
+  dial: () => {
+    noise(0.03, 0.14, 2600, 2, 'bandpass');
+    motor(110, 260, 0.2, 0.03, 1600);
+  },
+  tick: () => noise(0.018, 0.12, 2900, 3, 'bandpass'),
   morph: () => {
-    tone('sawtooth', 200, 1600, 0.55, 0.16);
-    tone('sine', 400, 2400, 0.6, 0.18, 0.05);
-    noise(0.6, 0.3, 3000, 1, 'bandpass', 0.1);
-    tone('triangle', 1600, 1600, 0.4, 0.12, 0.45);
+    motor(55, 640, 0.6, 0.1, 2600);
+    tone('sine', 60, 190, 0.6, 0.4);
+    noise(0.6, 0.26, 2200, 0.8, 'bandpass', 0.05);
+    crackle(0.55, 0.22, 16, 0.05);
+    tone('sine', 90, 30, 0.6, 0.6, 0.58);
+    noise(0.4, 0.4, 700, 1, 'lowpass', 0.58);
   },
   unmorph: () => {
-    tone('sawtooth', 1400, 150, 0.5, 0.14);
-    noise(0.3, 0.2, 1500);
+    motor(420, 50, 0.5, 0.08, 1800);
+    noise(0.35, 0.22, 1200);
+    crackle(0.35, 0.14, 8);
   },
   ready: () => {
-    [660, 880, 1320].forEach((f, i) => tone('triangle', f, f, 0.14, 0.13, i * 0.08));
+    metal(660, 0.6, 0.07, [1, 2.0, 3.01], 0, 0.15);
+    metal(990, 0.8, 0.06, [1, 2.0, 3.01], 0.12, 0.1);
   },
   win: () => {
-    [523, 659, 784, 1046, 1318].forEach((f, i) => tone('triangle', f, f * 1.01, 0.3, 0.16, i * 0.12));
+    [262, 330, 392, 523].forEach((f, i) => metal(f, 1.6, 0.09, [1, 2, 3, 4.02], i * 0.1, 0.1));
   },
   lose: () => {
-    [440, 370, 311, 220].forEach((f, i) => tone('triangle', f, f * 0.98, 0.35, 0.15, i * 0.18));
+    tone('sine', 98, 40, 1.4, 0.4);
+    [220, 185, 147].forEach((f, i) => metal(f, 1.4, 0.08, [1, 2, 3], i * 0.22, 0.1));
   },
   wave: () => {
-    tone('sawtooth', 220, 440, 0.3, 0.12);
-    tone('sawtooth', 330, 660, 0.3, 0.1, 0.15);
+    motor(70, 210, 0.9, 0.09, 900);
+    motor(105, 315, 0.9, 0.06, 900, 0.05);
   },
   step: (form) => {
     if (form === 'boulderback') {
-      tone('sine', 70, 35, 0.25, 0.35);
-      noise(0.18, 0.18, 220);
+      tone('sine', 66, 32, 0.26, 0.42);
+      noise(0.2, 0.2, 240);
+      noise(0.12, 0.05, 1500, 1, 'bandpass', 0.02);
     } else if (form === 'magmaw') {
-      tone('sine', 95, 45, 0.16, 0.22);
-      noise(0.12, 0.1, 500);
-    } else if (form === 'zippit') noise(0.04, 0.05, 3500, 1, 'bandpass');
-    else noise(0.06, 0.07, 1400, 1, 'bandpass');
+      tone('sine', 88, 42, 0.15, 0.24);
+      noise(0.1, 0.12, 480);
+      noise(0.04, 0.04, 2600, 2, 'bandpass', 0.015); // claws on stone
+    } else if (form === 'zippit') noise(0.03, 0.055, 2700, 1.4, 'bandpass');
+    else {
+      noise(0.045, 0.09, 900, 0.9, 'bandpass');
+      noise(0.05, 0.03, 3000, 1, 'bandpass', 0.02);
+    }
   },
   botStep: () => {
-    tone('square', 180, 120, 0.05, 0.025);
-    noise(0.05, 0.04, 2500, 2, 'bandpass');
+    metal(rand(210, 270), 0.09, 0.022, [1, 1.6, 2.6], 0, 0.5);
+    noise(0.05, 0.05, 700, 1, 'bandpass');
+  },
+  heavyStep: () => {
+    tone('sine', 80, 40, 0.13, 0.13);
+    metal(140, 0.16, 0.035, [1, 1.6, 2.6], 0, 0.6);
+  },
+  titanStep: () => {
+    tone('sine', 62, 24, 0.5, 0.7);
+    noise(0.35, 0.42, 220);
+    metal(74, 0.6, 0.12, [1, 1.47, 2.2, 3.4, 5.1]);
+    motor(40, 62, 0.4, 0.05, 500, 0.1);
   },
   formCry: (id) => {
     if (id === 'magmaw') {
-      growl(130, 70, 0.9, 0.22, 600, 22);
-      noise(0.8, 0.12, 1800, 0.6, 'bandpass', 0.1); // crackling fire
+      growl(120, 58, 1.1, 0.34, 520, 24);
+      growl(74, 44, 1.2, 0.26, 360, 13);
+      noise(1.0, 0.16, 1500, 0.6, 'bandpass', 0.05); // breath and embers
     } else if (id === 'zippit') {
-      tone('square', 1800, 2600, 0.08, 0.08);
-      tone('square', 2200, 3200, 0.08, 0.08, 0.1);
-      noise(0.35, 0.12, 6000, 2, 'highpass', 0.05);
+      for (let i = 0; i < 5; i++) noise(0.03, 0.2, 2300 + i * 260, 6, 'bandpass', i * 0.055); // a gecko's chirp
+      crackle(0.4, 0.18, 10, 0.1);
     } else if (id === 'boulderback') {
-      growl(70, 45, 1.1, 0.28, 300, 9);
-      noise(0.9, 0.2, 180, 1, 'lowpass', 0.1); // grinding rock
+      growl(62, 38, 1.3, 0.4, 260, 8);
+      noise(1.0, 0.26, 180, 1, 'lowpass', 0.05); // grinding rock
     }
   },
   whoosh: () => noise(0.35, 0.18, 900, 0.7, 'bandpass'),
   perfect: () => {
-    tone('sine', 1200, 1800, 0.25, 0.1);
-    tone('sine', 1800, 2700, 0.3, 0.07, 0.06);
-    noise(0.4, 0.1, 400, 1, 'lowpass');
+    noise(0.5, 0.2, 260, 1, 'lowpass');
+    metal(1180, 0.7, 0.05, [1, 2.0, 2.99], 0, 0.1);
   },
   roar: () => {
-    tone('sawtooth', 90, 45, 1.2, 0.3);
-    noise(1.2, 0.35, 500, 2, 'bandpass');
+    motor(58, 30, 1.5, 0.3, 620);
+    growl(70, 38, 1.5, 0.34, 480, 15);
+    noise(1.4, 0.4, 420, 1.4, 'bandpass');
+    metal(88, 1.2, 0.1, [1, 1.47, 2.2, 3.4]);
   },
 };

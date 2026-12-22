@@ -30,8 +30,9 @@ function updateTimers(dt) {
   for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].t -= dt) <= 0) timers.splice(i, 1)[0].fn();
 }
 let camYaw = Math.PI,
-  camPitch = 0.42,
-  camDist = 8;
+  camPitch = 0.24,
+  camDist = 8,
+  camRoom = 99; // how far back it can go before something is in the way
 const camTarget = new V3();
 
 /* ---------- waves ---------- */
@@ -42,12 +43,7 @@ function startWave(i) {
   game.toSpawn = [];
   if (w.unlock && !P.unlocked.includes(w.unlock)) {
     P.unlocked.push(w.unlock);
-    banner(
-      'NEW FORM UNLOCKED!',
-      `${ICON[w.unlock]} ${FORMS[w.unlock].name}: ${FORMS[w.unlock].tag}`,
-      'unlock',
-      2.6,
-    );
+    banner('NEW FORM UNLOCKED!', `${FORMS[w.unlock].name}: ${FORMS[w.unlock].tag}`, 'unlock', 2.6);
     SFX.ready();
     if (!transformed()) P.recharge = 0;
     later(2.7, () => banner(w.title.toUpperCase(), w.tip, 'wave', 2.4));
@@ -122,6 +118,9 @@ function newGame(fromWave = 0) {
   $('dial').hidden = true;
   game.shieldTip = false;
   camYaw = Math.PI;
+  camPitch = 0.24;
+  camRoom = 99;
+  camTarget.copy(P.pos).setY(1.2);
   game.state = 'play';
   window.gameState = 'play';
   showScreen(null);
@@ -258,7 +257,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ---------- camera ---------- */
-const CAM_DIST = { kiro: 7, zippit: 7.5, magmaw: 9, boulderback: 10 };
+const CAM_DIST = { kiro: 5, zippit: 5.6, magmaw: 7.4, boulderback: 8.2 };
 function updateCamera(dt) {
   camYaw += inp.lookX * SETTINGS.sens;
   camPitch = clamp(camPitch - inp.lookY * SETTINGS.sens * (SETTINGS.invertY ? -1 : 1), 0.1, 1.05);
@@ -273,20 +272,55 @@ function updateCamera(dt) {
     if (Math.abs(angDiff(camYaw, want)) < 2.4) camYaw = turnTo(camYaw, want, 1 - Math.exp(-0.9 * dt));
   }
   let dist = CAM_DIST[P.form] * (camera.aspect < 1 ? 1.35 : 1);
-  if (game.boss) dist += 3.5;
+  if (game.boss) dist += 4.5;
   camDist = lerp(camDist, dist, 1 - Math.exp(-3 * dt));
   const h = def().height;
   const want = new V3(P.pos.x, P.pos.y * 0.6 + h * 0.75, P.pos.z);
   // during the boss fight, frame a little of the Titan too
-  if (game.boss && game.boss.alive) want.lerp(game.boss.pos.clone().setY(3), 0.18);
+  if (game.boss && game.boss.state === 'dying' && performance.now() - inp.lastLook > 400)
+    camYaw = turnTo(
+      camYaw,
+      Math.atan2(game.boss.pos.x - P.pos.x, game.boss.pos.z - P.pos.z),
+      1 - Math.exp(-2.5 * dt),
+    ); // everyone wants to see it fall
+  if (game.boss && (game.boss.alive || game.boss.state === 'dying')) {
+    const to = game.boss.pos.clone().setY(3).sub(want).multiplyScalar(0.18);
+    want.add(to.clampLength(0, 1.7)); // (never so far that the player slips out of the picture)
+  }
   camTarget.lerp(want, 1 - Math.exp(-12 * dt));
   const cp = Math.cos(camPitch);
+  const back = [-Math.sin(camYaw) * cp, Math.sin(camPitch), -Math.cos(camYaw) * cp];
+  // never look through the fountain or a tree's crown: come closer instead
+  let room = 99;
+  for (const [x, z, r, y0, y1] of inTheWay) {
+    const dx = camTarget.x - x,
+      dz = camTarget.z - z;
+    const a = cp * cp || 1e-6,
+      h = dx * back[0] + dz * back[2],
+      c = dx * dx + dz * dz - r * r;
+    const q = h * h - a * c;
+    if (q <= 0 || c <= 0) continue;
+    const t = (-h - Math.sqrt(q)) / a;
+    if (t < 0 || t > camDist) continue;
+    const t1 = (-h + Math.sqrt(q)) / a;
+    // (at what height the look passes through it)
+    const lo = camTarget.y + back[1] * t,
+      hi = camTarget.y + back[1] * Math.min(t1, camDist);
+    if (hi > y0 && lo < y1)
+      room = Math.min(room, Math.max(t, lo < y0 ? (y0 - camTarget.y) / Math.max(0.05, back[1]) : 0) - 0.35);
+  }
+  room = Math.max(3.2, room);
+  camRoom =
+    room < camRoom
+      ? lerp(camRoom > 30 ? camDist : camRoom, room, 1 - Math.exp(-14 * dt))
+      : Math.min(99, camRoom + dt * 9);
+  const dist2 = Math.min(camDist, camRoom);
   camera.position.set(
-    camTarget.x - Math.sin(camYaw) * cp * camDist,
-    camTarget.y + Math.sin(camPitch) * camDist,
-    camTarget.z - Math.cos(camYaw) * cp * camDist,
+    camTarget.x + back[0] * dist2,
+    camTarget.y + back[1] * dist2,
+    camTarget.z + back[2] * dist2,
   );
-  if (camera.position.y < 0.6) camera.position.y = 0.6;
+  if (camera.position.y < 0.5) camera.position.y = 0.5;
   if (FX.shake > 0) {
     const s = FX.shake * FX.shake * 0.6;
     camera.position.x += rand(-s, s);
@@ -299,18 +333,29 @@ function updateCamera(dt) {
     camera.fov = fov;
     camera.updateProjectionMatrix();
   }
-  // keep the sun's shadow box around the player
-  sun.position
-    .copy(SUN_DIR)
-    .multiplyScalar(70)
-    .add(sun.target.position.set(P.pos.x, 0, P.pos.z));
+  // the shadows are sharpest round the player (a little ahead of them, where we look)
+  sun.follow(P.pos.x + Math.sin(camYaw) * 7, P.pos.z + Math.cos(camYaw) * 7);
 }
 
-/* ---------- title screen backdrop: a slow orbit around Kiro ---------- */
+/* ---------- title screen backdrop: a slow drift in front of the four of them ---------- */
 function menuCamera(t) {
-  const a = t * 0.12;
-  camera.position.set(Math.sin(a) * 16, 6 + Math.sin(t * 0.3), Math.cos(a) * 16 + 6);
-  camera.lookAt(0, 1.5, 8);
+  const tall = camera.aspect < 1;
+  const a = Math.sin(t * 0.11) * 0.16 + 0.06;
+  const d = tall ? 11.5 : 7.6;
+  // leave the menu's side of the picture free: it is on the left, or at the bottom on a phone held upright
+  const wide = clamp((camera.aspect - 1) * 1.6, 0, 1.9);
+  const c = new V3(TITLE.x, 1.35, TITLE.z - 0.6);
+  camera.position.set(
+    c.x + Math.sin(a) * d - wide * 0.6,
+    1.5 + Math.sin(t * 0.17) * 0.12,
+    c.z + Math.cos(a) * d,
+  );
+  camera.lookAt(c.x - wide, tall ? -2.1 : 1.45, c.z);
+  if (camera.fov !== (tall ? 60 : 40)) {
+    camera.fov = tall ? 60 : 40;
+    camera.updateProjectionMatrix();
+  }
+  sun.follow(TITLE.x, TITLE.z);
 }
 
 /* ---------- main loop ---------- */
@@ -334,6 +379,7 @@ function stepGame(dt) {
   updatePlayer(dt);
   updateBots(dt);
   updateBoss(dt);
+  updateWrecks(dt);
   updateShots(dt);
   updatePickups(dt);
   updateWaves(dt);
@@ -347,8 +393,8 @@ function stepGame(dt) {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  if (game.state === 'play') adaptTick(now - last);
   const gone = (now - last) / 1000;
+  if (game.state === 'play') pace.tick(gone);
   const dt = Math.min(0.05, Math.max(0, gone));
   last = now;
   readMove();
@@ -364,10 +410,8 @@ function frame(now) {
   }
   if (game.state === 'menu') {
     game.time += dt;
+    animateTitle(dt, game.time);
     menuCamera(game.time);
-    P.rig.root.position.set(0, 0, 8);
-    P.rig.root.rotation.y = Math.sin(game.time * 0.5) * 0.6;
-    walkAnim(P.rig, 0, 0, game.time);
     updateFx(dt);
     updateWorld(dt, game.time);
   } else if (game.state === 'play' || game.state === 'dial') {
@@ -394,11 +438,59 @@ function frame(now) {
 }
 
 /* ---------- start ---------- */
-buildRigs();
-resetPlayer(true);
-resetCrates();
-hudForm();
-renderControls();
-showBest();
-showScreen('menu');
-requestAnimationFrame(frame);
+/** Draws everything that will turn up later once, out of sight, so nothing stutters the first time it does. */
+function warmUp() {
+  const far = new V3(0, 0, -20);
+  const list = [];
+  for (const type of ['grunt', 'zapper', 'shield', 'titan']) {
+    const r = makeBot(type);
+    r.root.position.copy(far);
+    scene.add(r.root);
+    list.push(r);
+  }
+  for (const id in P.rigs) P.rigs[id].root.visible = true;
+  const [a, b] = [new V3(0, 1, -18), new V3(1, 2, -18)];
+  const calm = SETTINGS.shake;
+  beam(a, b, '#8fe6ff');
+  ring(a, '#ffffff', 2);
+  blast(a, 1);
+  scrap(a, ['#888888'], 3);
+  boards(a, 2);
+  const cells = ['hp', 'energy'].map(cell);
+  const extra = [...cells, boltMesh(), (rocketProto ||= rocketShape())];
+  for (const o of extra) {
+    o.position.copy(far);
+    scene.add(o);
+  }
+  updateFx(0.02);
+  camera.position.set(0, 3, -10);
+  camera.lookAt(far);
+  renderer.compile(scene, camera);
+  renderFrame();
+  for (const r of list) MECH.free(r);
+  for (const o of extra) scene.remove(o);
+  spareCells.hp.push(cells[0]);
+  spareCells.energy.push(cells[1]);
+  SETTINGS.shake = calm;
+  clearFx();
+}
+async function start() {
+  await Promise.all([BEAST.ready, Promise.race([REAL.ready(), new Promise((ok) => setTimeout(ok, 12000))])]);
+  buildRigs();
+  resetPlayer(true);
+  resetCrates();
+  hudForm();
+  renderControls();
+  showBest();
+  warmUp();
+  showScreen('menu');
+  $('boot').hidden = false;
+  $('boot').classList.add('gone');
+  setTimeout(() => ($('boot').hidden = true), 600);
+  last = performance.now();
+  requestAnimationFrame(frame);
+}
+start().catch((e) => {
+  console.error(e);
+  $('bootMsg').textContent = 'The game could not load. Check your internet and reload.';
+});

@@ -92,7 +92,24 @@ ui.loading(0.9, 'Warming up shaders');
 const stage = createStage(engine, layout);
 stage.show(true);
 ui.on('shown', (name, heroId) => stage.choose(heroId));
-if (engine.warm) await engine.warm();
+{
+  // one of everything a mission can bring, out of sight under the street, drawn once
+  const under = { x: 0, y: -60, z: 40 };
+  try {
+    enemies.rehearse(under);
+    powerFx.rehearse(under);
+    for (const kind of ['pylon', 'evac']) city.addObjective(kind, under);
+  } catch (e) {
+    console.warn('rehearsal failed', e);
+  }
+  await engine.warm();
+  enemies.clear();
+  powerFx.clear();
+  city.clearObjectives();
+  fx.update(30, 30); // whatever still flies about has landed
+  engine.setDesat(0);
+  engine.timeScale = 1;
+}
 ui.loading(1, 'Ready');
 
 // unlock audio on the first gesture
@@ -734,8 +751,10 @@ function showResults(m) {
   };
   // a beat of slow motion before the screen
   engine.timeScale = 0.35;
+  const g = G;
   setTimeout(() => {
     engine.timeScale = 1;
+    if (G !== g) return; // the room closed in the meantime
     input.enabled = false;
     input.unlock();
     input.showTouch(false);
@@ -785,6 +804,7 @@ function pause() {
   if (!G || G.over) return;
   G.paused = true;
   input.enabled = false;
+  input.letGo();
   input.unlock();
   ui.show('pause', { online: !G.solo });
 }

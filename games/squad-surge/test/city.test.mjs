@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLayout, PROP_TYPES } from '../public/js/city-layout.js';
+import { createHero, stepHero } from '../public/js/hero.js';
 
 const L = createLayout(1);
 
@@ -362,4 +363,31 @@ test('the relays and the rescue transport are solid, and nobody gets stuck on th
       assert.ok(left > 0, `stuck at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} on the way round ${t.x}, ${t.z}`);
     }
   }
+});
+
+test('yards with no way out: whoever is in one is shown the nearest street, nobody in the open is', () => {
+  for (const seed of [1, 3]) {
+    const l = createLayout(seed);
+    // on the streets nobody is ever moved
+    let n = 0;
+    for (const r of l.roads)
+      for (let t = -230; t <= 230; t += 23) {
+        const p = { x: r.dir === 'x' ? t : r.x, y: 0.2, z: r.dir === 'x' ? r.z : t };
+        for (let i = 0; i < 4; i++) l.collide(p, 0.45, 1.85, null);
+        if (!l.walkable(p.x, p.z)) continue;
+        n++;
+        assert.equal(l.exitFrom(p), null, `street ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+      }
+    assert.ok(n > 80, `${n} street spots`);
+  }
+  const yard = { x: -177.7, y: 0.15, z: -169.2 };
+  const out = L.exitFrom(yard);
+  assert.ok(out && L.walkable(out.x, out.z), 'led out to open ground');
+  assert.equal(L.exitFrom(out), null);
+  // and a hero who walks about in it for a few seconds is let out
+  const hero = createHero({ id: 'a', heroId: 'volt', pos: { ...yard } });
+  hero.grounded = true;
+  for (let t = 0; t < 8; t += 1 / 60)
+    stepHero(hero, { mx: Math.sin(t * 3), my: Math.cos(t * 3), yaw: 0 }, 1 / 60, { layout: L });
+  assert.equal(L.exitFrom(hero.pos), null);
 });

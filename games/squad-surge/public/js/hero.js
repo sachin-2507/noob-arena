@@ -190,10 +190,30 @@ export function stepHero(hero, input, dt, ctx = {}) {
 
   if (s.dash) moveDash(hero, dt, c);
   else if (hero.form === 'raptor') moveFly(hero, input, dt, c);
-  else moveGround(hero, input, dt, c, reviving);
+  else {
+    moveGround(hero, input, dt, c, reviving);
+    letOut(hero, input, dt, c);
+  }
 
   pickAnim(hero, dt);
   return hero;
+}
+
+/** Fell off a roof into a yard with no way out on foot, and walked about in it for a while: back on the street. */
+function letOut(hero, input, dt, c) {
+  const s = hero.state;
+  if (!c.layout.exitFrom || !hero.grounded || hero.pos.y > 1.6) return;
+  if (Math.hypot(input.mx || 0, input.my || 0) < 0.3) return;
+  s.shutT = (s.shutT || 0) + dt;
+  if (s.shutT < 1) return;
+  s.shutT = 0;
+  const to = c.layout.exitFrom(hero.pos);
+  s.shut = to ? (s.shut || 0) + 1 : 0;
+  if (s.shut < 3) return;
+  s.shut = 0;
+  Object.assign(hero.pos, to);
+  hero.vel.x = hero.vel.y = hero.vel.z = 0;
+  c.emit({ type: 'fx', kind: 'respawn', by: hero.id, hero: hero.heroId, pos: copy(hero.pos) });
 }
 
 function tickTimers(hero, dt) {

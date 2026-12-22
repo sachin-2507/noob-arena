@@ -1015,6 +1015,53 @@ export function createLayout(seed = 1) {
     return walk[j1 * NN + i1] === 1;
   }
 
+  /**
+   * Between the backs of some buildings there are yards with no way out on foot. For anyone standing in one: the
+   * nearest spot on the streets. null in the open. (A search away from the spot, stepping where a body fits with a
+   * hop, that stops as soon as it is well away.)
+   */
+  const YARD = { step: 0.4, far: 34 };
+  function exitFrom(pos) {
+    const n = Math.ceil(YARD.far / YARD.step) + 2;
+    const side = n * 2 + 1;
+    const seen = new Uint8Array(side * side);
+    const rings = [[[0, 0]]]; // the spots found, by distance: the furthest is looked at first
+    seen[n * side + n] = 1;
+    const y = pos.y + 1.6;
+    for (let r = 0; r >= 0;) {
+      const cell = rings[r] && rings[r].pop();
+      if (!cell) {
+        r--;
+        continue;
+      }
+      for (let k = 0; k < 4; k++) {
+        const i = cell[0] + NB[k][0];
+        const j = cell[1] + NB[k][1];
+        const q = (j + n) * side + i + n;
+        if (seen[q]) continue;
+        seen[q] = 1;
+        const p = { x: pos.x + i * YARD.step, y, z: pos.z + j * YARD.step };
+        const [x, z] = [p.x, p.z];
+        collide(p, 0.45, 1.85, null);
+        if (Math.abs(p.x - x) + Math.abs(p.z - z) > 0.004) continue;
+        const d = Math.hypot(i, j);
+        if (d * YARD.step > YARD.far) return null;
+        const ring = Math.floor(d);
+        (rings[ring] ||= []).push([i, j]);
+        if (ring > r) r = ring;
+      }
+    }
+    const f = fieldFor(navCell(areas.start.x, areas.start.z));
+    let best = -1;
+    let bd = Infinity;
+    for (let c = 0; c < NN * NN; c++) {
+      if (!walk[c] || f[c] === Infinity) continue;
+      const d = (cellCX(c) - pos.x) ** 2 + (cellCZ(c) - pos.z) ** 2;
+      if (d < bd) ((bd = d), (best = c));
+    }
+    return best < 0 ? null : { x: cellCX(best), y: groundAt(cellCX(best), cellCZ(best)), z: cellCZ(best) };
+  }
+
   // ---------------------------------------------------------------- queries
   function groundAt(x, z) {
     let y = 0;
@@ -1452,6 +1499,7 @@ export function createLayout(seed = 1) {
     overlapSphere,
     lineOfSight,
     navNext,
+    exitFrom,
     moveProp,
     removeProp,
     /** Whether a point is on the navigation grid (open ground enemies can walk). */

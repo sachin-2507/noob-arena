@@ -819,6 +819,35 @@ export function createEnemyView(engine) {
     tele.forEach((g) => (g.visible = false));
   }
 
+  /** A whole wave and their shots, for the warm-up; clear() puts the robots away for the first real one. */
+  function rehearse(pos) {
+    const list = [];
+    for (const [type, n] of Object.entries({ drone: 5, trooper: 6, brute: 2, bomber: 3, titan: 1 }))
+      for (let i = 0; i < n; i++)
+        list.push({
+          id: `r${type}${i}`,
+          type,
+          pos: { ...pos },
+          yaw: 0,
+          hp: 50,
+          maxHp: 100,
+          state: 'aim',
+          lifted: false,
+          stunned: false,
+          aim: { x: pos.x, y: pos.y, z: pos.z - 9 },
+        });
+    sync(list);
+    syncShots(
+      ['laser', 'plasma', 'rocket'].map((kind, i) => ({
+        id: `s${i}`,
+        kind,
+        pos: { ...pos },
+        vel: { x: 0, y: 0, z: -20 },
+      })),
+    );
+    update(1 / 60, { boss: { beamOn: true, beamYaw: 0 } });
+  }
+
   /** Screen-space info the HUD needs: hurt enemies' health bars and the boss. */
   function bars() {
     const out = [];
@@ -834,5 +863,5 @@ export function createEnemyView(engine) {
     return out;
   }
 
-  return { group, sync, syncShots, onEvent, update, clear, bars, views: live };
+  return { group, rehearse, sync, syncShots, onEvent, update, clear, bars, views: live };
 }

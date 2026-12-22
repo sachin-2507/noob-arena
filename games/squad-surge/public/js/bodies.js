@@ -211,6 +211,11 @@ export function dress(camera) {
       continue;
     }
     const L = m.userData.shapes;
+    if (camera === 'fine') {
+      L.near = true;
+      m.geometry = L.fine;
+      continue;
+    }
     if (camera === 'far' || camera === 'back') {
       m.geometry = camera === 'far' || !L.near ? L.far : L.fine;
       continue;

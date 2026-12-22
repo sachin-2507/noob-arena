@@ -1568,10 +1568,21 @@ header .ping {
   .pwbar {
     display: none;
   }
+  .obj {
+    top: 16px;
+  }
+  .obj-t {
+    font-size: 14px;
+    line-height: 1.25;
+  }
   .me {
     bottom: auto;
-    top: 90px;
+    top: 104px;
     width: 200px;
+  }
+  /* (no room for both a menu and the HUD) */
+  .in-menu .hud {
+    visibility: hidden;
   }
   .foot {
     display: none;
@@ -1631,7 +1642,10 @@ a.btn.ghost {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-.paused .prompt {
+.in-menu .touch,
+.in-menu .prompt,
+.in-menu .banner,
+.in-menu .xhair {
   display: none;
 }
 
@@ -1642,17 +1656,40 @@ a.btn.ghost {
     gap: 24px;
   }
   .results-screen {
-    gap: 6px;
-    padding-top: 12px;
+    gap: 4px;
+    padding: 10px 16px 0;
   }
   .results-screen h1 {
-    font-size: 34px;
+    font-size: 25px;
+    margin-top: 0;
   }
   .stars span {
-    font-size: 34px;
+    font-size: 24px;
+    line-height: 1;
   }
-  .res-table td {
-    padding: 4px 12px;
+  .res-time {
+    font-size: 16px;
+  }
+  .res-table td,
+  .res-table th {
+    padding: 3px 12px;
+  }
+  /* always in reach, whatever is above them */
+  .res-btns {
+    position: sticky;
+    bottom: 0;
+    width: 100%;
+    justify-content: center;
+    margin-top: 4px;
+    padding: 8px 0 calc(10px + var(--safe-b));
+    background: linear-gradient(transparent, rgba(3, 5, 8, 0.92) 30%);
+  }
+  .banner {
+    top: 36vh;
+  }
+  .bn-t {
+    font-size: 22px;
+    padding-bottom: 8px;
   }
 }
 @media (max-height: 500px) and (min-width: 600px) {

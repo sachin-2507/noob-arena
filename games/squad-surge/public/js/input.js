@@ -238,6 +238,8 @@ export function createInput(canvas, uiRoot, { settings = {} } = {}) {
   }
   const dz = (v) => (Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85);
 
+  /** Every key, button and finger is let go (a menu opened over the game). */
+  api.letGo = onBlur;
   api.showTouch = (on) => {
     if (touchEl) touchEl.style.display = on ? '' : 'none';
   };

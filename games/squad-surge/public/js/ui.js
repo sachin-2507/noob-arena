@@ -254,7 +254,8 @@ export function createUI(root, { store, audio }) {
   let shownAt = 0;
   function show(name, data) {
     shownAt = performance.now();
-    hudEl.classList.toggle('paused', name === 'pause'); // hides HUD prompts under the pause menu
+    // (under a menu the HUD's prompts and the touch buttons are away, so no finger meant for the menu fires a power)
+    root.classList.toggle('in-menu', name !== 'hud' && name !== 'resume');
     if (name === 'resume') {
       // back to the running HUD (keeps its DOM)
       current = 'hud';

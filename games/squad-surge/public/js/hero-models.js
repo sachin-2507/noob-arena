@@ -1206,6 +1206,17 @@ export function createPowerFx(engine) {
       }
       void model;
     },
+    /** Every power once, down under the street, for the warm-up: nothing is built for the first time in a fight. */
+    rehearse(pos) {
+      const to = { x: pos.x + 4, y: pos.y, z: pos.z + 4 };
+      const dir = { x: 0, y: 0, z: -1 };
+      const kinds =
+        'voltPunch voltDash voltChain voltStorm bulwarkBash bulwarkWall bulwarkSlam bulwarkDome graviaPulse graviaImpact graviaLift graviaHurl graviaHole morphClaw morphShift morphDive revived';
+      for (const kind of kinds.split(' '))
+        powerFx.play({ kind, hero: 'gravia', pos, to, dir, points: [to], heavy: true, step: 2, radius: 5 });
+      for (const kind of ['bigExplosion', 'shards', 'oil']) fx.burst(kind, pos, {});
+      powerFx.update(1 / 60);
+    },
     /** A barrier was destroyed early (sim): fade it out. */
     killBarrier(id) {
       for (const h of live) if (h.barrierId === id) h.life = Math.min(h.life, h.t + 0.3);

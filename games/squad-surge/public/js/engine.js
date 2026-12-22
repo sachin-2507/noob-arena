@@ -264,10 +264,15 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
      *  and the first bolt of lightning does not make the game stumble. */
     async warm() {
       const off = [];
+      const hidden = [];
       scene.traverse((o) => {
         if (o.frustumCulled) {
           o.frustumCulled = false;
           off.push(o);
+        }
+        if (!o.visible) {
+          o.visible = true;
+          hidden.push(o);
         }
       });
       try {
@@ -277,11 +282,13 @@ export async function createEngine(canvas, { quality = 'auto', onProgress = () =
         const done = renderer.compileAsync(scene, camera);
         renderer.setRenderTarget(prev);
         await Promise.race([done, new Promise((r) => setTimeout(r, 8000))]);
+        dress('fine'); // (the shadows take the light shapes, so both go to the graphics card)
         post.render(scene, camera, { tiny: true });
       } catch (e) {
         console.warn('[engine] shader warm-up skipped', e);
       }
       for (const o of off) o.frustumCulled = true;
+      for (const o of hidden) o.visible = false;
     },
     stats: () => stats,
     dispose() {

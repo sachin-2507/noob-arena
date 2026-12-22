@@ -981,6 +981,7 @@ export function createSim({ missionId, seed = 1, layout, heroCount = 4 }) {
     }
     applyZones(e, dt);
     moveAndCollide(e, d, dt);
+    if (!e.flying) letOut(e, dt);
   }
   function applyZones(e, dt) {
     for (const z of S.zones) {
@@ -995,6 +996,17 @@ export function createSim({ missionId, seed = 1, layout, heroCount = 4 }) {
         if (!e.flying) e.pos.y += (z.pos.y - 0.5 - e.pos.y) * Math.min(1, dt * 1.5) * 0.6;
       }
     }
+  }
+  /** Thrown over the roofs into a yard with no way out, a robot would never be found and the wave never end. */
+  function letOut(e, dt) {
+    e.shutT = (e.shutT || 0) + dt;
+    if (e.shutT < 4) return;
+    e.shutT = 0;
+    const to = e.pos.y < 1.6 && layout.exitFrom ? layout.exitFrom(e.pos) : null;
+    e.shut = to ? (e.shut || 0) + 1 : 0;
+    if (e.shut < 2) return;
+    e.shut = 0;
+    Object.assign(e.pos, to);
   }
   function moveAndCollide(e, d, dt) {
     const kv = e.kv;

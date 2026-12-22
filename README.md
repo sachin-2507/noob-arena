@@ -7,6 +7,7 @@ tablet, laptop or with a controller.
 
 | Game                                    | What it is                                                                                           | Live                                            |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| [Cypher Club](games/cypher-club/)       | A hip hop club that never stops: 32 moves, your own routines, battles, a bar, up to 14 online.       | <https://cypher-club.noob-arena.workers.dev>    |
 | [Rat Rollers](games/rat-rollers/)       | A fluffy rat on a rolling cheese wheel: 35 courses in six worlds, bots, or up to 8 friends online.   | <https://rat-rollers.noob-arena.workers.dev>    |
 | [Chameleon Hide](games/chameleon-hide/) | Paint your body to match the room and hide in plain sight. Five modes, bots or up to 10 friends.     | <https://chameleon-hide.noob-arena.workers.dev> |
 | [Squad Surge](games/squad-surge/)       | 3D superhero co-op: four heroes against robot armies and a giant mech, with bots or friends online.  | <https://squad-surge.noob-arena.workers.dev>    |
@@ -43,6 +44,7 @@ noob-arena/
 │   ├── palmora/               open-world city (three.js, single player, no Durable Objects)
 │   ├── saddle-smash/          3D horse race (three.js, bots), with test/ for the race physics
 │   ├── squad-surge/           3D superhero co-op (three.js, bots, online rooms), test/ plays whole missions
+│   ├── cypher-club/           3D hip hop club (three.js, music made by code, bots, online rooms), with test/
 │   ├── rat-rollers/           3D rats on cheese wheels (three.js, bots, online rooms), test/ rolls every course
 │   ├── pool/, carrom/         8 Ball Pool and Carrom: deterministic physics, bots, online rooms, test/
 │   ├── chess/, sudoku/        Chess (rules engine, bot, online clocks) and Sudoku (generator), test/

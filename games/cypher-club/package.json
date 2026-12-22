@@ -1,0 +1,13 @@
+{
+  "name": "cypher-club",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A 3D hip hop club: walk in, dance on the beat with your own moves, battle and party with friends. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/cypher-club",
+    "deploy": "wrangler deploy"
+  }
+}

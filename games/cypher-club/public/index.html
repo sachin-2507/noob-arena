@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#120f0f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Cypher Club" />
+    <meta
+      name="description"
+      content="A hip hop club that never closes. Walk in, dance on the beat, throw a backflip in the circle, build your own routine and battle your friends."
+    />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <title>Cypher Club</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@500;600;700&family=Sedgwick+Ave+Display&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" class="defs" aria-hidden="true">
+      <defs>
+        <symbol id="i-menu" viewBox="0 0 24 24">
+          <path d="M3 5.4h18v2.5H3zm0 5.4h18v2.5H3zm0 5.4h18v2.5H3z" />
+        </symbol>
+        <symbol id="i-film" viewBox="0 0 24 24">
+          <path d="M2 6.6h13.4v10.8H2zM16.8 10.6L22 7.2v9.6l-5.2-3.4z" />
+        </symbol>
+        <symbol id="i-photo" viewBox="0 0 24 24">
+          <path
+            d="M8.4 4.4h7.2l1.5 2.5H22v13H2v-13h4.9zM12 9a4.2 4.2 0 1 0 0 8.4A4.2 4.2 0 0 0 12 9zm0 2a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4z"
+            fill-rule="evenodd"
+          />
+        </symbol>
+        <symbol id="i-people" viewBox="0 0 24 24">
+          <circle cx="8.6" cy="7.4" r="3.7" />
+          <path d="M2 20c0-5 2.4-7.9 6.6-7.9s6.6 2.9 6.6 7.9z" />
+          <path
+            d="M15.6 11a3.5 3.5 0 1 0-1.5-6.6 6 6 0 0 1 .3 6.3zM16.9 20H22c0-4.6-1.9-7.3-5.2-7.6-.6 0-1.1.1-1.6.2 1.2 1.8 1.7 4.4 1.7 7.4z"
+          />
+        </symbol>
+        <symbol id="i-star" viewBox="0 0 24 24">
+          <path d="M12 1.8l3 6.8 7.4.7-5.6 4.9 1.7 7.2L12 17.6l-6.5 3.8 1.7-7.2L1.6 9.3 9 8.6z" />
+        </symbol>
+        <symbol id="i-hand" viewBox="0 0 24 24">
+          <path
+            d="M7 21.6c-2-1.8-3.6-5.3-4.6-8.5-.5-1.7 1.6-2.5 2.5-1L6.4 15V4.6c0-1.8 2.5-1.8 2.6 0l.2 6 .6-8c.2-1.7 2.6-1.6 2.6.2v8l1.2-7c.3-1.6 2.6-1.3 2.4.4l-.7 7.4 1.8-4.7c.6-1.5 2.7-.8 2.3.8-.8 3.3-1.5 5-1.7 8.2-.1 2.6-1 4.4-2.4 5.7z"
+          />
+        </symbol>
+        <symbol id="i-vs" viewBox="0 0 24 24">
+          <path d="M13.8 1.4L4.4 13.6h6.2L9.2 22.6l10.4-13h-6.5z" />
+        </symbol>
+        <symbol id="i-flip" viewBox="0 0 24 24">
+          <path d="M11 3h2v18h-2zM9 6v12H1.6zM15 6l7.4 12H15z" />
+        </symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24">
+          <path d="M7 10V7.4a5 5 0 0 1 10 0V10h1.4v11.4H5.6V10zm2.4 0h5.2V7.4a2.6 2.6 0 0 0-5.2 0z" />
+        </symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3.4l14 8.6-14 8.6z" /></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24">
+          <path
+            d="M5.2 3.4L12 10.2l6.8-6.8 1.8 1.8L13.8 12l6.8 6.8-1.8 1.8-6.8-6.8-6.8 6.8-1.8-1.8L10.2 12 3.4 5.2z"
+          />
+        </symbol>
+      </defs>
+    </svg>
+
+    <canvas id="view"></canvas>
+    <div id="tags" aria-hidden="true"></div>
+
+    <main id="home" class="screen" hidden>
+      <a id="lobbyLink" class="back" href="https://lobby.noob-arena.workers.dev/">All games</a>
+      <div class="door">
+        <h1 class="hush">Cypher Club</h1>
+        <p class="now">
+          <i class="eq" aria-hidden="true"><b></b><b></b><b></b><b></b></i><span id="homeSong"></span>
+        </p>
+        <label class="name">
+          <span>Your name on the list</span>
+          <input
+            id="name"
+            maxlength="14"
+            autocomplete="off"
+            autocapitalize="words"
+            spellcheck="false"
+            placeholder="Dancer"
+          />
+        </label>
+        <button id="goPublic" class="btn main big">
+          <span>Walk in</span><small id="floorNote">Dance with whoever is here</small>
+        </button>
+        <div class="pair">
+          <button id="goFriends" class="btn">With friends</button>
+          <button id="goSolo" class="btn">Just the regulars</button>
+        </div>
+        <nav class="links">
+          <button id="goLook">My dancer</button>
+          <button id="goMoves">My moves</button>
+          <button id="goHow">How to dance</button>
+          <button id="goSettings">Settings</button>
+        </nav>
+      </div>
+    </main>
+
+    <div id="hud" hidden>
+      <div class="tl">
+        <div id="song">
+          <i class="eq" aria-hidden="true"><b></b><b></b><b></b><b></b></i>
+          <div><strong id="songName"></strong><span id="songNote"></span></div>
+        </div>
+        <button id="roomTag" class="chip" hidden></button>
+        <ol id="board" hidden></ol>
+      </div>
+      <div class="tc">
+        <div id="score"><b id="points">0</b><span id="combo"></span></div>
+        <div id="battle" hidden>
+          <div class="side a"><b></b><span></span></div>
+          <div class="mid"><i></i><span></span></div>
+          <div class="side b"><span></span><b></b></div>
+        </div>
+      </div>
+      <div class="tr">
+        <button id="bPhoto" class="ico" aria-label="Take a photo">
+          <svg><use href="#i-photo" /></svg><kbd></kbd>
+        </button>
+        <button id="bCam" class="ico" aria-label="Film camera">
+          <svg><use href="#i-film" /></svg><kbd></kbd>
+        </button>
+        <button id="bMenu" class="ico" aria-label="Menu">
+          <svg><use href="#i-menu" /></svg><kbd></kbd>
+        </button>
+      </div>
+      <div id="grade" aria-hidden="true"></div>
+      <button id="use" class="pill" hidden><kbd></kbd><span></span></button>
+      <div id="deck">
+        <div id="hype" role="meter" aria-label="Hype" aria-valuemin="0" aria-valuemax="100">
+          <i></i><span>Hype</span>
+        </div>
+        <div id="tabs" role="tablist"></div>
+        <div id="moves"></div>
+        <div id="acts">
+          <button id="aRoutine" class="act">
+            <svg><use href="#i-star" /></svg><span>My routine</span><kbd></kbd>
+          </button>
+          <button id="aBattle" class="act">
+            <svg><use href="#i-vs" /></svg><span>Battle</span><kbd></kbd>
+          </button>
+          <button id="aHype" class="act">
+            <svg><use href="#i-hand" /></svg><span>Emotes</span><kbd></kbd>
+          </button>
+          <button id="aMirror" class="act">
+            <svg><use href="#i-flip" /></svg><span>Other side</span><kbd></kbd>
+          </button>
+        </div>
+      </div>
+      <div id="emotes" role="group" aria-label="Emotes" hidden></div>
+      <div id="stick" hidden><i></i></div>
+      <p id="hint" hidden></p>
+    </div>
+
+    <div id="say" aria-live="polite"></div>
+    <div id="ask" hidden>
+      <p><b></b> <span></span></p>
+      <button class="btn main" data-yes>Battle</button><button class="btn" data-no>Not now</button>
+    </div>
+    <div id="result" hidden></div>
+
+    <section id="sh-friends" class="sheet" role="dialog" aria-label="With friends" hidden>
+      <header>
+        <h2>With friends</h2>
+        <button class="x" data-close aria-label="Close">
+          <svg><use href="#i-x" /></svg>
+        </button>
+      </header>
+      <div class="body">
+        <p>
+          Open a room of your own and send the link, or type the code a friend gave you. Up to 14 people fit,
+          and the regulars fill the rest of the floor.
+        </p>
+        <button id="mkRoom" class="btn main big"><span>Open a room</span></button>
+        <form id="joinForm">
+          <label class="name"
+            ><span>Room code</span
+            ><input
+              id="joinCode"
+              maxlength="8"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              placeholder="ABCDE"
+          /></label>
+          <button class="btn">Join</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="sh-look" class="sheet side" role="dialog" aria-label="My dancer" hidden>
+      <header><h2>My dancer</h2></header>
+      <div id="lookTabs" class="tabs" role="tablist"></div>
+      <div id="lookBody" class="body"></div>
+      <footer>
+        <button id="lookRandom" class="btn">Surprise me</button
+        ><button class="btn main" data-close>That's me</button>
+      </footer>
+    </section>
+
+    <section id="sh-moves" class="sheet side" role="dialog" aria-label="My moves" hidden>
+      <header>
+        <h2>My moves</h2>
+        <button class="x" data-close aria-label="Close">
+          <svg><use href="#i-x" /></svg>
+        </button>
+      </header>
+      <div id="slots" class="tabs" role="tablist"></div>
+      <div class="body">
+        <div class="rname">
+          <button id="wordA" class="word"></button><button id="wordB" class="word"></button>
+        </div>
+        <div id="steps"></div>
+        <div class="stepbar">
+          <button id="stepFlip" class="chip">
+            <svg><use href="#i-flip" /></svg>Other side
+          </button>
+          <button id="stepOut" class="chip">
+            <svg><use href="#i-x" /></svg>Take it out
+          </button>
+        </div>
+        <div id="pickMoves"></div>
+      </div>
+      <footer>
+        <button id="routineShow" class="btn">
+          <svg><use href="#i-play" /></svg>Show me</button
+        ><button class="btn main" data-close>Save it</button>
+      </footer>
+    </section>
+
+    <section id="sh-how" class="sheet" role="dialog" aria-label="How to dance" hidden>
+      <header>
+        <h2>How to dance</h2>
+        <button class="x" data-close aria-label="Close">
+          <svg><use href="#i-x" /></svg>
+        </button>
+      </header>
+      <div class="body">
+        <ul class="how">
+          <li>
+            <b>On the beat.</b> The ring round your feet closes on every beat. Start a move right as it shuts.
+          </li>
+          <li>
+            <b>Mix it up.</b> The same move twice is worth less. Four pages, 32 moves, from the two step to
+            the headspin.
+          </li>
+          <li>
+            <b>Take the circle.</b> Everything done in the middle of the floor counts one and a half times,
+            and the light follows you.
+          </li>
+          <li>
+            <b>Fill the hype.</b> When it is full you are on fire: double points, and the Double Backflip.
+          </li>
+          <li>
+            <b>Your own moves.</b> Put four moves together, name the routine, and throw it down with one
+            button.
+          </li>
+          <li>
+            <b>Battle.</b> Stand next to somebody and call them out. Two turns each, the crowd decides by
+            points.
+          </li>
+          <li>
+            <b>Say it without words.</b> Emotes: blow a kiss, wink, make a heart, or ask somebody for a dance.
+            Say yes and you dance it together.
+          </li>
+          <li><b>Or just hang out.</b> Get a drink at the bar, sit down, take photos.</li>
+        </ul>
+        <h3>Controls</h3>
+        <dl id="keys"></dl>
+      </div>
+      <footer><button class="btn main" data-close>Got it</button></footer>
+    </section>
+
+    <section id="sh-settings" class="sheet" role="dialog" aria-label="Settings" hidden>
+      <header>
+        <h2>Settings</h2>
+        <button class="x" data-close aria-label="Close">
+          <svg><use href="#i-x" /></svg>
+        </button>
+      </header>
+      <div class="body" id="setBody"></div>
+      <footer><button class="btn main" data-close>Done</button></footer>
+    </section>
+
+    <section id="sh-menu" class="sheet" role="dialog" aria-label="Menu" hidden>
+      <header>
+        <h2 id="menuTitle">Cypher Club</h2>
+        <button class="x" data-close aria-label="Close">
+          <svg><use href="#i-x" /></svg>
+        </button>
+      </header>
+      <div class="body">
+        <div id="invite" hidden>
+          <p>Send this link, or the code <b id="invCode"></b>.</p>
+          <button id="invBtn" class="btn main">Send the link</button>
+        </div>
+        <h3>Records</h3>
+        <p id="recNote" class="note"></p>
+        <div id="records"></div>
+        <div class="grid2">
+          <button id="mMoves" class="btn">My moves</button>
+          <button id="mHow" class="btn">How to dance</button>
+          <button id="mSettings" class="btn">Settings</button>
+          <button id="mLeave" class="btn">Go home</button>
+        </div>
+        <h3>Your nights so far</h3>
+        <dl id="stats"></dl>
+      </div>
+      <footer><button class="btn main" data-close>Back to the floor</button></footer>
+    </section>
+
+    <section id="sh-photo" class="sheet" role="dialog" aria-label="Photo" hidden>
+      <header>
+        <h2>Photo</h2>
+        <button class="x" data-close aria-label="Close">
+          <svg><use href="#i-x" /></svg>
+        </button>
+      </header>
+      <div class="body"><img id="shot" alt="Your photo from the club" /></div>
+      <footer>
+        <button id="shotSave" class="btn">Save</button><button id="shotShare" class="btn main">Share</button>
+      </footer>
+    </section>
+
+    <div id="toast" role="status"></div>
+    <div id="loading">
+      <h1>Cypher Club</h1>
+      <div class="bar"><i id="loadBar"></i></div>
+      <p id="loadWord">Unlocking the door</p>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script>
+      if (window.THREE) THREE.ColorManagement.legacyMode = false;
+    </script>
+    <script src="js/real.js"></script>
+    <script src="js/human.js"></script>
+    <script src="js/cars.js"></script>
+    <!-- module preloads: written by scripts/preload.mjs -->
+    <link rel="modulepreload" href="js/ui.js" />
+    <link rel="modulepreload" href="js/store.js" />
+    <link rel="modulepreload" href="js/logic.js" />
+    <link rel="modulepreload" href="js/moves.js" />
+    <link rel="modulepreload" href="js/pose.js" />
+    <link rel="modulepreload" href="js/songs.js" />
+    <link rel="modulepreload" href="js/wardrobe.js" />
+    <link rel="modulepreload" href="js/net.js" />
+    <link rel="modulepreload" href="js/input.js" />
+    <link rel="modulepreload" href="js/game.js" />
+    <link rel="modulepreload" href="js/kit.js" />
+    <link rel="modulepreload" href="js/club.js" />
+    <link rel="modulepreload" href="js/street.js" />
+    <link rel="modulepreload" href="js/lights.js" />
+    <link rel="modulepreload" href="js/post.js" />
+    <link rel="modulepreload" href="js/music.js" />
+    <link rel="modulepreload" href="js/synth.js" />
+    <link rel="modulepreload" href="js/rig.js" />
+    <link rel="modulepreload" href="js/looks.js" />
+    <link rel="modulepreload" href="js/flirt.js" />
+    <link rel="modulepreload" href="js/people.js" />
+    <link rel="modulepreload" href="js/crowd.js" />
+    <!-- /module preloads -->
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

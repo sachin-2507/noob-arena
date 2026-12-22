@@ -10,6 +10,35 @@
    and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'cypher-club',
+    name: 'Cypher Club',
+    url: 'https://cypher-club.noob-arena.workers.dev/',
+    path: '/play/cypher-club/',
+    img: '/img/cypher-club.jpg',
+    genre: 'Hip hop dance club',
+    cat: 'action',
+    pitch:
+      'A hip hop club where the beat never stops. Walk in, find your spot on the floor and throw down your own moves, from the two step to the backflip.',
+    tags: ['online', 'players:1–14', 'phone', 'pad', 'kb'],
+    added: '2026-12-22',
+    save: 'cypher-club-save',
+    about: {
+      goal: 'Dance on the beat, fill the hype and own the circle. Or just hang out: there is a bar, a DJ and a crowd that answers.',
+      how: [
+        'A ring closes round your feet on every beat. Start a move right as it shuts for a Perfect.',
+        '32 moves on four pages: grooves, old school, power moves and floor work. Put four together and you have your own routine.',
+        'Moves in the circle count for more. A full hype bar sets you on fire: double points and the Double Backflip.',
+        'Call somebody out for a battle, two turns each. Or use the emotes: blow a kiss, wink, ask for a dance and do it as a pair.',
+        'Walk in on the open floor, make a room for up to 14 friends, or dance with the regulars. Dress your dancer in the mirror first.',
+      ],
+      controls: {
+        phone: 'Left thumb walks, right thumb looks round. Tap a move to dance it, swap pages with the tabs.',
+        pad: 'Left stick walks, A B X Y are the moves, with RT the other four. LB and RB turn the page, LT your routine, press the right stick for emotes.',
+        kb: 'WASD walks, 1 to 8 are the moves, Q and E turn the page, Space is a backflip, R your routine, T emotes, B battle, X drink or sit.',
+      },
+    },
+  },
+  {
     id: 'rat-rollers',
     name: 'Rat Rollers',
     url: 'https://rat-rollers.noob-arena.workers.dev/',

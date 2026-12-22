@@ -59,6 +59,13 @@ const RECORD = {
       pos(j.stats.runs) &&
       `${plural(pos(j.stats.escapes), 'escape')} · ${plural(pos(j.stats.kills), 'kill')}`,
   ],
+  'cypher-club': [
+    'cypher-club-save',
+    (j) =>
+      j.stats &&
+      pos(j.stats.nights) &&
+      `${plural(pos(j.stats.nights), 'night')} · best ${plural(pos(j.stats.best), 'pt')}`,
+  ],
   'rat-rollers': [
     'rat-rollers-save',
     (j) => {

@@ -201,8 +201,9 @@ export function buildCourse() {
   // ---- spatial buckets of track samples, for "how far from the track is this point?"
   const B = 16;
   const buckets = new Map();
+  const bucket = (bx, bz) => (bx + 4096) * 8192 + bz + 4096;
   for (let i = 0; i < N; i++) {
-    const key = Math.floor(px[i] / B) + ',' + Math.floor(pz[i] / B);
+    const key = bucket(Math.floor(px[i] / B), Math.floor(pz[i] / B));
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(i);
   }
@@ -213,8 +214,12 @@ export function buildCourse() {
       bd = Infinity;
     for (let a = -reach; a <= reach; a++)
       for (let b = -reach; b <= reach; b++) {
-        const list = buckets.get(bx + a + ',' + (bz + b));
+        const list = buckets.get(bucket(bx + a, bz + b));
         if (!list) continue;
+        // (no nearer than its edge: skip it when something closer is known)
+        const ex = Math.max(0, (bx + a) * B - x, x - (bx + a + 1) * B);
+        const ez = Math.max(0, (bz + b) * B - z, z - (bz + b + 1) * B);
+        if (ex * ex + ez * ez > bd) continue;
         for (const i of list) {
           const d = (px[i] - x) ** 2 + (pz[i] - z) ** 2;
           if (d < bd) {
@@ -233,6 +238,7 @@ export function buildCourse() {
       const [ax, az, ay] = water.line[k],
         [bx, bz, bY] = water.line[k + 1];
       if (Math.abs(x - ax) > bd + 4 && Math.abs(x - bx) > bd + 4) continue; // can't be closer than the best
+      if (Math.abs(z - az) > bd + 4 && Math.abs(z - bz) > bd + 4) continue;
       const vx = bx - ax,
         vz = bz - az;
       const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz)));

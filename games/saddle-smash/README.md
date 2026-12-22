@@ -34,8 +34,9 @@ Play it at https://saddle-smash.noob-arena.workers.dev or in the [lobby](https:/
 
 ## How it's built
 
-Everything is drawn in code with [Three.js](https://threejs.org) (no model or image files) and runs in the
-browser; the worker only serves the files.
+Everything you see is made in code with [Three.js](https://threejs.org) and runs in the browser (no model files);
+the worker only serves the files. The brick, concrete and metal of the stand and barns are photographs, CC0 from
+[Poly Haven](https://polyhaven.com), in `public/assets/tex`; every other surface is painted when the game loads.
 
 - `public/js/course.js`: the track (a spline loop), the height of the ground everywhere, the jumps, the
   mud and the stream.
@@ -43,10 +44,19 @@ browser; the worker only serves the files.
   stamina, jumps, pokes, kicks, collisions, falls and laps. It has no 3D or DOM code, so the tests run it
   in Node.
 - `public/js/bots.js`: the computer riders.
-- `public/js/horse.js` and `rider.js`: the horse (legs placed by inverse kinematics so the hooves land on
-  the ground) and the jockey, who becomes a ragdoll when knocked off.
-- `public/js/world.js`, `fx.js`, `audio.js`, `input.js`, `main.js`: scenery, particles, synthesized
-  sound, controls, screens and the game loop.
+- `public/js/horse-shape.js` and `horse.js`: the horse. Its body is modelled from muscle and bone shapes and skinned to
+  a skeleton; the legs are placed by inverse kinematics so the hooves land on the ground in each gait.
+- `public/js/rider.js`: the jockey, in one of eight sets of silks, who becomes a ragdoll when knocked off.
+- `public/js/land.js`: the track with its hoofprints and mud, the stream, and grass that bends under the horses.
+- `public/js/hills.js`: the fields, woods and mountains round the valley, lit once on the graphics card.
+- `public/js/trackside.js`: rails, fences, the stand and its crowd, stables, tents, farms, sheep.
+- `public/js/world.js`, `look.js`: sky, sun and trees, and putting the place together.
+- `public/js/human.js`, `real.js`: people, surfaces, trees and light, shared with Dead Sprint and Rail Rush (the
+  originals are in `games/dead-sprint`).
+- `public/js/fx.js`, `audio.js`, `input.js`, `main.js`: dust, mud and water, synthesized sound, controls, screens and
+  the game loop.
+
+Settings has High and Fast graphics; phones start on Fast.
 
 Run it locally with `npm run dev` in this folder (or `npm run dev` at the repo root for all games), and
 the tests with `npm test` at the repo root. On a local server, `?debug` adds a `window.SS` handle for

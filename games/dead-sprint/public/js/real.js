@@ -6,7 +6,10 @@
 /* global THREE */
 (function () {
   'use strict';
-  const LOW = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
+  // (a game with a graphics setting of its own says which it is before this file loads)
+  const LOW =
+    window.LOW_GRAPHICS ??
+    (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900);
   const PI = Math.PI;
   const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
   const smooth = (a, b, x) => {
@@ -18,6 +21,7 @@
   /** '#rrggbb' or 0xrrggbb to a THREE.Color in linear light. */
   const C = (hex, k = 1) => {
     if (hex && hex.isColor) return hex;
+    if (Array.isArray(hex)) return new THREE.Color(...hex);
     const n = typeof hex === 'string' ? parseInt(hex.slice(1), 16) : hex;
     const c = new THREE.Color();
     c.r = toLin(((n >> 16) & 255) / 255) * k;
@@ -606,7 +610,7 @@
   function painted(name) {
     if (texs.has(name)) return texs.get(name);
     const s = RECIPES[name];
-    const side = cfg.side;
+    const side = cfg.coarse && cfg.coarse.includes(name) ? Math.min(256, cfg.side) : cfg.side;
     const color = new Uint8Array(side * side * 4);
     const normal = new Uint8Array(side * side * 4);
     const h = new Float32Array(side * side);
@@ -917,6 +921,7 @@ float rlPud = 0.0;
     if (o.sway) defs.RL_SWAY = o.sway.toFixed(3);
     if (o.grey) defs.RL_GREY = o.grey.toFixed(3);
     if (o.haze) defs.RL_HAZE = o.haze.toFixed(3);
+    if (o.matte) defs.RL_MATTE = 1;
     const look = { value: new THREE.Vector4(o.macro || 0, o.foot || 0, o.wet || 0, o.puddles || 0) };
     m.userData.look = look;
     const before = m.onBeforeCompile;
@@ -951,6 +956,16 @@ float rlPud = 0.0;
         .replace(
           '#include <lights_fragment_end>',
           `${defs.RL_COVER ? FRAG_COVER : ''}#include <lights_fragment_end>\n${FRAG_LAMP}`,
+        ); // grass and loose earth have no skin to shine: without this they go white towards the sun
+      if (defs.RL_MATTE)
+        sh.fragmentShader = sh.fragmentShader.replace(
+          '#include <lights_physical_fragment>',
+          `#include <lights_physical_fragment>
+#ifdef RL_WET
+  { float k = max( 0.12, rlPud ); material.specularColor *= k; material.specularF90 = k; }
+#else
+  material.specularColor *= 0.12; material.specularF90 = 0.12;
+#endif`,
         );
       if (defs.RL_COVER || defs.RL_HAZE)
         sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', FRAG_FOG);
@@ -1015,6 +1030,7 @@ float rlPud = 0.0;
       grey: P && P.grey,
       sway: o.sway,
       haze: o.haze,
+      matte: o.matte,
     });
     mats.set(key, m);
     return m;
@@ -2279,7 +2295,48 @@ float rlPud = 0.0;
       ),
   };
   const leafTex = {};
-  /** Foliage: soft light whatever way a leaf card faces, and it moves in the wind. */
+  /** Foliage: soft light whatever way a leaf card faces, and it moves in the wind. */ /** Leaf edges as smooth as any other edge, by how much of a pixel the leaf covers (the picture's own alpha stays
+      1). Only for a game that draws with antialias: say so with init({ msaa: true }). */
+  function coverage(m) {
+    m.alphaToCoverage = true;
+    m.blending = THREE.CustomBlending;
+    m.blendSrc = THREE.OneFactor;
+    m.blendDst = THREE.ZeroFactor;
+    m.blendSrcAlpha = THREE.ZeroFactor;
+    m.blendDstAlpha = THREE.OneFactor;
+    return m;
+  }
+  const softEdge = (sh) => {
+    if (!cfg.msaa) return;
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <alphatest_fragment>',
+      `#ifdef OPAQUE
+  if ( diffuseColor.a < alphaTest ) discard;
+#else  // (far off, a small picture of leaves goes thin: fill it out again)
+  { vec2 q = vUv * vec2( textureSize( map, 0 ) ); vec2 a = dFdx( q ), b = dFdy( q );
+    diffuseColor.a *= 1.0 + max( 0.0, 0.5 * log2( max( dot( a, a ), dot( b, b ) ) ) ) * 0.3; }
+  diffuseColor.a = clamp( ( diffuseColor.a - alphaTest ) / max( fwidth( diffuseColor.a ), 0.0001 ) + 0.5, 0.0, 1.0 );
+  if ( diffuseColor.a < 0.02 ) discard;
+#endif`,
+    );
+  }; /** Blades and leaves have no hard skin, and the sun comes through them: brighter and warmer when looked at against
+   *  the light, instead of white. */
+  const thin = (sh, k = 0.7) => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+material.specularColor *= 0.14; material.specularF90 = 0.14;`,
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+{ float rlB = max( 0.0, dot( - normalize( vViewPosition ), directionalLights[ 0 ].direction ) );
+  reflectedLight.directDiffuse *= 1.0 + vec3( 1.0, 0.92, 0.35 ) * ${k.toFixed(2)} * rlB * rlB * rlB; }
+#endif`,
+      );
+  };
   function leafMat(kind, o = {}) {
     return madeOnce(`leaf${kind}${JSON.stringify(o)}`, () => {
       const m = new THREE.MeshStandardMaterial({
@@ -2291,7 +2348,10 @@ float rlPud = 0.0;
         envMapIntensity: 0.7,
       });
       if (o.color) m.color.copy(C(o.color));
+      if (cfg.msaa) coverage(m);
       m.onBeforeCompile = (sh) => {
+        softEdge(sh);
+        thin(sh, 0.55);
         sh.fragmentShader = sh.fragmentShader.replace(
           '#include <normal_fragment_begin>',
           `#include <normal_fragment_begin>
@@ -2435,10 +2495,17 @@ geometryNormal = normal;`,
     oak(
       b,
       rnd,
-      { h = 7 + rnd() * 2.5, r = 2.5 + rnd() * 0.7, leaf = 'broad', bark = '#9a8874', cards = 1 } = {},
+      {
+        h = 7 + rnd() * 2.5,
+        r = 2.5 + rnd() * 0.7,
+        leaf = 'broad',
+        bark = '#9a8874',
+        cards = 1,
+        full = 0,
+      } = {},
     ) {
-      const L = leafMat(leaf);
-      const th = h * 0.36;
+      const L = leafMat(leaf); // full: a park tree, its crown a great dome that comes well down the trunk
+      const th = h * (0.36 - full * 0.12);
       const B = barkMat();
       const top = [(rnd() - 0.5) * 0.4, th, (rnd() - 0.5) * 0.4];
       limb(
@@ -2457,14 +2524,14 @@ geometryNormal = normal;`,
       // the crown: many uneven sprays of leaves round a frame of limbs, thin enough underneath to see into
       const cy = th + (h - th) * 0.5;
       const ry = (h - th) * 0.5;
-      const n = 15;
+      const n = 15 + Math.round(full * (LOW ? 4 : 13));
       const o = rnd() * PI * 2;
       const clumps = [];
       for (let i = 0; i < n; i++) {
-        const u = 1 - 1.62 * ((i + 0.5) / n); // from the top down to a little below the middle
+        const u = 1 - (1.62 + full * 0.22) * ((i + 0.5) / n); // from the top down to a little below the middle
         const q = Math.sqrt(1 - u * u);
         const a = o + i * 2.39996 + (rnd() - 0.5) * 0.8;
-        const d = 0.6 + rnd() * 0.34;
+        const d = 0.6 + full * 0.08 + rnd() * 0.34;
         const x = Math.cos(a) * q * r * d + top[0];
         const z = Math.sin(a) * q * r * d + top[2];
         const y = cy + u * ry * (0.62 + rnd() * 0.26);
@@ -2484,7 +2551,7 @@ geometryNormal = normal;`,
       }
       clumps.push([top[0], cy + ry * 0.1, top[2], r * 0.42]);
       for (const [x, y, z, R] of clumps) {
-        const k = Math.round((LOW ? 8 : 17) * cards);
+        const k = Math.round((LOW ? 8 : 17) * cards * (1 + full * 0.55));
         for (let i = 0; i < k; i++) {
           const t = Math.acos(1 - 1.8 * ((i + 0.5) / k));
           const p = i * 2.39996 + rnd();
@@ -2502,10 +2569,11 @@ geometryNormal = normal;`,
             -0.12 + (rnd() - 0.5) * 0.7,
             d.z + (rnd() - 0.5) * 0.9,
           ).normalize();
+          const w = 1 + full * 0.9;
           const up = V(0, 0, 0)
-            .crossVectors(rt, V(rnd() - 0.5, 1.2, rnd() - 0.5))
+            .crossVectors(rt, V((rnd() - 0.5) * w, 1.2 - full * 0.25, (rnd() - 0.5) * w))
             .normalize();
-          const s = 0.62 + R * (0.45 + rnd() * 0.5);
+          const s = (0.62 + R * (0.45 + rnd() * 0.5)) * (1 - full * 0.26);
           const low = clamp((c.y - th) / (h - th));
           const v = 0.3 + 0.4 * low + 0.2 * Math.max(0, d.y) + rnd() * 0.22;
           card(
@@ -2629,7 +2697,255 @@ geometryNormal = normal;`,
     }
     return g;
   }
-  /** Tufts of grass or fern: spots = [x, y, z, size][], one draw call. */
+  /** Tufts of grass or fern: spots = [x, y, z, size][], one draw call. */ /** A wood too big to draw: near you every tree is grown in full, farther off you see its picture, taken in the
+      day's own light from all round when the wood was planted. list as for forest(). sun: the scene's light,
+      sky: its hemisphere light, environment: its reflections. Call update(camera) every frame. */
+  function grove(
+    renderer,
+    list,
+    {
+      near = LOW ? 32 : 50,
+      variants = LOW ? 2 : 3,
+      opts = {},
+      sun,
+      sky: hemi,
+      environment = null,
+      tile = LOW ? 128 : 256,
+      sides = LOW ? 4 : 8,
+      cast = true,
+    } = {},
+  ) {
+    const g = new THREE.Group();
+    const kinds = new Map();
+    list.forEach((t, i) => {
+      const k = `${t.kind}|${i % variants}`;
+      if (!kinds.has(k)) kinds.set(k, []);
+      kinds.get(k).push(t);
+    });
+    const col = new THREE.Color();
+    const forms = [...kinds].map(([k, ts]) => {
+      const [kind, v] = k.split('|');
+      const proto = madeOnce(`tree${k}${JSON.stringify(opts[kind] || {})}`, () => {
+        const b = new Batch();
+        TREES[kind](b, rng(+v * 37 + kind.length * 11 + 5), opts[kind]);
+        return b.build().children.map((o) => [o.geometry, o.material]);
+      });
+      let w = 0.1;
+      let h = 0.1;
+      for (const [geo] of proto) {
+        const p = geo.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          w = Math.max(w, Math.hypot(p.getX(i), p.getZ(i)));
+          h = Math.max(h, p.getY(i));
+        }
+      }
+      const meshes = proto.map(([geo, material]) => {
+        const m = new THREE.InstancedMesh(geo, material, ts.length);
+        m.setColorAt(0, col.setRGB(1, 1, 1));
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        m.castShadow = cast;
+        m.receiveShadow = true;
+        m.frustumCulled = false;
+        m.count = 0;
+        g.add(m);
+        return m;
+      });
+      const q = new THREE.Quaternion();
+      const m4 = new THREE.Matrix4();
+      const spots = ts.map((t, i) => {
+        const s = t.s ?? 1;
+        m4.compose(
+          V(t.x, t.y || 0, t.z),
+          q.setFromAxisAngle(V(0, 1, 0), t.ry ?? hash(i, 3) * 6.28),
+          V(s, s * (t.sy ?? 1), s),
+        );
+        const k2 = 0.86 + hash(i, 7) * 0.26;
+        const tint = [k2 * (0.96 + hash(i, 8) * 0.1), k2, k2 * 0.96];
+        return { x: t.x, y: t.y || 0, z: t.z, s, sy: t.sy ?? 1, m: m4.toArray(), tint };
+      });
+      return { proto, w: w * 1.05, h: h * 1.03, meshes, spots };
+    });
+    /* the pictures: one row a tree, one column a side */
+    const rt = new THREE.WebGLRenderTarget(sides * tile, forms.length * tile, {
+      type: THREE.HalfFloatType,
+      minFilter: THREE.LinearMipmapLinearFilter,
+      magFilter: THREE.LinearFilter,
+      generateMipmaps: false,
+      anisotropy: cfg.aniso,
+    });
+    const stage = new THREE.Scene();
+    stage.environment = environment;
+    stage.fog = new THREE.FogExp2('#000', 0);
+    const key = new THREE.DirectionalLight(sun.color, sun.intensity);
+    const way = sun.position.clone().sub(sun.target.position).normalize();
+    key.position.copy(way).multiplyScalar(40);
+    key.castShadow = true;
+    key.shadow.mapSize.set(512, 512);
+    key.shadow.bias = -0.002;
+    key.shadow.normalBias = 0.05;
+    Object.assign(key.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 90 });
+    stage.add(key, key.target);
+    if (hemi) stage.add(new THREE.HemisphereLight(hemi.color, hemi.groundColor, hemi.intensity));
+    const eye = new THREE.OrthographicCamera(-1, 1, 1, 0, 0.1, 120);
+    const [r0, a0] = [renderer.getRenderTarget(), renderer.getClearAlpha()];
+    const c0 = renderer.getClearColor(new THREE.Color());
+    renderer.setClearColor('#000', 0);
+    rt.scissorTest = true; // (their soft edges are for the screen; in the pictures a leaf is there or it is not)
+    const leafy = new Set(forms.flatMap((f) => f.proto.map((q) => q[1])).filter((m) => m.alphaToCoverage));
+    for (const m of leafy) {
+      m.alphaToCoverage = false;
+      m.blending = THREE.NormalBlending;
+    }
+    forms.forEach((f, row) => {
+      const model = new THREE.Group();
+      for (const [geo, material] of f.proto) {
+        const m = new THREE.InstancedMesh(geo, material, 1);
+        m.setMatrixAt(0, new THREE.Matrix4());
+        m.setColorAt(0, col.setRGB(1, 1, 1));
+        m.castShadow = m.receiveShadow = true;
+        m.frustumCulled = false;
+        model.add(m);
+      }
+      key.target.position.set(0, f.h / 2, 0);
+      key.position.copy(way).multiplyScalar(40).add(key.target.position);
+      stage.add(model);
+      Object.assign(eye, { left: -f.w, right: f.w, top: f.h, bottom: -0.03 * f.h });
+      eye.updateProjectionMatrix();
+      for (let i = 0; i < sides; i++) {
+        const a = (i / sides) * PI * 2;
+        eye.position.set(Math.sin(a) * 50, 0, Math.cos(a) * 50);
+        eye.lookAt(0, 0, 0);
+        rt.viewport.set(i * tile, row * tile, tile, tile);
+        rt.scissor.copy(rt.viewport);
+        renderer.shadowMap.needsUpdate = true;
+        if (row === forms.length - 1 && i === sides - 1) rt.texture.generateMipmaps = true;
+        renderer.setRenderTarget(rt);
+        renderer.clear();
+        renderer.render(stage, eye);
+      }
+      stage.remove(model);
+      model.children.forEach((m) => m.dispose());
+    });
+    for (const m of leafy) {
+      m.alphaToCoverage = true;
+      m.blending = THREE.CustomBlending;
+    }
+    renderer.setRenderTarget(r0);
+    renderer.setClearColor(c0, a0);
+    key.shadow.map?.dispose();
+    /* the far wood: one draw for all of it */
+    const total = forms.reduce((n, f) => n + f.spots.length, 0);
+    const at3 = new Float32Array(total * 3);
+    const form = new Float32Array(total * 4);
+    const tint = new Float32Array(total * 3);
+    let n = 0;
+    forms.forEach((f, row) => {
+      for (const t of f.spots) {
+        at3.set([t.x, t.y, t.z], n * 3);
+        form.set([f.w * t.s, f.h * t.s * t.sy, row, 0], n * 4);
+        tint.set(t.tint, n * 3);
+        n++;
+      }
+    });
+    const quad = new THREE.InstancedBufferGeometry();
+    quad.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute([-1, -0.03, 0, 1, -0.03, 0, 1, 1, 0, -1, 1, 0], 3),
+    );
+    quad.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    quad.setIndex([0, 1, 2, 0, 2, 3]);
+    quad.setAttribute('aAt', new THREE.InstancedBufferAttribute(at3, 3));
+    quad.setAttribute('aForm', new THREE.InstancedBufferAttribute(form, 4));
+    quad.setAttribute('aTint', new THREE.InstancedBufferAttribute(tint, 3));
+    quad.instanceCount = total;
+    const uFrom = { value: new THREE.Vector3(1e6, 0, 1e6) };
+    const pic = new THREE.ShaderMaterial({
+      fog: true,
+      uniforms: {
+        ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+        uPic: { value: rt.texture },
+        uFrom,
+        uSheet: { value: new THREE.Vector3(sides, forms.length, tile) },
+      },
+      vertexShader: `attribute vec3 aAt, aTint; attribute vec4 aForm;
+uniform vec3 uFrom, uSheet; varying vec4 vAt; varying vec2 vIn; varying float vTurn, vHere; varying vec3 vTint;
+#include <fog_pars_vertex>
+void main() {
+  vec3 d = cameraPosition - aAt; vec2 f = normalize( d.xz + vec2( 0.0, 1e-4 ) );
+  vec3 p = aAt + vec3( f.y, 0.0, - f.x ) * position.x * aForm.x + vec3( 0.0, position.y * aForm.y, 0.0 );
+  float k = fract( atan( f.x, f.y ) / 6.2831853 ) * uSheet.x; float k0 = floor( k );
+  vTurn = k - k0; vTint = aTint;
+  vec2 u = clamp( uv, 0.008, 0.992 );
+  vIn = uv;
+  vAt = vec4( ( k0 + u.x ) / uSheet.x, ( aForm.z + u.y ) / uSheet.y, ( mod( k0 + 1.0, uSheet.x ) + u.x ) / uSheet.x, 0.0 );
+  vec4 mvPosition = viewMatrix * vec4( p, 1.0 );
+  gl_Position = projectionMatrix * mvPosition;  // the picture comes in over the last few metres before the tree itself goes
+  vHere = smoothstep( ${LOW ? '0.99' : '0.82'}, 0.99, distance( uFrom.xz, aAt.xz ) / uFrom.y );
+  if ( vHere <= 0.0 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+  #include <fog_vertex>
+}`,
+      fragmentShader: `uniform sampler2D uPic; uniform vec3 uSheet; varying vec4 vAt; varying vec2 vIn; varying float vTurn, vHere; varying vec3 vTint;
+#include <common>
+#include <fog_pars_fragment>
+void main() {
+  vec2 s = vIn * uSheet.z; float lod = max( 0.0, log2( max( length( dFdx( s ) ), length( dFdy( s ) ) ) ) );
+  vec4 c = mix( texture2D( uPic, vAt.xy ), texture2D( uPic, vAt.zy ), smoothstep( 0.25, 0.75, vTurn ) );
+  // (small pictures of leaves go thin: fill them out again)
+  float a = c.a * ( 1.0 + lod * 0.32 );
+  float e = clamp( ( a - 0.42 ) / max( fwidth( a ), 0.0001 ) + 0.5, 0.0, 1.0 ) * vHere;
+  if ( e < ${cfg.msaa ? '0.02' : '0.5'} ) discard;
+  gl_FragColor = vec4( c.rgb / max( c.a, 0.05 ) * vTint, e );
+  #include <tonemapping_fragment>
+  #include <encodings_fragment>
+  #include <fog_fragment>
+}`,
+    });
+    if (cfg.msaa) coverage(pic);
+    const far = new THREE.Mesh(quad, pic);
+    far.frustumCulled = false;
+    g.add(far);
+    /* who stands near enough to be drawn in full */
+    const seen = new THREE.Vector3(1e6, 0, 0);
+    const look = new THREE.Vector3();
+    const lastLook = new THREE.Vector3();
+    g.userData.update = (camera) => {
+      const p = camera.position;
+      camera.getWorldDirection(look);
+      if (Math.hypot(p.x - seen.x, p.z - seen.z) < 1.5 && look.dot(lastLook) > 0.996) return;
+      seen.copy(p);
+      lastLook.copy(look);
+      const l = Math.hypot(look.x, look.z) || 1;
+      const [fx, fz] = [look.x / l, look.z / l];
+      uFrom.value.set(p.x, near, p.z);
+      for (const f of forms) {
+        let c = 0;
+        for (const t of f.spots) {
+          const dx = t.x - p.x;
+          const dz = t.z - p.z;
+          const d = dx * dx + dz * dz;
+          if (d >= near * near) continue;
+          // behind you only those whose shadow could fall into view
+          if (d > 1500 && dx * fx + dz * fz < Math.sqrt(d) * 0.3) continue;
+          for (const m of f.meshes) {
+            m.instanceMatrix.array.set(t.m, c * 16);
+            m.instanceColor.array.set(t.tint, c * 3);
+          }
+          c++;
+        }
+        for (const m of f.meshes) {
+          m.count = c;
+          m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+        }
+      }
+    };
+    g.userData.dispose = () => {
+      rt.dispose();
+      quad.dispose();
+      pic.dispose();
+      for (const f of forms) f.meshes.forEach((m) => m.dispose());
+    };
+    return g;
+  }
   function tufts(spots, { kind = 'blades', color = '#ffffff', w = 0.9, h = 0.42, sway = 0.05 } = {}) {
     const geo = madeOnce(`tuft${w}${h}`, () => {
       const b = new Batch();
@@ -3756,8 +4072,12 @@ void main() {
     STYLES,
     TREES,
     forest,
+    grove,
     tufts,
     leafMat,
+    thin,
+    coverage: (m) => (cfg.msaa ? coverage(m) : m),
+    softEdge,
     limb,
     card,
     rock,

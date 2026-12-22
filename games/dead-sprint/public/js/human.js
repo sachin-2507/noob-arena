@@ -1050,9 +1050,9 @@ if (uGore > 0.0) {
     0x15100e, 0x3b2416, 0x6b4425, 0xa8743c, 0xd9b66f, 0xe9e2d3, 0x9a2b1f, 0xd94f8a, 0x3a6ff7, 0x35c18d,
     0x8e5cf2, 0xff8a3d,
   ];
-  const LONG_SLEEVE = { hoodie: 1, jacket: 1, suit: 1 };
+  const LONG_SLEEVE = { hoodie: 1, jacket: 1, suit: 1, silks: 1 };
   const SHORT_SLEEVE = { tee: 1, polo: 1, hawaii: 1 };
-  const FULL_LEG = { jeans: 1, trousers: 1, cargo: 1 };
+  const FULL_LEG = { jeans: 1, trousers: 1, cargo: 1, breeches: 1 };
   function defaultLook(fem) {
     return {
       body: fem ? 'f' : 'm',
@@ -1863,9 +1863,9 @@ if (uGore > 0.0) {
     const shirtTop = sleeveless ? 0.47 : D.topY;
     const shirt = add(
       'spine',
-      geo(`bod:shirt${B}${loose},${shirt0},${shirtTop}`, () =>
+      geo(`bod:shirt${B}${loose},${shirt0},${shirtTop}${L.top === 'silks' ? 's' : ''}`, () =>
         BOD_torso(D, fem, loose, shirt0, shirtTop, {
-          hem: { hoodie: 0.006, jacket: 0.004, suit: 0.014, dress: 0, gown: 0 }[L.top] ?? 0.012,
+          hem: { hoodie: 0.006, jacket: 0.004, suit: 0.014, dress: 0, gown: 0, silks: 0 }[L.top] ?? 0.012,
           openTop: false,
           rows: 30,
         }),
@@ -2274,8 +2274,14 @@ if (uGore > 0.0) {
         // jeans follow the leg, smart trousers and cargo pants hang straighter
         const st = L.bottom === 'jeans' ? 0.62 : 0.8,
           e = L.bottom === 'cargo' ? 0.013 : 0.008;
-        add(th, BOD_sleeve(B, 'thigh', e, e + 0.007, -0.485), BOT, TM());
-        add(sh, BOD_sleeve(B, 'shin', e + 0.007, e + 0.001, -0.43, st), BOT, TM());
+        if (L.bottom === 'breeches') {
+          // riding breeches: close all the way, and gone into a tall boot below the knee
+          add(th, BOD_sleeve(B, 'thigh', 0.007, 0.009, -0.485), BOT, TM());
+          add(sh, BOD_sleeve(B, 'shin', 0.009, 0.006, -0.12), BOT, TM());
+        } else {
+          add(th, BOD_sleeve(B, 'thigh', e, e + 0.007, -0.485), BOT, TM());
+          add(sh, BOD_sleeve(B, 'shin', e + 0.007, e + 0.001, -0.43, st), BOT, TM());
+        }
         if (camo)
           for (let i = 0; i < 13; i++) {
             const onTh = i < 8,
@@ -2481,24 +2487,27 @@ if (uGore > 0.0) {
        phalanx, then the other two) curled as a resting hand is, a little more from the index to the little
        finger, so the same hand reads as relaxed hanging down and as gripping on a wheel, a handlebar or an
        umbrella; and the thumb forward of the palm. (It was a small anime mitten half that size.) */
-      const hs = fem ? 0.9 : 1,
+      // (gloves are the hand in another colour)
+      const HAND = L.gloveCol !== undefined ? BOD_dye(L.gloveCol) : SKIN,
+        hs = fem ? 0.9 : 1,
         wy = -RIG.fo,
         ky = wy - 0.086 * hs;
-      add(fo, SPH(0), SKIN, TM(0, wy - 0.045 * hs, 0, 0, 0, 0, [0.016 * hs, 0.05 * hs, 0.038 * hs]));
+      add(fo, SPH(0), HAND, TM(0, wy - 0.045 * hs, 0, 0, 0, 0, [0.016 * hs, 0.05 * hs, 0.038 * hs]));
       for (let f = 0; f < 4; f++) {
         const r = [0.0088, 0.009, 0.0086, 0.0076][f] * hs,
           len = [0.07, 0.078, 0.073, 0.056][f] * hs,
           p1 = len * 0.56,
           z = [0.027, 0.009, -0.009, -0.025][f] * hs,
-          a1 = -s * (0.3 + f * 0.07),
-          a2 = a1 - s * (0.62 + f * 0.06);
-        add(fo, CAPG(r, p1), SKIN, TM(0, ky, z, 0, 0, a1));
-        add(fo, CAPG(r * 0.92, len - p1), SKIN, TM(p1 * Math.sin(a1), ky - p1 * Math.cos(a1), z, 0, 0, a2));
+          // (closed round something, or relaxed)
+          a1 = -s * (L.grip ? 1.2 : 0.3 + f * 0.07),
+          a2 = a1 - s * (L.grip ? 1.75 : 0.62 + f * 0.06);
+        add(fo, CAPG(r, p1), HAND, TM(0, ky, z, 0, 0, a1));
+        add(fo, CAPG(r * 0.92, len - p1), HAND, TM(p1 * Math.sin(a1), ky - p1 * Math.cos(a1), z, 0, 0, a2));
       }
       add(
         fo,
         CAPG(0.0095 * hs, 0.044 * hs),
-        SKIN,
+        HAND,
         TM(-s * 0.004, wy - 0.026 * hs, 0.031 * hs, -0.36, 0, -s * 0.17),
       );
       if (s < 0 && (L.jewel === 'watch' || L.jewel === 'both')) {
@@ -3451,17 +3460,22 @@ if (uGore > 0.0) {
   /* look: see HUMAN.look(). o.own: a material of its own (to flash, freeze or bloody one person); o.keep: hold on to
    the shape when nobody wears it, for looks that come back often */
   function SKN_make(look, o = {}) {
-    const L = Object.assign(defaultLook(look && look.body === 'f'), look),
-      key = SKN_key(L);
+    const L = Object.assign(defaultLook(look && look.body === 'f'), look), // (far: only ever seen from a way off, so the full body is never built)
+      key = SKN_key(L) + (o.far ? '|far' : '');
     let e = SKN.get(key);
     const P = makeRig();
     if (!e) {
-      SKN_raw(() => setLook(P, L));
+      if (o.far) LOD = 1;
+      try {
+        SKN_raw(() => setLook(P, L));
+      } finally {
+        LOD = 0;
+      }
       const { g, two } = SKN_merge(P),
         js = SKN_HOSTS(P).concat(P.head);
       e = {
         key,
-        geos: [g, null],
+        geos: [g, o.far ? g : null],
         two,
         refs: 0,
         keep: false,
@@ -3531,8 +3545,52 @@ if (uGore > 0.0) {
     }
   }
   /* A crowd that only stands about: people posed once and frozen into one ordinary mesh (one draw call for all).
-     list: [look, pose, x, y, z, ry][]; pose is a mode of anim, or a function (P) that sets the joints itself. */
-  function SKN_crowd(list, { near = true, receive = false } = {}) {
+     list: [look, pose, x, y, z, ry][]; pose is a mode of anim, or a function (P) that sets the joints itself. */ /** Points closer together than cell metres made one: a person for the back of a crowd. */
+  function SKN_thin(d, cell) {
+    const at = new Map(),
+      to = [],
+      out = { pos: [], nor: [], col: [], kind: [], idx: [] },
+      n = [];
+    for (let i = 0; i < d.kind.length; i++) {
+      const p = [d.pos[i * 3], d.pos[i * 3 + 1], d.pos[i * 3 + 2]],
+        c = [d.col[i * 3], d.col[i * 3 + 1], d.col[i * 3 + 2]],
+        // (never joining skin to cloth, or one colour to another)
+        key = `${p.map((v) => Math.round(v / cell))}|${Math.round(d.kind[i])}|${c.map((v) => Math.round(Math.sqrt(v) * 6))}`;
+      let k = at.get(key);
+      if (k === undefined) {
+        at.set(key, (k = out.kind.length));
+        out.pos.push(0, 0, 0);
+        out.nor.push(0, 0, 0);
+        out.col.push(...c);
+        out.kind.push(d.kind[i]);
+        n.push(0);
+      }
+      for (let q = 0; q < 3; q++) {
+        out.pos[k * 3 + q] += p[q];
+        out.nor[k * 3 + q] += d.nor[i * 3 + q];
+      }
+      n[k]++;
+      to.push(k);
+    }
+    n.forEach((m, k) => {
+      const l = Math.hypot(out.nor[k * 3], out.nor[k * 3 + 1], out.nor[k * 3 + 2]) || 1;
+      for (let q = 0; q < 3; q++) {
+        out.pos[k * 3 + q] /= m;
+        out.nor[k * 3 + q] /= l;
+      }
+    });
+    const seen = new Set();
+    for (let i = 0; i < d.idx.length; i += 3) {
+      const [a, b, c] = [to[d.idx[i]], to[d.idx[i + 1]], to[d.idx[i + 2]]];
+      if (a === b || b === c || a === c) continue;
+      const key = [a, b, c].sort((x, y) => x - y).join();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.idx.push(a, b, c);
+    }
+    return out;
+  }
+  function SKN_crowd(list, { near = true, receive = false, cell = 0 } = {}) {
     const pos = [],
       nor = [],
       col = [],
@@ -3543,8 +3601,7 @@ if (uGore > 0.0) {
       q = new V3();
     let two = false;
     for (const [look, pose, x, y, z, ry] of list) {
-      const P = SKN_make(look, { keep: true });
-      if (!near) SKN_near(P, false);
+      const P = SKN_make(look, { keep: true, far: !near });
       two = two || P.entry.two;
       for (let i = 0; i < 40; i++) animPerson(P, 0.05, typeof pose === 'string' ? pose : 'idle', 0);
       if (typeof pose === 'function') pose(P);
@@ -3577,17 +3634,21 @@ if (uGore > 0.0) {
       }
       for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i));
       SKN_dispose(P);
+    } // (a list of cells: the same people at each of those levels of detail)
+    if (Array.isArray(cell)) return cell.map((c) => made(SKN_thin({ pos, nor, col, kind, idx }, c)));
+    return made(cell ? SKN_thin({ pos, nor, col, kind, idx }, cell) : { pos, nor, col, kind, idx });
+    function made(d) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(d.nor, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(d.col, 3));
+      g.setAttribute('aK', new THREE.Float32BufferAttribute(d.kind, 1));
+      g.setIndex(d.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(d.idx, 1) : d.idx);
+      const m = new THREE.Mesh(g, (SKN_shared[+two] ||= SKN_mat(two)));
+      m.castShadow = true;
+      m.receiveShadow = receive;
+      return m;
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setAttribute('aK', new THREE.Float32BufferAttribute(kind, 1));
-    g.setIndex(pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : idx);
-    const m = new THREE.Mesh(g, (SKN_shared[+two] ||= SKN_mat(two)));
-    m.castShadow = true;
-    m.receiveShadow = receive;
-    return m;
   }
   // a place to hold things: the palm of a hand, its -y pointing on along the forearm, +z to the thumb side
   function SKN_hand(P, side) {

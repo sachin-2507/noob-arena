@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#2a1a10" />
+    <meta name="theme-color" content="#14241c" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -22,7 +22,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@700;800;900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Zilla+Slab:wght@600;700&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media = 'all'"
@@ -39,7 +39,7 @@
         <div id="place"><b id="posN">1</b><sup id="posS">st</sup><small id="posOf">/6</small></div>
         <div id="lapBox"><b id="lapN">Lap 1/3</b><span id="raceT">0:00.0</span></div>
         <canvas id="map" width="300" height="300" aria-hidden="true"></canvas>
-        <button id="pauseBtn" aria-label="Pause">&#10074;&#10074;</button>
+        <button id="pauseBtn" aria-label="Pause"><i></i><i></i></button>
       </div>
       <div id="bars">
         <div class="bar" id="stamBar">
@@ -76,30 +76,30 @@
         <a id="lobbyLink" href="https://lobby.noob-arena.workers.dev/">&larr; All games</a>
       </div>
       <div class="homeCol">
-        <h1 class="logo">Saddle <span>Smash</span></h1>
-        <p class="tag">Race. Jump. Knock them out of the saddle.</p>
+        <h1 class="logo">Saddle Smash</h1>
+        <p class="tag">Three laps, four fences, six riders. Stay in the saddle.</p>
         <div class="card">
           <label class="row"
-            >Your name <input id="nameIn" maxlength="14" autocomplete="off" placeholder="Rider"
+            ><span>Rider</span> <input id="nameIn" maxlength="14" autocomplete="off" placeholder="Your name"
           /></label>
           <div class="row">
-            <span>Horse</span>
+            <span>Horse <em id="coatName"></em></span>
             <div id="coats" class="swatches"></div>
           </div>
           <div class="row">
-            <span>Colours</span>
+            <span>Silks <em id="silkName"></em></span>
             <div id="silks" class="swatches"></div>
           </div>
           <div class="row">
-            <span>Bots</span>
+            <span>Rivals</span>
             <div class="seg" id="levelSeg">
               <button data-v="0">Easy</button><button data-v="1">Normal</button
               ><button data-v="2">Hard</button>
             </div>
           </div>
         </div>
-        <button id="raceBtn" class="primary">Race!</button>
-        <div class="btnRow">
+        <div class="acts">
+          <button id="raceBtn" class="primary">Race</button>
           <button id="howBtn" class="mid">How to play</button>
           <button id="setBtn" class="mid">Settings</button>
         </div>
@@ -204,16 +204,33 @@
 
     <div id="loading">Saddling up&hellip;</div>
     <div id="rotate" hidden>Turn your phone sideways for the best view</div>
-
     <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script>
+      // the Graphics setting (Fast on phones unless changed), for the scenery files that load next
+      try {
+        window.LOW_GRAPHICS = !(
+          JSON.parse(localStorage.getItem('saddle-smash') || '{}').gfx ??
+          (matchMedia('(pointer: coarse)').matches ? 0 : 1)
+        );
+      } catch {
+        window.LOW_GRAPHICS = matchMedia('(pointer: coarse)').matches;
+      }
+    </script>
+    <script src="js/human.js"></script>
+    <script src="js/real.js"></script>
     <!-- module preloads: written by scripts/preload.mjs -->
     <link rel="modulepreload" href="js/setup.js" />
     <link rel="modulepreload" href="js/course.js" />
     <link rel="modulepreload" href="js/sim.js" />
     <link rel="modulepreload" href="js/bots.js" />
     <link rel="modulepreload" href="js/horse.js" />
+    <link rel="modulepreload" href="js/horse-shape.js" />
     <link rel="modulepreload" href="js/rider.js" />
+    <link rel="modulepreload" href="js/look.js" />
     <link rel="modulepreload" href="js/world.js" />
+    <link rel="modulepreload" href="js/land.js" />
+    <link rel="modulepreload" href="js/hills.js" />
+    <link rel="modulepreload" href="js/trackside.js" />
     <link rel="modulepreload" href="js/fx.js" />
     <link rel="modulepreload" href="js/audio.js" />
     <link rel="modulepreload" href="js/input.js" />

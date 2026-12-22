@@ -14,7 +14,7 @@ setVolume(save.settings.sound);
 const soloCfg = { mapId: 'city', role: 'human', diff: 'normal' };
 const room = { code: '', err: '' };
 
-const DEV_HOST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const DEV_HOST = /(^|\.)localhost$|^127\.0\.0\.1$/.test(location.hostname);
 const urlParams = new URLSearchParams(location.search);
 const urlSeed = urlParams.has('seed') ? parseInt(urlParams.get('seed'), 10) : null;
 const urlDebug = DEV_HOST && urlParams.has('debug');
@@ -203,50 +203,50 @@ function drawMinimap(snap) {
   const toY = (wz) => cy + (wz - pz) * scale;
 
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = snap.mapId === 'forest' ? '#0d1d15' : '#090f1d';
+  ctx.fillStyle = snap.mapId === 'forest' ? '#1a1d14' : '#161615';
   ctx.fillRect(0, 0, w, h);
 
   // Harbor ocean strip on Docks map
   if (typeof snap.waterNorthZ === 'number') {
     const wy = toY(snap.waterNorthZ);
     if (wy > 0) {
-      ctx.fillStyle = '#0c4a6e';
+      ctx.fillStyle = '#26333a';
       ctx.fillRect(0, 0, w, wy);
     }
   }
 
   // District boundary box
   const b = snap.bounds;
-  ctx.strokeStyle = 'rgba(248,113,113,0.45)';
+  ctx.strokeStyle = 'rgba(150,60,50,0.45)';
   ctx.lineWidth = 2;
   ctx.strokeRect(toX(b.minX), toY(b.minZ), (b.maxX - b.minX) * scale, (b.maxZ - b.minZ) * scale);
 
   // Roads
-  ctx.fillStyle = snap.mapId === 'forest' ? '#4a3a28' : '#1e293b';
+  ctx.fillStyle = snap.mapId === 'forest' ? '#3d3527' : '#2e2d2b';
   for (const r of snap.roads) {
     ctx.fillRect(toX(r.minX), toY(r.minZ), (r.maxX - r.minX) * scale, (r.maxZ - r.minZ) * scale);
   }
 
   // Buildings & climbable rooftops
   for (const bd of snap.buildings) {
-    ctx.fillStyle = bd.roof ? '#475569' : '#334155';
+    ctx.fillStyle = bd.roof ? '#6b665e' : '#4a4742';
     ctx.fillRect(toX(bd.minX), toY(bd.minZ), (bd.maxX - bd.minX) * scale, (bd.maxZ - bd.minZ) * scale);
     if (bd.roof) {
-      ctx.strokeStyle = 'rgba(34,211,238,0.55)';
+      ctx.strokeStyle = 'rgba(217,210,195,0.55)';
       ctx.lineWidth = 1;
       ctx.strokeRect(toX(bd.minX), toY(bd.minZ), (bd.maxX - bd.minX) * scale, (bd.maxZ - bd.minZ) * scale);
     }
   }
 
   // Ramps
-  ctx.fillStyle = 'rgba(34,211,238,0.55)';
+  ctx.fillStyle = 'rgba(217,210,195,0.55)';
   for (const rm of snap.ramps) {
     ctx.fillRect(toX(rm.minX), toY(rm.minZ), (rm.maxX - rm.minX) * scale, (rm.maxZ - rm.minZ) * scale);
   }
 
   // Loot pickups
   for (const p of snap.pickups) {
-    ctx.fillStyle = p.kind === 'heal' ? '#4ade80' : p.kind === 'boost' ? '#facc15' : '#38bdf8';
+    ctx.fillStyle = p.kind === 'heal' ? '#a9b884' : p.kind === 'boost' ? '#d99a3a' : '#8fa3ad';
     ctx.fillRect(toX(p.x) - 2, toY(p.z) - 2, 4, 4);
   }
 
@@ -259,12 +259,12 @@ function drawMinimap(snap) {
       bx = cx + ((bx - cx) / d) * (cx - 8);
       by = cy + ((by - cy) / d) * (cy - 8);
     }
-    const col = bc.state === 'online' ? '#4ade80' : bc.state === 'charging' ? '#ff2e55' : '#facc15';
+    const col = bc.state === 'online' ? '#a9b884' : bc.state === 'charging' ? '#d23c2c' : '#d99a3a';
     ctx.fillStyle = col;
     ctx.beginPath();
     ctx.arc(bx, by, 5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#090f1d';
+    ctx.strokeStyle = '#161615';
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
@@ -277,18 +277,18 @@ function drawMinimap(snap) {
     lx = cx + ((lx - cx) / ld) * (cx - 9);
     ly = cy + ((ly - cy) / ld) * (cy - 9);
   }
-  ctx.fillStyle = snap.lzActive ? '#4ade80' : 'rgba(74,222,128,0.45)';
+  ctx.fillStyle = snap.lzActive ? '#a9b884' : 'rgba(169,184,132,0.45)';
   ctx.beginPath();
   ctx.arc(lx, ly, snap.lzActive ? 7 : 5.5, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#052216';
-  ctx.font = '900 9px "Exo 2", sans-serif';
+  ctx.fillStyle = '#12140c';
+  ctx.font = '900 9px "Barlow Semi Condensed", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('H', lx, ly + 0.5);
 
   // Zombies
-  ctx.fillStyle = '#fb7185';
+  ctx.fillStyle = '#c2372b';
   for (const z of snap.zombies) {
     const zx = toX(z.x);
     const zy = toY(z.z);
@@ -300,7 +300,7 @@ function drawMinimap(snap) {
 
   // Teammates / other actors
   for (const a of snap.actors) {
-    ctx.fillStyle = a.role === 'zombie' ? '#f43f5e' : '#22d3ee';
+    ctx.fillStyle = a.role === 'zombie' ? '#c2372b' : '#d9d2c3';
     ctx.beginPath();
     ctx.arc(toX(a.x), toY(a.z), 3.3, 0, Math.PI * 2);
     ctx.fill();
@@ -310,14 +310,14 @@ function drawMinimap(snap) {
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(-snap.player.yaw);
-  ctx.fillStyle = 'rgba(224,242,254,0.16)';
+  ctx.fillStyle = 'rgba(255,240,214,0.16)';
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.lineTo(-12, -26);
   ctx.lineTo(12, -26);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = snap.player.role === 'zombie' ? '#4ade80' : '#ffffff';
+  ctx.fillStyle = snap.player.role === 'zombie' ? '#a9b884' : '#ffffff';
   ctx.beginPath();
   ctx.moveTo(0, -6);
   ctx.lineTo(4.5, 5);
@@ -328,8 +328,8 @@ function drawMinimap(snap) {
   ctx.restore();
 
   // Subtle North label
-  ctx.fillStyle = 'rgba(148,163,184,0.85)';
-  ctx.font = '800 9px "Exo 2", sans-serif';
+  ctx.fillStyle = 'rgba(190,184,172,0.85)';
+  ctx.font = '800 9px "Barlow Semi Condensed", sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('N', cx, 9);
 }
@@ -351,20 +351,20 @@ function drawFullMap(snap) {
   const toY = (wz) => pad + (wz - b.minZ) * sy;
 
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = snap.mapId === 'forest' ? '#0d1d15' : '#090f1d';
+  ctx.fillStyle = snap.mapId === 'forest' ? '#1a1d14' : '#161615';
   ctx.fillRect(0, 0, w, h);
 
   if (typeof snap.waterNorthZ === 'number') {
-    ctx.fillStyle = '#0c4a6e';
+    ctx.fillStyle = '#26333a';
     ctx.fillRect(0, 0, w, pad);
-    ctx.fillStyle = '#7dd3fc';
-    ctx.font = '800 10px "Exo 2", sans-serif';
+    ctx.fillStyle = '#7f929a';
+    ctx.font = '800 10px "Barlow Semi Condensed", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('HARBOR WATERFRONT', w / 2, pad / 2 + 3);
   }
 
   // Subtle grid lines
-  ctx.strokeStyle = 'rgba(148,163,184,0.08)';
+  ctx.strokeStyle = 'rgba(190,184,172,0.07)';
   ctx.lineWidth = 1;
   for (let i = 0; i <= 4; i++) {
     const gx = pad + (i * (w - pad * 2)) / 4;
@@ -378,78 +378,78 @@ function drawFullMap(snap) {
   }
 
   // Quarantine perimeter
-  ctx.strokeStyle = 'rgba(248,113,113,0.55)';
+  ctx.strokeStyle = 'rgba(150,60,50,0.55)';
   ctx.lineWidth = 2.5;
   ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
 
   // Roads
-  ctx.fillStyle = snap.mapId === 'forest' ? '#4a3a28' : '#1e293b';
+  ctx.fillStyle = snap.mapId === 'forest' ? '#3d3527' : '#2e2d2b';
   for (const r of snap.roads) {
     ctx.fillRect(toX(r.minX), toY(r.minZ), (r.maxX - r.minX) * sx, (r.maxZ - r.minZ) * sy);
   }
 
   // Buildings & rooftop decks
   for (const bd of snap.buildings) {
-    ctx.fillStyle = bd.roof ? '#475569' : '#334155';
+    ctx.fillStyle = bd.roof ? '#6b665e' : '#4a4742';
     ctx.fillRect(toX(bd.minX), toY(bd.minZ), (bd.maxX - bd.minX) * sx, (bd.maxZ - bd.minZ) * sy);
     if (bd.roof) {
-      ctx.strokeStyle = 'rgba(34,211,238,0.65)';
+      ctx.strokeStyle = 'rgba(217,210,195,0.6)';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(toX(bd.minX), toY(bd.minZ), (bd.maxX - bd.minX) * sx, (bd.maxZ - bd.minZ) * sy);
     }
   }
 
   // Ramps
-  ctx.fillStyle = 'rgba(34,211,238,0.68)';
+  ctx.fillStyle = 'rgba(217,210,195,0.6)';
   for (const rm of snap.ramps) {
     ctx.fillRect(toX(rm.minX), toY(rm.minZ), (rm.maxX - rm.minX) * sx, (rm.maxZ - rm.minZ) * sy);
   }
 
   // Pickups
   for (const p of snap.pickups) {
-    ctx.fillStyle = p.kind === 'heal' ? '#4ade80' : p.kind === 'boost' ? '#facc15' : '#38bdf8';
+    ctx.fillStyle = p.kind === 'heal' ? '#a9b884' : p.kind === 'boost' ? '#d99a3a' : '#8fa3ad';
     ctx.fillRect(toX(p.x) - 3, toY(p.z) - 3, 6, 6);
   }
 
   // Beacons + labels
-  ctx.font = '800 10px "Exo 2", sans-serif';
+  ctx.font = '800 10px "Barlow Semi Condensed", sans-serif';
   ctx.textAlign = 'center';
   for (const bc of snap.beacons) {
     const bx = toX(bc.x);
     const by = toY(bc.z);
-    const col = bc.state === 'online' ? '#4ade80' : bc.state === 'charging' ? '#ff2e55' : '#facc15';
+    const col = bc.state === 'online' ? '#a9b884' : bc.state === 'charging' ? '#d23c2c' : '#d99a3a';
     ctx.fillStyle = col;
     ctx.beginPath();
     ctx.arc(bx, by, 7, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = '#f1eee7';
     ctx.fillText(bc.label || `B${bc.id + 1}`, bx, by - 11);
   }
 
   // Evac Helipad LZ
   const lx = toX(snap.lz.x);
   const ly = toY(snap.lz.z);
-  ctx.fillStyle = snap.lzActive ? '#4ade80' : 'rgba(74,222,128,0.55)';
+  ctx.fillStyle = snap.lzActive ? '#a9b884' : 'rgba(169,184,132,0.55)';
   ctx.beginPath();
   ctx.arc(lx, ly, 10, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#052216';
-  ctx.font = '900 11px "Exo 2", sans-serif';
+  ctx.fillStyle = '#12140c';
+  ctx.font = '900 11px "Barlow Semi Condensed", sans-serif';
   ctx.textBaseline = 'middle';
   ctx.fillText('H', lx, ly + 0.5);
-  ctx.fillStyle = '#86efac';
-  ctx.font = '800 10px "Exo 2", sans-serif';
+  ctx.fillStyle = '#b9c49b';
+  ctx.font = '800 10px "Barlow Semi Condensed", sans-serif';
   ctx.fillText('EVAC LZ', lx, ly - 15);
 
   // Zombies & Squad
-  ctx.fillStyle = '#fb7185';
+  ctx.fillStyle = '#c2372b';
   for (const z of snap.zombies) {
     ctx.beginPath();
     ctx.arc(toX(z.x), toY(z.z), z.type === 'brute' ? 4.5 : 3.2, 0, Math.PI * 2);
     ctx.fill();
   }
   for (const a of snap.actors) {
-    ctx.fillStyle = a.role === 'zombie' ? '#f43f5e' : '#22d3ee';
+    ctx.fillStyle = a.role === 'zombie' ? '#c2372b' : '#d9d2c3';
     ctx.beginPath();
     ctx.arc(toX(a.x), toY(a.z), 4.5, 0, Math.PI * 2);
     ctx.fill();
@@ -501,8 +501,8 @@ const game = new Game($('stage'), {
     put('danger', Math.round(intensity * 40) / 40, (v) => {
       $('dangerVignette').style.boxShadow =
         v > 0
-          ? `inset 0 0 ${70 + v * 60}px rgba(244,63,94,${(v * 0.52).toFixed(2)})`
-          : 'inset 0 0 120px rgba(244,63,94,0)';
+          ? `inset 0 0 ${70 + v * 60}px rgba(120,10,6,${(v * 0.52).toFixed(2)})`
+          : 'inset 0 0 120px rgba(120,10,6,0)';
     });
   },
   onInfected(on) {
@@ -547,7 +547,7 @@ const game = new Game($('stage'), {
     width('hHpFill', Math.max(0, Math.min(100, (h.hp / Math.max(1, h.maxHp)) * 100)));
     text('hHpVal', h.hp);
     width('hStFill', h.stamina);
-    text('hStVal', h.boostT > 0 ? `⚡${h.boostT}s` : h.stamina);
+    text('hStVal', h.boostT > 0 ? `${h.boostT}s` : h.stamina);
     hide('overchargePill', !(h.overchargeT > 0 && h.role === 'human'));
     if (h.overchargeT > 0) text('hOverVal', `${h.overchargeT}s`);
     // aboard the chopper there is nothing left to aim or press
@@ -619,11 +619,11 @@ const game = new Game($('stage'), {
           (r) =>
             `<tr><td>${esc(r.name)}</td><td>${r.role === 'zombie' ? 'Zombie' : 'Survivor'}</td><td>${
               r.escaped
-                ? '<span style="color:#4ade80">Escaped!</span>'
+                ? '<span style="color:#a9b884">Escaped!</span>'
                 : r.role === 'zombie'
                   ? r.hp <= 0
-                    ? '<span style="color:#f59e0b">Downed</span>'
-                    : '<span style="color:#fb7185">Infected</span>'
+                    ? '<span style="color:#d99a3a">Downed</span>'
+                    : '<span style="color:#c2372b">Infected</span>'
                   : 'Left behind'
             }</td><td>${r.hp}</td></tr>`,
         )
@@ -692,7 +692,7 @@ MAPS_META.forEach((m) => {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = `mapCard${m.id === soloCfg.mapId ? ' sel' : ''}`;
-  b.innerHTML = `<b style="color:${m.accent}">${esc(m.name)}</b><small>${esc(m.blurb)}</small>`;
+  b.innerHTML = `<img src="assets/maps/${m.id}.jpg" alt="" width="480" height="240" loading="lazy" /><span><b>${esc(m.name)}</b><small>${esc(m.blurb)}</small></span>`;
   b.onclick = () => {
     sfx.click();
     soloCfg.mapId = m.id;

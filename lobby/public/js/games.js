@@ -23,12 +23,12 @@ const GAMES = [
     added: '2026-12-20',
     save: 'dead-sprint-save',
     about: {
-      goal: 'Survivors: switch on the 3 beacons in any order, then reach the green helipad before the chopper leaves. Zombies: hunt down and infect the whole squad.',
+      goal: 'Survivors: switch on the 3 beacons in any order, then reach the helipad with the green lights before the chopper leaves. Zombies: hunt down and infect the whole squad.',
       how: [
         'Pick a map: Quarantine City, Harbor Lockdown or Pinewood Outbreak. Follow the minimap and the tall light beams to each beacon.',
         'Stand by a beacon until it is powered. The noise brings the horde, so cover each other.',
         'You carry an SMG, a shotgun and a scoped rifle, plus a cryo grenade that slows zombies down. Headshots do double damage.',
-        'Green boxes heal, blue boxes refill ammo and yellow boxes make you faster. Look on the rooftops too.',
+        'White first aid cases heal, green ammo tins refill your guns and orange cases make you faster. Look on the rooftops too.',
         'Anyone the horde takes down joins it. Zombies slash, leap and go into a rage. Play with bots, or with up to 8 friends online.',
       ],
       controls: {

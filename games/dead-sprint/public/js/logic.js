@@ -51,7 +51,7 @@ export const MAPS_META = [
   {
     id: 'city',
     name: 'Quarantine City',
-    blurb: '160m moonlit city blocks, rooftop ramps, neon avenues, 3 beacons & evac helipad.',
+    blurb: 'Dusk over six dead blocks: barricades, burning cars, shuttered shops and ramps up to the roofs.',
     accent: '#22d3ee',
     bounds: { minX: -80, maxX: 80, minZ: -80, maxZ: 80 },
     spawn: { x: 0, z: 58 },
@@ -65,7 +65,7 @@ export const MAPS_META = [
   {
     id: 'docks',
     name: 'Harbor Lockdown',
-    blurb: 'Night cargo port, ribbed shipping containers, moored freighter, lighthouse & waterfront LZ.',
+    blurb: 'Rain on a cargo port: stacked containers, cranes, a freighter at the quay and a lighthouse.',
     accent: '#f59e0b',
     bounds: { minX: -80, maxX: 80, minZ: -74, maxZ: 80 },
     spawn: { x: 0, z: 60 },
@@ -80,7 +80,7 @@ export const MAPS_META = [
   {
     id: 'forest',
     name: 'Pinewood Outbreak',
-    blurb: 'Mountain pine forest, timber ranger cabins, dirt trails, campfires & ridge evac.',
+    blurb: 'Golden evening in the pines: ranger cabins, a fire tower, dirt trails and an abandoned camp.',
     accent: '#4ade80',
     bounds: { minX: -80, maxX: 80, minZ: -80, maxZ: 80 },
     spawn: { x: 0, z: 58 },

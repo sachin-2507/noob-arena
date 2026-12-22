@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#090d16" />
+    <meta name="theme-color" content="#0b0b0c" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Dead Sprint" />
@@ -21,7 +21,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700;800;900&family=Fredoka:wght@600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700;800&family=Bebas+Neue&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media = 'all'"
@@ -56,8 +56,8 @@
       <div class="homeBody">
         <div class="logo">DEAD <span>SPRINT</span></div>
         <p class="tagline">
-          Roam 160m open-world quarantine districts, climb rooftop ramps, activate 3 Evac Beacons in any
-          order, and race to the rescue chopper before the horde closes in.
+          The district is lost. Get three evac beacons running, in any order, hold them against the dead, and
+          reach the helicopter before it leaves without you.
         </p>
         <div class="menu">
           <button id="bSolo" class="btn big hot">Play Solo (vs Horde)</button>
@@ -155,12 +155,12 @@
         <ol class="howList">
           <li>
             <b>Explore &amp; Choose Your Route:</b> Roam freely across 160m open-world districts. Use your
-            <b>live minimap</b>, compass, and towering <b>sky-beams</b> to find the 3 Evac Beacons in any
+            <b>live minimap</b>, the compass and the <b>searchlights</b> to find the 3 Evac Beacons in any
             order.
           </li>
           <li>
-            <b>Hold Beacons &amp; Climb Rooftops:</b> Step into a glowing beacon ring to charge it while
-            hordes swarm from every street. Sprint up glowing ramps onto rooftops for high-ground advantage!
+            <b>Hold Beacons &amp; Climb Rooftops:</b> Stand by a beacon's generator to charge it while hordes
+            come from every street. Run up the ramps onto the roofs for the high ground!
           </li>
           <li>
             <b>Weapons &amp; Gadgets:</b> Swap between <b>Pulse SMG (1)</b>, heavy-knockback
@@ -175,7 +175,7 @@
           </li>
           <li>
             <b>Evac Chopper LZ:</b> Scavenge Medkits, Overcharge, and Speed boosts, blast red fuel barrels,
-            and sprint to the emerald <b>Helipad LZ</b> once all 3 beacons are online!
+            and sprint to the <b>helipad</b> once all 3 beacons are online!
           </li>
         </ol>
         <button class="btn big hot wide" data-go="home">Ready!</button>
@@ -230,8 +230,19 @@
           <div class="compassLine" id="hCompass">NEXT: RADIO TOWER · 64m NW</div>
         </div>
         <div class="countsBox">
-          <span class="cnt human">🧑 <b id="hHumans">5</b></span>
-          <span class="cnt zomb">☣ <b id="hZombies">0</b></span>
+          <span class="cnt human"
+            ><svg viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="8" cy="3.6" r="2.7" />
+              <path d="M2.6 15c0-4.6 1.9-7.4 5.4-7.4s5.4 2.8 5.4 7.4z" /></svg
+            ><b id="hHumans">5</b></span
+          >
+          <span class="cnt zomb"
+            ><svg viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M8 1C4.3 1 2 3.500 2 6.700c0 2 .9 3.300 2.200 4.200V14h1.700v-1.500h1V14h2.200v-1.500h1V14h1.700v-3.100C13.100 10 14 8.700 14 6.700 14 3.500 11.700 1 8 1zM5.500 8.600a1.500 1.500 0 1 1 0-3 1.500 1.500 0 0 1 0 3zm5 0a1.500 1.500 0 1 1 0-3 1.500 1.500 0 0 1 0 3z"
+              /></svg
+            ><b id="hZombies">0</b></span
+          >
         </div>
       </div>
 
@@ -250,10 +261,10 @@
           </div>
           <canvas id="fullMapCanvas" width="440" height="440"></canvas>
           <div class="fullMapLegend">
-            <span><i style="background: #facc15"></i> Beacon</span>
-            <span><i style="background: #4ade80"></i> Online / LZ</span>
-            <span><i style="background: #22d3ee"></i> Squad &amp; Ramps</span>
-            <span><i style="background: #fb7185"></i> Zombies</span>
+            <span><i style="background: #d99a3a"></i> Beacon</span>
+            <span><i style="background: #a9b884"></i> Online / LZ</span>
+            <span><i style="background: #d9d2c3"></i> Squad &amp; Ramps</span>
+            <span><i style="background: #c2372b"></i> Zombies</span>
           </div>
         </div>
       </div>
@@ -282,7 +293,7 @@
 
       <!-- Weapon/ability bar -->
       <div class="arsenal">
-        <div id="overchargePill" class="overchargePill" hidden>★ OVERCHARGE <b id="hOverVal">10s</b></div>
+        <div id="overchargePill" class="overchargePill" hidden>OVERCHARGE <b id="hOverVal">10s</b></div>
         <div id="hHumanBar" class="wRow">
           <button id="wSmg" class="wBtn active" type="button"><b>1</b> SMG</button>
           <button id="wShot" class="wBtn" type="button">
@@ -293,7 +304,7 @@
           </button>
           <button id="wCryo" class="wBtn deskOnly" type="button"><b>G</b> Cryo</button>
           <button id="wFlash" class="wBtn active" type="button" aria-label="Toggle Flashlight">
-            <b>F</b> <span class="wLong">Light</span><span class="wShort">🔦</span>
+            <b>F</b> <span class="wLong">Light</span><span class="wShort">LT</span>
           </button>
           <div class="ammoBox"><b id="hAmmo">36</b><small id="hMag">/36</small></div>
         </div>
@@ -328,12 +339,15 @@
     <pre id="dbgOverlay" class="dbgOverlay" hidden></pre>
 
     <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script src="js/human.js"></script>
+    <script src="js/real.js"></script>
+    <script src="js/cars.js"></script>
     <!-- module preloads: written by scripts/preload.mjs -->
     <link rel="modulepreload" href="js/logic.js" />
     <link rel="modulepreload" href="js/game.js" />
     <link rel="modulepreload" href="js/maps.js" />
     <link rel="modulepreload" href="js/models.js" />
-    <link rel="modulepreload" href="js/bake.js" />
+    <link rel="modulepreload" href="js/fx.js" />
     <link rel="modulepreload" href="js/audio.js" />
     <link rel="modulepreload" href="js/store.js" />
     <link rel="modulepreload" href="js/net.js" />

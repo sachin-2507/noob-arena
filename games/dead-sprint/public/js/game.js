@@ -23,67 +23,21 @@ import {
   scoreEscapeRound,
 } from './logic.js';
 import { buildOpenWorldMap } from './maps.js';
-import { createSurvivorModel, createZombieModel, createViewmodels, createRescueChopper } from './models.js';
+import {
+  warmModels,
+  createSurvivorModel,
+  createZombieModel,
+  createViewmodels,
+  createRescueChopper,
+} from './models.js';
+import { Sparks, Puffs, Marks } from './fx.js';
 import { sfx } from './audio.js';
 import { recordRun } from './store.js';
 
 const V3 = THREE.Vector3;
 
-/* Every spark, splat and blast fragment: one instanced mesh and one draw call for all of them (each was its own
-   mesh, geometry and material: a barrel going off in a horde made a couple of hundred at once). */
-const SPARK_MAX = 320;
-class Sparks {
-  constructor(scene) {
-    this.mesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.14, 0.14, 0.14),
-      new THREE.MeshBasicMaterial(),
-      SPARK_MAX,
-    );
-    this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
-    this.list = [];
-    this.m = new THREE.Matrix4();
-    this.c = new THREE.Color();
-    this.mesh.setColorAt(0, this.c); // makes the colour buffer before the first burst
-    scene.add(this.mesh);
-  }
-  add(pos, color, count) {
-    for (let i = 0; i < count; i++) {
-      if (this.list.length >= SPARK_MAX) this.list.shift();
-      this.list.push({
-        x: pos.x,
-        y: pos.y,
-        z: pos.z,
-        vx: (Math.random() - 0.5) * 8.5,
-        vy: 2.2 + Math.random() * 4.8,
-        vz: (Math.random() - 0.5) * 8.5,
-        life: 0.48 + Math.random() * 0.25,
-        color,
-      });
-    }
-  }
-  update(dt) {
-    if (!this.list.length && !this.mesh.count) return;
-    this.list = this.list.filter((s) => (s.life -= dt) > 0);
-    this.list.forEach((s, i) => {
-      s.vy -= 16 * dt;
-      s.x += s.vx * dt;
-      s.y = Math.max(0.08, s.y + s.vy * dt);
-      s.z += s.vz * dt;
-      const k = Math.min(1, s.life / 0.45);
-      this.m.makeScale(k, k, k).setPosition(s.x, s.y, s.z);
-      this.mesh.setMatrixAt(i, this.m);
-      this.mesh.setColorAt(i, this.c.set(s.color));
-    });
-    this.mesh.count = this.list.length;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.mesh.instanceColor.needsUpdate = true;
-  }
-  clear() {
-    this.list.length = 0;
-    this.mesh.count = 0;
-  }
-}
+const LOW = REAL.LOW;
+REAL.init({ dir: 'assets/tex/' });
 const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
 
 export class Game {
@@ -92,40 +46,43 @@ export class Game {
     this.container = container;
     this.cb = callbacks;
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: !LOW, powerPreference: 'high-performance' });
     this.renderer.outputEncoding = THREE.sRGBEncoding;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.16;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(74, 1, 0.1, 240);
+    this.camera = new THREE.PerspectiveCamera(74, 1, 0.08, 300);
     this.scene.add(this.camera);
 
-    this.flashlight = new THREE.SpotLight('#e0f2fe', 2.7, 52, Math.PI / 4.8, 0.5, 1.1);
+    this.flashlight = new THREE.SpotLight('#fff4e4', 1.15, 46, Math.PI / 6.2, 0.8, 1.1);
     this.flashlight.position.set(0.15, -0.1, 0);
     this.flashTarget = new THREE.Object3D();
     this.flashTarget.position.set(0, -0.2, -12);
-    this.muzzleLight = new THREE.PointLight('#fde68a', 0, 12);
+    this.muzzleLight = new THREE.PointLight('#ffb765', 0, 14);
     this.muzzleLight.position.set(0.25, -0.18, -0.8);
     this.camera.add(this.flashlight, this.flashTarget, this.muzzleLight);
+    this.boom = new THREE.PointLight('#ff9a40', 0, 26); // a barrel going up lights the street
+    this.scene.add(this.boom);
     this.flashlight.target = this.flashTarget;
     this.flashlightOn = true;
 
     this.vmScene = new THREE.Scene();
-    this.vmScene.add(new THREE.HemisphereLight('#ffffff', '#1e293b', 1.2));
-    const vmKey = new THREE.DirectionalLight('#fff5e6', 0.95);
-    vmKey.position.set(2, 3, 2);
-    const vmRim = new THREE.DirectionalLight('#38bdf8', 0.45);
-    vmRim.position.set(-2, 1, -2);
-    this.vmScene.add(vmKey, vmRim);
-    this.vmCam = new THREE.PerspectiveCamera(70, 1, 0.05, 10);
+    // (its light is set to the district's when a match starts)
+    this.vmHemi = new THREE.HemisphereLight('#ffffff', '#3a3632', 0.7);
+    this.vmKey = new THREE.DirectionalLight('#ffffff', 1.2);
+    this.vmFlash = new THREE.PointLight('#ffb765', 0, 3);
+    this.vmFlash.position.set(0.1, -0.05, -0.9);
+    this.vmLamp = new THREE.AmbientLight('#000000', 1); // street lamps and fires near the player
+    this.vmScene.add(this.vmHemi, this.vmKey, this.vmKey.target, this.vmLamp);
+    this.vmCam = new THREE.PerspectiveCamera(58, 1, 0.03, 10);
     this.vmScene.add(this.vmCam);
     this.vm = createViewmodels();
     this.vm.root.visible = false;
-    this.vmCam.add(this.vm.root);
+    this.vmCam.add(this.vm.root, this.vmFlash);
 
     this.raycaster = new THREE.Raycaster();
     this.mode = 'showroom';
@@ -154,6 +111,8 @@ export class Game {
     this.fxGroup = new THREE.Group();
     this.scene.add(this.fxGroup);
     this.sparks = new Sparks(this.scene);
+    this.puffs = new Puffs(this.scene);
+    this.marks = new Marks(this.scene);
 
     this.beacons = [];
     this.stagePhase = 'start';
@@ -306,131 +265,140 @@ export class Game {
     }
   }
 
+  /** What the menu looks out on: a street at the edge of the quarantine, the dead coming up it. */
   initShowroom() {
-    this.showScene = new THREE.Scene();
-    this.showScene.background = new THREE.Color('#070c18');
-    this.showScene.fog = new THREE.Fog('#070c18', 9, 32);
-    this.showCam = new THREE.PerspectiveCamera(45, 1, 0.1, 70);
-    this.showCam.position.set(3.4, 2.35, 8.6);
-    this.showCam.lookAt(0.2, 1.35, -0.5);
+    const { vm, props, Batch } = REAL;
+    const sc = (this.showScene = new THREE.Scene());
+    this.showCam = new THREE.PerspectiveCamera(42, 1, 0.1, 260);
+    this.showCam.position.set(2.6, 1.75, 9.4);
+    sc.fog = new THREE.Fog(REAL.C('#7d6258'), 8, 122);
+    const dome = REAL.sky({
+      top: '#1b2740',
+      mid: '#4d566e',
+      low: '#b17e62',
+      ground: '#3d332e',
+      sun: { dir: [-0.7, 0.13, -0.7], color: '#ffae70', power: 1, size: 0.03, halo: 0.6 },
+      glow: { dir: [-0.7, -0.7], color: '#ff7a34', power: 0.45, high: 0.16 },
+      clouds: 0.62,
+      cloud: '#c59682',
+      shade: '#363c50',
+    });
+    sc.add(dome);
+    sc.environment = REAL.env(this.renderer, dome, { gain: 0.6 });
+    const sun = REAL.sunLight({ dir: [-0.62, 0.5, 0.35], color: '#ffb98a', power: 1.5, span: 13 });
+    sun.follow(0, 0);
+    sc.add(sun, sun.target, new THREE.HemisphereLight(REAL.C('#8f9dbd'), REAL.C('#4a3a30'), 0.42));
 
-    this.showScene.add(new THREE.AmbientLight('#94a3b8', 0.88));
-    const key = new THREE.DirectionalLight('#38bdf8', 1.25);
-    key.position.set(6, 9, 6);
-    const rim = new THREE.DirectionalLight('#4ade80', 1.15);
-    rim.position.set(-6, 5, -5);
-    const warm = new THREE.PointLight('#fb923c', 1.6, 14);
-    warm.position.set(3.8, 2.2, 1.6);
-    this.showScene.add(key, rim, warm);
-
-    const asphalt = new THREE.Mesh(
-      new THREE.CircleGeometry(18, 48).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.42, metalness: 0.3 }),
-    );
-    this.showScene.add(asphalt);
-    for (let i = -2; i <= 2; i++) {
-      const dash = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.32, 1.4).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: '#facc15', transparent: true, opacity: 0.55 }),
-      );
-      dash.position.set(0.4, 0.02, i * 2.8);
-      this.showScene.add(dash);
+    const b = new Batch();
+    const flat = (m, x0, z0, x1, z1, y, c) =>
+      b.quad(m, [x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], c);
+    const road = REAL.mat('asphalt', { vc: true, macro: 0.28, wet: 0.7, puddles: 0.6, tile: 3.6 });
+    const slabs = REAL.mat('concreteFloor', { vc: true, macro: 0.3, wet: 0.45, puddles: 0.3, slab: 1.6 });
+    flat(road, -40, -70, 40, 24, 0, '#a5a5a8');
+    flat(slabs, -26, -70, -5.4, 24, 0.03, '#b9b8b4');
+    flat(slabs, 6.6, -70, 28, 24, 0.03, '#b9b8b4');
+    for (const x of [0.46, 0.74]) REAL.line(b, x, 0.012, -22, 0.11, 90, 0, '#c9a34a');
+    for (let z = -50; z < 14; z += 4.4) for (const x of [-2.5, 3.7]) REAL.line(b, x, 0.012, z, 0.12, 2);
+    for (const [x, z, w, h, d, o] of [
+      [-13, -13, 15, 15, 20, { style: 'brick', color: '#b39385', escape: 'e', shop: 3.6 }],
+      [-14, -38, 16, 21, 22, { style: 'office', color: '#aeb2b5', shop: 3.8 }],
+      [15, -16, 16, 13, 22, { style: 'plaster', color: '#b3a995', shop: 3.6 }],
+      [16, -42, 16, 24, 20, { style: 'brick', color: '#a08579', shop: 3.6 }],
+    ]) {
+      b.at(x, 0.03, z);
+      REAL.building(b, w, h, d, {
+        seed: h,
+        lit: 0.06,
+        wreck: 0.34,
+        shut: 0.55,
+        blank: x < 0 ? 'nw' : 'n',
+        wet: 0.4,
+        ...o,
+      });
+      b.pop();
     }
-
-    this.showGroup = new THREE.Group();
-
-    const bMat = new THREE.MeshStandardMaterial({ color: '#172033', roughness: 0.8 });
-    const bgSpecs = [
-      [-6.5, 5.5, -8.5, 4.2, 11, 3.5],
-      [6.2, 4.5, -9.2, 4.8, 9, 3.8],
-      [0.8, 6.5, -12.5, 5.5, 13, 3.5],
+    CARS.add(b, 'police', 4.4, 0, -0.6, -0.62, {});
+    CARS.add(b, 'sedan', -3.9, 0, -9.5, 0.5, { burnt: true });
+    CARS.add(b, 'van', 4.3, 0, -17, 0.14, { color: '#c9c6bd', flat: true });
+    props.jersey(b, -3.9, 0, 1.4, 0.24);
+    props.jersey(b, -2.4, 0, -4.4, -0.2);
+    props.sandbags(b, 5.6, 0, 3.6, -0.25, 5, 3);
+    props.cone(b, 2.4, 0, 2.7);
+    props.cone(b, -1.7, 0.15, 0.4, 1.5);
+    props.rubble(b, -5.2, 0, -3.4, 2.2, 24);
+    props.drum(b, -2.95, 0, 3.6, '#6b4a38', { burn: true, h: 0.98, r: 0.36 });
+    props.hydrant(b, 7.2, 0.03, 1.2);
+    props.bags(b, -6.2, 0.03, 1.2, 5);
+    const lamp = props.lamp(b, 7.1, 0, -5, -Math.PI / 2, { color: '#ffc98a' });
+    props.lamp(b, -5.9, 0, -24, Math.PI / 2, { on: false });
+    sc.add(b.build());
+    const far = [];
+    for (let i = 0; i < 12; i++)
+      far.push([-52 + i * 9.5, -86 - (i % 3) * 14, 13, 18 + ((i * 7) % 5) * 7, 12, 0, '#7d746e']);
+    sc.add(REAL.farCity(far, { light: 0.5 }));
+    sc.add(
+      REAL.flames([
+        [-2.95, 0.72, 3.6, 1],
+        [-3.4, 0.75, -8.6, 1.5],
+        [-4.2, 0.95, -10, 1.1],
+        [-30, 6, -80, 10],
+      ]),
+      REAL.flames(
+        [
+          [-3.9, 1.2, -9.5, 1.7],
+          [-30, 8, -82, 9],
+        ],
+        { smoke: true },
+      ),
+      REAL.weather('embers', { n: 70, box: 16 }),
+      REAL.halos([
+        { ...lamp, r: 2.6, color: '#ffc98a', power: 0.5 },
+        { x: -2.95, y: 1.3, z: 3.6, r: 5, color: '#ff7a28', power: 0.35 },
+        { x: -3.9, y: 1.6, z: -9.2, r: 9, color: '#ff7a28', power: 0.4 },
+      ]),
+    );
+    this.showLights = [
+      { x: lamp.x, z: lamp.z, r: 13, color: '#ffc98a', power: 3 },
+      { x: -2.95, z: 3.6, r: 8, color: '#ff8a3a', power: 3.6 },
+      { x: -3.9, z: -9.5, r: 11, color: '#ff8a3a', power: 4 },
+      { x: 3.4, z: -1, r: 6, color: '#ff3a2a', power: 0.8 },
+      { x: 5.4, z: -0.4, r: 6, color: '#3a6cff', power: 0.9 },
     ];
-    for (const [x, y, z, w, h, d] of bgSpecs) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bMat);
-      b.position.set(x, y, z);
-      this.showGroup.add(b);
-    }
+    REAL.lamps(this.showLights);
+    const c = Math.cos(-0.62) * 0.42;
+    const n = Math.sin(-0.62) * 0.42;
+    this.showSirenR = REAL.halos([{ x: 4.4 + c, y: 1.6, z: -0.6 - n, r: 3.4, color: '#ff1c12', power: 1.2 }]);
+    this.showSirenB = REAL.halos([{ x: 4.4 - c, y: 1.6, z: -0.6 + n, r: 3.4, color: '#1c5cff', power: 1.4 }]);
+    sc.add(this.showSirenR, this.showSirenB);
 
-    const pole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.09, 0.12, 5.4, 8),
-      new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5 }),
-    );
-    pole.position.set(4.2, 2.7, -0.8);
-    const bulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 10, 10),
-      new THREE.MeshBasicMaterial({ color: '#fde68a' }),
-    );
-    bulb.position.set(4.2, 5.4, -0.8);
-    const cone = new THREE.Mesh(
-      new THREE.ConeGeometry(2.6, 5.2, 14, 1, true),
-      new THREE.MeshBasicMaterial({
-        color: '#fde68a',
-        transparent: true,
-        opacity: 0.08,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
-    );
-    cone.position.set(4.2, 2.7, -0.8);
-    this.showGroup.add(pole, bulb, cone);
-
-    const carG = new THREE.Group();
-    carG.position.set(3.8, 0, 2.6);
-    carG.rotation.y = -0.65;
-    const carBody = new THREE.Mesh(
-      new THREE.BoxGeometry(1.9, 0.72, 3.6),
-      new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.4, metalness: 0.55 }),
-    );
-    carBody.position.y = 0.56;
-    const carCab = new THREE.Mesh(
-      new THREE.BoxGeometry(1.65, 0.48, 1.8),
-      new THREE.MeshStandardMaterial({ color: '#090f1d', roughness: 0.2, metalness: 0.8 }),
-    );
-    carCab.position.set(0, 1.14, -0.1);
-    this.showSirenR = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.14, 0.2),
-      new THREE.MeshBasicMaterial({ color: '#ff2e55' }),
-    );
-    this.showSirenR.position.set(-0.26, 1.44, -0.1);
-    this.showSirenB = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.14, 0.2),
-      new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
-    );
-    this.showSirenB.position.set(0.26, 1.44, -0.1);
-    carG.add(carBody, carCab, this.showSirenR, this.showSirenB);
-    this.showGroup.add(carG);
-
-    const s1 = createSurvivorModel({ name: '', accent: '#22d3ee', isLocal: true });
-    s1.group.position.set(-1.1, 0, 1.4);
-    s1.group.rotation.y = Math.PI - 0.42;
-    const z1 = createZombieModel({ type: 'brute', isLocal: true });
-    z1.group.position.set(1.5, 0, -1.7);
-    z1.group.rotation.y = -0.5;
-    const z2 = createZombieModel({ type: 'runner', isLocal: true });
-    z2.group.position.set(0.0, 0, -2.5);
-    const z3 = createZombieModel({ type: 'leaper', isLocal: true });
-    z3.group.position.set(2.8, 0, -0.5);
-    z3.group.rotation.y = -0.95;
+    const s1 = createSurvivorModel({ name: '', isLocal: true });
+    s1.group.position.set(0.55, 0, 4.7);
+    s1.group.rotation.y = -0.25;
+    const s2 = createSurvivorModel({ name: '', isLocal: true });
+    s2.group.position.set(2.75, 0, 3.4);
+    s2.group.rotation.y = 0.55;
+    sc.add(s1.group, s2.group);
+    this.showModels = [s1, s2];
+    // the dead walk up the street, over and over: each starts again far off in the haze
+    this.showDead = [
+      ['runner', -0.9, -5, 0.75],
+      ['runner', 1.7, -7.5, 0.85],
+      ['brute', 0.2, -11, 0.8],
+      ['runner', 2.9, -13, 0.7],
+      ['runner', -1.8, -15, 0.8],
+      ['leaper', 1.1, -17, 1.1],
+    ]
+      .slice(0, LOW ? 4 : 6)
+      .map(([type, x, z, v]) => {
+        const m = createZombieModel({ type, isLocal: true });
+        m.group.position.set(x, 0, z);
+        sc.add(m.group);
+        return { m, v };
+      });
     this.showChopper = createRescueChopper();
-    this.showChopper.group.position.set(-1.6, 4.6, -7.2);
-    this.showChopper.group.scale.setScalar(0.54);
-    this.showGroup.add(s1.group, z1.group, z2.group, z3.group, this.showChopper.group);
-    this.showModels = [s1, z1, z2, z3];
-
-    const embers = new Float32Array(60 * 3);
-    for (let i = 0; i < 60; i++) {
-      embers[i * 3] = (Math.random() - 0.5) * 14;
-      embers[i * 3 + 1] = Math.random() * 6;
-      embers[i * 3 + 2] = (Math.random() - 0.5) * 12;
-    }
-    const eGeo = new THREE.BufferGeometry();
-    eGeo.setAttribute('position', new THREE.BufferAttribute(embers, 3));
-    this.showEmbers = new THREE.Points(
-      eGeo,
-      new THREE.PointsMaterial({ color: '#fb923c', size: 0.14, transparent: true, opacity: 0.78 }),
-    );
-    this.showGroup.add(this.showEmbers);
-    this.showScene.add(this.showGroup);
+    this.showChopper.group.position.set(-5.5, 11, -26);
+    this.showChopper.group.rotation.y = 0.9;
+    sc.add(this.showChopper.group);
   }
 
   startMatch(cfg) {
@@ -498,10 +466,18 @@ export class Game {
     this.infections = 0;
     this.clearInputs();
 
-    this.map = buildOpenWorldMap(this.scene, this.mapMeta.id);
+    this.map = buildOpenWorldMap(this.scene, this.mapMeta.id, this.renderer);
+    const look = this.map.look;
+    this.vmScene.environment = this.scene.environment;
+    this.vmHemi.color.copy(REAL.C(look.hemi[0]));
+    this.vmHemi.groundColor.copy(REAL.C(look.hemi[1]));
+    this.vmHemi.intensity = look.hemi[2] + 0.35;
+    this.vmKey.position.fromArray(look.sun.dir).normalize().multiplyScalar(4);
+    this.vmKey.color.copy(REAL.C(look.sun.color));
+    this.vmKey.intensity = look.sun.power * 0.8;
     this.scene.add(this.fxGroup);
 
-    const accents = ['#22d3ee', '#38bdf8', '#a78bfa', '#facc15', '#fb923c', '#34d399'];
+    const accents = ['#d9d2c3', '#a9b884', '#c79a6a', '#9fb0b6', '#c98a7a', '#b6a9c0'];
     let idx = 0;
     for (const p of cfg.players) {
       const isLocal = p.id === this.localId;
@@ -603,6 +579,8 @@ export class Game {
     this.grenades = [];
     this.fx = [];
     this.sparks.clear();
+    this.puffs.clear();
+    this.marks.clear();
     if (this.map) {
       this.map.dispose();
       this.map = null;
@@ -613,6 +591,7 @@ export class Game {
   leaveMatch() {
     this.cleanupMatch();
     this.mode = 'showroom';
+    REAL.lamps(this.showLights);
     this.paused = false;
     this.fullMapOpen = false;
     this.cb.onDanger?.(0);
@@ -816,8 +795,8 @@ export class Game {
     sfx.cryoThrow();
     const fwd = new V3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
     const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.11, 0.24, 10),
-      new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
+      new THREE.CylinderGeometry(0.05, 0.05, 0.17, 14),
+      new THREE.MeshStandardMaterial({ color: '#7d8d96', roughness: 0.35, metalness: 0.7 }),
     );
     mesh.position.copy(this.camera.position).addScaledVector(fwd, 0.8);
     this.fxGroup.add(mesh);
@@ -839,19 +818,18 @@ export class Game {
   detonateCryo(pos, ownerId) {
     sfx.cryoBoom();
     this.shake = Math.max(this.shake, 0.35);
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.4, WEAPONS.cryo.radius, 28).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({
-        color: '#38bdf8',
-        transparent: true,
-        opacity: 0.82,
-        side: THREE.DoubleSide,
-      }),
-    );
-    ring.position.set(pos.x, Math.max(0.14, pos.y + 0.08), pos.z);
-    this.fxGroup.add(ring);
-    this.fx.push({ mesh: ring, life: 0.58, maxLife: 0.58, grow: true });
-    this.spawnBurst(pos, '#38bdf8', 20);
+    const at = new V3(pos.x, pos.y + 0.4, pos.z);
+    this.puffs.add(at, '#dcebf2', {
+      n: LOW ? 12 : 26,
+      size: 1.6,
+      grow: 3,
+      life: 1.7,
+      alpha: 0.46,
+      speed: 10,
+      rise: 0.5,
+      spread: 0.8,
+    });
+    this.sparks.add(at, '#cfeaf6', LOW ? 14 : 30, { speed: 1.6, size: 0.035, hot: 1.6, life: 0.8 });
 
     const owner = this.actors.get(ownerId);
     const near = (e) =>
@@ -902,20 +880,44 @@ export class Game {
     sfx.explosion();
     this.shake = Math.max(this.shake, 0.55);
 
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.6, 9.0, 32).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({
-        color: '#fb923c',
-        transparent: true,
-        opacity: 0.92,
-        side: THREE.DoubleSide,
-      }),
-    );
-    ring.position.set(barrel.x, 0.16, barrel.z);
-    this.fxGroup.add(ring);
-    this.fx.push({ mesh: ring, life: 0.5, maxLife: 0.5, grow: true });
-    this.spawnBurst(pos, '#fb923c', 22);
-    this.spawnBurst(pos, '#facc15', 14);
+    const low = new V3(pos.x, 0.35, pos.z);
+    this.puffs.add(low, '#40382f', {
+      n: LOW ? 5 : 10,
+      size: 1.3,
+      grow: 3,
+      life: 1.4,
+      alpha: 0.42,
+      speed: 8,
+      rise: 0.3,
+      spread: 1,
+    });
+    this.puffs.add(pos, '#2b2521', {
+      n: LOW ? 7 : 16,
+      size: 2,
+      grow: 3.4,
+      life: 2.8,
+      alpha: 0.5,
+      speed: 3.4,
+      rise: 2.8,
+      spread: 1.6,
+      delay: 0.35,
+    });
+    this.puffs.add(pos, '#ff7a22', {
+      n: LOW ? 9 : 18,
+      size: 1.7,
+      grow: 2.5,
+      life: 0.85,
+      alpha: 0.16,
+      speed: 4.4,
+      rise: 3.4,
+      spread: 1.3,
+      hot: 2.6,
+    });
+    this.sparks.add(pos, '#ff9a3c', LOW ? 22 : 46, { speed: 2.6, size: 0.04, hot: 2, life: 0.9 });
+    this.sparks.add(pos, '#2a201b', 16, { speed: 2, size: 0.1, life: 1.2 });
+    this.marks.add('scorch', barrel.x, 0, barrel.z, 5.4);
+    this.boom.position.set(barrel.x, 1.6, barrel.z);
+    this.boom.intensity = 7;
 
     let blasted = 0;
     for (const z of this.zombies.slice()) {
@@ -1040,7 +1042,7 @@ export class Game {
       .add(new V3(0, -0.14, 0));
     const fwd = new V3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
     const spread = this.weapon === 'rifle' && this.ads > 0.5 ? 0.001 : w.spread;
-    const tracerCol = over ? '#facc15' : w.color;
+    const tracerCol = over ? '#ff7a3a' : '#ffd39a';
     let hitAny = false;
     let hitHead = false;
     let firstTracerEnd = null;
@@ -1106,7 +1108,7 @@ export class Game {
         const ownerGroup = h.object.userData?.owner;
         if (!ownerGroup) {
           // Solid building/wall hit -> spark impact & stop bullet!
-          if (i < 2) this.spawnBurst(h.point, '#fde68a', 3);
+          if (i < 3) this.spawnImpact(h.point);
           continue;
         }
         const z = this.zombies.find((it) => it.model.group === ownerGroup);
@@ -1123,7 +1125,7 @@ export class Game {
           z.kbX += kb.vx;
           z.kbZ += kb.vz;
           this.damageZombie(z, dmg, me, isHead, h.point, kb);
-          this.spawnBurst(h.point, isHead ? '#facc15' : '#4ade80', isHead ? 8 : 4);
+          this.spawnBlood(h.point, isHead);
           hitAny = true;
           if (isHead) hitHead = true;
           continue;
@@ -1146,7 +1148,7 @@ export class Game {
               a.kbZ += kb.vz;
             }
             this.damageZombieActor(a, dmg, me, isHead, h.point, kb);
-            this.spawnBurst(h.point, isHead ? '#facc15' : '#4ade80', isHead ? 8 : 4);
+            this.spawnBlood(h.point, isHead);
             hitAny = true;
             if (isHead) hitHead = true;
             break;
@@ -1191,20 +1193,6 @@ export class Game {
     // Snappy forward claw lunge!
     me.kbX += fwdX * 6.5;
     me.kbZ += fwdZ * 6.5;
-    const slashArc = new THREE.Mesh(
-      new THREE.RingGeometry(0.7, 1.35, 16, 1, -0.9, 1.8).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({
-        color: '#4ade80',
-        transparent: true,
-        opacity: 0.78,
-        side: THREE.DoubleSide,
-      }),
-    );
-    slashArc.position.set(me.x + fwdX * 1.1, (me.y || 0) + 1.25, me.z + fwdZ * 1.1);
-    slashArc.rotation.y = this.yaw;
-    this.fxGroup.add(slashArc);
-    this.fx.push({ mesh: slashArc, life: 0.18, maxLife: 0.18, grow: true });
-
     for (const a of this.actors.values()) {
       if (a.role !== 'human' || a.escaped || a.id === me.id) continue;
       const dx = a.x - me.x;
@@ -1284,15 +1272,30 @@ export class Game {
   /** The zombie falls over and is gone. */
   dropZombie(z) {
     z.hp = 0;
-    this.spawnBurst(new V3(z.x, (z.y || 0) + 1.1, z.z), ZOMBIE_TYPES[z.type].color, 15);
-    // Smooth 0.42s death fall-over ragdoll animation instead of 1-frame pop-out!
-    if (z.model.hpGroup) z.model.hpGroup.visible = false;
+    this.spawnBlood(new V3(z.x, (z.y || 0) + 1.1, z.z), true);
+    this.marks.add(
+      'blood',
+      z.x + (Math.random() - 0.5) * 0.5,
+      z.y || 0,
+      z.z + (Math.random() - 0.5) * 0.5,
+      z.type === 'brute' ? 2.6 : 1.8,
+    );
+    // it goes down and lies there for a while, then sinks away; only so many bodies at once
+    z.model.die();
+    while (this.dying.length >= (LOW ? 5 : 12)) {
+      const old = this.dying.shift();
+      this.scene.remove(old.model.group);
+      old.model.dispose();
+    }
+    const life = LOW ? 3.5 : 7;
     this.dying.push({
       model: z.model,
-      life: 0.42,
-      maxLife: 0.42,
-      kbX: z.kbX * 0.25,
-      kbZ: z.kbZ * 0.25,
+      life,
+      maxLife: life,
+      floor: null,
+      vy: 0,
+      kbX: z.kbX * 0.4,
+      kbZ: z.kbZ * 0.4,
     });
     this.zombies = this.zombies.filter((x) => x !== z);
   }
@@ -1345,7 +1348,7 @@ export class Game {
       a.hp = 0;
       a.respawnT = 4.0;
       a.model.group.visible = false;
-      this.spawnBurst(new V3(a.x, (a.y || 0) + 1.1, a.z), '#4ade80', 14);
+      this.spawnBlood(new V3(a.x, (a.y || 0) + 1.1, a.z), true);
       if (this.isOnline) this.cb.onSend?.({ t: 'down', id: a.id, by: attacker ? attacker.id : '' });
       if (attacker && attacker.id === this.localId) this.creditDown(a);
       if (a.id === this.localId) {
@@ -1476,13 +1479,23 @@ export class Game {
     return z;
   }
 
-  spawnTracer(start, end, color = '#22d3ee') {
-    const dist = Math.max(0.2, start.distanceTo(end));
-    const geo = new THREE.CylinderGeometry(0.022, 0.022, dist, 5);
+  spawnTracer(from, end, color = '#ffd39a') {
+    // (it is seen from a little way off: right in front of the eye it would be as thick as a plank)
+    const far = from.distanceTo(end);
+    if (far < 3) return;
+    const start = from.clone().lerp(end, Math.min(0.5, (2.6 + Math.random() * 3) / far));
+    const dist = start.distanceTo(end);
+    const geo = new THREE.CylinderGeometry(0.012, 0.005, dist, 5, 1, true);
     geo.rotateX(Math.PI / 2);
     const mesh = new THREE.Mesh(
       geo,
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 }),
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
     );
     mesh.position.copy(start).lerp(end, 0.5);
     mesh.lookAt(end);
@@ -1490,8 +1503,36 @@ export class Game {
     this.fx.push({ mesh, life: 0.085, maxLife: 0.085 });
   }
 
-  spawnBurst(pos, color = '#4ade80', count = 10) {
-    this.sparks.add(pos, color, count);
+  spawnBurst(pos, color = '#ffb050', count = 10) {
+    this.sparks.add(pos, color, count, { hot: 2 });
+  }
+
+  /** A bullet meets a wall: hot sparks, chips and a puff of dust. */
+  spawnImpact(pos) {
+    this.sparks.add(pos, '#ffbe6a', 4, { speed: 0.7, size: 0.016, hot: 3.5, life: 0.3 });
+    this.sparks.add(pos, '#6f6a62', 3, { speed: 0.45, size: 0.028, life: 0.5 });
+    this.puffs.add(pos, '#a39a8c', {
+      n: 2,
+      size: 0.22,
+      grow: 3.4,
+      life: 0.7,
+      alpha: 0.42,
+      speed: 0.4,
+      rise: 0.4,
+    });
+  }
+
+  spawnBlood(pos, much = false) {
+    this.sparks.add(pos, '#3d0605', much ? 14 : 6, { speed: 0.55, size: 0.03, life: 0.6 });
+    this.puffs.add(pos, '#4d0a08', {
+      n: much ? 4 : 2,
+      size: much ? 0.36 : 0.24,
+      grow: 2.6,
+      life: 0.45,
+      alpha: 0.62,
+      speed: 0.6,
+      rise: 0.1,
+    });
   }
 
   /** Every message comes from another player's browser, so each number is checked before use. */
@@ -1553,13 +1594,13 @@ export class Game {
         this.spawnTracer(
           new V3(v[0], v[1], v[2]),
           new V3(v[3], v[4], v[5]),
-          /^#[0-9a-f]{6}$/i.test(m.c) ? m.c : '#22d3ee',
+          /^#[0-9a-f]{6}$/i.test(m.c) ? m.c : '#ffd39a',
         );
     } else if (m.t === 'cryo') {
       if (![m.x, m.y, m.z, m.vx, m.vy, m.vz].every(Number.isFinite) || this.grenades.length > 24) return;
       const mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.11, 0.11, 0.24, 10),
-        new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
+        new THREE.CylinderGeometry(0.05, 0.05, 0.17, 14),
+        new THREE.MeshStandardMaterial({ color: '#7d8d96', roughness: 0.35, metalness: 0.7 }),
       );
       mesh.position.set(m.x, m.y, m.z);
       this.fxGroup.add(mesh);
@@ -1652,24 +1693,28 @@ export class Game {
     const gap = Math.max(0.001, (now - this.lastFrame) / 1000);
     const dt = Math.min(0.05, gap);
     this.lastFrame = Math.max(now, this.lastFrame);
+    this.pace.tick(gap);
 
     if (this.mode === 'showroom') {
       this.elapsed += dt;
-      this.showGroup.rotation.y = Math.sin(this.elapsed * 0.3) * 0.32;
-      this.showChopper.update(dt, 4.6 + Math.sin(this.elapsed * 1.4) * 0.25);
-      this.showModels[1].setWalk(this.elapsed * 3.5, true);
-      this.showModels[2].setWalk(this.elapsed * 5.0, true);
-      this.showModels[3].setWalk(this.elapsed * 5.6, true);
+      REAL.tick(dt);
+      if (this.frame % 24 === 0) warmModels(); // so no one's first appearance in a match makes it stutter
+      const eye = this.showCam.position;
+      const sway = Math.sin(this.elapsed * 0.22);
+      const wide = this.aspect < 0.85;
+      eye.set(1.5 + sway * 0.8, 1.7 + Math.sin(this.elapsed * 0.31) * 0.08, wide ? 11.4 : 9.6);
+      this.showCam.lookAt(wide ? 0.8 : 0.9, 1.45, 0);
+      this.showChopper.update(dt, 11 + Math.sin(this.elapsed * 0.7) * 0.5);
+      for (const m of this.showModels) m.animate(dt, eye);
+      for (const d of this.showDead) {
+        const p = d.m.group.position;
+        p.z += d.v * dt;
+        if (p.z > 1.4) p.z = -22;
+        d.m.animate(dt, eye);
+      }
       const flip = Math.sin(this.elapsed * 11) > 0;
       this.showSirenR.visible = flip;
       this.showSirenB.visible = !flip;
-      const ePos = this.showEmbers.geometry.attributes.position;
-      for (let i = 0; i < ePos.count; i++) {
-        let y = ePos.getY(i) + dt * 0.9;
-        if (y > 6.2) y = 0.2;
-        ePos.setY(i, y);
-      }
-      ePos.needsUpdate = true;
       this.renderer.autoClear = true;
       this.renderer.render(this.showScene, this.showCam);
       return;
@@ -1682,6 +1727,11 @@ export class Game {
       this.emitHud();
     }
     this.updateCamera(dt);
+    REAL.tick(dt);
+    this.map?.follow(this.camera.position.x, this.camera.position.z);
+    // what is held turns with the view, so sun, sky and lamps fall on it from where they really are
+    this.vmCam.quaternion.copy(this.camera.quaternion);
+    REAL.lampAt(this.camera.position.x, this.camera.position.z, this.vmLamp.color).multiplyScalar(0.5);
     this.renderer.autoClear = false;
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
@@ -1713,6 +1763,8 @@ export class Game {
     this.swayX = damp(this.swayX, 0, 10, dt);
     this.swayY = damp(this.swayY, 0, 10, dt);
     this.muzzleLight.intensity = damp(this.muzzleLight.intensity, 0, 28, dt);
+    this.vmFlash.intensity = this.muzzleLight.intensity * 0.5;
+    this.boom.intensity = damp(this.boom.intensity, 0, 7, dt);
 
     if (this.reloadT > 0) {
       this.reloadT -= dt;
@@ -1806,14 +1858,9 @@ export class Game {
         const st = this.beacons[i];
         this.map.beacons[i].setState(st.state, st.progress / Math.max(1, st.holdSec), this.elapsed);
       }
-      for (let i = 0; i < this.map.fireOrbs.length; i++) {
-        const f = this.map.fireOrbs[i];
-        const s = 0.85 + Math.sin(this.elapsed * 9 + i) * 0.22;
-        f.scale.set(s, 0.9 + Math.cos(this.elapsed * 11 + i) * 0.28, s);
-      }
       const isExtract = this.stagePhase === 'extract';
-      this.map.lzBeam.material.opacity = isExtract ? 0.28 + Math.sin(this.elapsed * 5) * 0.08 : 0.06;
-      this.map.lzRing.material.opacity = isExtract ? 0.92 : 0.4;
+      this.map.lzBeam.material.opacity = isExtract ? 0.62 + Math.sin(this.elapsed * 5) * 0.18 : 0.12;
+      this.map.lzRing.material.opacity = isExtract ? 0.95 : 0.55;
       const chopperTargetY = isExtract ? 0.25 : this.stagePhase === 'over' ? 28 : 24;
       this.map.chopper.update(dt, chopperTargetY);
       if (isExtract && this.chopperCool <= 0) {
@@ -1834,8 +1881,6 @@ export class Game {
           }
           continue;
         }
-        p.mesh.rotation.y += dt * 1.9;
-        p.mesh.position.y = (p.y || 0) + 0.5 + Math.sin(this.elapsed * 3 + p.z) * 0.1;
         if (
           me &&
           me.role === 'human' &&
@@ -1949,8 +1994,7 @@ export class Game {
         a.model.group.visible = a.respawnT <= 0 && Math.hypot(a.x - me.x, a.z - me.z) >= 2.0;
       }
       if (a.role === 'zombie') a.model.setHpRatio?.(a.hp / Math.max(1, a.maxHp), this.camera.position);
-      if (a.moving) a.walkPhase += dt * 11;
-      a.model.setWalk?.(a.walkPhase, a.moving);
+      if (a.id !== this.localId) a.model.animate(dt, this.camera.position);
     }
 
     // Update AI Zombies + soft zombie-zombie separation so hordes fan out organically!
@@ -1972,22 +2016,37 @@ export class Game {
       }
     }
 
-    // Update Zombie Death Fall-Over Ragdolls
+    // Bodies: thrown back by the shot, falling to whatever is under them, then sinking away
     for (let i = this.dying.length - 1; i >= 0; i--) {
       const d = this.dying[i];
+      const p = d.model.group.position;
       d.life -= dt;
       if (d.life <= 0) {
         this.scene.remove(d.model.group);
         d.model.dispose();
         this.dying.splice(i, 1);
-      } else {
-        const t = 1 - d.life / d.maxLife;
-        d.model.group.rotation.x = -t * 1.48;
-        d.model.group.position.x += d.kbX * dt;
-        d.model.group.position.z += d.kbZ * dt;
-        d.model.group.position.y = Math.max(0, d.model.group.position.y - dt * 0.45);
-        d.model.group.scale.setScalar(1 - t * 0.25);
+        continue;
       }
+      const res = resolveCircleAABB(
+        p.x + d.kbX * dt,
+        p.z + d.kbZ * dt,
+        0.4,
+        this.map.colliders,
+        this.map.bounds,
+        p.y,
+        this.map.ramps,
+      );
+      const slow = Math.exp(-dt * 5);
+      d.kbX *= slow;
+      d.kbZ *= slow;
+      p.x = res.x;
+      p.z = res.z;
+      if (d.life > 0.9) {
+        d.vy -= 20 * dt;
+        p.y = Math.max(res.floorY, p.y + d.vy * dt);
+        if (p.y <= res.floorY) d.vy = 0;
+      } else p.y -= dt * 0.5;
+      d.model.animate(dt, this.camera.position);
     }
 
     // Update Cryo Grenades WITH true wall & rooftop collision!
@@ -2038,6 +2097,7 @@ export class Game {
       }
     }
     this.sparks.update(dt);
+    this.puffs.update(dt);
 
     this.vm.update({
       recoil: this.recoil,
@@ -2048,6 +2108,7 @@ export class Game {
       swayY: this.swayY,
       equipT: this.equipT,
       ads: this.ads,
+      reload: this.reloadT > 0 ? 1 - this.reloadT / Math.max(0.1, this.reloadDur) : 0,
     });
     this.updateViewmodelFraming(me);
 
@@ -2375,7 +2436,7 @@ export class Game {
         });
         bestTarget.kbX = (bestTarget.kbX || 0) + kb.vx;
         bestTarget.kbZ = (bestTarget.kbZ || 0) + kb.vz;
-        this.spawnTracer(eye, new V3(bestTarget.x, (bestTarget.y || 0) + 1.2, bestTarget.z), '#38bdf8');
+        this.spawnTracer(eye, new V3(bestTarget.x, (bestTarget.y || 0) + 1.2, bestTarget.z));
         if (bestIsActor) this.damageZombieActor(bestTarget, 14, a, false);
         else this.damageZombie(bestTarget, this.diff.botDmg, a, false);
       }
@@ -2401,6 +2462,7 @@ export class Game {
       a.moving = true;
       if (bestD < 1.55 && Math.abs((target.y || 0) - (a.y || 0)) < 1.9 && a.atkCool <= 0) {
         a.atkCool = 0.95;
+        a.model.attack?.();
         this.damageHuman(target, Math.round(20 * this.diff.zDmg), a, a);
       }
     } else {
@@ -2474,6 +2536,7 @@ export class Game {
       }
       if (bestD < 1.45 && Math.abs((target.y || 0) - (z.y || 0)) < 1.9 && z.atkCool <= 0) {
         z.atkCool = 0.95;
+        z.model.attack();
         this.damageHuman(target, Math.round(def.dmg * this.diff.zDmg), null, z);
       }
     }
@@ -2507,8 +2570,7 @@ export class Game {
   poseZombie(z, dt) {
     z.model.group.position.set(z.x, z.y, z.z);
     z.model.group.rotation.y = z.rotY;
-    z.walkPhase += dt * 10;
-    z.model.setWalk(z.walkPhase, true);
+    z.model.animate(dt, this.camera.position);
     z.model.setHpRatio?.(z.hp / Math.max(1, z.maxHp), this.camera.position);
   }
 
@@ -2667,7 +2729,7 @@ export class Game {
 
     if (this.stagePhase === 'extract') {
       const lz = this.mapMeta.lz;
-      pushWp('lz', 'EVAC LZ', lz.x, 4.8, lz.z, '#4ade80', narrow ? '' : 'BOARD NOW');
+      pushWp('lz', 'EVAC LZ', lz.x, 4.8, lz.z, '#b9cf8a', narrow ? '' : 'BOARD NOW');
     } else {
       const pending = this.beacons.filter((b) => b.state !== 'online');
       pending.sort((a, b) => {
@@ -2684,7 +2746,7 @@ export class Game {
           b.x,
           5.2,
           b.z,
-          b.state === 'charging' ? '#ff2e55' : '#facc15',
+          b.state === 'charging' ? '#d8402f' : '#e0a845',
           b.state === 'charging' ? `${pct}%` : '',
         );
       }
@@ -2781,11 +2843,12 @@ export class Game {
     const w = this.container.clientWidth || innerWidth;
     const h = this.container.clientHeight || innerHeight;
     this.aspect = w / Math.max(1, h);
-    this.renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    this.pace ||= REAL.governor({ set: () => this.resize() });
+    this.renderer.setPixelRatio(this.pace.ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = this.aspect;
     this.camera.updateProjectionMatrix();
-    this.vmCam.fov = this.aspect < 0.85 ? clamp(70 + (0.85 - this.aspect) * 32, 70, 84) : 70;
+    this.vmCam.fov = this.aspect < 0.85 ? clamp(60 + (0.85 - this.aspect) * 40, 60, 80) : 58;
     this.vmCam.aspect = this.aspect;
     this.vmCam.updateProjectionMatrix();
     this.showCam.aspect = this.aspect;

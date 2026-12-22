@@ -1034,6 +1034,10 @@ a:focus-visible {
     height: 92px;
     font-size: 66px;
   }
+  /* (under the speed, which stands in the middle here) */
+  #banner {
+    top: 36%;
+  }
   #banner b {
     font-size: 34px;
   }

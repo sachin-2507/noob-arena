@@ -1122,4 +1122,9 @@ function loop(now) {
 
   world.render(state, dt, now / 1000);
 }
-requestAnimationFrame(loop);
+world.open(state).finally(() =>
+  requestAnimationFrame((t) => {
+    lastTs = t;
+    loop(t);
+  }),
+);

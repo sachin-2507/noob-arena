@@ -76,6 +76,8 @@ const ZONES = {
 
 export function createWorld(container, runnerStyle, boardStyle) {
   const renderer = new THREE.WebGLRenderer({ antialias: !LOW, powerPreference: 'high-performance' });
+  // the browser makes the shaders side by side as long as nobody asks after each one (?debug asks)
+  renderer.debug.checkShaderErrors = /[?&]debug/.test(location.search);
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
@@ -539,7 +541,7 @@ export function createWorld(container, runnerStyle, boardStyle) {
   }
 
   let last = 0;
-  function render(state, dt, t) {
+  function render(state, dt, t, draw = true) {
     const { player: p, gravityTimer } = state;
     const shop = Boolean(state.shopPreview);
     const over = state.over || '';
@@ -766,7 +768,13 @@ export function createWorld(container, runnerStyle, boardStyle) {
     shades.count = nShade;
     shades.instanceMatrix.needsUpdate = true;
     shadeM.opacity = dark ? 0.85 : 0.42;
-    renderer.render(scene, camera);
+    if (draw) renderer.render(scene, camera);
+  }
+  /** Before the first picture: its shaders are made while the menu is alive already. */
+  function open(state) {
+    render(state, 0.016, 0, false);
+    REAL.order(renderer, scene, camera);
+    return REAL.linked(renderer);
   }
 
   function onResize() {
@@ -780,6 +788,7 @@ export function createWorld(container, runnerStyle, boardStyle) {
 
   return {
     render,
+    open,
     spawnBurst,
     spawnSparks,
     spawnShockwave,

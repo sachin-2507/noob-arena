@@ -121,6 +121,7 @@ const gfxPost = (() => {
   }
   return {
     lens,
+    target: main,
     /** After the drops were drawn: n of them. */
     wet(n) {
       finalM.uniforms.uDrops.value = n;
@@ -144,6 +145,12 @@ const gfxPost = (() => {
   };
 })();
 
+/** Orders the shaders of all that stands in the scene so far; the browser makes them while the rest is built. */
+function orderShaders() {
+  renderer.setRenderTarget(gfxPost ? gfxPost.target : null);
+  REAL.order(renderer, scene, camera);
+  renderer.setRenderTarget(null);
+}
 function renderFrame(tiny) {
   if (gfxPost) return gfxPost.render(tiny);
   if (tiny) renderer.setViewport(0, 0, 8, 8);

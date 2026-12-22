@@ -84,6 +84,15 @@ function startMatch() {
 function warmShaders() {
   const hidden = [],
     culled = [];
+  // one of everything a crate can hold, which would otherwise be sewn and blown when the first one falls out
+  const things = [
+    ...Object.keys(BT).map((t) => ({ k: 'ammo', t, n: 1 })),
+    ...Object.keys(AB).map((t) => ({ k: 'ab', t })),
+    { k: 'towel' },
+    { k: 'coat' },
+    { k: 'coat', gold: true },
+    { k: 'shoes' },
+  ].map((d, i) => GOODS.item({ ...d, rar: i % 4 }));
   scene.traverse((o) => {
     if (!o.visible) {
       hidden.push(o);
@@ -101,6 +110,7 @@ function warmShaders() {
   }
   for (const o of hidden) o.visible = false;
   for (const o of culled) o.frustumCulled = true;
+  for (const o of things) scene.remove(o);
 }
 function checkWin() {
   if (!(state === 'play' || (state === 'paused' && NET.on)) || !isHost()) return;

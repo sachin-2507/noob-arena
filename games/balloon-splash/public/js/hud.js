@@ -348,7 +348,7 @@ function updHUD(dt) {
     $('hpn').textContent = Math.max(0, Math.ceil(p.hp));
     const m = Math.max(0, Math.ceil(matchT));
     $('timer').textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
-    $('goal').textContent = `You ${p.kos} / ${GOAL} splashes · Score ${p.score}`;
+    $('goal').textContent = `You\u00a0${p.kos}\u00a0/\u00a0${GOAL}\u00a0splashes · Score\u00a0${p.score}`;
     const bf = [];
     if (p.armor) bf.push(`Raincoat ${Math.round(p.armor * 100)}%`);
     if (p.speedMul > 1) bf.push('Sneakers');

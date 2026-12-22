@@ -781,3 +781,4 @@ geometryNormal = normal;`,
     },
   };
 })();
+orderShaders();

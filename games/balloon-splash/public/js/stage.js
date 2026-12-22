@@ -12,6 +12,8 @@ const renderer = new THREE.WebGLRenderer({
   antialias: LOWGFX && !MOBILE,
   powerPreference: 'high-performance',
 });
+// the browser makes the shaders side by side as long as nobody asks after each one (?debug asks)
+renderer.debug.checkShaderErrors = /[?&]debug/.test(location.search);
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.98;

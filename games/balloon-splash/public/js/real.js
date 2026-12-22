@@ -904,6 +904,12 @@ float rlPud = 0.0;
   gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( fogColor, rlCovFog, rlUnder() ), fogFactor );
 #endif
 `;
+  /** Leaves right at the lens melt away, so that a branch never hides the game. */
+  const FRAG_NEAR = `
+#ifdef RL_NEAR
+  if ( smoothstep( RL_NEAR * 0.35, RL_NEAR, length( vViewPosition ) ) < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) + 0.001 ) discard;
+#endif
+`;
   /** Give any standard material the street lamps' light (and, with options, true-size tiling, wear and wet). */
   function patch(m, o = {}) {
     if (m.userData.real) return m;
@@ -922,6 +928,7 @@ float rlPud = 0.0;
     if (o.grey) defs.RL_GREY = o.grey.toFixed(3);
     if (o.haze) defs.RL_HAZE = o.haze.toFixed(3);
     if (o.matte) defs.RL_MATTE = 1;
+    if (o.near) defs.RL_NEAR = o.near.toFixed(3);
     const look = { value: new THREE.Vector4(o.macro || 0, o.foot || 0, o.wet || 0, o.puddles || 0) };
     m.userData.look = look;
     const before = m.onBeforeCompile;
@@ -951,6 +958,7 @@ float rlPud = 0.0;
         .replace('#include <project_vertex>', `#include <project_vertex>\n${VERT_END}`);
       sh.fragmentShader = (head + sh.fragmentShader)
         .replace('#include <common>', `#include <common>\n${FRAG_HEAD}`)
+        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${FRAG_NEAR}`)
         .replace('#include <map_fragment>', `#include <map_fragment>\n${FRAG_MAP}`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${FRAG_ROUGH}`)
         .replace(
@@ -1119,6 +1127,84 @@ float rlPud = 0.0;
     }
     return g;
   }
+  /* ---------------- shaders, all at once ---------------- */
+  // three.js asks after each shader as soon as it has ordered it, so the browser makes them one after the other and the
+  // page stands still for seconds the first time a game is opened. order() orders all a scene needs in one go and asks
+  // nothing; the browser works on them (side by side, where it can) while the game goes on building. linked() waits for
+  // them with the page alive; the first render() does it too, at once. What was made stays, also when no material uses
+  // it for a while: a second race must not make it all again.
+  const jobs = new WeakMap();
+  const kept = new WeakSet();
+  function order(r, scene, camera) {
+    if (r.debug.checkShaderErrors || !r.properties) return r.compile(scene, camera); // (someone wants to hear about mistakes)
+    const gl = r.getContext();
+    const had = new Set(r.info.programs);
+    gl.getProgramParameter = function (p, what) {
+      return what === gl.ACTIVE_UNIFORMS
+        ? 0
+        : Object.getPrototypeOf(gl).getProgramParameter.call(gl, p, what);
+    };
+    try {
+      r.compile(scene, camera);
+    } finally {
+      delete gl.getProgramParameter;
+    }
+    let job = jobs.get(r);
+    if (!job) {
+      jobs.set(r, (job = { programs: [], mats: new Set(), render: r.render }));
+      r.render = (...a) => (finish(r), r.render(...a));
+    }
+    for (const p of r.info.programs) if (!had.has(p)) job.programs.push(p);
+    scene.traverse((o) => o.material && [].concat(o.material).forEach((m) => job.mats.add(m)));
+  }
+  function finish(r) {
+    const job = jobs.get(r);
+    if (job) {
+      jobs.delete(r);
+      r.render = job.render;
+      const gl = r.getContext();
+      for (const p of job.programs) {
+        const u = p.getUniforms();
+        const real = new u.constructor(gl, p.program);
+        u.seq = real.seq;
+        u.map = real.map;
+      }
+      const fresh = new Set(job.programs);
+      for (const m of job.mats) {
+        const q = r.properties.get(m);
+        if (!fresh.has(q.currentProgram)) continue;
+        const u = q.currentProgram.getUniforms();
+        q.uniformsList = u.constructor.seqWithValue(u.seq, q.uniforms);
+      }
+    }
+    for (const p of r.info.programs)
+      if (!kept.has(p)) {
+        kept.add(p);
+        p.usedTimes++;
+      }
+  }
+  /** Waits until what was ordered is there; step(0..1) hears how far it is. */
+  async function linked(r, step) {
+    const job = jobs.get(r);
+    const gl = r.getContext();
+    const ext = job && gl.getExtension('KHR_parallel_shader_compile');
+    if (ext) {
+      const all = job.programs.map((p) => p.program);
+      const end = performance.now() + 40000;
+      for (let left = all; left.length && performance.now() < end && !gl.isContextLost();) {
+        left = left.filter((p) => !gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR));
+        if (step) step(1 - left.length / all.length);
+        if (left.length) await breathe();
+      }
+    }
+    finish(r);
+  }
+  /** Lets the page draw itself and hear the player before the work goes on (a tab in the background gets no frames). */
+  const breathe = () =>
+    new Promise((ok) => {
+      requestAnimationFrame(() => setTimeout(ok));
+      setTimeout(ok, 90);
+    });
   /** How far the world has slid past the player along +z, in metres. */
   function scroll(way) {
     const w = 1 / U.lampBox.value.z;
@@ -2460,7 +2546,7 @@ geometryNormal = normal;`,
         );
       };
       m.customProgramCacheKey = () => 'leaf';
-      return patch(m, { sway: o.sway ?? 0.05 });
+      return patch(m, { sway: o.sway ?? 0.05, near: 1 });
     });
   }
   const once = new Map();
@@ -4149,6 +4235,9 @@ void main() {
     lampAt,
     scroll,
     governor,
+    order,
+    linked,
+    breathe,
     canvas,
     cutout,
     Batch,

@@ -298,7 +298,7 @@ function frame(now, bg) {
 
 /* ================= boot ================= */
 /* The otters' shape comes in a file of its own; everything else is ready by now. */
-function boot() {
+async function boot() {
   NAV.build();
   for (let i = 0; i < 9; i++) {
     const b = new Char('b' + i, 'bot', BOTN[i], {
@@ -425,6 +425,8 @@ function boot() {
   drawWorld(0.016);
   updCamera(1);
   chart ??= drawChart();
+  orderShaders();
+  await REAL.linked(renderer, (k) => ($('solo').textContent = `Loading ${Math.round(40 + k * 50)}%`));
   warmShaders();
   $('solo').disabled = $('create').disabled = $('join').disabled = false;
   $('solo').textContent = 'Play solo';

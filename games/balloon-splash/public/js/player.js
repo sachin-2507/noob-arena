@@ -332,9 +332,11 @@ function updCamera(dt) {
   else tgt.copy(p.pos).addScaledVector(UP, 1.25 - (p.lag || 0));
   aimDir(camF);
   camR.set(-Math.cos(camYaw), 0, Math.sin(camYaw));
-  const dist = lerp(4, 2, aimBlend),
-    side = lerp(0.7, 0.55, aimBlend);
-  const pivot = _cl.copy(tgt).addScaledVector(camR, side).addScaledVector(UP, 0.15);
+  const dist = lerp(4, 2, aimBlend);
+  // over the right shoulder, unless a wall or a pillar is right there
+  tgt.y += 0.15;
+  const side = Math.max(0, Math.min(lerp(0.7, 0.55, aimBlend), rayBoxes(tgt, camR, 1.1) - 0.32));
+  const pivot = _cl.copy(tgt).addScaledVector(camR, side);
   _cd.copy(camF).negate();
   let d = rayBoxes(pivot, _cd, dist) - 0.25;
   for (let s = 0.3; s < d; s += 0.3) {
@@ -345,6 +347,13 @@ function updCamera(dt) {
       d = s - 0.2;
       break;
     }
+  }
+  for (const b of balls) {
+    // (a beach ball behind you must not swallow the lens)
+    const k = (b.pos.x - pivot.x) * _cd.x + (b.pos.y - pivot.y) * _cd.y + (b.pos.z - pivot.z) * _cd.z;
+    const off2 = pivot.distanceToSquared(b.pos) - k * k,
+      R = b.r + 0.3;
+    if (k > 0 && off2 < R * R) d = Math.min(d, k - Math.sqrt(R * R - off2));
   }
   d = Math.max(0.3, d);
   camera.position.copy(pivot).addScaledVector(_cd, d);

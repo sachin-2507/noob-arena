@@ -129,7 +129,7 @@ const HOUSES = (() => {
         );
       };
       m.customProgramCacheKey = () => `bloom${color}`;
-      return (made[color] = REAL.patch(m, { sway: 0.012 }));
+      return (made[color] = REAL.patch(m, { sway: 0.012, near: 1 }));
     };
   })();
   const FLOWERS = ['#c22032', '#d8527e', '#e8e2da', '#cf3d22', '#a53a86'];

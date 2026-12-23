@@ -101,7 +101,7 @@ export class Store {
   /** A clean lap: kept when it is the best so far. */
   lap(kind, t, rows) {
     const old = this.best[kind];
-    if (old && old.t <= t) return false;
+    if ((old && old.t <= t) || rows.length < t * HZ * 0.95) return false;
     this.best[kind] = { t, rows, path: pack(rows) };
     this.save();
     return true;

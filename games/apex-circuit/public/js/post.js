@@ -78,9 +78,10 @@ void main() { vec2 d = ( at - vUv ) / 22.0 * 0.92; vec2 p = vUv + d * ign( gl_Fr
     sat: { value: 1.05 },
     pan: { value: new THREE.Vector2() }, // the world sliding by when a camera follows a car
     rain: { value: 0 },
+    glass: { value: 0 },
   };
   const finalM = mat(
-    `uniform sampler2D tex, b1, b2, b3, rays; uniform float glow, ray, vig, time, asp, sat, rain; uniform vec2 pan; uniform vec3 flow, cool, warm, rayC; uniform vec4 heat[ 3 ]; varying vec2 vUv;
+    `uniform sampler2D tex, b1, b2, b3, rays; uniform float glow, ray, vig, time, asp, sat, rain, glass; uniform vec2 pan; uniform vec3 flow, cool, warm, rayC; uniform vec4 heat[ 3 ]; varying vec2 vUv;
 ${NOISE}
 float h( vec2 p ) { return fract( sin( dot( p, vec2( 41.3, 289.1 ) ) ) * 43758.5453 ); }
 float n( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h( i ), h( i + vec2( 1.0, 0.0 ) ), f.x ), mix( h( i + vec2( 0.0, 1.0 ) ), h( i + 1.0 ), f.x ), f.y ); }
@@ -98,7 +99,8 @@ void main() {
   if ( rain > 0.0 ) {
     vec2 p = ( vUv - 0.5 ) * vec2( asp, 1.0 );
     vec3 d = drops( p, 9.0, time ) + drops( p + 3.7, 17.0, time * 1.3 );
-    uv += d.xy * rain * 1.5; wetGlass = d.z * rain;
+    float on = rain; if ( glass > 0.5 ) on *= step( 0.5, texture2D( tex, vUv ).a ) * step( 0.5, texture2D( tex, vUv + d.xy * rain * 1.5 ).a );
+    uv += d.xy * on * 1.5; wetGlass = d.z * on;
   }
   for ( int i = 0; i < 3; i ++ ) { vec4 q = heat[ i ]; if ( q.w <= 0.0 ) continue;
     vec2 d = ( vUv - q.xy ) * vec2( asp, 1.0 ) / q.z; float k = exp( - dot( d, d ) * 2.2 ) * q.w; if ( k < 0.02 ) continue;
@@ -210,6 +212,7 @@ void main() {
       }
       F.pan.value.set(o.pan ? o.pan.x : 0, o.pan ? o.pan.y : 0);
       F.rain.value = o.rain || 0;
+      F.glass.value = o.glass ? 1 : 0;
       for (let i = 0; i < 3; i++) {
         const q = o.heat && o.heat[i];
         const v = F.heat.value[i];

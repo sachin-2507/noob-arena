@@ -274,6 +274,8 @@ function simulate(dt) {
     if (R.go && !p.done && p.lap === laps.n && (laps.rows.length ? R.t - p.lapT >= laps.rows.length / HZ : true))
       laps.rows.push([p.x, rigs[0].y ?? p.y, p.z, p.yaw, p.dist - p.lap * T.length]);
     if (R.events.length) happen();
+    // a new lap begins (also after the rolling one of a time attack, which tells nothing)
+    if (p.lap !== laps.n) Object.assign(laps, { n: p.lap, rows: [] });
   }
   if (g.acc > STEP * 2) g.acc = 0;
 }
@@ -330,11 +332,8 @@ function happen() {
     } else if (e.type === 'finish' && e.car === p) {
       finish(e.place);
     }
-    // a new lap begins (also after the first, rolling one of a time attack)
-    if (p.lap !== laps.n) Object.assign(laps, { n: p.lap, rows: [] });
     if (e.type === 'lap' && !solo && R.laps - e.n === 1 && e.car === p) hud.say('Last lap', '', 2, 'small');
   }
-  if (p.lap !== laps.n) Object.assign(laps, { n: p.lap, rows: [] });
 }
 const V = new V3();
 const W = new V3();
@@ -829,6 +828,7 @@ function draw(dt, extra) {
   po.time = g.t;
   po.grade = L.grade;
   po.rain = L.wet && riding ? (cams.inside ? 0.85 : 0.35) : 0;
+  po.glass = cams.inside && cams.view === 'cockpit'; // (drops on the windscreen, not on the dash)
   po.pan = cams.pan;
   /* hot air behind the pipes of the three nearest */
   const by = [];

@@ -148,8 +148,9 @@ void main() {
 #include <fog_pars_fragment>
 void main() {
   if ( vK > 0.5 ) { // a crumb: a small hard bit
-    vec2 d = vU - 0.5; if ( dot( d, d ) > 0.2 ) discard;
-    gl_FragColor = vec4( vC.rgb * ( skyC + sunC * 0.5 ), vC.a );
+    vec2 d = vU - 0.5; float w = atan( d.y, d.x ); float e = 0.3 + 0.1 * sin( w * 2.0 + vC.r * 90.0 ) + 0.07 * sin( w * 3.0 + vC.g * 70.0 );
+    if ( length( d ) > e || vNear < 0.98 ) discard;
+    gl_FragColor = vec4( vC.rgb * ( skyC + sunC * ( 0.2 + 0.6 * smoothstep( -0.25, 0.25, d.y + d.x * 0.6 ) ) ), vC.a );
   } else {
     float a = texture2D( map, vU ).r; vec2 e = vec2( 0.03, 0.0 );
     vec2 g = vec2( texture2D( map, vU + e.xy ).r - texture2D( map, vU - e.xy ).r, texture2D( map, vU + e.yx ).r - texture2D( map, vU - e.yx ).r );

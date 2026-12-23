@@ -204,7 +204,7 @@ export function landMesh(G, { low }) {
   const tones = ['#8f9a5c', '#7d9450', '#a8a468', '#c2b27a', '#86985a', '#9aa062'].map((h) => REAL.C(h, 1.75));
   const wood = REAL.C('#34452a', 1.9);
   const rock = REAL.C('#8b8a86', 1.6);
-  const near0 = REAL.C('#9fae6c', 1.8);
+  const near0 = REAL.C('#a7ab7e', 1.62);
   for (let j = 0; j < nz; j++)
     for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
@@ -431,9 +431,9 @@ export function layRoad(G, { low }) {
   const apronM = soft(REAL.vm('tarmac', { tile: 1.9, macro: 0.2, ...wetO, color: '#c2c0bc', road: 2 }));
   const at = (i, lat, y) => [PX[i] + LX[i] * lat, y, PZ[i] + LZ[i] * lat];
   const sect = [];
-  const green = REAL.C('#97ab62', 1.8);
-  const near0 = REAL.C('#9fae6c', 1.8);
-  const dry = REAL.C('#b3a877', 1.9);
+  const green = REAL.C('#9da775', 1.62);
+  const near0 = REAL.C('#a7ab7e', 1.62);
+  const dry = REAL.C('#b0a57e', 1.75);
   const c = new THREE.Color();
   const wave = (i, k, f = 0.09, a = 1) => (fbm(i * DS * f + k * 37.7, k * 11.3, 3) - 0.5) * 2 * a;
   for (let q = 0; q < SECT; q++) {

@@ -1107,13 +1107,13 @@ export function makeCockpit() {
         const hood = Math.exp(-(((x - 0.36) / 0.19) ** 2)) * 0.028;
         return [x, rows[r][0] - 0.018 + hood * (r < 4 ? 1 : 0) - x * x * 0.035, rows[r][1] - 0.02 * Math.cos(x * 3)];
       };
-      b.quad(matt, P(i, k), P(i + 1, k), P(i + 1, k + 1), P(i, k + 1), i > 2 ? '#08090a' : '#0b0c0e');
+      b.quad(matt, P(i, k), P(i + 1, k), P(i + 1, k + 1), P(i, k + 1), i > 2 ? '#1a1b1e' : '#202226');
     }
   for (let i = 0; i < 6; i++) {
     b.cyl(plain(0.4, 0.5), 0.02 - (i % 3) * 0.055, 0.77 - Math.floor(i / 3) * 0.05, 0.408, 0.011, 0.011, 0.03, ['#c3151c', '#c9ccce', '#2f7d57'][i % 3], 10, PI / 2);
   }
   // the middle tunnel with the brake balance and gear lever, and the door bars
-  b.box(matt, 0, 0.5, 0.1, 0.16, 0.2, 0.7, '#0d0e10');
+  b.box(matt, 0, 0.5, 0.1, 0.16, 0.2, 0.7, '#1b1c1f');
   b.cyl(plain(0.3, 0.7), 0.0, 0.68, 0.14, 0.013, 0.01, 0.2, '#a4a9ae', 8, 0.2);
   b.ball(plain(0.5), 0, 0.79, 0.16, 0.022, '#15161a', 10);
   // seat sides and belts at the edge of sight
@@ -1150,8 +1150,8 @@ export function makeCockpit() {
   for (let i = 0; i < N; i++) {
     const [a, c] = [(i / N) * PI * 2, ((i + 1) / N) * PI * 2];
     const side = Math.abs(Math.cos((a + c) / 2)) > 0.55;
-    w.bar(grip, ring(a), ring(c), side ? 0.0175 : 0.013, side ? '#17181b' : '#0c0d0f', 8);
-    w.ball(grip, ...ring(a), side ? 0.0175 : 0.013, side ? '#17181b' : '#0c0d0f', 8);
+    w.bar(grip, ring(a), ring(c), side ? 0.0175 : 0.013, side ? '#25272b' : '#1a1b1e', 8);
+    w.ball(grip, ...ring(a), side ? 0.0175 : 0.013, side ? '#25272b' : '#1a1b1e', 8);
   }
   w.box(K, 0, 0.004, 0.012, 0.2, 0.108, 0.018, '#ffffff');
   for (const s of [1, -1]) {

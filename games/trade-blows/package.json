@@ -1,0 +1,13 @@
+{
+  "name": "trade-blows",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Eight craftspeople fight with the tools of their trade and knock each other off the stage. Bots, a ladder, teams and online rooms for up to four. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/trade-blows",
+    "deploy": "wrangler deploy"
+  }
+}

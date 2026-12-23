@@ -1,0 +1,15 @@
+{
+  "name": "Trade Blows",
+  "short_name": "Trade Blows",
+  "description": "Eight craftspeople fight with the tools of their trade and send each other off the stage.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#17342e",
+  "theme_color": "#10231f",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

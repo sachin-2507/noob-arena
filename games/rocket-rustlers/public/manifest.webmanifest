@@ -1,0 +1,15 @@
+{
+  "name": "Rocket Rustlers",
+  "short_name": "Rocket Rustlers",
+  "description": "Outlaws with steam rocket packs shoot it out, alone against bots or online with up to eight.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1d110b",
+  "theme_color": "#1d110b",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

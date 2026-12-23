@@ -1,0 +1,13 @@
+{
+  "name": "rocket-rustlers",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Outlaws with steam rocket packs in a side-on canyon gunfight. Bots, four modes and online rooms for up to eight. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/rocket-rustlers",
+    "deploy": "wrangler deploy"
+  }
+}

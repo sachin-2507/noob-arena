@@ -10,6 +10,66 @@
    and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'trade-blows',
+    name: 'Trade Blows',
+    url: 'https://trade-blows.noob-arena.workers.dev/',
+    path: '/play/trade-blows/',
+    img: '/img/trade-blows.jpg',
+    genre: 'Platform brawler',
+    cat: 'action',
+    pitch:
+      'A blacksmith, a cook, a tailor and five more settle it with the tools of their trade. Hit hard, jump far and knock everybody else off the stage.',
+    tags: ['online', 'players:1–4', 'phone', 'pad', 'kb'],
+    added: '2026-12-23',
+    save: 'trade-blows-save',
+    about: {
+      goal: 'Knock the others off the stage. The more somebody is hurt, the further they fly.',
+      how: [
+        'Pick one of 8 craftspeople. Each has their own tool, weight and big moves: hammer, frying pan, harpoon, rake, lamp pole, satchel, mallet or needle.',
+        'Quick swings hurt, big swings send them flying. Hold a big one to make it stronger, and push up, down or sideways for a different move.',
+        'Thrown off? You have two more jumps in the air, a rising move and the edge of the stage to grab.',
+        'Climb the Ladder in seven fights, or play Bout, Pairs and Rush Hour on a quay, in a clock tower, over the roofs and on a windmill.',
+        'Play online: make a room and send friends the link. Up to 4, and bots fill the free places.',
+      ],
+      controls: {
+        phone:
+          'Left thumb moves, down drops through a ledge. Buttons for a quick swing, a big swing, jump and dodge.',
+        pad: 'Left stick moves, A jumps, X is a quick swing, Y a big one (hold it), B dodges, Start pauses.',
+        kb: 'WASD or arrows move, Space jumps, J is a quick swing, K a big one (hold it), L or Shift dodges, Esc pauses.',
+      },
+    },
+  },
+  {
+    id: 'rocket-rustlers',
+    name: 'Rocket Rustlers',
+    url: 'https://rocket-rustlers.noob-arena.workers.dev/',
+    path: '/play/rocket-rustlers/',
+    img: '/img/rocket-rustlers.jpg',
+    genre: 'Rocket pack shooter',
+    cat: 'action',
+    pitch:
+      'Outlaws, steam rocket packs and far too much dynamite. Fly through the canyon, grab a better gun and win the shootout, alone or with friends.',
+    tags: ['online', 'players:1–8', 'phone', 'pad', 'kb'],
+    added: '2026-12-23',
+    save: 'rocket-rustlers-save',
+    about: {
+      goal: 'Fly, aim and shoot faster than the other rustlers. First to the goal wins.',
+      how: [
+        'Your rocket pack burns steam. Let go of it for a moment and the tank fills again, quickest with both boots on the ground.',
+        'You start with a six-shooter. Crank gun, rocket launcher, storm coil, harpoon and more lie around the map: carry two at a time.',
+        'Throw dynamite round corners, pick up vests and canteens, and use the shovel when somebody gets too close.',
+        'Four games: Shootout, Posse War, Gold Rush and Holdout against waves of bandits. Four maps: a canyon, a gold mine, a snowy pass and a forest with waterfalls.',
+        'Play online: make a room and send friends the link. Up to 8, and bots fill the free places.',
+      ],
+      controls: {
+        phone:
+          'Left thumb moves, push up to fly. Right thumb aims, push further to shoot. Buttons for dynamite, other gun, reload and shovel.',
+        pad: 'Left stick runs, A or LT flies, right stick aims, RT shoots, RB throws dynamite, Y other gun, X reloads, B shovel.',
+        kb: 'A and D run, W or Space flies, the mouse aims and shoots, G or right click throws dynamite, Q other gun, R reloads, F shovel.',
+      },
+    },
+  },
+  {
     id: 'cypher-club',
     name: 'Cypher Club',
     url: 'https://cypher-club.noob-arena.workers.dev/',

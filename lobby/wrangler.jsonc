@@ -17,6 +17,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Visits"] }],
   // One entry per game Worker (same Cloudflare account).
   "services": [
+    { "binding": "G_TRADE_BLOWS", "service": "trade-blows" },
+    { "binding": "G_ROCKET_RUSTLERS", "service": "rocket-rustlers" },
     { "binding": "G_CYPHER_CLUB", "service": "cypher-club" },
     { "binding": "G_RAT_ROLLERS", "service": "rat-rollers" },
     { "binding": "G_DEAD_SPRINT", "service": "dead-sprint" },

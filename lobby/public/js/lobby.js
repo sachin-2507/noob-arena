@@ -52,6 +52,20 @@ let last = loadLast();
 const pos = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const RECORD = {
+  'trade-blows': [
+    'trade-blows-save',
+    (j) =>
+      j.stats &&
+      pos(j.stats.games) &&
+      `${plural(pos(j.stats.wins), 'win')} · ${plural(pos(j.stats.kos), 'knock-off')}`,
+  ],
+  'rocket-rustlers': [
+    'rocket-rustlers-save',
+    (j) =>
+      j.stats &&
+      pos(j.stats.games) &&
+      `${plural(pos(j.stats.wins), 'win')} · ${plural(pos(j.stats.kills), 'takedown')}`,
+  ],
   'dead-sprint': [
     'dead-sprint-save',
     (j) =>

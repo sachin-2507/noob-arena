@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <title>Rocket Rustlers</title>
+    <meta
+      name="description"
+      content="Outlaws with steam rocket packs shoot it out through canyons, mines, ice and forest. Ten guns, dynamite, four ways to play, bots, and online rooms for up to eight."
+    />
+    <meta name="theme-color" content="#1d110b" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Rocket Rustlers" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Barlow+Condensed:wght@500;600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+    <script>
+      // how fine the picture is has to be known before anything is built
+      try {
+        const g = JSON.parse(localStorage.getItem('rocket-rustlers-save'))?.set?.gfx;
+        if (g === 'high') window.LOW_GRAPHICS = false;
+        if (g === 'fast') window.LOW_GRAPHICS = true;
+      } catch {}
+    </script>
+  </head>
+  <body data-screen="boot">
+    <canvas id="game" aria-label="Game view"></canvas>
+
+    <!-- In play -->
+    <div id="hud" hidden>
+      <div id="red" aria-hidden="true"></div>
+      <div id="arcs" aria-hidden="true"></div>
+      <div id="tags" aria-hidden="true"></div>
+      <div id="ptrs" aria-hidden="true"></div>
+      <div id="nums" aria-hidden="true"></div>
+      <div id="cross" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><u></u></div>
+
+      <div id="life">
+        <button id="bPause" class="round" aria-label="Pause"><i class="ico pause"></i></button>
+        <div class="gauges">
+          <div id="hp" class="gauge"><u></u><i id="vest"></i><b id="hpN">100</b></div>
+          <div id="fuel" class="gauge"><u></u></div>
+        </div>
+      </div>
+      <button id="score" aria-label="Show the scores">
+        <span id="sTeams" hidden><b id="sA">0</b><b id="sB">0</b></span>
+        <span id="sSolo"><b id="sMain">0</b><small id="sRank"></small></span>
+        <span id="clock">5:00</span>
+        <small id="sWave" hidden></small>
+      </button>
+      <canvas id="mini" aria-hidden="true"></canvas>
+      <ul id="feed" aria-hidden="true"></ul>
+      <div id="big" aria-live="polite"></div>
+      <div id="note" aria-live="polite"></div>
+      <button id="take" data-do="take" hidden>
+        <img id="takeP" alt="" /><span>Take <b id="takeT"></b></span><kbd>E</kbd>
+      </button>
+      <div id="arm">
+        <img id="gunAlt" alt="" hidden />
+        <div id="ammo">
+          <img id="gunNow" alt="" />
+          <p><b id="mag">6</b><span id="spare">48</span></p>
+          <small id="gunName"></small>
+          <i id="load"></i>
+        </div>
+        <div id="tntBox"><i class="ico tnt"></i><b id="tntN">2</b></div>
+      </div>
+      <div id="fallen" hidden>
+        <b id="fallenT"></b>
+        <i id="fallenBar"></i>
+      </div>
+      <ol id="board" class="table" hidden></ol>
+
+      <div id="touch" aria-hidden="true">
+        <div id="zoneL" class="zone">
+          <div class="base"><i class="nub"></i></div>
+        </div>
+        <div id="zoneR" class="zone">
+          <div class="base"><i class="nub"></i></div>
+        </div>
+        <button id="tTnt" class="tb" data-do="toss" tabindex="-1">
+          <i class="ico tnt"></i><b id="tTntN">2</b>
+        </button>
+        <button id="tSwap" class="tb" data-do="swap" tabindex="-1"><img id="tSwapPic" alt="" /></button>
+        <button id="tLoad" class="tb" data-do="reload" tabindex="-1"><i class="ico load"></i></button>
+        <button id="tMelee" class="tb" data-do="melee" tabindex="-1"><i class="ico shovel"></i></button>
+      </div>
+    </div>
+
+    <!-- Menus -->
+    <main id="ui">
+      <section id="boot" class="screen">
+        <p id="bootMsg"></p>
+      </section>
+
+      <section id="home" class="screen" hidden>
+        <div class="topRow">
+          <a id="lobbyLink" class="chip" href="https://lobby.noob-arena.workers.dev/">&larr; All games</a>
+          <button id="bSettings" class="chip">Settings</button>
+        </div>
+        <div class="homeCol">
+          <h1 class="logo"><span>Rocket</span> <span>Rustlers</span></h1>
+          <p id="hStats"></p>
+          <nav class="menu">
+            <button id="bPlay" class="btn main"><b>Play</b></button>
+            <button id="bOnline" class="btn"><b>Play online</b></button>
+            <button id="bWho" class="btn who">
+              <img id="hPic" alt="" width="52" height="52" /><span
+                ><b id="hWho"></b><small>Change rustler</small></span
+              >
+            </button>
+          </nav>
+        </div>
+      </section>
+
+      <section id="setup" class="screen" hidden>
+        <div class="card wide">
+          <header>
+            <button class="chip back">&larr; Back</button>
+            <h2>New match</h2>
+          </header>
+          <div class="body">
+            <h3>Game</h3>
+            <div id="gMode" class="cards modes"></div>
+            <h3>Place</h3>
+            <div id="gMap" class="cards maps"></div>
+            <div class="field">
+              <span id="gBotsL">Bots</span>
+              <div id="gBots" class="seg"></div>
+            </div>
+            <div class="field">
+              <span>How good</span>
+              <div id="gHard" class="seg"></div>
+            </div>
+          </div>
+          <footer>
+            <button id="gGo" class="btn main"><b>Start</b></button>
+          </footer>
+        </div>
+      </section>
+
+      <section id="pick" class="screen" hidden>
+        <div class="topRow"><button class="chip back">&larr; Back</button></div>
+        <div class="card sheet">
+          <h2 id="pName"></h2>
+          <p id="pLine"></p>
+          <div id="pRow" class="faces"></div>
+          <button class="btn main back"><b>That&rsquo;s me</b></button>
+        </div>
+      </section>
+
+      <section id="online" class="screen" hidden>
+        <div class="card">
+          <header>
+            <button class="chip back">&larr; Back</button>
+            <h2>Play online</h2>
+          </header>
+          <div class="body">
+            <div class="field">
+              <label for="oName">Your name</label
+              ><input id="oName" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Name" />
+            </div>
+            <button id="oNew" class="btn main">
+              <b>Make a room</b><small>Up to eight, with a link to send</small>
+            </button>
+            <form id="oJoin" class="join">
+              <label for="oCode">Got a code?</label>
+              <input
+                id="oCode"
+                maxlength="8"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                placeholder="ABCDE"
+              />
+              <button class="btn"><b>Join</b></button>
+            </form>
+            <p class="err" id="oErr" role="alert"></p>
+          </div>
+        </div>
+      </section>
+
+      <section id="room" class="screen" hidden>
+        <div class="card wide">
+          <header>
+            <button class="chip back">&larr; Leave</button>
+            <h2>Room <span id="roomCode"></span></h2>
+            <button id="roomLink" class="chip">Send link</button>
+          </header>
+          <div class="body cols">
+            <ul id="people" class="people"></ul>
+            <div id="roomSet">
+              <div class="field">
+                <span>Game</span>
+                <div id="oMode" class="seg"></div>
+              </div>
+              <p id="oLine" class="quiet"></p>
+              <div class="field">
+                <span>Place</span>
+                <div id="oMap" class="seg"></div>
+              </div>
+              <div class="field">
+                <span>Bots</span>
+                <div id="oBots" class="seg"></div>
+              </div>
+              <div class="field">
+                <span>How good</span>
+                <div id="oHard" class="seg"></div>
+              </div>
+            </div>
+          </div>
+          <footer>
+            <p id="roomMsg" class="quiet" aria-live="polite"></p>
+            <button id="roomWho" class="btn"><b>Change rustler</b></button>
+            <button id="roomGo" class="btn main"><b>Start</b></button>
+          </footer>
+        </div>
+      </section>
+
+      <section id="pause" class="screen" hidden>
+        <div class="card slim">
+          <header><h2 id="hPause">Paused</h2></header>
+          <div class="body">
+            <button id="pGo" class="btn main"><b>Back to it</b></button>
+            <button id="pAgain" class="btn"><b>Start over</b></button>
+            <button id="pSettings" class="btn"><b>Settings</b></button>
+            <button id="pQuit" class="btn"><b>Quit</b></button>
+            <div class="keys"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="settings" class="screen" hidden>
+        <div class="card">
+          <header>
+            <button class="chip back">&larr; Back</button>
+            <h2>Settings</h2>
+          </header>
+          <div class="body">
+            <div class="field">
+              <label for="sSound">Sound</label><input id="sSound" type="range" min="0" max="1" step="0.05" />
+            </div>
+            <div class="field">
+              <label for="sMusic">Music</label><input id="sMusic" type="range" min="0" max="1" step="0.05" />
+            </div>
+            <div class="field">
+              <label for="sShake">Camera shake</label
+              ><input id="sShake" type="range" min="0" max="1" step="0.1" />
+            </div>
+            <div class="field">
+              <label for="sSize">Button size</label
+              ><input id="sSize" type="range" min="0.8" max="1.35" step="0.05" />
+            </div>
+            <div class="field">
+              <span>Aim help<small>For thumbs and controllers</small></span>
+              <div id="sAssist" class="seg"></div>
+            </div>
+            <div class="field">
+              <span>Vibration</span>
+              <div id="sBuzz" class="seg"></div>
+            </div>
+            <div class="field">
+              <span>Graphics<small>Changing it opens the game again</small></span>
+              <div id="sGfx" class="seg"></div>
+            </div>
+            <div class="keys"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="result" class="screen" hidden>
+        <div class="card">
+          <header><h2 id="resT"></h2></header>
+          <div class="body">
+            <p id="resLine"></p>
+            <ol id="resTable" class="table"></ol>
+          </div>
+          <footer>
+            <button id="resHome" class="btn"><b>Menu</b></button>
+            <button id="resAgain" class="btn main"><b>Play again</b></button>
+            <button id="resRoom" class="btn main"><b>Back to the room</b></button>
+          </footer>
+        </div>
+      </section>
+    </main>
+
+    <div id="curtain" role="status" aria-label="Loading">
+      <div>
+        <p class="logo"><span>Rocket</span> <span>Rustlers</span></p>
+        <i id="bar"></i>
+      </div>
+    </div>
+    <div id="link" role="status" hidden>Finding the room again&hellip;</div>
+    <div id="lost" role="alertdialog" hidden>
+      <p>The picture got lost. That happens when the device runs out of graphics memory.</p>
+      <button id="lostGo" class="btn main"><b>Open the game again</b></button>
+    </div>
+    <div id="toast" role="status"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script>
+      THREE.ColorManagement.legacyMode = false;
+    </script>
+    <script src="js/real.js"></script>
+    <script src="js/human.js"></script>
+    <script>
+      REAL.init({ dir: 'assets/tex/', msaa: !REAL.LOW });
+    </script>
+    <!-- module preloads: written by scripts/preload.mjs -->
+    <link rel="modulepreload" href="js/store.js" />
+    <link rel="modulepreload" href="js/rules.js" />
+    <link rel="modulepreload" href="js/maps.js" />
+    <link rel="modulepreload" href="js/match.js" />
+    <link rel="modulepreload" href="js/input.js" />
+    <link rel="modulepreload" href="js/audio.js" />
+    <link rel="modulepreload" href="js/hud.js" />
+    <link rel="modulepreload" href="js/looks.js" />
+    <link rel="modulepreload" href="js/net.js" />
+    <link rel="modulepreload" href="js/game.js" />
+    <link rel="modulepreload" href="js/sim.js" />
+    <link rel="modulepreload" href="js/bot.js" />
+    <link rel="modulepreload" href="js/world.js" />
+    <link rel="modulepreload" href="js/actor.js" />
+    <link rel="modulepreload" href="js/rig.js" />
+    <link rel="modulepreload" href="js/pose.js" />
+    <link rel="modulepreload" href="js/arms.js" />
+    <link rel="modulepreload" href="js/fx.js" />
+    <!-- /module preloads -->
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

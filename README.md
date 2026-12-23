@@ -5,21 +5,23 @@ tablet, laptop or with a controller.
 
 **Play:** <https://lobby.noob-arena.workers.dev>
 
-| Game                                    | What it is                                                                                           | Live                                            |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| [Cypher Club](games/cypher-club/)       | A hip hop club that never stops: 32 moves, your own routines, battles, a bar, up to 14 online.       | <https://cypher-club.noob-arena.workers.dev>    |
-| [Rat Rollers](games/rat-rollers/)       | A fluffy rat on a rolling cheese wheel: 35 courses in six worlds, bots, or up to 8 friends online.   | <https://rat-rollers.noob-arena.workers.dev>    |
-| [Chameleon Hide](games/chameleon-hide/) | Paint your body to match the room and hide in plain sight. Five modes, bots or up to 10 friends.     | <https://chameleon-hide.noob-arena.workers.dev> |
-| [Squad Surge](games/squad-surge/)       | 3D superhero co-op: four heroes against robot armies and a giant mech, with bots or friends online.  | <https://squad-surge.noob-arena.workers.dev>    |
-| [8 Ball Pool](games/pool/)              | 8-ball pool against the computer, pass-and-play, or online with a friend.                            | <https://pool.noob-arena.workers.dev>           |
-| [Carrom](games/carrom/)                 | Classic carrom: pocket your coins and cover the queen. Computer, pass-and-play or online.            | <https://carrom.noob-arena.workers.dev>         |
-| [Chess](games/chess/)                   | Chess with every rule. Four computer levels, pass-and-play, or online with clocks.                   | <https://chess.noob-arena.workers.dev>          |
-| [Sudoku](games/sudoku/)                 | Fresh puzzles with one answer each, Easy to Expert, plus a Daily puzzle.                             | <https://sudoku.noob-arena.workers.dev>         |
-| [Saddle Smash](games/saddle-smash/)     | A 3D horse race: gallop, jump fences and knock rival riders out of the saddle.                       | <https://saddle-smash.noob-arena.workers.dev>   |
-| [Palmora](games/palmora/)               | Open-world crime story by the sea: two partners, gunfights, robberies, police, cars, planes, boats.  | <https://palmora.noob-arena.workers.dev>        |
-| [Jet Rush](games/jet-rush/)             | Hover-jet racing on five tracks with tunnels and bridges. Race bots or friends, upgrade your jet.    | <https://jet-rush.noob-arena.workers.dev>       |
-| [Ludo](games/ludo/)                     | The classic board game online with friends or bots. Earn coins, upgrade your tokens, board and dice. | <https://ludo.noob-arena.workers.dev>           |
-| [Balloon Splash](games/balloon-splash/) | Online water-balloon fight with cute otters, loot crates, airdrops and abilities.                    | <https://balloon-splash.noob-arena.workers.dev> |
+| Game                                      | What it is                                                                                           | Live                                             |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| [Trade Blows](games/trade-blows/)         | Eight craftspeople fight with their tools and knock each other off the stage. Bots or 4 online.      | <https://trade-blows.noob-arena.workers.dev>     |
+| [Rocket Rustlers](games/rocket-rustlers/) | Outlaws with steam rocket packs: guns, dynamite, four modes, bots or up to 8 friends online.         | <https://rocket-rustlers.noob-arena.workers.dev> |
+| [Cypher Club](games/cypher-club/)         | A hip hop club that never stops: 32 moves, your own routines, battles, a bar, up to 14 online.       | <https://cypher-club.noob-arena.workers.dev>     |
+| [Rat Rollers](games/rat-rollers/)         | A fluffy rat on a rolling cheese wheel: 35 courses in six worlds, bots, or up to 8 friends online.   | <https://rat-rollers.noob-arena.workers.dev>     |
+| [Chameleon Hide](games/chameleon-hide/)   | Paint your body to match the room and hide in plain sight. Five modes, bots or up to 10 friends.     | <https://chameleon-hide.noob-arena.workers.dev>  |
+| [Squad Surge](games/squad-surge/)         | 3D superhero co-op: four heroes against robot armies and a giant mech, with bots or friends online.  | <https://squad-surge.noob-arena.workers.dev>     |
+| [8 Ball Pool](games/pool/)                | 8-ball pool against the computer, pass-and-play, or online with a friend.                            | <https://pool.noob-arena.workers.dev>            |
+| [Carrom](games/carrom/)                   | Classic carrom: pocket your coins and cover the queen. Computer, pass-and-play or online.            | <https://carrom.noob-arena.workers.dev>          |
+| [Chess](games/chess/)                     | Chess with every rule. Four computer levels, pass-and-play, or online with clocks.                   | <https://chess.noob-arena.workers.dev>           |
+| [Sudoku](games/sudoku/)                   | Fresh puzzles with one answer each, Easy to Expert, plus a Daily puzzle.                             | <https://sudoku.noob-arena.workers.dev>          |
+| [Saddle Smash](games/saddle-smash/)       | A 3D horse race: gallop, jump fences and knock rival riders out of the saddle.                       | <https://saddle-smash.noob-arena.workers.dev>    |
+| [Palmora](games/palmora/)                 | Open-world crime story by the sea: two partners, gunfights, robberies, police, cars, planes, boats.  | <https://palmora.noob-arena.workers.dev>         |
+| [Jet Rush](games/jet-rush/)               | Hover-jet racing on five tracks with tunnels and bridges. Race bots or friends, upgrade your jet.    | <https://jet-rush.noob-arena.workers.dev>        |
+| [Ludo](games/ludo/)                       | The classic board game online with friends or bots. Earn coins, upgrade your tokens, board and dice. | <https://ludo.noob-arena.workers.dev>            |
+| [Balloon Splash](games/balloon-splash/)   | Online water-balloon fight with cute otters, loot crates, airdrops and abilities.                    | <https://balloon-splash.noob-arena.workers.dev>  |
 
 The [lobby](lobby/) lists every game and can be installed as a home-screen app (iPhone: Safari → Share →
 Add to Home Screen). Games open inside it, full screen.
@@ -44,6 +46,8 @@ noob-arena/
 │   ├── palmora/               open-world city (three.js, single player, no Durable Objects)
 │   ├── saddle-smash/          3D horse race (three.js, bots), with test/ for the race physics
 │   ├── squad-surge/           3D superhero co-op (three.js, bots, online rooms), test/ plays whole missions
+│   ├── trade-blows/           3D platform brawler (three.js, bots, online rooms), with test/ for the fighting
+│   ├── rocket-rustlers/       3D side-on shooter (three.js, bots, online rooms), with test/ for the physics
 │   ├── cypher-club/           3D hip hop club (three.js, music made by code, bots, online rooms), with test/
 │   ├── rat-rollers/           3D rats on cheese wheels (three.js, bots, online rooms), test/ rolls every course
 │   ├── pool/, carrom/         8 Ball Pool and Carrom: deterministic physics, bots, online rooms, test/

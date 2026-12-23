@@ -26,9 +26,13 @@ function BOD_mat(side) {
     sh.vertexShader = sh.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float aK;\nattribute vec4 aE;\nvarying float vK;\nvarying vec4 vE;\nvarying vec3 vQ;',
+        '#include <common>\n#ifdef BOD_SET\nattribute vec3 aQ;\n#endif\nattribute float aK;\nattribute vec4 aE;\nvarying float vK;\nvarying vec4 vE;\nvarying vec3 vQ;',
       )
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvK = aK;\nvE = aE;\nvQ = position;');
+      // (a body kept as it sat, cars.js, brings along where each point was before it was posed)
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvK = aK;\nvE = aE;\n#ifdef BOD_SET\nvQ = aQ;\n#else\nvQ = position;\n#endif',
+      );
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',

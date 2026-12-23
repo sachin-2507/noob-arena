@@ -1247,6 +1247,8 @@ function updateCamera(dt) {
   const scope = !dead && typeof WPN_scoped === 'function' && WPN_scoped();
   const fp = (CAM.mode === 3 || scope) && !dead && !PL.indoor && PL.exitT >= 1 && PL.seatT >= 1 && !PL.knock;
   PLR_setHead(!fp);
+  CAR_cockpit(fp && v && v.carG && !v.dead ? v : null, dt);
+  CAR_window(v && v.carG && !v.dead && DBY.raise > 0.12 ? v : null, DBY.side);
   let projDirty = false;
   // shake: smooth wobble rather than per-frame noise
   PLR_cam.shT += dt * 32;
@@ -1415,6 +1417,14 @@ function PLR_fpCamera(dt, v, looking) {
     v.root.updateMatrixWorld(true);
     // eyes: just in front of the head, which is hidden
     P.headC.getWorldPosition(PLR_v);
+    // (in a car, never so high that the roof is in the way: just above the wheel and behind it)
+    if (v.carG) {
+      const w = v.carG.wheelAt;
+      v.vis.worldToLocal(PLR_v);
+      PLR_v.y = Math.min(PLR_v.y, w[1] + 0.125);
+      PLR_v.z = clamp(PLR_v.z, w[2] - 0.4, w[2] - 0.32);
+      v.vis.localToWorld(PLR_v);
+    }
     if (!looking) {
       CAM.yaw += wrapA(v.h - CAM.yaw) * Math.min(1, dt * 3);
       CAM.pitch = damp(CAM.pitch, 0.16, 2, dt);

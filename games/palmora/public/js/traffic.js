@@ -411,7 +411,8 @@ function TR_sigMeshes(v) {
   if (v.kind !== 'car' || !v.def.len) return (v.trSig = null);
   const d = v.def,
     key = v.id;
-  if (!TR_SIG_GEO[key]) {
+  // (a car's own are in its lamps, cars.js; these are for the buses and lorries)
+  if (!v.carG && !TR_SIG_GEO[key]) {
     const L = d.len,
       W = d.wid,
       H = d.hgt;
@@ -424,7 +425,7 @@ function TR_sigMeshes(v) {
     );
   }
   // +x is the car's left side
-  v.trSig = TR_SIG_GEO[key].map((g) => {
+  v.trSig = (v.carG ? v.carG[v.lodCar ? 'near' : 'far'].sig : TR_SIG_GEO[key]).map((g) => {
     const m = new THREE.Mesh(g, TR_SIG_MAT);
     m.visible = false;
     v.vis.add(m);
@@ -487,7 +488,7 @@ function spawnTrafficCar(fx, fz, opts) {
     ai.cruise = rand(10, 14) * (v.kind === 'bike' ? 1.12 : 1) * (v.def.body === 'van' ? 0.9 : 1);
     ai.pts.unshift({ x: n.x + dx * (s - 4) - dz * ai.laneEnd, z: n.z + dz * (s - 4) + dx * ai.laneEnd });
     v.driver = 'ai';
-    v.driverLook = randomLook();
+    v.driverLook = v.carG ? CAR_look() : randomLook();
     // start already rolling, but slow if something is just ahead
     const sp = Math.min(ai.cruise * 0.8, 9);
     v.vel.set(Math.sin(v.h) * sp, 0, Math.cos(v.h) * sp);
@@ -804,7 +805,7 @@ function spawnCop(px, pz) {
   v.ai.losT = 0;
   v.ai.los = false;
   v.ai.role = WANTED.cops.length % 3;
-  v.driverLook = army ? SOLD_look(0) : TR_copLook();
+  v.driverLook = army ? SOLD_look(0) : CAR_look('cop', TR_copLook, 3);
   WANTED.cops.push(v);
 }
 /* the marine unit: police cars stop at the shore, so when you run by sea with two or more stars a police boat
@@ -904,7 +905,7 @@ function TR_spawnSeaCop(P) {
     v.ai = { mode: 'sea', chase: true, slow: 0 };
     v.siren = true;
     v.noBoard = true;
-    v.driverLook = TR_copLook();
+    v.driverLook = CAR_look('cop', TR_copLook, 3);
     WANTED.boats.push(v);
     return v;
   }
@@ -1636,7 +1637,7 @@ function AMB_send(p, fx, fz) {
   const v = EMS_send(AMB, 'ambulance', 'medic', p.x, p.z, fx, fz, 0);
   if (v === 0) p.ambNo = false;
   if (!v) return false;
-  v.driverLook = AMB_look();
+  v.driverLook = CAR_look('medic', AMB_look, 2);
   Object.assign(AMB, { v, ph: 'go', p, crew: [], t: 0, treat: 0 });
   return true;
 }

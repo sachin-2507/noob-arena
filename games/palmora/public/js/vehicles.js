@@ -419,128 +419,6 @@ const TOWN_PAINT_C = TOWN_PAINTS.map((p) => p[0]),
   TOWN_PAINT_W = TOWN_PAINTS.map((p) => p[1]);
 const VH_townPaint = () => wpickR(TOWN_PAINT_C, TOWN_PAINT_W);
 
-/* ---------------- models ---------------- */
-// side profiles [along the car -0.5..0.5, height 0..1], rear bottom first, front bottom last
-const PROFILES = {
-  sedan: [
-    [-0.5, 0.24],
-    [-0.5, 0.52],
-    [-0.45, 0.58],
-    [-0.3, 0.6],
-    [-0.2, 0.95],
-    [0.1, 0.98],
-    [0.25, 0.62],
-    [0.46, 0.56],
-    [0.5, 0.44],
-    [0.5, 0.24],
-  ],
-  hatch: [
-    [-0.5, 0.24],
-    [-0.5, 0.58],
-    [-0.45, 0.95],
-    [0.08, 0.98],
-    [0.26, 0.62],
-    [0.46, 0.56],
-    [0.5, 0.44],
-    [0.5, 0.24],
-  ],
-  suv: [
-    [-0.5, 0.24],
-    [-0.5, 0.95],
-    [-0.46, 1],
-    [0.16, 1],
-    [0.3, 0.66],
-    [0.48, 0.62],
-    [0.5, 0.46],
-    [0.5, 0.24],
-  ],
-  pickup: [
-    [-0.5, 0.24],
-    [-0.5, 0.62],
-    [-0.06, 0.62],
-    [-0.06, 0.98],
-    [0.14, 1],
-    [0.26, 0.66],
-    [0.48, 0.62],
-    [0.5, 0.46],
-    [0.5, 0.24],
-  ],
-  muscle: [
-    [-0.5, 0.27],
-    [-0.5, 0.58],
-    [-0.32, 0.6],
-    [-0.18, 0.92],
-    [0.06, 0.94],
-    [0.2, 0.64],
-    [0.5, 0.55],
-    [0.5, 0.27],
-  ],
-  super: [
-    [-0.5, 0.27],
-    [-0.5, 0.62],
-    [-0.28, 0.67],
-    [-0.1, 0.96],
-    [0.06, 0.96],
-    [0.3, 0.7],
-    [0.42, 0.64],
-    [0.5, 0.45],
-    [0.5, 0.27],
-  ],
-  van: [
-    [-0.5, 0.2],
-    [-0.5, 0.97],
-    [-0.47, 1],
-    [0.3, 1],
-    [0.42, 0.7],
-    [0.5, 0.56],
-    [0.5, 0.2],
-  ],
-};
-// the glasshouse of each body: rear bottom, rear top, front top, front bottom
-const GLASS_PROFILES = {
-  sedan: [
-    [-0.29, 0.6],
-    [-0.2, 0.93],
-    [0.1, 0.95],
-    [0.24, 0.62],
-  ],
-  hatch: [
-    [-0.44, 0.6],
-    [-0.43, 0.93],
-    [0.08, 0.95],
-    [0.25, 0.62],
-  ],
-  suv: [
-    [-0.48, 0.66],
-    [-0.47, 0.96],
-    [0.16, 0.97],
-    [0.29, 0.67],
-  ],
-  pickup: [
-    [-0.05, 0.64],
-    [-0.05, 0.94],
-    [0.14, 0.96],
-    [0.25, 0.67],
-  ],
-  muscle: [
-    [-0.31, 0.6],
-    [-0.18, 0.89],
-    [0.06, 0.91],
-    [0.19, 0.64],
-  ],
-  super: [
-    [-0.27, 0.67],
-    [-0.1, 0.93],
-    [0.06, 0.93],
-    [0.29, 0.71],
-  ],
-  van: [
-    [0.1, 0.72],
-    [0.1, 0.96],
-    [0.3, 0.97],
-    [0.41, 0.71],
-  ],
-};
 const VMAT = {
   glass: new THREE.MeshStandardMaterial({ color: 0x1b2632, roughness: 0.05, metalness: 0.9 }),
   tire: new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: 0.9 }),
@@ -1033,76 +911,7 @@ function VH_mesh(parent, geo, m, shadow) {
   return o;
 }
 
-/* ---- polygon helpers for the side profile (u along the car, v up) ---- */
-function VH_area(p) {
-  let a = 0;
-  for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] - p[i][0]) * (p[j][1] + p[i][1]);
-  return a / 2;
-}
-// move each edge (i -> i+1) outwards by ds[i] (negative pulls it in) and rebuild the corners
-function VH_offsetPoly(pts, ds) {
-  const n = pts.length,
-    sg = VH_area(pts) > 0 ? 1 : -1,
-    lines = [];
-  for (let i = 0; i < n; i++) {
-    const a = pts[i],
-      b = pts[(i + 1) % n];
-    let dx = b[0] - a[0],
-      dy = b[1] - a[1];
-    const l = Math.hypot(dx, dy) || 1;
-    dx /= l;
-    dy /= l;
-    const nx = dy * sg,
-      ny = -dx * sg;
-    lines.push([a[0] + nx * ds[i], a[1] + ny * ds[i], dx, dy]);
-  }
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const A = lines[(i + n - 1) % n],
-      B = lines[i];
-    const den = A[2] * B[3] - A[3] * B[2];
-    if (Math.abs(den) < 1e-6) {
-      out.push([B[0], B[1]]);
-      continue;
-    }
-    const t = ((B[0] - A[0]) * B[3] - (B[1] - A[1]) * B[2]) / den;
-    out.push([A[0] + A[2] * t, A[1] + A[3] * t]);
-  }
-  return out;
-}
-function VH_clip(pts, c, keepLess) {
-  const out = [];
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i],
-      b = pts[(i + 1) % pts.length];
-    const ia = keepLess ? a[0] <= c : a[0] >= c,
-      ib = keepLess ? b[0] <= c : b[0] >= c;
-    if (ia) out.push(a);
-    if (ia !== ib) out.push([c, a[1] + ((b[1] - a[1]) * (c - a[0])) / (b[0] - a[0])]);
-  }
-  return out;
-}
-function VH_inPoly(p, u, v) {
-  let c = false;
-  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-    const yi = p[i][1],
-      yj = p[j][1];
-    if (yi > v !== yj > v && u < ((p[j][0] - p[i][0]) * (v - yi)) / (yj - yi) + p[i][0]) c = !c;
-  }
-  return c;
-}
 const VH_spanU = (p) => Math.max(...p.map((q) => q[0])) - Math.min(...p.map((q) => q[0]));
-// height of the top of a profile at u (metres)
-function VH_topAt(P, L, H, u) {
-  let best = 0;
-  for (let i = 0; i < P.length - 1; i++) {
-    const a = P[i][0] * L,
-      b = P[i + 1][0] * L;
-    if ((u - a) * (u - b) > 0 || a === b) continue;
-    best = Math.max(best, (P[i][1] + ((P[i + 1][1] - P[i][1]) * (u - a)) / (b - a)) * H);
-  }
-  return best;
-}
 // smooth normals across shallow edges, keep creases sharp (works on non-indexed geometry)
 function VH_smooth(g, crease) {
   const p = g.attributes.position.array,
@@ -1156,111 +965,6 @@ function VH_smooth(g, crease) {
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   return g;
 }
-// narrow the glasshouse (tumblehome), round the nose and tail in plan, tuck the sills in
-function VH_taper(g, L, sill, belt, roof, tumble) {
-  const p = g.attributes.position.array;
-  for (let i = 0; i < p.length; i += 3) {
-    const y = p[i + 1],
-      z = p[i + 2];
-    const t = clamp((y - belt) / Math.max(0.1, roof - belt), 0, 1);
-    const e = clamp((Math.abs(z) - L * 0.36) / (L * 0.14), 0, 1);
-    const tb = clamp((sill + 0.12 - y) / 0.12, 0, 1);
-    p[i] *= (1 - tumble * t * (0.6 + 0.4 * t)) * (1 - 0.08 * e * e) * (1 - 0.035 * tb);
-  }
-}
-// an extruded side shape, laid along +z and centred across x
-function VH_extrude(shape, W, bev, curves) {
-  const g = new THREE.ExtrudeGeometry(shape, {
-    depth: W - bev * 2,
-    bevelEnabled: true,
-    bevelThickness: bev,
-    bevelSize: bev,
-    bevelSegments: 2,
-    curveSegments: curves || 6,
-  });
-  return g;
-}
-function VH_layAlong(g, W, bev) {
-  g.rotateY(-Math.PI / 2);
-  g.translate(W / 2 - bev, 0, 0);
-  return g;
-}
-// split the extruded body: walls of the window holes become the cabin lining (material 1)
-function VH_splitCabin(g, holes) {
-  const pos = g.attributes.position.array,
-    uv = g.attributes.uv.array,
-    side = g.groups.find((x) => x.materialIndex === 1);
-  const A = [],
-    B = [],
-    Au = [],
-    Bu = [];
-  for (let t = 0; t < pos.length / 9; t++) {
-    let inside = false;
-    if (side && t * 3 >= side.start && t * 3 < side.start + side.count) {
-      const cx = (pos[t * 9] + pos[t * 9 + 3] + pos[t * 9 + 6]) / 3,
-        cy = (pos[t * 9 + 1] + pos[t * 9 + 4] + pos[t * 9 + 7]) / 3;
-      for (const h of holes) if (VH_inPoly(h, cx, cy)) inside = true;
-    }
-    const P = inside ? B : A,
-      U = inside ? Bu : Au;
-    for (let k = 0; k < 9; k++) P.push(pos[t * 9 + k]);
-    for (let k = 0; k < 6; k++) U.push(uv[t * 6 + k]);
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(A.concat(B), 3));
-  out.setAttribute('uv', new THREE.Float32BufferAttribute(Au.concat(Bu), 2));
-  out.addGroup(0, A.length / 3, 0);
-  out.addGroup(A.length / 3, B.length / 3, 1);
-  g.dispose();
-  return out;
-}
-
-// rebuild a non-indexed geometry triangle by triangle: fn(centre, normal, material) gives each triangle's
-// new material index, or -1 to drop it. Groups come out in material order
-const VH_rt = [new V3(), new V3(), new V3(), new V3()];
-function VH_retri(g, fn) {
-  const at = g.attributes,
-    names = Object.keys(at),
-    p = at.position.array,
-    nt = at.position.count / 3,
-    mat = new Int8Array(nt),
-    dest = new Int8Array(nt),
-    [c, n, e1, e2] = VH_rt;
-  for (const gr of g.groups)
-    for (let t = gr.start / 3; t < (gr.start + gr.count) / 3; t++) mat[t] = gr.materialIndex;
-  for (let t = 0; t < nt; t++) {
-    const o = t * 9;
-    c.set(
-      (p[o] + p[o + 3] + p[o + 6]) / 3,
-      (p[o + 1] + p[o + 4] + p[o + 7]) / 3,
-      (p[o + 2] + p[o + 5] + p[o + 8]) / 3,
-    );
-    e1.set(p[o + 3] - p[o], p[o + 4] - p[o + 1], p[o + 5] - p[o + 2]);
-    e2.set(p[o + 6] - p[o], p[o + 7] - p[o + 1], p[o + 8] - p[o + 2]);
-    n.crossVectors(e1, e2).normalize();
-    dest[t] = fn(c, n, mat[t]);
-  }
-  const out = new THREE.BufferGeometry(),
-    arrs = names.map(() => []);
-  let start = 0;
-  for (const m of [...new Set(dest)].filter((m) => m >= 0).sort((a, b) => a - b)) {
-    let cnt = 0;
-    for (let t = 0; t < nt; t++) {
-      if (dest[t] !== m) continue;
-      names.forEach((nm, i) => {
-        const s = at[nm].itemSize,
-          a = at[nm].array;
-        for (let k = t * 3 * s; k < (t + 1) * 3 * s; k++) arrs[i].push(a[k]);
-      });
-      cnt += 3;
-    }
-    out.addGroup(start, cnt, m);
-    start += cnt;
-  }
-  names.forEach((nm, i) => out.setAttribute(nm, new THREE.Float32BufferAttribute(arrs[i], at[nm].itemSize)));
-  g.dispose();
-  return out;
-}
 
 /* ---- wheels: tyre with tread, a rim face from the atlas on both sides ---- */
 function VH_wheelGeo(r, w, wire) {
@@ -1286,114 +990,11 @@ function VH_wheelGeo(r, w, wire) {
   return (GEO_CACHE[key] = VH_build(B));
 }
 
-/* ---- cars ---- */
-const VH_TWO_WINDOWS = { sedan: 1, hatch: 1, suv: 1 };
-/* The glasshouse of a hatchback or an SUV ends inside the body at the back, so their tails were solid paint up
-   to the roof. A real one (a 1980s Golf, say) has a big screen filling the top of the tailgate, a thick pillar
-   either side of it and the lamps at the corners below. This lays that screen on the tail's slope, just proud
-   of the paint, before the glass is tapered with the body; returns its frame for the wiper. */
-const VH_REAR_SCREEN = { hatch: 1, suv: 1 };
-function VH_rearScreen(g, P, L, W, H, belt, bev) {
-  let j = 0;
-  while (j < P.length - 2 && P[j + 1][1] * H < belt + 0.2) j++;
-  const a = P[j],
-    b = P[j + 1];
-  const du = (b[0] - a[0]) * L,
-    dv = (b[1] - a[1]) * H,
-    len = Math.hypot(du, dv);
-  const nz = -dv / len,
-    ny = du / len,
-    off = bev + 0.006;
-  const at = (x, v) => {
-    const u = (a[0] + ((b[0] - a[0]) * (v / H - a[1])) / (b[1] - a[1])) * L;
-    return [x, v + ny * off, u + nz * off];
-  };
-  const vb = Math.max(belt, a[1] * H) + 0.03,
-    vt = b[1] * H - 0.05,
-    hw = W / 2 - bev - 0.1,
-    c = 0.06;
-  const ring = [
-    at(-hw + c, vb),
-    at(hw - c, vb),
-    at(hw, vb + c),
-    at(hw, vt - c),
-    at(hw - c, vt),
-    at(-hw + c, vt),
-    at(-hw, vt - c),
-    at(-hw, vb + c),
-  ];
-  const C = at(0, (vb + vt) / 2);
-  const pos = Array.from(g.attributes.position.array),
-    uv = Array.from(g.attributes.uv.array),
-    n0 = pos.length / 3;
-  for (let i = 0; i < ring.length; i++) {
-    let p = ring[i],
-      q = ring[(i + 1) % ring.length];
-    // wound to face out of the tail
-    const cx = (p[1] - C[1]) * (q[2] - C[2]) - (p[2] - C[2]) * (q[1] - C[1]),
-      cy = (p[2] - C[2]) * (q[0] - C[0]) - (p[0] - C[0]) * (q[2] - C[2]),
-      cz = (p[0] - C[0]) * (q[1] - C[1]) - (p[1] - C[1]) * (q[0] - C[0]);
-    if (cy * ny + cz * nz < 0) [p, q] = [q, p];
-    pos.push(...C, ...p, ...q);
-    uv.push(0, 0, 0, 0, 0, 0);
-  }
-  const added = pos.length / 3 - n0;
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  const grp = g.groups.find((x) => x.materialIndex === 1);
-  if (grp && grp.start + grp.count === n0) grp.count += added;
-  else g.addGroup(n0, added, 1);
-  return { pivot: at(0, vb + 0.04), up: [0, dv / len, du / len], n: [0, ny, nz], tilt: Math.atan2(ny, -nz) };
-}
-// a car's trim with its four wheels merged in at rest, where they hang (buildCar): what a far car draws instead of
-// five meshes. One per model, kept with its geometry
-function VH_trimWheels(G, W, L, r) {
-  if (G.trimW) return G.trimW;
-  const wg = VH_wheelGeo(r, 0.24),
-    at = [
-      [1, 1],
-      [-1, 1],
-      [1, -1],
-      [-1, -1],
-    ].map(([sx, sz]) => [sx * (W / 2 - 0.15), r, sz * L * 0.32]),
-    out = new THREE.BufferGeometry();
-  for (const name of Object.keys(G.trim.attributes)) {
-    const a = G.trim.attributes[name].array,
-      w = wg.attributes[name].array,
-      arr = new Float32Array(a.length + w.length * 4);
-    arr.set(a, 0);
-    at.forEach((o, k) => {
-      const base = a.length + k * w.length;
-      arr.set(w, base);
-      if (name === 'position')
-        for (let i = base; i < base + w.length; i += 3) {
-          arr[i] += o[0];
-          arr[i + 1] += o[1];
-          arr[i + 2] += o[2];
-        }
-    });
-    out.setAttribute(name, new THREE.BufferAttribute(arr, G.trim.attributes[name].itemSize));
-  }
-  out.computeBoundingSphere();
-  return (G.trimW = out);
-}
 /* ---- the traffic driver: one merged mesh sat in the driver's seat ----
    Seated proportions of a real adult: shoulders about 0.5 m above the seat, the top of the head
    about 0.85 m, the back against the seat leaning back with it; the arms bend at the elbow and the
    hands hold the wheel at ten to two. Skin, hair and clothes vary between looks */
 const VH_WHEEL_TILT = 0.35; // the top of the wheel leans forward, away from the driver
-const VH_DRIVERS = [
-  { skin: 0xe2b896, hair: 0x2b1d14, shirt: 0x2d3f66, hairdo: 'short' },
-  { skin: 0x8a5a3c, hair: 0x15110e, shirt: 0xe6e4df, hairdo: 'crop', sleeves: true },
-  { skin: 0xc99168, hair: 0x5e3f24, shirt: 0x8c2f33, hairdo: 'long' },
-  { skin: 0x5b3b27, hair: 0x0f0d0c, shirt: 0x3f5f44, hairdo: 'crop' },
-  { skin: 0xf0cdb0, hair: 0xc4a066, shirt: 0x6a7480, hairdo: 'long', sleeves: true },
-  { skin: 0xd8a886, hair: 0x8e8c8a, shirt: 0x27282d, hairdo: 'short', sleeves: true },
-];
-const VH_DRIVERS_POLICE = [
-  { skin: 0xdcae8c, hair: 0x2b1d14, shirt: 0x1f2b46, hairdo: 'crop', cap: true },
-  { skin: 0x7a4e33, hair: 0x15110e, shirt: 0x1f2b46, hairdo: 'crop', cap: true },
-];
 function VH_driverGeo(k, seat, hip, wy, wz) {
   const B = VH_geo(),
     x = seat.x,
@@ -1457,375 +1058,6 @@ function VH_driverGeo(k, seat, hip, wy, wz) {
     VH_ell(B, SK, 0.03, 0.044, 0.026, H[0], H[1], H[2], VH_WHEEL_TILT, 0, 0, 6);
   }
   return VH_build(B);
-}
-function VH_carGeo(d) {
-  const key =
-    'car' +
-    d.body +
-    d.len +
-    '|' +
-    d.wid +
-    '|' +
-    d.hgt +
-    '|' +
-    d.wr +
-    (d.police ? 'p' : '') +
-    (d.medic ? 'm' : '');
-  if (GEO_CACHE[key]) return GEO_CACHE[key];
-  const L = d.len,
-    W = d.wid,
-    H = d.hgt,
-    r = d.wr,
-    P = PROFILES[d.body],
-    bev = 0.05;
-  const sill = P[0][1] * H;
-  const gp = GLASS_PROFILES[d.body].map((p) => [p[0] * L, p[1] * H]);
-  const belt = Math.min(gp[0][1], gp[3][1]);
-  const roof = Math.max(...P.map((p) => p[1])) * H;
-  const tumble = d.body === 'van' ? 0.05 : d.body === 'suv' || d.body === 'pickup' ? 0.1 : 0.15;
-  // the van and the pickup have a short cab: their driver sits in it, behind the windscreen, not back in the
-  // load bay (van) or half inside the cab's back wall (pickup)
-  const cab = d.body === 'van' || d.body === 'pickup';
-  const seat = { x: W * 0.22, y: H * 0.93 - 1.33, z: cab ? gp[3][0] - 1.2 : -L * 0.05 };
-  // side windows: the glass outline pulled in to leave pillars; four doors get a B-pillar
-  const win = VH_offsetPoly(gp, [-0.05, -0.02, -0.06, 0.035]);
-  const zB = seat.z - 0.3;
-  let holes = [win];
-  if (VH_TWO_WINDOWS[d.body]) {
-    const a = VH_clip(win, zB + 0.012, false),
-      b = VH_clip(win, zB - 0.012, true);
-    if (a.length > 2 && b.length > 2 && VH_spanU(a) > 0.35 && VH_spanU(b) > 0.3) holes = [a, b];
-  }
-  // body: the profile, wheel arches cut into the sill, window holes through the glasshouse
-  const s = new THREE.Shape();
-  P.forEach((p, i) => (i ? s.lineTo(p[0] * L, p[1] * H) : s.moveTo(p[0] * L, p[1] * H)));
-  const wz = L * 0.32,
-    arch = [];
-  for (const cz of [wz, -wz]) {
-    const top = Math.min(VH_topAt(P, L, H, cz - r), VH_topAt(P, L, H, cz), VH_topAt(P, L, H, cz + r));
-    const R = Math.max(r + bev + 0.025, Math.min(r * 1.1 + 0.1, top - r - 0.06));
-    const a0 = Math.asin(clamp((sill - r) / R, -0.95, 0.95));
-    s.lineTo(cz + R * Math.cos(a0), sill);
-    s.absarc(cz, r, R, a0, Math.PI - a0, false);
-    arch.push(R);
-  }
-  s.lineTo(P[0][0] * L, sill);
-  for (const h of holes) {
-    const pts = VH_area(h) > 0 ? h : h.slice().reverse();
-    s.holes.push(new THREE.Path(pts.map((q) => new THREE.Vector2(q[0], q[1]))));
-  }
-  let body = VH_layAlong(VH_splitCabin(VH_extrude(s, W, bev, 8), holes), W, bev);
-  VH_taper(body, L, sill, belt, roof, tumble);
-  VH_smooth(body, 0.75);
-  /* the windscreen is an opening, like a real one: the painted panel under the screen glass and the cabin
-     lining behind it go, between the A-pillars (the cockpit view used to look at a dark wall, and nobody
-     could see the driver from in front). The rear screen stays solid dark glass */
-  const pillarIn = (c) => {
-    const t = clamp((c.y - belt) / Math.max(0.1, roof - belt), 0, 1),
-      e = clamp((Math.abs(c.z) - L * 0.36) / (L * 0.14), 0, 1);
-    return Math.abs(c.x) < (W / 2) * (1 - tumble * t * (0.6 + 0.4 * t)) * (1 - 0.08 * e * e) - 0.1;
-  };
-  // the screen's band of the side profile: the glass outline pulled in at the rear screen, roof and sill,
-  // pushed out at the windscreen so it takes in the paint over it (raked ones like the supercar's too)
-  const scr = VH_offsetPoly(gp, [-0.1, -0.06, 0.14, -0.03]);
-  body = VH_retri(body, (c, n, m) => {
-    if (c.y < belt || !pillarIn(c)) return m;
-    if (m === 0 && n.z > 0.1 && VH_inPoly(scr, c.z, c.y)) return -1;
-    if (m === 1 && n.z < -0.15 && c.z > seat.z + 0.2) return -1;
-    return m;
-  });
-  // glass: the glasshouse pushed out a little at the screens, sides just outside the body
-  const go = VH_offsetPoly(gp, [0.075, 0, 0.075, 0]);
-  const GW = W + 0.03;
-  let glass = VH_layAlong(
-    VH_extrude(new THREE.Shape(go.map((q) => new THREE.Vector2(q[0], q[1]))), GW, bev, 2),
-    GW,
-    bev,
-  );
-  const rs = VH_REAR_SCREEN[d.body] ? VH_rearScreen(glass, P, L, W, H, belt, bev) : null;
-  VH_taper(glass, L, sill, belt, roof, tumble);
-  VH_smooth(glass, 0.75);
-  // the windscreen glass joins the side windows' tinted, see-through group (no extra draw)
-  glass = VH_retri(glass, (c, n, m) => (m === 1 && n.z > 0.15 && c.z > 0 ? 0 : m));
-
-  /* trim, interior and details, all in one mesh */
-  const B = VH_geo();
-  const DARK = 0x2a2c30,
-    BLACK = 0x151618,
-    CHROME = 0xc9ced4,
-    SEAT = d.police ? 0x26272a : 0x3b3530;
-  const noseTop = Math.max(...P.filter((p) => p[0] >= 0.49).map((p) => p[1])) * H;
-  const rearTop = Math.max(...P.filter((p) => p[0] <= -0.49).map((p) => p[1])) * H;
-  const lampY = Math.min(noseTop - 0.09, sill + 0.42),
-    tailY = Math.min(rearTop - 0.1, sill + 0.5);
-  const zF = L / 2 + bev,
-    xE = W / 2;
-  // bumpers with a rubbing strip, grille, plates
-  VH_box(B, DARK, W * 0.9, 0.11, 0.1, 0, sill + 0.06, zF - 0.01);
-  VH_box(B, DARK, W * 0.9, 0.11, 0.1, 0, sill + 0.06, -zF + 0.01);
-  VH_box(
-    B,
-    0xffffff,
-    W * 0.36,
-    Math.max(0.03, Math.min(0.14, lampY - sill - 0.1)),
-    0.04,
-    0,
-    (lampY + sill + 0.18) / 2,
-    zF - 0.005,
-    0,
-    0,
-    0,
-    VH_UV.grille,
-    4,
-  );
-  VH_box(B, 0xffffff, 0.5, 0.11, 0.02, 0, sill + 0.07, zF + 0.05, 0, 0, 0, VH_UV.plate, 4);
-  VH_box(
-    B,
-    0xffffff,
-    0.5,
-    0.11,
-    0.02,
-    0,
-    Math.max(sill + 0.2, tailY - 0.2),
-    -zF - 0.005,
-    0,
-    0,
-    0,
-    VH_UV.plate,
-    5,
-  );
-  // exhaust
-  VH_cyl(B, CHROME, 0.04, 0.04, 0.22, -W * 0.28, sill + 0.02, -zF + 0.02, Math.PI / 2, 0, 0);
-  // the rear wiper parked across the bottom of the tailgate screen, on its round pivot
-  if (rs) {
-    const A = 0.3,
-      wl = Math.min(0.5, W * 0.3),
-      o = 0.012;
-    const at = (k, lift) => [
-      rs.pivot[0] + Math.cos(A) * k + rs.n[0] * lift,
-      rs.pivot[1] + rs.up[1] * Math.sin(A) * k + rs.n[1] * lift,
-      rs.pivot[2] + rs.up[2] * Math.sin(A) * k + rs.n[2] * lift,
-    ];
-    const m = at(wl / 2, o),
-      pv = at(0, o);
-    VH_box(B, BLACK, wl, 0.016, 0.012, m[0], m[1], m[2], rs.tilt, 0, A);
-    VH_cyl(B, BLACK, 0.022, 0.022, 0.02, pv[0], pv[1], pv[2], rs.tilt - Math.PI / 2, 0, 0, 10);
-  }
-  // wheel wells: dark liners inside the arches
-  arch.forEach((R, i) => VH_box(B, 0x0d0d0e, W - 0.62, R * 1.15, R * 1.85, 0, r + R * 0.35, i ? -wz : wz));
-  // underbody shadow between the arches
-  VH_box(B, 0x141416, W * 0.84, 0.03, 2 * wz - arch[0] - arch[1] - 0.1, 0, sill - bev + 0.005, 0);
-  // door shut lines and handles on both sides
-  const doors = [];
-  for (const h of holes) {
-    const us = h.map((q) => q[0]);
-    doors.push([Math.min(...us) - 0.04, Math.max(...us) + 0.12]);
-  }
-  if (holes.length === 2) {
-    doors[0][0] = zB;
-    doors[1][1] = zB;
-  }
-  for (const sx of [-1, 1]) {
-    const xs = sx * (xE + 0.003);
-    for (const [z0, z1] of doors) {
-      for (const z of [z0, z1])
-        VH_box(B, BLACK, 0.008, belt - sill - 0.16, 0.012, xs, (belt + sill + 0.14) / 2, z);
-      VH_box(B, 0x2b2e32, 0.03, 0.035, 0.15, sx * (xE + 0.01), belt - 0.1, z0 + 0.16); // satin black, as most are
-    }
-    // mirrors on little arms ahead of the side windows
-    const zm = Math.max(...holes[0].map((q) => q[0])) - 0.08;
-    VH_box(B, DARK, 0.1, 0.03, 0.06, sx * (xE * (1 - tumble * 0.05) + 0.02), belt + 0.04, zm);
-    VH_box(
-      B,
-      DARK,
-      0.09,
-      0.11,
-      0.17,
-      sx * (xE * (1 - tumble * 0.05) + 0.1),
-      belt + 0.07,
-      zm,
-      0,
-      sx * 0.15,
-      0,
-    );
-    VH_box(
-      B,
-      0x8aa0b0,
-      0.005,
-      0.08,
-      0.13,
-      sx * (xE * (1 - tumble * 0.05) + 0.1),
-      belt + 0.07,
-      zm - 0.09,
-      0,
-      Math.PI / 2,
-      0,
-    );
-  }
-  // interior: dashboard, steering wheel, seats seen through the side glass. Seats and wheel go by the
-  // seat height, not the window line: a low supercar sits its people low, or the headrests come up
-  // through the roof. The wheel is a reach from the shoulders, its top leaning away from the driver
-  // and the column running forward and down into the dash, like a real one
-  const fb = Math.max(...holes[0].filter((q) => q[1] < belt + 0.2).map((q) => q[0]), seat.z + 0.6);
-  const hip = seat.y + 0.39,
-    swY = Math.min(belt + 0.1, hip + 0.62),
-    swZ = Math.min(fb - 0.42, seat.z + 0.3);
-  VH_box(B, 0x1d1e21, W * 0.82, 0.16, 0.5, 0, belt - 0.02, fb - 0.12);
-  VH_tor(B, 0x111214, 0.16, 0.022, seat.x, swY, swZ, VH_WHEEL_TILT, 0);
-  VH_ell(B, 0x18191c, 0.05, 0.05, 0.03, seat.x, swY, swZ, VH_WHEEL_TILT, 0, 0, 8);
-  VH_tube(B, 0x111214, 0.024, [seat.x, swY, swZ], [seat.x, belt - 0.05, fb - 0.33]);
-  for (const sx of [-1, 1]) {
-    VH_box(B, SEAT, 0.46, 0.62, 0.12, sx * seat.x, hip + 0.29, seat.z - 0.3, -0.18, 0, 0);
-    VH_box(B, SEAT, 0.25, 0.17, 0.1, sx * seat.x, hip + 0.7, seat.z - 0.38, -0.1, 0, 0);
-  }
-  const rearMost = Math.min(...holes[holes.length - 1].map((q) => q[0]));
-  if (seat.z - 1.15 > rearMost + 0.05 && d.body !== 'pickup' && d.body !== 'van')
-    VH_box(B, SEAT, W * 0.74, 0.58, 0.14, 0, hip + 0.27, seat.z - 1.1, -0.15, 0, 0);
-  if (d.body === 'van') VH_box(B, 0x1b1c1f, W * 0.9, H * 0.8, 0.04, 0, H * 0.55, seat.z - 0.5);
-  // body-specific bits
-  if (d.body === 'pickup') {
-    VH_box(B, 0x1c1d20, W * 0.84, 0.02, L * 0.4, 0, 0.62 * H + 0.04, -L * 0.28);
-    for (const sx of [-1, 1])
-      VH_box(B, DARK, 0.05, 0.05, L * 0.42, sx * W * 0.44, 0.62 * H + 0.07, -L * 0.28);
-  }
-  if (d.body === 'suv')
-    for (const sx of [-1, 1])
-      VH_box(B, DARK, 0.05, 0.05, L * 0.52, sx * W * 0.37, roof + bev + 0.04, -L * 0.14);
-  if (d.body === 'muscle') {
-    VH_box(B, BLACK, W * 0.86, 0.05, 0.14, 0, 0.6 * H + 0.06, -L / 2 + 0.12);
-    VH_box(B, BLACK, 0.5, 0.08, 0.7, 0, VH_topAt(P, L, H, L * 0.3) + 0.04, L * 0.3, -0.05, 0, 0);
-  }
-  if (d.body === 'super') {
-    VH_box(B, BLACK, W * 0.9, 0.03, 0.3, 0, 0.67 * H + 0.26, -L / 2 + 0.3);
-    for (const sx of [-1, 1]) {
-      VH_box(B, BLACK, 0.04, 0.24, 0.12, sx * W * 0.32, 0.67 * H + 0.13, -L / 2 + 0.32);
-      VH_box(B, BLACK, 0.02, 0.22, 0.5, sx * (xE + 0.005), sill + 0.25, -L * 0.17);
-    }
-  }
-  if (d.body === 'van') {
-    VH_box(B, BLACK, 0.012, H * 0.7, 0.01, 0, sill + H * 0.38, -zF - 0.003);
-    for (const sx of [-1, 1]) {
-      VH_box(B, 0x1b2430, W * 0.3, 0.32, 0.01, sx * W * 0.2, H * 0.78, -zF - 0.004);
-      VH_box(B, BLACK, 0.008, H * 0.62, 0.012, sx * (xE + 0.003), sill + H * 0.34, -L * 0.02);
-    }
-  }
-  /* a police cruiser, after a Crown Victoria Police Interceptor: thin navy and red pinstripes down the sides
-     (in place of a plain black band), a steel push bar on the nose and a spotlight on the driver's windscreen
-     pillar; the lettering and badge go in a decal mesh of their own */
-  let decal = null;
-  if (d.police) {
-    const NAVY = 0x1d2f6f,
-      ys = sill + 0.13;
-    for (const sx of [-1, 1]) {
-      VH_box(B, NAVY, 0.006, 0.035, L * 0.84, sx * (xE + 0.004), ys, 0);
-      VH_box(B, 0xb3202a, 0.006, 0.014, L * 0.84, sx * (xE + 0.004), ys - 0.032, 0);
-    }
-    const zP = zF + 0.13,
-      yT = lampY + 0.03;
-    for (const sx of [-1, 1]) {
-      VH_box(B, BLACK, 0.06, yT - sill + 0.1, 0.06, sx * 0.3, (yT + sill - 0.1) / 2, zP);
-      VH_box(B, BLACK, 0.05, 0.05, 0.16, sx * 0.3, sill + 0.05, zP - 0.09);
-      VH_box(B, 0x2a2b2e, 0.065, 0.16, 0.03, sx * 0.3, yT - 0.12, zP + 0.04);
-    }
-    VH_box(B, BLACK, 0.68, 0.05, 0.05, 0, yT, zP);
-    VH_box(B, BLACK, 0.68, 0.05, 0.05, 0, sill + 0.12, zP);
-    const zm = Math.max(...holes[0].map((q) => q[0])) - 0.02,
-      xs = xE * (1 - tumble * 0.2) + 0.05;
-    VH_box(B, DARK, 0.06, 0.03, 0.03, xs - 0.03, belt + 0.2, zm);
-    VH_cyl(B, CHROME, 0.055, 0.065, 0.13, xs + 0.03, belt + 0.2, zm + 0.02, Math.PI / 2, 0, 0, 10);
-    VH_cyl(B, 0xe8ecef, 0.056, 0.056, 0.006, xs + 0.03, belt + 0.2, zm + 0.087, Math.PI / 2, 0, 0, 10);
-    const DC = VH_geo(),
-      yd = (sill + belt) / 2 + 0.03;
-    for (const sx of [-1, 1]) {
-      const f = sx > 0 ? 0 : 1;
-      VH_box(DC, 0xffffff, 0.004, 0.28, 1.18, sx * (xE + 0.006), yd, zB - 0.12, 0, 0, 0, VH_UV.police, f);
-      VH_box(DC, 0xffffff, 0.004, 0.2, 0.2, sx * (xE + 0.006), yd, zB + 0.75, 0, 0, 0, VH_UV.badge, f);
-    }
-    decal = VH_build(DC);
-  }
-  /* an ambulance, after a modular box ambulance: white, a red band at the waist all round and a thin one under
-     the roof, AMBULANCE down each side of the box with the star of life ahead of it, and the star on the rear
-     doors. Above the waist the box sides lean in a little (see VH_taper), so the decals there lean with them */
-  if (d.medic) {
-    const RED = 0xc4161c,
-      DC = VH_geo(),
-      tt = (y) => clamp((y - belt) / Math.max(0.1, roof - belt), 0, 1),
-      xAt = (y) => xE * (1 - tumble * tt(y) * (0.6 + 0.4 * tt(y)));
-    const lean = (B2, uv, f, sx, y, h, w, z) => {
-      const xa = xAt(y - h / 2),
-        xb = xAt(y + h / 2);
-      VH_box(
-        B2,
-        0xffffff,
-        0.004,
-        h,
-        w,
-        sx * ((xa + xb) / 2 + 0.007),
-        y,
-        z,
-        0,
-        0,
-        sx * Math.atan2(xa - xb, h),
-        uv,
-        f,
-      );
-    };
-    const yb = belt - 0.36,
-      yl = belt + (roof - belt) * 0.3,
-      yr = roof - 0.2;
-    for (const sx of [-1, 1]) {
-      VH_box(B, RED, 0.008, 0.22, L * 0.82, sx * (xE + 0.004), yb, 0);
-      const xr = xAt(yr) + 0.004;
-      VH_box(B, RED, 0.008, 0.06, L * 0.44, sx * xr, yr, -L * 0.13);
-      const f = sx > 0 ? 0 : 1;
-      lean(DC, VH_UV.amb, f, sx, yl, 0.38, 1.6, -L * 0.205);
-      lean(DC, VH_UV.life, f, sx, yl, 0.5, 0.5, 0);
-    }
-    VH_box(B, RED, W * 0.86, 0.22, 0.008, 0, yb, -zF - 0.004);
-    VH_box(DC, 0xffffff, 0.42, 0.42, 0.004, 0, yb - 0.34, -zF - 0.008, 0, 0, 0, VH_UV.life, 5);
-    decal = VH_build(DC);
-  }
-  // the lamp clusters round the lit parts, after real ones: a dark bezel behind each lamp, the amber indicator
-  // and the white reversing lamp inboard of the red tail lamp (they stay dark: nobody is signalling or
-  // reversing), the front indicators under the headlamps, and red reflectors on the rear bumper
-  for (const sx of [-1, 1]) {
-    VH_box(B, 0x141517, W * 0.26, 0.15, 0.05, sx * W * 0.32, tailY, -zF + 0.02);
-    VH_box(B, 0xd8861a, W * 0.085, 0.058, 0.07, sx * W * 0.2455, tailY + 0.032, -zF + 0.025);
-    VH_box(B, 0xe4e6e8, W * 0.085, 0.058, 0.07, sx * W * 0.2455, tailY - 0.032, -zF + 0.025);
-    VH_box(B, 0x1d1f22, W * 0.22, 0.12, 0.05, sx * W * 0.32, lampY, zF - 0.02);
-    VH_box(B, 0xe0901c, W * 0.12, 0.035, 0.05, sx * W * 0.34, lampY - 0.085, zF - 0.02);
-    VH_box(B, 0x9a1010, W * 0.1, 0.03, 0.01, sx * W * 0.38, sill + 0.06, -zF - 0.045);
-  }
-  const trim = VH_build(B);
-
-  // lamps (swap materials for night and braking) and their glows
-  const HB = VH_geo(),
-    TB = VH_geo(),
-    GF = VH_geo(),
-    GR = VH_geo();
-  for (const sx of [-1, 1]) {
-    VH_box(HB, 0xffffff, W * 0.2, 0.1, 0.07, sx * W * 0.32, lampY, zF - 0.025);
-    VH_box(TB, 0xffffff, W * 0.149, 0.13, 0.07, sx * W * 0.3655, tailY, -zF + 0.025); // the red part, outboard
-    VH_quad(GF, 1, 0.7, 0.5, sx * W * 0.32, lampY, zF + 0.03, 'f');
-    VH_quad(GR, 1, 1.1, 0.8, sx * W * 0.32, tailY, -zF - 0.03, 'b');
-  }
-  VH_quad(GF, 0.22, W * 2.2, 11, 0, 0.06, zF + 5.5, 'u');
-  // traffic drivers, seen through the glass: a few looks per model (police wear the uniform)
-  const drv = (d.police ? VH_DRIVERS_POLICE : VH_DRIVERS).map((k) => VH_driverGeo(k, seat, hip, swY, swZ));
-  return (GEO_CACHE[key] = {
-    wheelAt: [seat.x, swY, swZ],
-    body,
-    glass,
-    trim,
-    head: VH_build(HB),
-    tail: VH_build(TB),
-    glowF: VH_build(GF),
-    glowR: VH_build(GR),
-    drv,
-    decal,
-    roof: roof + bev,
-    seat,
-  });
 }
 function VH_lampSet(v, head, tail, glowF, glowR) {
   v.lamps = { head, tail, glowF, glowR, on: -1, brk: -1 };
@@ -1933,7 +1165,8 @@ function buildCar(v) {
     L = d.len,
     W = d.wid,
     H = d.hgt;
-  const G = VH_carGeo(d);
+  const G = CAR_geo(d),
+    N = G.near;
   // real car paint is two layers: a metallic colour coat, and over it a hard glossy clear coat that gives the
   // sharp reflection (sky above the horizon line, street below). Needs the reflection map, so only when the
   // quality setting has one.
@@ -1952,60 +1185,60 @@ function buildCar(v) {
   v.dirt = Math.random() < 0.5 ? Math.random() * 0.12 : Math.random() ** 1.5 * 0.75;
   paint.userData.dirtU = { value: v.dirt };
   paint.onBeforeCompile = VH_dirtOBC;
-  v.bodyMesh = VH_mesh(v.vis, G.body, [paint, VH_MAT.cabin], true);
-  v.bodyGeo = G.body;
-  v.glassMesh = VH_mesh(v.vis, G.glass, [VH_MAT.side, VH_MAT.shield]);
-  v.trimMesh = VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
-  if (G.decal) VH_mesh(v.vis, G.decal, VH_MAT.decal);
+  v.carG = G;
+  v.lodCar = true;
+  v.bodyMesh = VH_mesh(v.vis, N.body, [paint, VH_MAT.cabin], true);
+  v.bodyGeo = N.body;
+  v.glassMesh = VH_mesh(v.vis, N.glass, [VH_MAT.side, VH_MAT.shield]);
+  v.trimMesh = VH_mesh(v.vis, N.trim, CAR_TRIM, true);
+  if (N.decal) v.decalMesh = VH_mesh(v.vis, N.decal, VH_MAT.decal);
   VH_lampSet(
     v,
-    VH_mesh(v.vis, G.head, VH_MAT.headOff),
-    VH_mesh(v.vis, G.tail, VH_MAT.tailOff),
+    VH_mesh(v.vis, N.head, VH_MAT.headOff),
+    VH_mesh(v.vis, N.tail, VH_MAT.tailOff),
     VH_mesh(v.vis, G.glowF, VH_MAT.glowF),
     VH_mesh(v.vis, G.glowR, VH_MAT.glowR),
   );
-  v.ghost = VH_mesh(v.vis, G.drv[(Math.random() * G.drv.length) | 0], VH_MAT.trim);
+  v.ghost = VH_mesh(v.vis, N.head, VH_MAT.trim); // (its driver: CAR_driver)
   v.ghost.visible = false;
   if (d.taxi) {
-    const sign = part(v.vis, BOX, VMAT.white, 0, G.roof + 0.11, -L * 0.04, 0.7, 0.22, 0.28);
-    sign.material = new THREE.MeshStandardMaterial({
-      color: 0xfff6c8,
-      emissive: 0xffd94a,
-      emissiveIntensity: 0.6,
-    });
+    const sign = VH_mesh(v.vis, CAR_taxiSign(), CAR_TAXI, false);
+    sign.position.set(0, G.roof + 0.085, -L * 0.04);
   }
   if (d.medic) {
-    // warning lamps on the box's top corners, red at the corners and white in the middle at the front; they
+    // warning lamps along the front of the roof and at its back corners, red outside and white in the middle; they
     // alternate side to side while the siren is on (see the update)
-    const xr = (W / 2) * 0.95 - 0.19,
-      zf = L * 0.3 - 0.12,
-      zr = -L * 0.47 + 0.1;
+    const g = (k) =>
+        (GEO_CACHE['medLens' + k] = GEO_CACHE['medLens' + k] || CAR_rbox(k, 0.13, 0.2, 0.045, 0, 0, 0)),
+      zf = L * 0.17,
+      zr = -L * 0.44;
     v.medLights = [];
     for (const [x, z, lit, ph, sx] of [
-      [xr, zf, VMAT.red, 0, 0.34],
-      [-xr, zf, VMAT.red, 1, 0.34],
-      [0, zf, VMAT.lampW, 2, 0.5],
-      [xr, zr, VMAT.red, 1, 0.34],
-      [-xr, zr, VMAT.red, 0, 0.34],
-    ])
-      v.medLights.push({
-        m: part(v.vis, BOX, lit === VMAT.red ? VMAT.lensR : VMAT.lensW, x, G.roof + 0.09, z, sx, 0.17, 0.2),
-        lit,
-        ph,
-      });
+      [0.62, zf, VMAT.red, 0, 0.4],
+      [-0.62, zf, VMAT.red, 1, 0.4],
+      [0, zf, VMAT.lampW, 2, 0.6],
+      [0.66, zr, VMAT.red, 1, 0.32],
+      [-0.66, zr, VMAT.red, 0, 0.32],
+    ]) {
+      const m = VH_mesh(v.vis, g(sx), lit === VMAT.red ? VMAT.lensR : VMAT.lensW, false);
+      m.position.set(x, N.roofY(x, z) + 0.05, z);
+      v.medLights.push({ m, lit, ph });
+    }
   }
   if (d.police) {
-    part(v.vis, BOX, VMAT.dark, 0, G.roof + 0.04, -L * 0.04, 1.3, 0.06, 0.3);
-    v.lightbar = [
-      part(v.vis, BOX, VMAT.red, 0.33, G.roof + 0.12, -L * 0.04, 0.6, 0.12, 0.26),
-      part(v.vis, BOX, VMAT.blue, -0.33, G.roof + 0.12, -L * 0.04, 0.6, 0.12, 0.26),
-    ];
+    // two long lenses with rounded ends on the base that is part of the trim (CAR_police)
+    const g = (GEO_CACHE.copLens = GEO_CACHE.copLens || CAR_rbox(0.6, 0.095, 0.24, 0.04, 0, 0, 0));
+    v.lightbar = [VMAT.red, VMAT.blue].map((m, i) => {
+      const e = VH_mesh(v.vis, g, m, false);
+      e.position.set(i ? -0.305 : 0.305, G.roof + 0.118, -L * 0.04);
+      return e;
+    });
   }
   // wheels hang from their own group so the body can pitch and roll on its springs above them
   v.wg = new THREE.Group();
   v.root.add(v.wg);
   const r = d.wr,
-    wg = VH_wheelGeo(r, 0.24);
+    wg = G.wheel;
   for (const [sx, sz] of [
     [1, 1],
     [-1, 1],
@@ -2013,15 +1246,15 @@ function buildCar(v) {
     [-1, -1],
   ]) {
     const piv = new THREE.Group();
-    piv.position.set(sx * (W / 2 - 0.15), r, sz * L * 0.32);
+    piv.position.set(sx * (W / 2 - 0.14), r, G.ax[sz > 0 ? 0 : 1]);
     v.wg.add(piv);
     // no shadow of its own: a car's wheels sit inside the shadow of its body and its contact shadow, and were
     // four of the seven shadow-map draws every car cost
-    const wh = VH_mesh(piv, wg, VH_MAT.trim, false);
+    const wh = VH_mesh(piv, wg, CAR_TRIM, false);
+    if (sx < 0) wh.rotation.y = Math.PI; // (its face outwards)
     v.wheels.push(wh);
     if (sz > 0) v.steerPivots.push(piv);
   }
-  v.trimGeo = [G.trim, VH_trimWheels(G, W, L, r)]; // near, far (see VH_lod)
   v.hold = { o: v.vis, c: G.wheelAt, r: 0.16 };
   v.seat = { x: G.seat.x, y: G.seat.y, z: G.seat.z }; // keeps the driver's head under the roof
   v.radius = W / 2 + 0.05;
@@ -3293,7 +2526,8 @@ function VH_dent(v, lx, lz, nx, nz, amt) {
     a[i + 1] -= s * 0.3;
   }
   m.geometry.attributes.position.needsUpdate = true;
-  VH_smooth(m.geometry, 0.75);
+  if (m.geometry.index) m.geometry.computeVertexNormals();
+  else VH_smooth(m.geometry, 0.75);
   if (v.dentSum > 0.3 && v.glassMesh) v.glassMesh.material = VH_GLASS_CRACK;
 }
 /* bullet holes, as they really look. In a car's panel: a small dark hole punched through the steel, its lip pushed
@@ -3567,7 +2801,7 @@ function VH_frame() {
         L.glowR.material = brk ? VH_MAT.glowR : VH_MAT.glowRdim;
       }
     }
-    if (v.ghost) v.ghost.visible = v.driver === 'ai' && !v.dead;
+    if (v.ghost) v.ghost.visible = v.driver === 'ai' && !v.dead && !!v.satWho;
     if (v.navGlow) v.navGlow.visible = night > 0.25 && !v.dead;
     if (v.strobe) v.strobe.visible = blink && !v.dead && (!!v.driver || !v.ground);
     if (v.kind === 'bike' || (v.kind === 'boat' && v.def.police) || v.def.fireTruck) VH_rider(v);
@@ -4563,7 +3797,9 @@ function blowUp(v, quiet) {
     v.lamps.glowF.visible = v.lamps.glowR.visible = false;
     v.lamps = null;
   }
-  for (const k of ['ghost', 'navGlow', 'strobe', 'blur', 'rotorDisc']) if (v[k]) v[k].visible = false;
+  for (const k of ['ghost', 'decalMesh', 'navGlow', 'strobe', 'blur', 'rotorDisc'])
+    if (v[k]) v[k].visible = false;
+  if (v.trSig) for (const m of v.trSig) m.visible = false;
   // char the vehicle, but not whoever is still sitting in it
   const people = typeof PL !== 'undefined' && PL.P && PL.P.root.parent === v.vis ? [PL.P.root] : [];
   for (const p of people) v.vis.remove(p);
@@ -4571,7 +3807,11 @@ function blowUp(v, quiet) {
   // the glass is gone (its openings show the burnt black cab); the vertex-coloured fittings keep their light and
   // dark so the rims and chrome rust while the rubber and plastic char; the rest is the burnt body
   const glassy = (mt) =>
-    mt === VMAT.glass || mt === VH_MAT.side || mt === VH_MAT.shield || mt === VH_MAT.airGlass;
+    mt === VMAT.glass ||
+    mt === VH_MAT.side ||
+    mt === VH_MAT.shield ||
+    mt === VH_MAT.crack ||
+    mt === VH_MAT.airGlass;
   v.vis.traverse((m) => {
     if (!m.isMesh) return;
     const mt = m.material,
@@ -4753,9 +3993,12 @@ function VH_sweep(fx, fz) {
 /* near and far vehicles. Real shadows only near the focus: further out a car is a few texels of the shadow map
    and keeps its contact shadow, while drawing it into the map cost three draws a car or more (the shadow pass was
    a third of all draws downtown, most of it parked and passing cars). Far cars also draw their wheels merged into
-   the trim, at rest (VH_trimWheels): spin and steer don't show at that range, and it saves four draws a car.
+   the trim, at rest (CAR_withWheels): spin and steer don't show at that range, and it saves four draws a car.
    Near within 65 m, far past 75 m, so it never flickers */
 function VH_lod(fx, fz) {
+  const lv = SET.quality === 'high' ? 2 : SET.quality === 'low' ? 0 : 1,
+    cn = [15, 22, 30][lv],
+    dn = [11, 17, 26][lv];
   for (const v of VEHICLES) {
     if (!v.casters) {
       v.casters = [];
@@ -4766,11 +4009,17 @@ function VH_lod(fx, fz) {
     }
     const d = d2(v.pos.x, v.pos.z, fx, fz),
       on = d < (v.lodNear ? 75 * 75 : 65 * 65);
+    // (a car's full shape only close to: cars.js)
+    if (v.carG && !v.dead) {
+      CAR_lod(v, d < (v.lodCar ? cn * cn * 1.3 : cn * cn));
+      CAR_driver(v, d, dn);
+    }
     if (on === v.lodNear) continue;
     v.lodNear = on;
     for (const m of v.casters) m.castShadow = on;
     if (v.trimMesh) {
-      v.trimMesh.geometry = on ? v.trimGeo[0] : v.trimGeo[1];
+      if (v.carG) v.trimMesh.geometry = v.lodCar ? v.carG.near.trim : on ? v.carG.far.trim : v.carG.far.trimW;
+      else v.trimMesh.geometry = on ? v.trimGeo[0] : v.trimGeo[1];
       v.wg.visible = on;
     }
     if (v.holes) v.holes.m.visible = on;
@@ -4832,7 +4081,7 @@ function updateParked(fx, fz) {
   ];
   let i = 0;
   const step = () => {
-    if (i < ids.length) VH_carGeo(VDEFS[ids[i]]);
+    if (i < ids.length) CAR_geo(VDEFS[ids[i]]);
     else if (i - ids.length < more.length) more[i - ids.length]();
     else return;
     i++;

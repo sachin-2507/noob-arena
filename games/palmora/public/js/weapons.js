@@ -4414,7 +4414,7 @@ function WPN_scopeTick() {
    phone) and you lean out with it: out of the window on the side you are looking, the other hand on the wheel,
    firing where the crosshair is (on a phone, at whoever is that way). Never straight back over your shoulder,
    and one-handed from a moving car the shots go wider. The camera holds where you look while the gun is out */
-const DBY = { raise: 0, hold: 0, ok: false, told: false };
+const DBY = { raise: 0, hold: 0, ok: false, told: false, side: 1 };
 const DBY_GUNS = ['smg', 'pistol'],
   DBY_P = new V3(),
   DBY_D = new V3();
@@ -4531,6 +4531,15 @@ function DBY_pose(P) {
   I.Dl.set(0, -0.5, 0.86).normalize();
   I.Gl.set(sx * 0.8, sy - 0.42, 0.22);
   I.G.set(sx * 1.1, sy + 0.02, 0.06).addScaledVector(I.D, 0.5);
+  const car = PL.veh && PL.veh.carG;
+  DBY.side = left ? 1 : -1;
+  if (car) {
+    // over the sill of the window, with the elbow up: not through the door
+    const vis = PL.veh.vis,
+      p = vis.worldToLocal(sp.localToWorld(I.G));
+    p.y = Math.max(p.y, car.near.win[1] + 0.13);
+    sp.worldToLocal(vis.localToWorld(p));
+  }
   I.D.lerp(I.Dl, 1 - r).normalize();
   I.G.lerp(I.Gl, 1 - r);
   const k = WPN.kick;
@@ -4547,6 +4556,7 @@ function DBY_pose(P) {
   m.position.copy(I.G);
   WPN_action(m, WPN.cur, WPN_DEFS[WPN.cur]);
   if (m.userData.mag) m.userData.mag.position.copy(m.userData.mag.userData.at);
-  I.pole.set(left ? 0.45 : -0.45, -1, -0.35);
+  if (car) I.pole.set(left ? 0.3 : -0.3, 0.5, -1);
+  else I.pole.set(left ? 0.45 : -0.45, -1, -0.35);
   WPN_gripR(arm, r);
 }

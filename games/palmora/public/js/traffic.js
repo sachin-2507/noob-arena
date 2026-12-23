@@ -806,7 +806,7 @@ function spawnCop(px, pz) {
   v.ai.losT = 0;
   v.ai.los = false;
   v.ai.role = WANTED.cops.length % 3;
-  v.driverLook = army ? SOLD_look(0) : CAR_look('cop', TR_copLook, 3);
+  v.driverLook = army ? CAR_look('sold', () => SOLD_look(0), 2) : CAR_look('cop', TR_copLook, 3);
   WANTED.cops.push(v);
 }
 /* the marine unit: police cars stop at the shore, so when you run by sea with two or more stars a police boat

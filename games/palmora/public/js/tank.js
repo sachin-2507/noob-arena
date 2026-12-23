@@ -7,7 +7,6 @@
    turns on the spot), the turret follows your aim, and the gun fires shells that burst where they land. You
    ride with your head and shoulders out of the commander's hatch */
 const TANK_LINK = 0.25; // a track link's pitch: one texture repeat
-const TANK_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.12 });
 const TANK_C = {
   od: 0x535a35, // olive drab
   od2: 0x474d2c,
@@ -19,38 +18,6 @@ const TANK_C = {
   tarp: 0x6b6446,
 };
 
-// a side profile (z, y) extruded across the hull, w wide
-function TANK_side(pts, w) {
-  const sh = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
-  const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false });
-  g.rotateY(-Math.PI / 2).translate(w / 2, 0, 0);
-  return g;
-}
-// a plan (x, z) extruded upwards h high, the top pulled in by k all round (sloped sides)
-function TANK_plan(pts, h, k, lean) {
-  const sh = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
-  const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false });
-  g.rotateX(-Math.PI / 2);
-  const a = g.attributes.position;
-  for (let i = 0; i < a.count; i++)
-    if (a.getY(i) > h * 0.5) {
-      a.setX(i, a.getX(i) * k);
-      a.setZ(i, a.getZ(i) * k - lean);
-    }
-  g.computeVertexNormals();
-  return g;
-}
-// dust: the lower parts take on the colour of the ground they drive over
-function TANK_dust(B, top, amt) {
-  const dust = new THREE.Color(0x857858);
-  for (let i = 0; i < B.pos.length / 3; i++) {
-    const f = clamp((top - B.pos[i * 3 + 1]) / top, 0, 1) * amt;
-    if (f <= 0) continue;
-    B.col[i * 3] += (dust.r - B.col[i * 3]) * f;
-    B.col[i * 3 + 1] += (dust.g - B.col[i * 3 + 1]) * f;
-    B.col[i * 3 + 2] += (dust.b - B.col[i * 3 + 2]) * f;
-  }
-}
 const TANK_GEO = {};
 const TANK_RING = { y: 1.74, z: 0.35 }, // the turret ring on the hull
   TANK_TRUN = { y: 0.4, z: 2.0 }, // the gun's trunnions in the turret
@@ -821,155 +788,13 @@ function TRUCK_wheelGeo(r, w, flat, pal) {
   }
   return (GEO_CACHE[key] = VH_build(B));
 }
-const TRUCK_R = 0.56,
-  TRUCK_AX = [2.3, -1.3, -2.7], // axles: the front one, then the rear tandem
-  TRUCK_TRACK = 1.0;
-function TRUCK_build() {
-  if (TANK_GEO.truck) return TANK_GEO.truck;
-  const C = TANK_C,
-    PI = Math.PI,
-    CANVAS = 0x5e5f44,
-    B = VH_geo(),
-    GL = VH_geo();
-  // the chassis rails, the bumper and the tow pintle
-  for (const sx of [-1, 1]) VH_box(B, C.steel, 0.14, 0.24, 6.9, sx * 0.48, 0.95, -0.1);
-  VH_box(B, C.steel, 2.4, 0.22, 0.16, 0, 1.0, 3.42);
-  for (const sx of [-1, 1]) VH_tor(B, C.steel, 0.09, 0.03, sx * 0.62, 0.95, 3.52, 0, PI / 2);
-  VH_box(B, C.steel, 0.4, 0.2, 0.16, 0, 0.98, -3.5);
-  // the bonnet and grille, the front wings over the wheels and the step under the door
-  VH_box(B, C.od, 1.9, 0.78, 1.55, 0, 1.47, 2.55);
-  VH_box(B, C.od3, 1.92, 0.04, 1.5, 0, 1.87, 2.55);
-  VH_box(B, 0x23241f, 1.5, 0.66, 0.05, 0, 1.42, 3.34);
-  for (let k = 0; k < 9; k++) VH_box(B, C.od2, 0.05, 0.66, 0.06, -0.64 + k * 0.16, 1.42, 3.36);
-  for (const sx of [-1, 1]) {
-    VH_box(B, C.od, 0.42, 0.06, 1.5, sx * 1.12, 1.4, 2.35);
-    VH_box(B, C.od, 0.42, 0.42, 0.06, sx * 1.12, 1.2, 3.08);
-    VH_box(B, C.steel, 0.45, 0.05, 0.3, sx * 1.15, 0.72, 1.15);
-    // headlamps in their bowls on the wings, the blackout lamp and the indicator
-    VH_cyl(B, C.od2, 0.15, 0.15, 0.16, sx * 0.82, 1.62, 3.3, PI / 2, 0, 0, 12);
-    VH_box(B, 0xd88a2a, 0.1, 0.07, 0.04, sx * 1.12, 1.5, 3.12);
-  }
-  // the cab: walls, the roof with its hatch, the split windscreen, door windows, mirrors on arms
-  VH_box(B, C.od, 2.3, 1.62, 1.3, 0, 1.86, 1.1);
-  VH_box(B, C.od3, 2.34, 0.08, 1.36, 0, 2.7, 1.1);
-  VH_box(B, C.od2, 0.6, 0.06, 0.6, -0.35, 2.76, 1.0);
-  VH_box(B, C.od2, 2.32, 0.08, 0.06, 0, 2.58, 1.76);
-  VH_box(B, C.od2, 0.08, 0.58, 0.06, 0, 2.27, 1.76);
-  for (const sx of [-1, 1]) {
-    VH_box(GL, 0xffffff, 0.98, 0.56, 0.02, sx * 0.55, 2.27, 1.77);
-    VH_box(GL, 0xffffff, 0.02, 0.5, 0.72, sx * 1.16, 2.25, 1.15);
-    VH_box(B, C.od2, 0.03, 0.04, 0.2, sx * 1.16, 1.9, 0.75);
-    VH_tube(B, C.steel, 0.02, [sx * 1.15, 2.35, 1.6], [sx * 1.45, 2.4, 1.65]);
-    VH_box(B, 0x1c1d1a, 0.06, 0.34, 0.2, sx * 1.47, 2.3, 1.65);
-  }
-  // behind the cab: the spare wheel on its carrier, the exhaust stack, the fuel tank under the right door
-  VH_cyl(B, C.steel, 0.06, 0.06, 1.95, 0.95, 2.05, 0.38, 0, 0, 0, 8);
-  VH_cyl(B, 0x1c1c1a, 0.08, 0.08, 0.12, 0.95, 3.06, 0.38, 0, 0, 0, 8);
-  VH_cyl(B, C.od2, 0.26, 0.26, 0.8, -1.0, 0.92, 0.9, PI / 2, 0, 0, 12);
-  // the cargo bed: floor, drop sides and tailboard with their hinges, mudguards over the tandem
-  VH_box(B, C.od2, 2.44, 0.12, 3.85, 0, 1.3, -1.55);
-  for (const sx of [-1, 1]) {
-    VH_box(B, C.od, 0.06, 0.55, 3.85, sx * 1.2, 1.62, -1.55);
-    for (const z of [-0.3, -1.55, -2.8]) VH_box(B, C.od2, 0.08, 0.5, 0.06, sx * 1.22, 1.62, z);
-    VH_box(B, C.od2, 0.5, 0.05, 2.1, sx * 1.05, 1.24, -2.0);
-  }
-  VH_box(B, C.od, 2.44, 0.55, 0.06, 0, 1.62, -3.45);
-  VH_box(B, C.od, 2.44, 0.55, 0.06, 0, 1.62, 0.33);
-  // the canvas cover over its hoops: straight sides and a rounded top, the back flap rolled up showing the dark
-  // inside, the rope lashings along the bottom
-  VH_box(B, CANVAS, 2.42, 0.85, 3.8, 0, 2.31, -1.55);
-  const top = new THREE.CylinderGeometry(1.21, 1.21, 3.8, 14, 1, false, -PI / 2, PI)
-    .rotateX(PI / 2)
-    .scale(1, 0.42, 1);
-  top.translate(0, 2.73, -1.55);
-  VH_add(B, top, CANVAS);
-  top.dispose();
-  VH_box(B, 0x16160f, 2.2, 1.0, 0.02, 0, 2.3, -3.46);
-  VH_cyl(B, 0x55563c, 0.12, 0.12, 2.3, 0, 2.86, -3.47, 0, 0, PI / 2, 10);
-  for (const sx of [-1, 1])
-    for (let k = 0; k < 7; k++) VH_box(B, 0x8b7d5a, 0.02, 0.12, 0.03, sx * 1.215, 1.95, 0.1 - k * 0.55);
-  for (const z of [0.2, -1.0, -2.2, -3.3]) VH_box(B, 0x4e4f38, 2.44, 0.02, 0.05, 0, 2.735, z);
-  // tail lamps and the white serial on the bonnet side
-  for (const sx of [-1, 1]) {
-    VH_box(B, 0x1d1f22, 0.24, 0.14, 0.05, sx * 0.95, 1.1, -3.5);
-    VH_box(B, 0xd9d6c8, 0.005, 0.12, 0.6, sx * 0.96, 1.6, 2.6);
-  }
-  /* the kit real ones carry: two jerry cans in a rack on the wing (the pressed X on their sides, three handles on
-     top), the pioneer tools clamped along a drop side (shovel, axe and pick), rubber mud flaps behind the tandem,
-     and the unit's white stencil codes on the bumper */
-  {
-    const CAN = 0x4a5130;
-    for (const z of [1.94, 2.32]) {
-      VH_box(B, CAN, 0.165, 0.47, 0.345, 1.12, 1.665, z);
-      for (const r of [0.62, -0.62]) VH_box(B, 0x3f4529, 0.012, 0.5, 0.028, 1.205, 1.665, z, r, 0, 0);
-      for (const dz of [-0.09, 0, 0.09]) VH_box(B, CAN, 0.03, 0.045, 0.03, 1.12, 1.92, z + dz);
-      VH_box(B, CAN, 0.03, 0.03, 0.22, 1.12, 1.95, z);
-      VH_cyl(B, CAN, 0.035, 0.035, 0.05, 1.12, 1.925, z + 0.14, 0, 0, 0, 8); // the spout's cap
-    }
-    VH_box(B, C.steel, 0.2, 0.03, 0.8, 1.12, 1.46, 2.13); // the rack: its floor, its strap and its end posts
-    VH_box(B, C.steel, 0.19, 0.03, 0.8, 1.12, 1.74, 2.13);
-    for (const z of [1.74, 2.52]) VH_box(B, C.steel, 0.2, 0.32, 0.03, 1.12, 1.6, z);
-    // the tools along the left side: wooden helves, steel heads, held in dark clamps
-    const WOOD = 0x8a6a42;
-    VH_cyl(B, WOOD, 0.02, 0.02, 0.95, -1.27, 1.74, -0.75, PI / 2, 0, 0, 6);
-    VH_box(B, C.steel, 0.02, 0.24, 0.3, -1.27, 1.74, -1.38); // the shovel's blade
-    VH_box(B, WOOD, 0.03, 0.1, 0.04, -1.27, 1.74, -0.25); // its D-grip
-    VH_cyl(B, WOOD, 0.022, 0.022, 0.85, -1.27, 1.5, -2.1, PI / 2, 0, 0, 6);
-    VH_box(B, C.steel, 0.03, 0.2, 0.1, -1.27, 1.55, -2.55); // the axe's head
-    VH_cyl(B, WOOD, 0.022, 0.022, 0.9, -1.27, 1.78, -2.6, PI / 2, 0, 0, 6);
-    VH_box(B, C.steel, 0.03, 0.06, 0.62, -1.27, 1.78, -3.08, 0, 0, 0); // the pick's head, across its helve
-    for (const z of [-0.55, -1.1, -1.85, -2.35, -2.9]) VH_box(B, 0x1d1e1b, 0.04, 0.42, 0.04, -1.255, 1.64, z);
-    for (const sx of [-1, 1]) {
-      VH_box(B, 0x1a1a18, 0.46, 0.55, 0.02, sx * 1.0, 0.72, -3.32); // the mud flaps
-      VH_box(B, 0xe6e2d3, 0.005, 0.07, 0.32, sx * 0.85, 1.0, 3.505, 0, PI / 2, 0); // the bumper's codes
-      VH_box(B, 0xe6e2d3, 0.005, 0.07, 0.22, sx * 0.4, 1.0, 3.505, 0, PI / 2, 0);
-    }
-  }
-  TANK_dust(B, 1.2, 0.5);
-  // lamps (night and braking), as the cars have them
-  const HB = VH_geo(),
-    TB = VH_geo(),
-    GF = VH_geo(),
-    GR = VH_geo();
-  for (const sx of [-1, 1]) {
-    VH_cyl(HB, 0xffffff, 0.12, 0.12, 0.02, sx * 0.82, 1.62, 3.385, PI / 2, 0, 0, 12);
-    VH_box(TB, 0xffffff, 0.16, 0.1, 0.04, sx * 0.95, 1.1, -3.53);
-    VH_quad(GF, 1, 0.6, 0.5, sx * 0.82, 1.62, 3.42, 'f');
-    VH_quad(GR, 1, 0.7, 0.55, sx * 0.95, 1.1, -3.57, 'b');
-  }
-  VH_quad(GF, 0.22, 4.6, 12, 0, 0.06, 3.5 + 6, 'u');
-  const body = VH_build(B);
-  // far away: the wheels baked into the body, so a parked truck is one draw (as the cars do)
-  const far = VH_geo();
-  far.pos.push(...B.pos);
-  far.nor.push(...B.nor);
-  far.uv.push(...B.uv);
-  far.col.push(...B.col);
-  const wg = TRUCK_wheelGeo(TRUCK_R, 0.42, true);
-  for (const z of TRUCK_AX)
-    for (const sx of [-1, 1]) {
-      const p = wg.attributes.position.array;
-      for (let i = 0; i < p.length; i += 3)
-        far.pos.push(p[i] + sx * TRUCK_TRACK, p[i + 1] + TRUCK_R, p[i + 2] + z);
-      far.nor.push(...wg.attributes.normal.array);
-      far.uv.push(...wg.attributes.uv.array);
-      far.col.push(...wg.attributes.color.array);
-    }
-  return (TANK_GEO.truck = {
-    body,
-    far: VH_build(far),
-    glass: VH_build(GL),
-    head: VH_build(HB),
-    tail: VH_build(TB),
-    glowF: VH_build(GF),
-    glowR: VH_build(GR),
-  });
-}
 function buildTruck(v) {
-  const G = TRUCK_build();
-  v.trimMesh = VH_mesh(v.vis, G.body, TANK_MAT, true);
-  v.trimGeo = [G.body, G.far];
-  VH_mesh(v.vis, G.glass, VH_MAT.side);
+  const G = (v.armG = ARM_truck()),
+    N = G.near;
+  v.lodCar = true;
+  v.trimMesh = VH_mesh(v.vis, N.body, ARM_HULL, true);
+  v.trimGeo = [G.far.body, G.far.bodyW];
+  v.armM = { body: v.trimMesh, glass: VH_mesh(v.vis, N.glass, VH_MAT.side), wheels: v.wheels };
   VH_lampSet(
     v,
     VH_mesh(v.vis, G.head, VH_MAT.headOff),
@@ -977,19 +802,24 @@ function buildTruck(v) {
     VH_mesh(v.vis, G.glowF, VH_MAT.glowF),
     VH_mesh(v.vis, G.glowR, VH_MAT.glowR),
   );
+  v.ghost = VH_mesh(v.vis, G.head, VH_MAT.trim); // (its driver: CAR_driver)
+  v.ghost.visible = false;
+  v.cab = TRUCK_CAB;
   // the wheels on their own group, as a car's, so they turn, steer (the front pair) and roll
   v.wg = new THREE.Group();
   v.root.add(v.wg);
-  const wg = TRUCK_wheelGeo(TRUCK_R, 0.42);
   for (const z of TRUCK_AX)
     for (const sx of [-1, 1]) {
       const piv = new THREE.Group();
       piv.position.set(sx * TRUCK_TRACK, TRUCK_R, z);
       v.wg.add(piv);
-      v.wheels.push(VH_mesh(piv, wg, VH_MAT.trim, false));
+      const wh = VH_mesh(piv, N.wheel, ARM_WHEEL, false);
+      if (sx < 0) wh.rotation.y = Math.PI; // (its face outwards)
+      v.wheels.push(wh);
       if (z > 0) v.steerPivots.push(piv);
     }
-  v.seat = { x: 0.5, y: 1.22, z: 1.0 };
+  v.seat = { ...TRUCK_CAB.seat };
+  v.hold = { o: v.vis, c: TRUCK_CAB.wheelAt, r: 0.205 };
   v.radius = 1.25;
   v.half = 2.25;
 }
@@ -1571,207 +1401,7 @@ function FT_cannon(v, dt) {
   }
 }
 
-/* ---------------- the fighter jet: Fort Palmora's, at the west end of the cross road ----------------
-   A single-engine multi-role fighter after the real type's proportions (not any one aircraft): about 15 m long
-   and 9.5 m across the wingtip missiles, a slim fuselage with a pointed radome, a bubble canopy well forward,
-   round intakes either side of the cockpit, a trapezoid wing swept on its leading edge with strakes running
-   forward to the canopy, all-moving tailplanes, one tall fin, two small ventral fins and a single nozzle (with
-   the afterburner's flame at full power). Two missiles on the wingtip rails, two more under the wings, a fuel
-   tank on the centreline and a tricycle undercarriage. Matte two-tone grey, as air-superiority jets are */
-const JET_Y = 1.85; // the fuselage's axis above the ground, wheels down
-function JET_build() {
-  if (TANK_GEO.jet) return TANK_GEO.jet;
-  const PB = VH_geo(),
-    A = VH_geo(),
-    GL = VH_geo(),
-    H = Math.PI / 2;
-  const LIGHT = 0xffffff, // the paint as it is
-    MID = 0xc9cdd1, // a darker grey on the top panels
-    DARK = 0x9ea4aa, // the radome and anti-glare panel
-    METAL = 0x3a3c40,
-    TYRE = 0x18191b,
-    STRUT = 0xa7abb0,
-    MSL = 0xe9e9e3;
-  // the fuselage, flattened a little top to bottom, and the darker radome over its front
-  const FUS = [
-    [0.5, -6.9],
-    [0.62, -6.4],
-    [0.74, -5.4],
-    [0.8, -3.5],
-    [0.82, -1],
-    [0.8, 1.5],
-    [0.74, 3],
-    [0.64, 4.2],
-    [0.5, 5.2],
-    [0.34, 6.1],
-    [0.18, 6.8],
-    [0.05, 7.3],
-    [0.001, 7.42],
-  ];
-  const fus = VH_lathe(FUS, 1, 18).scale(1, 0.88, 1).translate(0, JET_Y, 0);
-  VH_smooth(fus, 0.8);
-  VH_add(PB, fus, LIGHT);
-  fus.dispose();
-  const rad = VH_lathe(FUS.slice(9), 1.01, 18).scale(1, 0.88, 1).translate(0, JET_Y, 0);
-  VH_add(PB, rad, DARK);
-  rad.dispose();
-  // the spine behind the canopy, with the fairing that runs into it
-  VH_box(PB, MID, 0.56, 0.3, 4.6, 0, JET_Y + 0.68, -1.2);
-  VH_ell(PB, MID, 0.4, 0.34, 1.5, 0, JET_Y + 0.6, 1.35);
-  // the canopy: a bubble well forward, the cockpit tub and the ejection seat's headrest under it
-  const can = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2)
-    .scale(0.5, 0.62, 1.75)
-    .translate(0, JET_Y + 0.5, 3.25);
-  VH_add(GL, can, LIGHT);
-  can.dispose();
-  VH_ell(A, 0x1b1c1e, 0.4, 0.1, 1.45, 0, JET_Y + 0.58, 3.15, 0, 0, 0, 16);
-  VH_box(A, 0x2a2b2e, 0.3, 0.4, 0.16, 0, JET_Y + 0.84, 2.38);
-  VH_box(A, 0x3a3c40, 0.24, 0.1, 0.17, 0, JET_Y + 0.96, 2.39);
-  // seen through the clear canopy: the sills either side, the bow behind the seat, the instrument panel's
-  // hood ahead of the pilot with the head-up display's glass standing on it
-  for (const sx of [-1, 1]) VH_box(A, 0x2a2c30, 0.05, 0.05, 3.3, sx * 0.47, JET_Y + 0.55, 3.2);
-  const bow = new THREE.TorusGeometry(1, 0.05, 5, 14, Math.PI)
-    .scale(0.37, 0.46, 1)
-    .translate(0, JET_Y + 0.5, 2.05);
-  VH_add(A, bow, 0x2a2c30);
-  bow.dispose();
-  VH_ell(A, 0x16171a, 0.27, 0.08, 0.22, 0, JET_Y + 0.64, 4.02, 0, 0, 0, 12);
-  VH_box(A, 0x0c0d0e, 0.36, 0.1, 0.02, 0, JET_Y + 0.62, 3.82, -0.2);
-  VH_box(GL, 0xffffff, 0.15, 0.13, 0.008, 0, JET_Y + 0.79, 3.98, -0.35);
-  VH_box(PB, DARK, 0.62, 0.04, 1.1, 0, JET_Y + 0.62, 5.0, -0.18); // the anti-glare panel ahead of it
-  // the intake under the cockpit, a rounded box with its lower lip thrust forward and a dark mouth, standing off
-  // the belly on a splitter plate; it runs back into the fuselage under the wing
-  VH_box(PB, LIGHT, 1.08, 0.6, 4.6, 0, JET_Y - 0.78, 1.15);
-  VH_ell(PB, LIGHT, 0.54, 0.3, 1.2, 0, JET_Y - 0.78, -1.1);
-  VH_box(A, 0x0d0e10, 0.9, 0.44, 0.05, 0, JET_Y - 0.79, 3.47);
-  VH_box(PB, LIGHT, 1.08, 0.07, 0.42, 0, JET_Y - 1.045, 3.62);
-  VH_box(A, 0x2a2b2e, 0.6, 0.06, 2.2, 0, JET_Y - 0.47, 2.2);
-  // the wing (a little anhedral), the strakes forward to the canopy, the tailplanes; low-visibility roundels
-  for (const f of [false, true]) {
-    const sx = f ? -1 : 1;
-    VH_panel(
-      PB,
-      LIGHT,
-      [
-        [0.75, 1.4],
-        [4.75, -1.55],
-        [4.75, -2.55],
-        [0.75, -3.3],
-      ],
-      0.12,
-      JET_Y - 0.12,
-      -0.03,
-      f,
-    );
-    VH_panel(
-      PB,
-      MID,
-      [
-        [0.5, 4.3],
-        [1.05, 1.2],
-        [0.5, 1.2],
-      ],
-      0.07,
-      JET_Y - 0.05,
-      0,
-      f,
-    );
-    VH_panel(
-      PB,
-      LIGHT,
-      [
-        [0.55, -5.0],
-        [3.1, -6.7],
-        [3.1, -7.3],
-        [0.55, -7.15],
-      ],
-      0.08,
-      JET_Y - 0.2,
-      -0.08,
-      f,
-    );
-    VH_cyl(PB, DARK, 0.42, 0.42, 0.012, sx * 3.0, JET_Y - 0.06 - 3 * 0.03, -1.4, 0, 0, 0, 16);
-    // the ventral fins, canted out
-    VH_box(PB, MID, 0.06, 0.62, 1.3, sx * 0.48, JET_Y - 0.78, -5.1, 0, 0, sx * 0.4);
-    // the wingtip rail and its missile; a pylon under the wing and another
-    const tx = sx * 4.86,
-      ty = JET_Y - 0.12 - 4.75 * 0.03;
-    VH_box(A, 0x6b7076, 0.08, 0.1, 2.2, tx - sx * 0.04, ty, -1.75);
-    const msl = (x, y, z) => {
-      VH_cyl(A, MSL, 0.064, 0.064, 2.85, x, y, z, H, 0, 0, 8);
-      VH_cyl(A, 0x5a5f64, 0.004, 0.064, 0.32, x, y, z + 1.58, H, 0, 0, 8);
-      VH_box(A, 0xb9bcbf, 0.32, 0.012, 0.22, x, y, z - 1.25);
-      VH_box(A, 0xb9bcbf, 0.012, 0.32, 0.22, x, y, z - 1.25);
-      VH_box(A, 0xb9bcbf, 0.2, 0.012, 0.14, x, y, z + 0.9);
-      VH_box(A, 0xb9bcbf, 0.012, 0.2, 0.14, x, y, z + 0.9);
-    };
-    msl(tx + sx * 0.06, ty, -1.65);
-    VH_box(A, 0x6b7076, 0.08, 0.26, 1.5, sx * 3.0, JET_Y - 0.36 - 3 * 0.03, -1.4);
-    msl(sx * 3.0, JET_Y - 0.56 - 3 * 0.03, -1.3);
-    // the main gear: leg, drag brace, wheel and door
-    VH_tube(A, STRUT, 0.07, [sx * 0.85, JET_Y - 0.55, -0.9], [sx * 1.3, 0.42, -0.95]);
-    VH_tube(A, STRUT, 0.035, [sx * 0.7, JET_Y - 0.6, -1.7], [sx * 1.22, 0.7, -0.95]);
-    VH_box(PB, MID, 0.04, 0.85, 1.3, sx * 1.05, 0.95, -0.95, 0, 0, sx * 0.25);
-  }
-  // the fin, its dark cap and the rudder line
-  const fin = new THREE.Shape(
-    [
-      [-3.9, 0],
-      [-6.95, 0],
-      [-7.3, 2.75],
-      [-6.45, 2.75],
-    ].map((p) => new THREE.Vector2(p[0], p[1])),
-  );
-  const fg = new THREE.ExtrudeGeometry(fin, { depth: 0.12, bevelEnabled: false });
-  fg.rotateY(-H).translate(0.06, JET_Y + 0.55, 0);
-  fg.computeVertexNormals();
-  VH_add(PB, fg, LIGHT);
-  fg.dispose();
-  VH_box(A, 0x2a2c30, 0.13, 0.2, 0.9, 0, JET_Y + 3.35, -6.95);
-  VH_box(PB, DARK, 0.135, 2.2, 0.03, 0, JET_Y + 1.8, -6.6, -0.12);
-  // the nozzle: its outer petals and the dark inside
-  VH_cyl(A, METAL, 0.56, 0.47, 1.1, 0, JET_Y, -7.35, H, 0, 0, 16);
-  VH_cyl(A, 0x0b0b0c, 0.42, 0.42, 0.06, 0, JET_Y, -7.88, H, 0, 0, 16);
-  // the centreline tank on its pylon; the pitot probe on the nose; the nose gear
-  VH_ell(PB, MID, 0.34, 0.34, 2.2, 0, JET_Y - 1.36, -1.3);
-  VH_box(PB, MID, 0.08, 0.3, 1.2, 0, JET_Y - 1.1, -1.3);
-  VH_tube(A, STRUT, 0.02, [0, JET_Y, 7.38], [0, JET_Y, 8.0]);
-  VH_tube(A, STRUT, 0.06, [0, JET_Y - 0.55, 4.55], [0, 0.32, 4.72]);
-  VH_box(PB, MID, 0.04, 0.5, 0.8, 0.22, 1.1, 4.4);
-  // the wheels (baked: they do not turn with the jet parked, and it rolls fast enough not to show)
-  const wheel = (r, w, x, y, z) => {
-    VH_cyl(A, TYRE, r, r, w, x, y, z, 0, 0, H, 16);
-    VH_cyl(A, 0x8d9196, r * 0.6, r * 0.6, w + 0.02, x, y, z, 0, 0, H, 12);
-  };
-  wheel(0.3, 0.18, 0, 0.3, 4.72);
-  for (const sx of [-1, 1]) wheel(0.42, 0.24, sx * 1.33, 0.42, -0.95);
-  // the afterburner: a pale blue-white core in a long orange flame, only at full power
-  const flame = new THREE.ConeGeometry(0.4, 2.6, 14, 1, true).rotateX(-H).translate(0, 0, -1.3);
-  const core = new THREE.ConeGeometry(0.26, 1.1, 12, 1, true).rotateX(-H).translate(0, 0, -0.55);
-  TANK_GEO.jet = { paint: VH_build(PB), trim: VH_build(A), glass: VH_build(GL), flame, core };
-  return TANK_GEO.jet;
-}
-/* ---- the cockpit seen from outside: a clear canopy with a faint gold tint (the real thing is coated against
-   radar), and the pilot in it: a flight helmet, its tinted visor down and the visor's housing on the brow, an
-   olive oxygen mask with its hose, over a sage flight suit and harness. The helmet goes on your own head while
-   you fly the jet ---- */
-const JET_GLASS = new THREE.MeshStandardMaterial({
-  color: 0xb3a98f,
-  transparent: true,
-  opacity: 0.24,
-  roughness: 0.04,
-  metalness: 0.55,
-  depthWrite: false,
-});
-// the seated pilot from the waist up, in the jet's own space
-function JET_pilotGeo() {
-  if (!TANK_GEO.pilot) {
-    const B = VH_geo();
-    VH_pilotAdd(B, 0, JET_Y - 0.15, 2.88, 0x6b6f55, 0xc4c8cb);
-    TANK_GEO.pilot = VH_build(B);
-  }
-  return TANK_GEO.pilot;
-}
+/* ---------------- the fighter jet's flying and fighting (its shape is in air.js) ---------------- */
 // your own helmet: on while you fly the jet, or a police or army helicopter
 let JET_myHelmet = null;
 function JET_gear(P) {
@@ -1787,64 +1417,6 @@ function JET_gear(P) {
   if (on && JET_myHelmet.parent !== P.headC) P.headC.add(JET_myHelmet);
   JET_myHelmet.visible = on;
 }
-// the plume a soft orange (blended normally: added on a bright sky it went to a white spike), the core hot
-const JET_FLAME = new THREE.MeshBasicMaterial({
-  color: 0xff8a36,
-  transparent: true,
-  opacity: 0.42,
-  depthWrite: false,
-  side: THREE.DoubleSide,
-});
-const JET_CORE = new THREE.MeshBasicMaterial({
-  color: 0xffd9a0,
-  transparent: true,
-  opacity: 0.75,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false,
-  side: THREE.DoubleSide,
-});
-function buildJet(v) {
-  const G = JET_build();
-  const paint = new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.65, metalness: 0.2 });
-  v.paint = paint;
-  VH_mesh(v.vis, G.paint, paint, true);
-  VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
-  VH_mesh(v.vis, G.glass, JET_GLASS);
-  // an air force pilot in the seat, shown when one is flying it
-  v.pilot = VH_mesh(v.vis, JET_pilotGeo(), VH_MAT.gear);
-  v.pilot.visible = false;
-  v.ab = new THREE.Mesh(G.flame, JET_FLAME);
-  v.ab.add(new THREE.Mesh(G.core, JET_CORE));
-  v.ab.position.set(0, JET_Y, -7.9);
-  v.ab.visible = false;
-  v.vis.add(v.ab);
-  // navigation lights: red on the left (+x) strake, green on the right; a strobe on the fin
-  const nb = VH_geo();
-  VH_quad(nb, { r: 1, g: 0.08, b: 0.05 }, 1.1, 1.1, 1.06, JET_Y - 0.02, 1.4, 's');
-  VH_quad(nb, { r: 0.05, g: 1, b: 0.3 }, 1.1, 1.1, -1.06, JET_Y - 0.02, 1.4, 's');
-  v.navGlow = VH_mesh(v.vis, VH_build(nb), VH_MAT.glowNav);
-  v.navGlow.visible = false;
-  const sb = VH_geo();
-  VH_quad(sb, 1, 1.4, 1.4, 0, JET_Y + 3.5, -7.0, 's');
-  VH_quad(sb, 1, 1.4, 1.4, 0, JET_Y + 3.5, -7.0, 'b');
-  v.strobe = VH_mesh(v.vis, VH_build(sb), VH_MAT.glowNav);
-  v.strobe.visible = false;
-  v.seat = { x: 0, y: JET_Y - 0.15, z: 2.9 };
-  v.radius = 2;
-  v.half = 6;
-  v.gearH = 0;
-}
-// the afterburner lights at full power, flickering and stretching out as the throttle goes to the stop
-function JET_tick(v, dt) {
-  v.pilot.visible = v.driver === 'ai' && !v.dead;
-  const on = !v.dead && (v.thr || 0) > 0.88;
-  v.ab.visible = on;
-  if (on) {
-    const k = 0.85 + Math.random() * 0.3;
-    v.ab.scale.set(k, k, 0.7 + ((v.thr - 0.88) / 0.12) * 0.5 * k);
-  }
-}
-
 /* ---- the jet's weapons: a rotary cannon in the left wing root, fired along the nose (fly the pipper onto the
    target), and four missiles off the rails. A missile's seeker hunts an aircraft in a narrow cone ahead: hold it
    there a moment and it locks (a box round it and a steady tone), and the missile then flies for it. With no
@@ -1875,7 +1447,7 @@ function JET_arm(v) {
 function JET_gunLine(v, P, D) {
   v.vis.updateWorldMatrix(true, false);
   TANK_M.copy(v.vis.matrixWorld);
-  P.set(0.9, JET_Y + 0.15, 3.2).applyMatrix4(TANK_M);
+  P.set(0.62, JET_Y + 0.2, 3.2).applyMatrix4(TANK_M);
   D.set(0, 0, 1).transformDirection(TANK_M);
 }
 // the seeker: the aircraft nearest the nose within a narrow cone and its range
@@ -1970,10 +1542,10 @@ function JET_weapons(v, dt) {
     // off the rails in turn: tips first, then the pylons, left and right
     const k = JET_MSL - 1 - W.msl,
       sx = k % 2 ? -1 : 1,
-      x = k < 2 ? 4.9 : 3.0;
+      x = k < 2 ? 4.82 : 3.0;
     v.vis.updateWorldMatrix(true, false);
     TANK_M.copy(v.vis.matrixWorld);
-    TANK_V.set(sx * x, JET_Y - (k < 2 ? 0.27 : 0.65), -0.5).applyMatrix4(TANK_M);
+    TANK_V.set(sx * x, JET_Y - (k < 2 ? 0 : 0.55), -0.5).applyMatrix4(TANK_M);
     TANK_D.set(0, 0, 1).transformDirection(TANK_M);
     const m = TANK_rocket(TANK_V, TANK_D, 40, v, v.vel, W.lock);
     m.top = 330;
@@ -2252,7 +1824,9 @@ function FTR_update(dt) {
       const sx = FTR.msl % 2 ? 1 : -1;
       v.vis.updateWorldMatrix(true, false);
       TANK_M.copy(v.vis.matrixWorld);
-      TANK_V.set(sx * 3.0, JET_Y - 0.65, -0.5).applyMatrix4(TANK_M);
+      TANK_V.set(sx * (FTR.msl > 1 ? 4.82 : 3.0), JET_Y - (FTR.msl > 1 ? 0 : 0.55), -0.5).applyMatrix4(
+        TANK_M,
+      );
       const s = TANK_rocket(TANK_V, v.dir, 30, v, v.vel, T);
       s.top = 290;
       s.life = 8;

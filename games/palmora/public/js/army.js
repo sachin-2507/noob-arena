@@ -160,48 +160,48 @@ function ARM_in(pts, c) {
 const ARM_v = new V3();
 // flat faces between outlines standing at different depths: rings of [x, y, z] points, closed at both ends
 function ARM_rings(B, hex, R, m, open) {
-  const mid = R.map((r) => r.reduce((a, p) => a.map((q, k) => q + p[k] / r.length), [0, 0, 0])),
-    face = (p, from) => {
-      const w = m
-          ? p.map((q) =>
-              ARM_v.set(...q)
-                .applyMatrix4(m)
-                .toArray(),
-            )
-          : p,
-        f = m
-          ? ARM_v.set(...from)
-              .applyMatrix4(m)
-              .toArray()
-          : from,
-        d = (a, b) => a.map((q, k) => q - b[k]);
-      let n = CAR_x(d(w[2], w[0]), d(w[3], w[1]));
-      if (Math.hypot(...n) < 1e-9) return;
-      n = CAR_unit(n);
-      const c = w[0].map((q, k) => (q + w[1][k] + w[2][k] + w[3][k]) / 4 - f[k]);
-      if (n[0] * c[0] + n[1] * c[1] + n[2] * c[2] < 0) n = n.map((q) => -q);
-      CAR_quad(B, w, [n, n, n, n], hex);
-    };
   const n = R[0].length,
-    all = mid.reduce((a, p) => a.map((q, k) => q + p[k] / mid.length), [0, 0, 0]);
-  for (let i = 0; i + 1 < R.length; i++)
+    W = m ? R.map((r) => r.map((p) => ARM_v.set(...p).applyMatrix4(m).toArray())) : R, // prettier-ignore
+    mean = (P) => P.reduce((a, p) => a.map((q, k) => q + p[k] / P.length), [0, 0, 0]),
+    d = (a, b) => a.map((q, k) => q - b[k]),
+    dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+    mid = W.map(mean),
+    S = [];
+  // the sides all turn the same way round: outwards is the way that gives them a volume
+  let vol = 0;
+  for (let i = 0; i + 1 < W.length; i++)
     for (let j = 0; j < n; j++) {
-      const k = (j + 1) % n;
-      face([R[i][j], R[i][k], R[i + 1][k], R[i + 1][j]], all);
+      const k = (j + 1) % n,
+        w = [W[i][j], W[i][k], W[i + 1][k], W[i + 1][j]],
+        c = CAR_x(d(w[2], w[0]), d(w[3], w[1]));
+      vol += dot(c, d(mean(w), mean([mid[i], mid[i + 1]])));
+      S.push([w, c]);
     }
-  // the ends: as few faces as will do where the outline is convex, else fans from its middle
-  for (const e of [0, R.length - 1]) {
-    const P = R[e],
-      cr = P.map((p, j) => {
-        const q = P[(j + 1) % n],
-          r = P[(j + 2) % n];
-        return CAR_x([q[0] - p[0], q[1] - p[1], q[2] - p[2]], [r[0] - q[0], r[1] - q[1], r[2] - q[2]]);
-      }),
-      N = cr.reduce((a, c) => a.map((q, k) => q + c[k]), [0, 0, 0]);
-    if (open && e === 0) continue;
-    if (cr.every((c) => c[0] * N[0] + c[1] * N[1] + c[2] * N[2] > -1e-9))
-      for (let j = 1; j + 1 < n; j += 2) face([P[0], P[j], P[j + 1], P[Math.min(j + 2, n - 1)]], all);
-    else for (let j = 0; j < n; j++) face([mid[e], P[j], P[(j + 1) % n], P[(j + 1) % n]], all);
+  const put = (w, c, s) => {
+    if (Math.hypot(...c) < 1e-9) return;
+    const u = CAR_unit(c).map((q) => q * s);
+    CAR_quad(B, w, [u, u, u, u], hex);
+  };
+  for (const [w, c] of S) put(w, c, vol < 0 ? -1 : 1);
+  // the ends: as few faces as will do where the outline is convex, else cut into triangles
+  for (const e of open ? [W.length - 1] : [0, W.length - 1]) {
+    const P = W[e],
+      cr = P.map((p, j) => CAR_x(d(P[(j + 1) % n], p), d(P[(j + 2) % n], P[(j + 1) % n]))),
+      o = d(mid[e], mid[e ? e - 1 : 1]);
+    let N = [0, 0, 0];
+    P.forEach((p, j) => (N = N.map((q, k) => q + CAR_x(d(p, mid[e]), d(P[(j + 1) % n], mid[e]))[k])));
+    const s = dot(N, o) < 0 ? -1 : 1;
+    if (cr.every((c) => dot(c, N) > -1e-9))
+      for (let j = 1; j + 1 < n; j += 2) put([P[0], P[j], P[j + 1], P[Math.min(j + 2, n - 1)]], N, s);
+    else {
+      const ax = [0, 1, 2].sort((a, b) => Math.abs(N[a]) - Math.abs(N[b]));
+      for (const f of THREE.ShapeUtils.triangulateShape(
+        P.map((p) => new THREE.Vector2(p[ax[0]], p[ax[1]])),
+        [],
+      ))
+        // prettier-ignore
+        put([P[f[0]], P[f[1]], P[f[2]], P[f[2]]], N, s);
+    }
   }
 }
 // a plate: an outline of [z, y] standing from x0 to x1, its edges bevelled by c
@@ -1045,11 +1045,604 @@ function ARM_tank() {
     glowR: VH_build(GR),
   });
 }
+
+/* ---- the cargo truck: five tons on six driven wheels, a long bonnet between high wings, a steel cab, and a bed under
+   canvas stretched over hoops and lashed down ---- */
+const TRUCK_R = 0.56,
+  TRUCK_AX = [2.3, -1.3, -2.7], // axles: the front one, then the rear pair
+  TRUCK_TRACK = 1.0,
+  TRUCK_CAB = { seat: { x: 0.5, y: 1.17, z: 1.05 }, hold: [1.56, 1.94, 1.35], wheelAt: [0.5, 1.94, 1.35], drv: new Map() }; // prettier-ignore
+const ARM_WHEEL = ARM_mat([1.2, -2.2]);
+// a finished shape set into another where m says
+function ARM_into(B, g, m) {
+  CAR_as(B, B.k);
+  const A = g.attributes,
+    nm = new THREE.Matrix3().getNormalMatrix(m);
+  for (let i = 0; i < A.position.count; i++) {
+    B.pos.push(...ARM_v.fromBufferAttribute(A.position, i).applyMatrix4(m).toArray());
+    B.nor.push(...ARM_v.fromBufferAttribute(A.normal, i).applyMatrix3(nm).normalize().toArray());
+    B.uv.push(A.uv.getX(i), A.uv.getY(i));
+    B.col.push(A.color.getX(i), A.color.getY(i), A.color.getZ(i));
+    B.s.push(A.aS.getX(i), A.aS.getY(i));
+  }
+}
+// its wheel, facing +x: a tall cross-country tyre with staggered lugs on a dished steel disc
+function ARM_truckWheel(q) {
+  const B = CAR_kit(),
+    as = (k) => CAR_as(B, ARM_K[k]),
+    A = BK_ax([0, 0, 0]),
+    n = q > 1 ? 32 : q ? 22 : 12,
+    C = ARM_C;
+  as('rubber');
+  BK_turn(B, 0x17181a, [[-0.13, 0.3], [-0.17, 0.36], [-0.18, 0.45], [-0.165, 0.525], [-0.14, q ? 0.538 : 0.56], [0.14, q ? 0.538 : 0.56], [0.165, 0.525], [0.18, 0.45], [0.17, 0.36], [0.13, 0.3]], A, n); // prettier-ignore
+  if (q)
+    for (const s of [-1, 1])
+      for (let i = 0; i < 18; i++) {
+        const a = ((i + (s > 0 ? 0.5 : 0)) / 18) * Math.PI * 2;
+        VH_box(
+          B,
+          0x1c1d1e,
+          0.155,
+          0.05,
+          0.082,
+          s * 0.083,
+          Math.cos(a) * 0.536,
+          Math.sin(a) * 0.536,
+          a,
+          s * 0.32,
+          0,
+        );
+        if (q > 1) VH_box(B, 0x1c1d1e, 0.025, 0.075, 0.07, s * 0.166, Math.cos(a) * 0.507, Math.sin(a) * 0.507, a, 0, -s * 0.2); // prettier-ignore
+      }
+  as('paint');
+  // the back of it, the rim, the disc and the hub that stands out through it
+  BK_turn(
+    B,
+    C.od2,
+    [
+      [-0.06, 0],
+      [-0.06, 0.26],
+      [-0.13, 0.3],
+    ],
+    A,
+    q ? 20 : 10,
+  );
+  BK_turn(B, C.od, [[0.13, 0.312], [0.142, 0.306], [0.138, 0.292], [0.05, 0.28], [0.085, 0.18], [0.09, 0.125], [0.19, 0.115], [0.215, 0.085], [0.22, 0]], A, n); // prettier-ignore
+  if (q) {
+    as('black');
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      BK_boss(
+        B,
+        C.black,
+        0.034,
+        0.05,
+        0.0705,
+        Math.cos(a) * 0.232,
+        Math.sin(a) * 0.232,
+        q > 1 ? 10 : 7,
+        0.001,
+      );
+    }
+    as('steel');
+    for (let i = 0; i < 10; i++) {
+      const a = ((i + 0.5) / 10) * Math.PI * 2;
+      BK_boss(B, 0x5b5d58, 0.0145, 0.08, 0.108, Math.cos(a) * 0.152, Math.sin(a) * 0.152, 6, 0.003);
+    }
+    if (q > 1)
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        BK_boss(B, 0x5b5d58, 0.009, 0.2, 0.216, Math.cos(a) * 0.092, Math.sin(a) * 0.092, 6, 0.002);
+      }
+  }
+  return CAR_bake(B);
+}
+function ARM_truckBody(q) {
+  const B = CAR_kit(),
+    GL = VH_geo(),
+    as = (k) => CAR_as(B, ARM_K[k]),
+    C = ARM_C,
+    PI = Math.PI,
+    CANV = 0x4b4d36,
+    F = 0x24261f; // the running gear's paint
+  /* underneath: frame rails, springs, axles, shafts, the gearbox */
+  as('paint');
+  CAR_both(B, () => {
+    ARM_plate(B, F, [[-3.45, 0.86], [3.36, 0.86], [3.36, 1.1], [-3.45, 1.1]], 0.38, 0.46, 0.008); // prettier-ignore
+    if (!q) return;
+    for (const k of [0, 1, 2]) BK_pipe(B, F, [[0.53, 0.98 - k * 0.012, 1.62 + k * 0.14], [0.53, 0.72 - k * 0.026, 2.3], [0.53, 0.98 - k * 0.012, 2.98 - k * 0.14]], 0.022, { n: 6, sub: 4, flat: 0.5 }); // prettier-ignore
+    BK_pipe(
+      B,
+      F,
+      [
+        [0.55, 0.66, -2.78],
+        [0.55, 0.9, -2.0],
+        [0.55, 0.66, -1.22],
+      ],
+      0.055,
+      { n: 8, sub: 4 },
+    );
+  });
+  for (const z of TRUCK_AX) BK_turn(B, F, [[-0.84, 0.065], [-0.27, 0.075], [-0.18, 0.17], [-0.08, 0.225], [0.08, 0.225], [0.18, 0.17], [0.27, 0.075], [0.84, 0.065]], BK_ax([0, TRUCK_R, z]), q ? 14 : 6); // prettier-ignore
+  if (q) {
+    for (const p of [[[0, 0.62, 2.1], [0, 0.8, 0.6]], [[0, 0.8, 0.1], [0, 0.64, -1.1]], [[0, 0.64, -1.5], [0, 0.64, -2.5]]]) BK_pipe(B, F, p, 0.042, { n: 8, sub: 1 }); // prettier-ignore
+    ARM_box(B, F, 0.46, 0.34, 0.6, 0, 0.84, 0.35, 0, 0, 0, 0.03);
+  }
+  as('black');
+  ARM_box(B, C.dark, 0.8, 0.42, 1.4, 0, 1.12, 2.45, 0, 0, 0, 0.03);
+  /* the front: bumper with its shackles and stencils, grille and lamps in their panel, bonnet, wings */
+  as('camo');
+  ARM_plate(
+    B,
+    C.od2,
+    [
+      [3.38, 0.86],
+      [3.52, 0.86],
+      [3.52, 1.13],
+      [3.38, 1.13],
+    ],
+    -1.2,
+    1.2,
+    0.02,
+  );
+  const sec = (z, w, yt, c) => [[-w, 1.24], [-w, yt - c * 1.5], [-w + c, yt], [w - c, yt], [w, yt - c * 1.5], [w, 1.24]].map(([x, y]) => [x, y, z]); // prettier-ignore
+  ARM_rings(B, C.od, [sec(1.74, 0.94, 2.0, 0.16), sec(2.5, 0.88, 1.945, 0.15), sec(3.2, 0.82, 1.86, 0.13), sec(3.3, 0.79, 1.8, 0.1)]); // prettier-ignore
+  as('black');
+  VH_box(B, C.black, 1.02, 0.42, 0.02, 0, 1.52, 3.305);
+  as('camo');
+  ARM_box(B, C.od, 1.58, 0.1, 0.09, 0, 1.76, 3.32, 0, 0, 0, 0.015);
+  ARM_box(B, C.od, 1.58, 0.09, 0.09, 0, 1.27, 3.32, 0, 0, 0, 0.015);
+  for (let k = 0; k < (q ? 10 : 5); k++) VH_box(B, C.od2, 0.026, 0.42, 0.05, -0.47 + (0.94 * k) / (q ? 9 : 4), 1.52, 3.335); // prettier-ignore
+  for (const y of [1.45, 1.6]) VH_box(B, C.od2, 1.02, 0.026, 0.055, 0, y, 3.33);
+  CAR_both(B, () => {
+    as('camo');
+    ARM_box(B, C.od, 0.28, 0.42, 0.09, 0.65, 1.52, 3.32, 0, 0, 0, 0.012);
+    // the wing: flat over the wheel, then down in front of it
+    ARM_plate(B, C.od, [[1.62, 1.44], [2.95, 1.44], [3.19, 1.28], [3.22, 1.1], [3.27, 1.1], [3.25, 1.32], [2.98, 1.5], [1.62, 1.5]], 0.76, 1.22, 0.01); // prettier-ignore
+    ARM_plate(
+      B,
+      C.od,
+      [
+        [1.6, 0.86],
+        [1.65, 0.86],
+        [1.65, 1.5],
+        [1.6, 1.5],
+      ],
+      0.8,
+      1.2,
+      0.008,
+    );
+    as('rubber');
+    ARM_plate(
+      B,
+      C.rubber,
+      [
+        [1.61, 0.6],
+        [1.63, 0.6],
+        [1.63, 0.9],
+        [1.61, 0.9],
+      ],
+      0.82,
+      1.18,
+      0.004,
+    );
+    // the headlamp: its deep bowl, bright ring and glass; the marker lamps out on the wing
+    as('paint');
+    BK_turn(B, C.od2, [[-0.04, 0.125], [0.03, 0.125], [0.035, 0.112]], BK_ax([0.65, 1.58, 3.355], [0, 0, 1]), q ? 24 : 10); // prettier-ignore
+    as('worn');
+    BK_turn(B, 0xb8bab6, [[0.02, 0.114], [0.045, 0.108], [0.04, 0.098]], BK_ax([0.65, 1.58, 3.355], [0, 0, 1]), q ? 24 : 10); // prettier-ignore
+    as('paint');
+    ARM_box(B, C.od2, 0.18, 0.12, 0.09, 1.08, 1.4, 3.21, 0, 0, 0, 0.012);
+    as('glass');
+    ARM_box(B, 0xd07818, 0.075, 0.07, 0.02, 1.12, 1.4, 3.258, 0, 0, 0, 0.004);
+    ARM_box(B, 0x1a2024, 0.055, 0.07, 0.02, 1.035, 1.4, 3.258, 0, 0, 0, 0.004);
+    if (!q) return;
+    // towing shackles on the bumper
+    as('paint');
+    ARM_plate(B, F, [[3.5, 0.93], [3.6, 0.95], [3.62, 1.0], [3.6, 1.05], [3.5, 1.07]], 0.58, 0.64, 0.008); // prettier-ignore
+    as('worn');
+    BK_pipe(B, 0x6a6b66, [[0.545, 1.0, 3.58], [0.54, 0.9, 3.64], [0.61, 0.83, 3.67], [0.68, 0.9, 3.64], [0.675, 1.0, 3.58]], 0.018, { n: 8, sub: 4 }); // prettier-ignore
+    BK_boss(B, 0x55574f, 0.02, 0.52, 0.7, 1.0, 3.58, 8, 0.003);
+    // the slanted louvres pressed in the bonnet's sides, its rubber catches and grab handles
+    as('camo');
+    for (let k = 0; k < 7; k++) {
+      const z = 2.0 + k * 0.145;
+      ARM_box(B, C.od2, 0.03, 0.2, 0.045, 0.955 - (z - 1.74) * 0.081, 1.66, z, 0.55, 0, 0, 0.008);
+    }
+    as('rubber');
+    for (const z of [1.9, 3.08]) ARM_box(B, C.rubber, 0.025, 0.15, 0.035, 0.955 - (z - 1.74) * 0.081, 1.58, z, 0, 0, 0, 0.006); // prettier-ignore
+    as('paint');
+    BK_pipe(B, C.od2, [[0.55, 1.92, 2.75], [0.55, 1.975, 2.78], [0.55, 1.965, 2.94], [0.55, 1.9, 2.97]], 0.01, { n: 6, sub: 3 }); // prettier-ignore
+  });
+  /* the cab */
+  as('camo');
+  ARM_box(B, C.od2, 2.2, 0.06, 1.28, 0, 1.17, 1.13, 0, 0, 0, 0.01);
+  ARM_plate(
+    B,
+    C.od,
+    [
+      [1.68, 1.18],
+      [1.77, 1.18],
+      [1.77, 2.03],
+      [1.68, 2.03],
+    ],
+    -1.12,
+    1.12,
+    0.012,
+  );
+  ARM_plate(
+    B,
+    C.od,
+    [
+      [0.48, 1.18],
+      [0.53, 1.18],
+      [0.53, 2.12],
+      [0.48, 2.12],
+    ],
+    -1.13,
+    1.13,
+    0.012,
+  );
+  ARM_plate(
+    B,
+    C.od,
+    [
+      [0.48, 2.5],
+      [0.53, 2.5],
+      [0.53, 2.7],
+      [0.48, 2.7],
+    ],
+    -1.13,
+    1.13,
+    0.012,
+  );
+  ARM_plate(B, C.od, [[0.42, 2.68], [1.93, 2.66], [1.92, 2.71], [1.72, 2.785], [0.56, 2.785], [0.44, 2.745]], -1.16, 1.16, 0.022); // prettier-ignore
+  if (q) for (const x of [-0.7, 0, 0.7]) ARM_box(B, C.od3, 0.44, 0.022, 0.98, x, 2.79, 1.14, 0, 0, 0, 0.01);
+  // the windscreen's frame: two flat panes with a post between
+  ARM_box(B, C.od2, 2.26, 0.06, 0.06, 0, 2.05, 1.755, 0, 0, 0, 0.01);
+  ARM_box(B, C.od2, 2.26, 0.06, 0.06, 0, 2.65, 1.755, 0, 0, 0, 0.01);
+  ARM_box(B, C.od2, 0.055, 0.6, 0.055, 0, 2.35, 1.755, 0, 0, 0, 0.01);
+  CAR_both(B, () => {
+    as('camo');
+    ARM_plate(
+      B,
+      C.od,
+      [
+        [0.48, 2.1],
+        [0.53, 2.1],
+        [0.53, 2.52],
+        [0.48, 2.52],
+      ],
+      0.52,
+      1.13,
+      0.01,
+    );
+    ARM_box(B, C.od2, 0.06, 0.66, 0.07, 1.105, 2.36, 1.75, 0, 0, 0, 0.01);
+    // the door: its panel in the frame, the window's rails, hinges and handle
+    ARM_plate(
+      B,
+      C.od,
+      [
+        [0.57, 1.2],
+        [1.67, 1.2],
+        [1.67, 2.04],
+        [0.57, 2.04],
+      ],
+      1.1,
+      1.15,
+      0.012,
+    );
+    ARM_box(B, C.od, 0.05, 0.64, 0.07, 1.125, 2.36, 0.55, 0, 0, 0, 0.01);
+    ARM_box(B, C.od, 0.045, 0.05, 1.2, 1.125, 2.655, 1.15, 0, 0, 0, 0.008);
+    ARM_box(B, C.od, 0.035, 0.6, 0.026, 1.125, 2.35, 1.44, 0, 0, 0, 0.006);
+    if (q) {
+      ARM_plate(
+        B,
+        C.od3,
+        [
+          [0.7, 1.32],
+          [1.54, 1.32],
+          [1.54, 1.9],
+          [0.7, 1.9],
+        ],
+        1.15,
+        1.158,
+        0.006,
+      );
+      as('black');
+      for (const z of [0.555, 1.685]) VH_box(B, C.black, 0.012, 0.86, 0.012, 1.147, 1.61, z);
+      as('steel');
+      for (const y of [1.36, 1.88]) BK_boss(B, C.steel, 0.018, 1.14, 1.185, y, 1.67, 8, 0.003);
+      as('worn');
+      BK_pipe(B, 0x54564f, [[1.15, 1.95, 0.68], [1.185, 1.95, 0.7], [1.185, 1.95, 0.8], [1.15, 1.95, 0.82]], 0.0095, { n: 6, sub: 3 }); // prettier-ignore
+      // the mirror on its hoop
+      as('paint');
+      BK_pipe(B, C.od2, [[1.13, 2.6, 1.74], [1.38, 2.6, 1.84], [1.46, 2.55, 1.86], [1.46, 2.02, 1.86], [1.38, 1.97, 1.84], [1.13, 1.97, 1.76]], 0.012, { n: 7, sub: 3 }); // prettier-ignore
+      // the wiper, hung from above
+      as('black');
+      BK_pipe(
+        B,
+        C.dark,
+        [
+          [0.55, 2.64, 1.79],
+          [0.55, 2.62, 1.8],
+          [0.4, 2.3, 1.795],
+        ],
+        0.007,
+        { n: 5, sub: 1, straight: true },
+      );
+      BK_pipe(
+        B,
+        C.dark,
+        [
+          [0.5, 2.44, 1.79],
+          [0.33, 2.12, 1.79],
+        ],
+        0.009,
+        { n: 5, sub: 1 },
+      );
+    }
+    as('paint');
+    ARM_box(B, C.od2, 0.2, 0.38, 0.045, 1.46, 2.29, 1.85, 0, 0, 0, 0.012);
+    as('worn');
+    VH_box(B, 0x9aa6ad, 0.17, 0.34, 0.006, 1.46, 2.29, 1.824);
+    // the step below the door
+    as('paint');
+    ARM_box(B, F, 0.36, 0.04, 0.42, 1.0, 0.72, 1.14, 0, 0, 0, 0.008);
+    for (const z of [0.95, 1.33]) VH_box(B, F, 0.05, 0.44, 0.025, 0.92, 0.94, z);
+    // glass
+    VH_box(GL, 0xffffff, 0.02, 0.58, 0.84, 1.125, 2.34, 1.0);
+    VH_box(GL, 0xffffff, 0.02, 0.58, 0.26, 1.125, 2.34, 1.59);
+    VH_box(GL, 0xffffff, 1.04, 0.56, 0.02, 0.55, 2.35, 1.755);
+  });
+  for (const [x, y, z, sx, sy, sz] of [[-1.125, 2.34, 1.0, 0.02, 0.58, 0.84], [-1.125, 2.34, 1.59, 0.02, 0.58, 0.26], [-0.55, 2.35, 1.755, 1.04, 0.56, 0.02], [0, 2.31, 0.505, 1.04, 0.38, 0.015]]) VH_box(GL, 0xffffff, sx, sy, sz, x, y, z); // prettier-ignore
+  // inside: the dash and its dials, the wheel on its column, two canvas seats, the levers
+  as('paint');
+  ARM_box(B, 0x2f3427, 2.16, 0.2, 0.2, 0, 1.92, 1.6, 0, 0, 0, 0.02);
+  as('canvas');
+  for (const x of [-0.5, 0.5]) {
+    BK_box(B, 0x2c2e24, 0.52, 0.13, 0.48, 0.05, x, 1.46, 0.95);
+    BK_box(B, 0x2c2e24, 0.5, 0.58, 0.11, 0.045, x, 1.82, 0.62, -0.1);
+  }
+  if (q) {
+    as('black');
+    const [wx, wy, wz] = TRUCK_CAB.wheelAt;
+    VH_tor(B, 0x141515, 0.205, 0.014, wx, wy, wz, VH_WHEEL_TILT, 0);
+    for (const a of [0.52, 2.62, 4.71]) BK_pipe(B, 0x1c1d1d, [[wx, wy - 0.012, wz + 0.035], [wx + Math.cos(a) * 0.2, wy + Math.sin(a) * 0.2 * Math.cos(VH_WHEEL_TILT), wz + Math.sin(a) * 0.2 * Math.sin(VH_WHEEL_TILT)]], 0.009, { n: 5, sub: 1 }); // prettier-ignore
+    BK_pipe(
+      B,
+      0x1c1d1d,
+      [
+        [wx, wy, wz + 0.02],
+        [wx, wy - 0.13, wz + 0.36],
+      ],
+      0.024,
+      { n: 8, sub: 1 },
+    );
+    for (const [x, r] of [
+      [0.28, 0.045],
+      [0.4, 0.045],
+      [0.62, 0.045],
+      [0.74, 0.045],
+      [0.12, 0.03],
+    ]) {
+      // prettier-ignore
+      as('steel');
+      BK_turn(B, 0x3b3d38, [[0, r], [0.008, r], [0.008, r * 0.86]], BK_ax([x, 1.93, 1.5], [0, 0, -1]), 14); // prettier-ignore
+      as('glass');
+      BK_turn(B, 0x0b0d0e, [[0.004, r * 0.88], [0.0045, 0]], BK_ax([x, 1.93, 1.5], [0, 0, -1]), 12); // prettier-ignore
+    }
+    as('steel');
+    BK_pipe(
+      B,
+      0x2a2b29,
+      [
+        [0.08, 1.2, 1.35],
+        [0.1, 1.6, 1.22],
+      ],
+      0.012,
+      { n: 6, sub: 1 },
+    );
+    VH_ell(B, 0x121312, 0.026, 0.026, 0.026, 0.1, 1.62, 1.215, 0, 0, 0, 8);
+  }
+  /* between cab and bed: the spare on its carrier, the stack with its guard, the air cleaner, tanks and boxes below */
+  const sp = ARM_truckWheel(Math.min(q, 1));
+  ARM_into(B, sp, ARM_m(-0.12, 1.86, 0.19, 0, -PI / 2, 0));
+  sp.dispose();
+  as('paint');
+  ARM_box(B, F, 0.9, 0.08, 0.34, -0.12, 1.26, 0.2, 0, 0, 0, 0.01);
+  as('steel');
+  BK_pipe(B, 0x3a322a, [[-0.6, 0.86, 1.5], [-0.72, 0.84, 0.7], [-0.92, 0.95, 0.3], [-0.98, 1.3, 0.24], [-0.98, 2.86, 0.24], [-0.98, 2.98, 0.2], [-0.98, 3.03, 0.1]], 0.05, { n: 10, sub: 4, end: 0x0a0a0a }); // prettier-ignore
+  as('paint');
+  BK_turn(
+    B,
+    C.od2,
+    [
+      [1.55, 0.078],
+      [2.55, 0.078],
+    ],
+    BK_ax([-0.98, 0, 0.24], [0, 1, 0]),
+    q ? 14 : 8,
+  );
+  if (q > 1) {
+    as('black');
+    for (let i = 0; i < 9; i++) for (const k of [-0.7, 0, 0.7]) VH_box(B, C.black, 0.004, 0.05, 0.018, -0.98 - Math.cos(k) * 0.0775, 1.65 + i * 0.1, 0.24 + Math.sin(k) * 0.0775, 0, k, 0); // prettier-ignore
+  }
+  as('camo');
+  BK_turn(B, C.od, [[1.3, 0.15], [1.32, 0.165], [2.0, 0.165], [2.02, 0.15], [2.04, 0.07], [2.14, 0.07], [2.15, 0.13], [2.2, 0.125], [2.24, 0.06], [2.245, 0]], BK_ax([0.92, 0, 0.24], [0, 1, 0]), q ? 20 : 8); // prettier-ignore
+  as('paint');
+  BK_turn(B, C.od2, [[-0.44, 0], [-0.44, 0.24], [-0.41, 0.265], [0.36, 0.265], [0.39, 0.24], [0.39, 0]], BK_ax([0.93, 0.86, 0], [0, 0, 1]), q ? 22 : 8); // prettier-ignore
+  ARM_box(B, C.od2, 0.42, 0.4, 0.78, -0.94, 0.88, -0.02, 0, 0, 0, 0.02);
+  if (q) {
+    as('steel');
+    for (const z of [-0.25, 0.22]) BK_turn(B, 0x3f423a, [[-0.02, 0.269], [0.02, 0.269]], BK_ax([0.93, 0.86, z], [0, 0, 1]), 22); // prettier-ignore
+    BK_turn(B, 0x3f423a, [[0, 0.05], [0.05, 0.05], [0.055, 0.04], [0.056, 0]], BK_ax([0.93, 1.12, 0.05], [0, 1, 0]), 12); // prettier-ignore
+    for (const z of [-0.22, 0.18]) ARM_box(B, C.steel, 0.02, 0.09, 0.05, -1.155, 0.98, z, 0, 0, 0, 0.006);
+    ARM_jerry(B, 0x515738, 0.58, 1.58, 0.2, PI / 2);
+  }
+  /* the bed: its floor on cross-members, ribbed steel sides, the tailgate on its chains, benches down each side */
+  as('camo');
+  ARM_box(B, C.od2, 2.4, 0.08, 3.46, 0, 1.3, -1.77, 0, 0, 0, 0.01);
+  ARM_box(B, C.od, 2.44, 0.6, 0.05, 0, 1.62, -0.06, 0, 0, 0, 0.012);
+  ARM_box(B, C.od, 2.32, 0.56, 0.05, 0, 1.62, -3.5, 0, 0, 0, 0.012);
+  as('paint');
+  if (q) for (let i = 0; i < 7; i++) ARM_box(B, F, 2.3, 0.12, 0.08, 0, 1.2, -0.25 - i * 0.52, 0, 0, 0, 0.01);
+  CAR_both(B, () => {
+    as('camo');
+    ARM_plate(B, C.od, [[-3.5, 1.32], [-0.04, 1.32], [-0.04, 1.9], [-3.5, 1.9]], 1.175, 1.215, 0.01); // prettier-ignore
+    for (const y of [1.35, 1.9]) ARM_box(B, C.od2, 0.07, 0.06, 3.48, 1.205, y, -1.77, 0, 0, 0, 0.012);
+    if (q) for (let i = 0; i < 9; i++) ARM_box(B, C.od2, 0.05, 0.52, 0.07, 1.225, 1.62, -0.14 - i * 0.408, 0, 0, 0, 0.012); // prettier-ignore
+    if (q) {
+      as('wood');
+      for (const x of [0.72, 0.86, 1.0]) ARM_box(B, 0x6d5634, 0.1, 0.03, 3.3, x, 1.76, -1.77, 0, 0, 0, 0.006);
+      as('steel');
+      for (const z of [-0.4, -1.3, -2.2, -3.1]) VH_box(B, C.steel, 0.03, 0.42, 0.03, 0.72, 1.55, z);
+      // the tailgate's chain, its ribs, hinges and the lamp cluster below
+      BK_pipe(B, 0x55574f, [[1.1, 1.86, -3.53], [1.13, 1.78, -3.56], [1.17, 1.86, -3.53]], 0.011, { n: 5, sub: 4 }); // prettier-ignore
+      as('camo');
+      for (const x of [0.28, 0.82]) ARM_box(B, C.od2, 0.07, 0.5, 0.03, x, 1.62, -3.535, 0, 0, 0, 0.008);
+      as('steel');
+      for (const x of [0.28, 0.82]) VH_cyl(B, C.steel, 0.022, 0.022, 0.14, x, 1.34, -3.53, 0, 0, PI / 2, 8);
+    }
+    as('black');
+    ARM_box(B, 0x1d1f1e, 0.3, 0.15, 0.08, 0.92, 1.06, -3.48, 0, 0, 0, 0.012);
+    as('rubber');
+    ARM_plate(
+      B,
+      C.rubber,
+      [
+        [-3.4, 0.42],
+        [-3.38, 0.42],
+        [-3.38, 1.2],
+        [-3.4, 1.2],
+      ],
+      0.8,
+      1.2,
+      0.004,
+    );
+  });
+  as('paint');
+  ARM_box(B, F, 1.9, 0.2, 0.1, 0, 0.98, -3.45, 0, 0, 0, 0.012);
+  if (q) {
+    as('worn');
+    BK_pipe(B, 0x55574f, [[-0.05, 1.0, -3.5], [-0.05, 0.98, -3.62], [0, 0.96, -3.66], [0.05, 0.98, -3.62], [0.05, 1.0, -3.5]], 0.022, { n: 8, sub: 4 }); // prettier-ignore
+    // the shovel and the axe clamped along the right side
+    as('wood');
+    BK_pipe(
+      B,
+      0x7a5a34,
+      [
+        [-1.27, 1.72, -0.5],
+        [-1.27, 1.72, -1.4],
+      ],
+      0.017,
+      { n: 7, sub: 1 },
+    );
+    BK_pipe(
+      B,
+      0x7a5a34,
+      [
+        [-1.27, 1.55, -2.0],
+        [-1.27, 1.55, -2.85],
+      ],
+      0.017,
+      { n: 7, sub: 1 },
+    );
+    as('steel');
+    ARM_plate(B, 0x34372f, [[-1.7, 1.66], [-1.62, 1.6], [-1.38, 1.6], [-1.38, 1.84], [-1.62, 1.84], [-1.7, 1.78]], -1.262, -1.278, 0.003); // prettier-ignore
+    ARM_plate(B, 0x34372f, [[-2.92, 1.44], [-2.8, 1.5], [-2.8, 1.6], [-2.92, 1.62]], -1.255, -1.285, 0.004); // prettier-ignore
+    as('black');
+    for (const [y, z] of [[1.72, -0.7], [1.72, -1.25], [1.55, -2.2], [1.55, -2.65]]) ARM_box(B, 0x20221c, 0.04, 0.09, 0.05, -1.262, y, z, 0, 0, 0, 0.006); // prettier-ignore
+  }
+  /* the canvas: tight over the hoops and slack between them, open at the back with its flap rolled up */
+  const end = (v) => {
+      const t = v * 2 - 1,
+        s = Math.sign(t) || 1,
+        k = Math.abs(t);
+      if (k > 0.62) return [s * 1.245, 1.92 + ((1 - k) / 0.38) * 0.6];
+      const a = (k / 0.62) * (PI / 2);
+      return [s * 1.245 * Math.sin(a) ** 0.72, 2.52 + 0.47 * Math.max(0, Math.cos(a)) ** 0.72];
+    },
+    cloth = (u, v) => {
+      const [x, y] = end(v),
+        s = Math.sin(u * PI * 4) ** 2,
+        w = 0.006 * Math.sin(u * 47 + v * 21) + 0.005 * Math.sin(u * 23 - v * 37);
+      return [x * (1 - (0.022 * s + w) * clamp((y - 1.9) * 3, 0, 1)), y - (y > 2.5 ? 0.05 * s : 0) + w, -0.05 - u * 3.46]; // prettier-ignore
+    },
+    around = (p) => [p[0], p[1] - 2.0, 0];
+  as('canvas');
+  BK_sheet(B, CANV, cloth, { nu: q > 1 ? 32 : q ? 18 : 8, nv: q > 1 ? 28 : q ? 18 : 10, out: around, back: q ? 0x23241b : undefined, th: 0.012 }); // prettier-ignore
+  BK_sheet(B, CANV, (u, v) => { const [x, y] = end(v); return [x, y + (1.9 - y) * u, -0.05 + 0.02 * Math.sin(u * 3.1) * Math.cos(x * 2)]; }, { nu: q ? 4 : 1, nv: q ? 18 : 10, out: [0, 0, 1], back: 0x23241b }); // prettier-ignore
+  BK_sheet(B, shadeHex(CANV, 0.92), (u, v) => { const [x, y] = end(0.21 + v * 0.58); return [x, y + (2.6 - y) * u, -3.51]; }, { nu: q ? 2 : 1, nv: q ? 14 : 6, out: [0, 0, -1], back: 0x23241b }); // prettier-ignore
+  BK_pipe(B, shadeHex(CANV, 0.95), [[-1.12, 2.55, -3.52], [-0.5, 2.56, -3.53], [0.4, 2.545, -3.53], [1.12, 2.55, -3.52]], [0.07, 0.085, 0.08, 0.07], { n: 12, sub: 4 }); // prettier-ignore
+  if (!q) VH_box(B, 0x101109, 2.3, 0.7, 0.02, 0, 2.2, -3.44);
+  else {
+    // the hoops seen from inside, straps round the rolled flap, the lashings along the bottom
+    as('steel');
+    for (const z of [-0.95, -1.8, -2.67, -3.46]) BK_pipe(B, 0x3a3d31, [0, 0.1, 0.19, 0.27, 0.36, 0.5, 0.64, 0.73, 0.81, 0.9, 1].map((v) => { const [x, y] = end(v); return [x * 0.978, y - 0.03, z]; }), 0.016, { n: 6, sub: 2 }); // prettier-ignore
+    as('canvas');
+    for (const x of [-0.75, 0, 0.75]) BK_turn(B, 0x77704f, [[-0.018, 0.09], [0.018, 0.09]], BK_ax([x, 2.55, -3.53]), 10); // prettier-ignore
+    for (const s of [-1, 1]) {
+      const Z = [];
+      for (let i = 0; i <= 22; i++)
+        Z.push([s * (i % 2 ? 1.252 : 1.258), i % 2 ? 2.0 : 1.8, -0.12 - i * 0.153]);
+      BK_pipe(B, 0x8d8160, Z, 0.0075, { n: 5, sub: 1, straight: true });
+    }
+    as('steel');
+    for (const s of [-1, 1]) for (let i = 0; i <= 11; i++) VH_box(B, 0x44463c, 0.03, 0.025, 0.05, s * 1.25, 1.795, -0.12 - i * 0.306); // prettier-ignore
+  }
+  // the marks
+  as('paint');
+  ARM_num(B, C.white, '214', 0.12, ARM_m(0.86, 0.995, 3.523));
+  ARM_num(B, C.white, '38-5', 0.12, ARM_m(-0.82, 0.995, 3.523));
+  ARM_num(B, C.white, '38-5', 0.13, ARM_m(0, 1.62, -3.5265, 0, PI, 0));
+  for (const s of [-1, 1]) ARM_num(B, C.white, '214', 0.17, ARM_m(s * 1.16, 1.62, 1.12, 0, (s * PI) / 2, 0));
+  return { body: CAR_bake(B), glass: VH_build(GL) };
+}
+function ARM_truck() {
+  const q = Math.max(1, BOD_Q()),
+    key = 'truck' + q;
+  if (ARM_GEO[key]) return ARM_GEO[key];
+  BK_LV = q;
+  const near = { ...ARM_truckBody(q), wheel: ARM_truckWheel(q) };
+  let far = ARM_GEO.truckFar;
+  if (!far) {
+    BK_LV = 0;
+    far = ARM_GEO.truckFar = { ...ARM_truckBody(0), wheel: ARM_truckWheel(0) };
+    // (further off still, the wheels are part of the body: one draw)
+    const W = CAR_kit();
+    ARM_into(W, far.body, new THREE.Matrix4());
+    for (const z of TRUCK_AX)
+      for (const s of [-1, 1])
+        ARM_into(W, far.wheel, ARM_m(s * TRUCK_TRACK, TRUCK_R, z, 0, s < 0 ? Math.PI : 0, 0));
+    W.k = ARM_K.paint;
+    far.bodyW = VH_build(W);
+    far.bodyW.setAttribute('aS', new THREE.Float32BufferAttribute(W.s, 2));
+  }
+  BK_LV = 2;
+  const HB = VH_geo(),
+    TB = VH_geo(),
+    GF = VH_geo(),
+    GR = VH_geo();
+  for (const s of [-1, 1]) {
+    VH_cyl(HB, 0xffffff, 0.1, 0.1, 0.012, s * 0.65, 1.58, 3.388, Math.PI / 2, 0, 0, 18);
+    VH_box(TB, 0xffffff, 0.12, 0.09, 0.02, s * 0.86, 1.06, -3.525);
+    VH_box(TB, 0xffffff, 0.07, 0.09, 0.02, s * 1.0, 1.06, -3.525);
+    VH_quad(GF, 1, 0.6, 0.5, s * 0.65, 1.58, 3.42, 'f');
+    VH_quad(GR, 1, 0.7, 0.55, s * 0.92, 1.06, -3.56, 'b');
+  }
+  VH_quad(GF, 0.22, 4.6, 12, 0, 0.06, 3.5 + 6, 'u');
+  return (ARM_GEO[key] = { near, far, head: VH_build(HB), tail: VH_build(TB), glowF: VH_build(GF), glowR: VH_build(GR) }); // prettier-ignore
+}
+
 function ARM_lod(v, near) {
   if (v.lodCar === near) return;
   v.lodCar = near;
   const G = v.armG[near ? 'near' : 'far'],
     M = v.armM;
-  for (const k of ['hull', 'turret', 'shield', 'barrel']) if (M[k]) M[k].geometry = G[k];
-  M.run.forEach((m, i) => (m.geometry = G.run[i]));
+  for (const k in M)
+    if (k === 'run') M.run.forEach((m, i) => (m.geometry = G.run[i]));
+    else if (k === 'wheels') for (const m of M.wheels) m.geometry = G.wheel;
+    else M[k].geometry = G[k];
+  if (v.heliIn) v.heliIn.geometry = v.heliGlass.geometry = G.skin;
 }

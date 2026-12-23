@@ -285,7 +285,7 @@ const VDEFS = {
     stall: 40,
     pitchK: 1.25,
     rollK: 1.7,
-    color: 0x7d8ba0, // a blue-grey, as air-superiority greys are (a plain grey went brown in the shade)
+    color: 0x7c8894, // a blue-grey, as air-superiority greys are (a plain grey went brown in the shade)
   },
   // the air unit: comes over from three stars (weapons.js flies it)
   policeheli: {
@@ -1719,214 +1719,6 @@ function buildPlane(v) {
 /* ---- the helicopter ---- */
 // a helicopter's geometry is the same for every one of its model, so it is built once and shared (it took
 // about 10 ms on every spawn, and the copies were never freed)
-function HELI_geo(v) {
-  const key = 'heli|' + v.id;
-  if (GEO_CACHE[key]) return GEO_CACHE[key];
-  const army = !!v.def.army;
-  const PB = VH_geo(),
-    B = VH_geo(),
-    GL = VH_geo();
-  const DARK = 0x2a2c30;
-  // the cabin shell, with real openings where the glass goes (it used to be whole, the glass painted on it),
-  // lined inside; seen through the glass, the two front seats, the instrument panel under its hood and the
-  // sticks. The glazing: a wide screen and a window in each door
-  const H = Math.PI / 2,
-    T2 = Math.PI * 2;
-  const WIN = [
-    [H - 0.95, H + 0.95, 0.3, 1.75],
-    [H + 1.02, Math.PI + 0.3, 0.42, 1.38],
-    [T2 - 0.3, T2, 0.42, 1.38],
-    [0, H - 1.02, 0.42, 1.38],
-  ];
-  const PE = [0, H - 1.02, H - 0.95, H + 0.95, H + 1.02, Math.PI + 0.3, T2 - 0.3, T2],
-    TE = [0, 0.3, 0.42, 1.38, 1.75, Math.PI];
-  for (let i = 0; i < PE.length - 1; i++)
-    for (let k = 0; k < TE.length - 1; k++) {
-      const pm = (PE[i] + PE[i + 1]) / 2,
-        tm = (TE[k] + TE[k + 1]) / 2;
-      if (WIN.some((w) => pm > w[0] && pm < w[1] && tm > w[2] && tm < w[3])) continue;
-      const dp = PE[i + 1] - PE[i],
-        dt = TE[k + 1] - TE[k];
-      const g = new THREE.SphereGeometry(
-        1,
-        Math.max(1, Math.round(dp * 3.2)),
-        Math.max(1, Math.round(dt * 3.6)),
-        PE[i],
-        dp,
-        TE[k],
-        dt,
-      )
-        .scale(1.2, 1.14, 1.92)
-        .translate(0, 1.75, 0.6);
-      VH_add(PB, g, 0);
-      g.dispose();
-    }
-  {
-    // the lining: the shell a little smaller, turned inside out
-    const g = new THREE.SphereGeometry(1, 16, 10)
-      .scale(1.17, 1.11, 1.88)
-      .translate(0, 1.75, 0.6)
-      .toNonIndexed();
-    const P = g.attributes.position.array,
-      N = g.attributes.normal.array;
-    for (let i = 0; i < P.length; i += 9)
-      for (let c = 0; c < 3; c++) {
-        [P[i + 3 + c], P[i + 6 + c]] = [P[i + 6 + c], P[i + 3 + c]];
-        [N[i + 3 + c], N[i + 6 + c]] = [N[i + 6 + c], N[i + 3 + c]];
-      }
-    for (let i = 0; i < N.length; i++) N[i] = -N[i];
-    VH_add(B, g, 0x34363a);
-    g.dispose();
-  }
-  for (const sx of [-1, 1]) {
-    VH_box(B, 0x2b2d31, 0.46, 0.12, 0.5, sx * 0.35, 1.02, 0.95);
-    VH_box(B, 0x2b2d31, 0.46, 0.72, 0.1, sx * 0.35, 1.42, 0.66, 0.12);
-    VH_tube(B, 0x18191b, 0.02, [sx * 0.35, 0.98, 1.3], [sx * 0.35, 1.38, 1.4]);
-  }
-  VH_ell(B, 0x1d1e21, 0.58, 0.14, 0.28, 0, 1.6, 1.86, -0.2, 0, 0, 14);
-  VH_box(B, 0x101113, 0.9, 0.32, 0.06, 0, 1.46, 1.72, -0.45);
-  VH_box(B, 0x1d1e21, 0.3, 0.5, 0.5, 0, 1.12, 1.6);
-  VH_ell(PB, 0, 0.75, 0.45, 1.4, 0, 2.7, -0.3);
-  VH_cyl(PB, 0, 0.18, 0.36, 5, 0, 2.0, -3.2, Math.PI / 2, 0, 0, 10);
-  VH_box(PB, 0, 0.1, 1.25, 0.8, 0, 2.6, -5.5, -0.35, 0, 0);
-  VH_box(PB, 0, 1.7, 0.06, 0.42, 0, 2.0, -4.7);
-  VH_ell(B, 0x2b2d31, 1.0, 0.5, 1.6, 0, 1.05, 0.5);
-  // skids on struts
-  for (const sx of [-1, 1]) {
-    VH_tube(B, DARK, 0.055, [sx * 0.95, 0.12, -1.0], [sx * 0.95, 0.12, 1.9]);
-    VH_tube(B, DARK, 0.055, [sx * 0.95, 0.12, 1.9], [sx * 0.95, 0.35, 2.3]);
-    VH_tube(B, DARK, 0.05, [sx * 0.95, 0.12, 1.2], [sx * 0.62, 1.0, 1.2]);
-    VH_tube(B, DARK, 0.05, [sx * 0.95, 0.12, -0.4], [sx * 0.62, 1.0, -0.4]);
-    VH_box(B, sx > 0 ? 0xff2020 : 0x20e060, 0.06, 0.06, 0.12, sx * 0.86, 2.05, -4.7);
-  }
-  VH_cyl(B, DARK, 0.12, 0.14, 0.5, 0, 3.15, 0.5);
-  VH_cyl(B, DARK, 0.08, 0.08, 0.3, 0, 2.2, -5.75, 0, 0, Math.PI / 2);
-  for (const [p0, p1, t0, t1] of WIN) {
-    const g = new THREE.SphereGeometry(1, 14, 10, p0, p1 - p0, t0, t1 - t0)
-      .scale(1.2 * 1.01, 1.14 * 1.01, 1.92 * 1.01)
-      .translate(0, 1.75, 0.6);
-    VH_add(GL, g, 0xffffff);
-    g.dispose();
-  }
-  const G = {
-    paint: VH_build(PB),
-    trim: VH_build(B),
-    glass: VH_build(GL),
-    crew: null,
-    police: null,
-    army: null,
-  };
-  // a police or army machine flown by its own crew shows them: pilot and observer in helmets
-  if (army || v.def.police) {
-    const cb = VH_geo();
-    for (const sx of [1, -1])
-      VH_pilotAdd(cb, sx * 0.35, 0.87, 0.95, army ? 0x5d6248 : 0x222a38, army ? 0x4f5640 : 0xdfe2e5);
-    G.crew = VH_build(cb);
-  }
-  // main rotor: four drooping blades and a disc that appears as they blur
-  const rb = VH_geo();
-  for (let k = 0; k < 4; k++) {
-    const a = (k * Math.PI) / 2;
-    VH_box(rb, 0x1e1f22, 4.7, 0.045, 0.3, Math.cos(a) * 2.45, -0.06, -Math.sin(a) * 2.45, 0, a, -0.025);
-  }
-  VH_cyl(rb, 0x8d9298, 0.22, 0.22, 0.16, 0, 0, 0, 0, 0, 0, 10);
-  G.blades = VH_build(rb);
-  G.disc = new THREE.CircleGeometry(4.9, 36).rotateX(-Math.PI / 2);
-  const tb = VH_geo();
-  VH_box(tb, 0x1e1f22, 0.04, 1.6, 0.14, 0, 0, 0);
-  VH_box(tb, 0x1e1f22, 0.04, 0.14, 1.6, 0, 0, 0);
-  G.tail = VH_build(tb);
-  const nb = VH_geo();
-  VH_quad(nb, { r: 1, g: 0.08, b: 0.05 }, 1, 1, 0.9, 2.05, -4.7, 's');
-  VH_quad(nb, { r: 0.05, g: 1, b: 0.3 }, 1, 1, -0.9, 2.05, -4.7, 's');
-  G.nav = VH_build(nb);
-  const sb = VH_geo();
-  VH_quad(sb, { r: 1, g: 0.1, b: 0.05 }, 1.2, 1.2, 0, 0.75, 0.5, 'u');
-  VH_quad(sb, { r: 1, g: 0.1, b: 0.05 }, 1.2, 1.2, 0, 3.0, -0.5, 'u');
-  G.strobe = VH_build(sb);
-  if (v.def.police) {
-    // the air unit: a white band along the cabin and tail boom, and a searchlight under the nose
-    const pb = VH_geo();
-    const band = new THREE.SphereGeometry(1, 22, 3, 0, Math.PI * 2, 1.8, 0.28)
-      .scale(1.2 * 1.012, 1.14 * 1.012, 1.92 * 1.012)
-      .translate(0, 1.75, 0.6);
-    VH_add(pb, band, 0xf2f2ee);
-    band.dispose();
-    VH_box(pb, 0xf2f2ee, 0.075, 0.5, 0.44, 0, 2.3, -4.7); // on the fin
-    VH_cyl(pb, 0x2a2c30, 0.13, 0.16, 0.26, 0, 0.66, 1.75, 0.5, 0, 0, 10);
-    VH_cyl(pb, 0xfff8e0, 0.12, 0.12, 0.02, 0, 0.54, 1.81, 0.5, 0, 0, 10);
-    G.police = VH_build(pb);
-  }
-  if (army) {
-    // stub wings behind the cabin, each with a seven-tube rocket pod under it; a chin turret with its gun; the
-    // black exhaust and an IR jammer on top, and a low-visibility serial on the boom
-    const ab = VH_geo(),
-      OD = 0x3e452d,
-      BLK = 0x1c1d1f;
-    for (const sx of [-1, 1]) {
-      VH_box(ab, OD, 1.25, 0.09, 0.62, sx * 1.62, 1.55, -0.25, 0, 0, sx * -0.08);
-      VH_tube(ab, BLK, 0.035, [sx * 1.2, 1.5, -0.2], [sx * 1.2, 1.36, -0.2]);
-      VH_cyl(ab, OD, 0.21, 0.21, 1.25, sx * 1.95, 1.3, -0.2, Math.PI / 2, 0, 0, 10);
-      VH_cyl(ab, BLK, 0.17, 0.17, 0.03, sx * 1.95, 1.3, 0.43, Math.PI / 2, 0, 0, 10); // the tubes' dark mouths
-      VH_cyl(ab, BLK, 0.05, 0.05, 0.25, sx * 1.95, 1.3, -0.95, Math.PI / 2, 0, 0, 6);
-      VH_box(ab, BLK, 0.36, 0.3, 0.5, sx * 0.45, 2.85, -0.7); // the engines' exhausts
-    }
-    VH_ell(ab, BLK, 0.24, 0.22, 0.24, 0, 0.72, 2.15);
-    VH_cyl(ab, BLK, 0.035, 0.035, 0.85, 0, 0.66, 2.62, Math.PI / 2, 0, 0, 6);
-    VH_cyl(ab, BLK, 0.13, 0.15, 0.3, 0, 3.3, -1.1, 0, 0, 0, 10);
-    for (const sx of [-1, 1]) VH_box(ab, 0x15161a, 0.01, 0.18, 0.9, sx * 0.22, 2.1, -3.5);
-    G.army = VH_build(ab);
-  }
-  return (GEO_CACHE[key] = G);
-}
-function buildHeli(v) {
-  const army = !!v.def.army;
-  // military paint is flat (it is made not to shine), civil paint glossy
-  const paint = new THREE.MeshStandardMaterial({
-    color: v.color,
-    roughness: army ? 0.82 : 0.3,
-    metalness: army ? 0.1 : 0.4,
-  });
-  v.paint = paint;
-  const G = HELI_geo(v);
-  VH_mesh(v.vis, G.paint, paint, true);
-  VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
-  VH_mesh(v.vis, G.glass, VH_MAT.airGlass);
-  if (G.crew) {
-    v.pilot = VH_mesh(v.vis, G.crew, VH_MAT.gear);
-    v.pilot.visible = false;
-  }
-  v.rotor = new THREE.Group();
-  v.rotor.position.set(0, 3.42, 0.5);
-  v.rotorBlades = VH_mesh(v.rotor, G.blades, VH_MAT.trim, true);
-  v.rotorDisc = new THREE.Mesh(
-    G.disc,
-    new THREE.MeshBasicMaterial({
-      color: 0x18191b,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
-  );
-  v.rotorDisc.position.y = -0.08;
-  v.rotor.add(v.rotorDisc);
-  v.vis.add(v.rotor);
-  v.tailRotor = new THREE.Group();
-  v.tailRotor.position.set(0.2, 2.2, -5.75);
-  VH_mesh(v.tailRotor, G.tail, VH_MAT.trim, true);
-  v.vis.add(v.tailRotor);
-  v.navGlow = VH_mesh(v.vis, G.nav, VH_MAT.glowNav);
-  v.navGlow.visible = false;
-  v.strobe = VH_mesh(v.vis, G.strobe, VH_MAT.glowNav);
-  v.strobe.visible = false;
-  if (G.police) VH_mesh(v.vis, G.police, VH_MAT.trim, true);
-  if (G.army) VH_mesh(v.vis, G.army, VH_MAT.trim, true);
-  v.seat = { x: 0.35, y: 1.0, z: 0.9 };
-  v.radius = 1.4;
-  v.half = 2.2;
-}
-
 /* ---------------- vehicle objects ---------------- */
 const VEHICLES = [];
 const VEH_GROUP = new THREE.Group();
@@ -2040,7 +1832,8 @@ class Vehicle {
 
 /* ---- hands on the bars and the wheel ----
    v.hold says where they go: on a bike the two grips (they turn with the forks), in a car the rim of the wheel at
-   nine and three o'clock, going round with it as it is steered */
+   nine and three o'clock, going round with it as it is steered; in the air (at) one hand on the stick and the other
+   on the power lever: where each is, and which way it runs */
 const VH_HT = new V3(),
   VH_HA = new V3(),
   VH_HP = new V3(),
@@ -2056,6 +1849,10 @@ function VH_hands(P, v) {
     if (h.bar) {
       VH_HT.set(s * h.bar[0], h.bar[1], h.bar[2]);
       VH_HA.set(-s, 0, 0);
+    } else if (h.at) {
+      const g = h.at[s > 0 ? 0 : 1];
+      VH_HT.set(g[0], g[1], g[2]);
+      VH_HA.set(g[3], g[4], g[5]);
     } else {
       const a = (s > 0 ? 0.2 : Math.PI - 0.2) - clamp(v.steer || 0, -1, 1) * 0.9,
         c = Math.cos(a) * h.r,
@@ -2067,7 +1864,7 @@ function VH_hands(P, v) {
     }
     VH_HT.applyMatrix4(VH_HI);
     VH_HA.transformDirection(VH_HI);
-    HAND_hold(arm, VH_HT, VH_HA, null, VH_HP.set(s * 0.75, -1, -0.2), 1, h.bar ? 1 : 0.95);
+    HAND_hold(arm, VH_HT, VH_HA, null, VH_HP.set(s * 0.75, -1, -0.2), 1, h.bar || h.at ? 1 : 0.95);
   }
 }
 
@@ -3230,6 +3027,7 @@ function updateHeli(v, dt) {
   // the blades coast down to a stop with the engine
   v.rotor.rotation.y += pow * 32 * dt;
   v.tailRotor.rotation.x += pow * 46 * dt;
+  v.rotorBlades.scale.y = 1 - 1.15 * Math.min(1, pow * 1.4); // (the droop goes as they pick up speed)
   if (v.rotorDisc) v.rotorDisc.material.opacity = clamp((pow - 0.3) * 0.32, 0, 0.2);
   v.rpm = pow * (0.6 + Math.abs(C.up - C.down) * 0.4);
   if (v.ground && v.vy < 1) v.pitchV *= Math.exp(-6 * dt);
@@ -3431,6 +3229,7 @@ function blowUp(v, quiet) {
     m.material = glassy(first) ? VMAT.wreckHole : first && first.vertexColors ? VMAT.wreckTrim : VMAT.wreck;
   });
   for (const p of people) v.vis.add(p);
+  if (v.heliGlass || v.jetMsl) AIR_burn(v);
   if (v.wg)
     v.wg.traverse((m) => {
       if (m.isMesh) m.material = VMAT.wreckTrim;
@@ -3625,8 +3424,11 @@ function VH_lod(fx, fz) {
     if (v.carG && !v.dead) {
       CAR_lod(v, d < (v.lodCar ? cn * cn * 1.3 : cn * cn));
       CAR_driver(v, d, dn);
-    } else if (v.armG && !v.dead) ARM_lod(v, d < (v.lodCar ? cn * cn * 5 : cn * cn * 4));
-    else if (v.bikeG && !v.dead) BK_lod(v, d < (v.lodCar ? cn * cn * 1.3 : cn * cn));
+    } else if (v.armG && !v.dead) {
+      const k = cn * cn * (v.wheels.length ? 2 : 4);
+      ARM_lod(v, d < (v.lodCar ? k * 1.25 : k));
+      if (v.cab) CAR_driver(v, d, dn);
+    } else if (v.bikeG && !v.dead) BK_lod(v, d < (v.lodCar ? cn * cn * 1.3 : cn * cn));
     if (on === v.lodNear) continue;
     v.lodNear = on;
     for (const m of v.casters) m.castShadow = on;
@@ -3674,7 +3476,7 @@ function updateParked(fx, fz) {
       TRUCK_wheelGeo(FT_R, 0.34, false, FT_WHEEL),
       TRUCK_wheelGeo(FT_R, 0.48, false, FT_WHEEL)
     ),
-    () => (TRUCK_build(), TRUCK_wheelGeo(TRUCK_R, 0.42)),
+    () => ARM_truck(),
     () => ARM_tank(),
     () => JET_build(),
     () => (

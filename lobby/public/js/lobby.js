@@ -52,6 +52,11 @@ let last = loadLast();
 const pos = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const RECORD = {
+  'knee-down': [
+    'knee-down-save',
+    (j) =>
+      pos(j.stats?.races) && `${plural(pos(j.stats.races), 'race')} · ${plural(pos(j.stats.wins), 'win')}`,
+  ],
   'hill-bomb': [
     'hill-bomb-save',
     (j) => pos(j.runs) && `${plural(pos(j.runs), 'run')} · ${plural(pos(j.points), 'pt')}`,

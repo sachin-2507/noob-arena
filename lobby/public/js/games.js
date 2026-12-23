@@ -10,6 +10,37 @@
    and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'knee-down',
+    name: 'Knee Down',
+    url: 'https://knee-down.noob-arena.workers.dev/',
+    path: '/play/knee-down/',
+    img: '/img/knee-down.jpg',
+    genre: 'Motorcycle grand prix',
+    cat: 'racing',
+    pitch:
+      'Grand prix bikes at 350 km/h, 64 degrees of lean and eleven rivals who want the same corner. Brake late, get your elbow down, stay on.',
+    tags: ['online', 'players:1–8', 'phone', 'pad', 'kb'],
+    added: '2026-12-23',
+    save: 'knee-down-save',
+    about: {
+      goal: 'Be first over the line, and still be on the bike when you get there.',
+      how: [
+        'Five circuits: Tuscan hills, a coast, the Alps, a red canyon and a harbour city at night.',
+        'Follow the arrows on the road: green is gas, red is brake. Lower the bike to pull it out of a corner.',
+        'Riding aids on Full brake for the corners with you. On Pro, too much gas while leaned over throws you off.',
+        'Sit close behind someone on the straight for the slipstream. Tyres start cold and wear out.',
+        'Race, try to beat your own ghost, ride the championship, or make a room for up to 8 friends.',
+        'Prize money buys new bikes, parts and circuits.',
+      ],
+      controls: {
+        phone:
+          'Arrows, tilt or screen halves lean the bike. The gas is automatic; hold Brake, and Low out of corners.',
+        pad: 'Left stick leans, RT gas, LT brake, A lowers the bike, Y changes the camera, Start pauses.',
+        kb: 'Left and right lean, up is gas, down is brake, Space lowers the bike, C changes the camera, Esc pauses.',
+      },
+    },
+  },
+  {
     id: 'hill-bomb',
     name: 'Hill Bomb',
     url: 'https://hill-bomb.noob-arena.workers.dev/',

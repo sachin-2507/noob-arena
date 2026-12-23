@@ -1,6 +1,6 @@
 // Noob Arena lobby service worker: keeps the lobby opening fast and lets it
 // open even with a bad connection. Games (/play/...) and the visitor count (/api/...) always use the network.
-const V = 'lobby-v53'; // bump when the files below change, with the ?v= numbers in index.html
+const V = 'lobby-v54'; // bump when the files below change, with the ?v= numbers in index.html
 // the page asks for its styles and scripts by version: a returning player gets the newest page from the network,
 // and without the number it got the last version's saved styles and script to go with it, once after every update
 const Q = '?v=' + V.slice('lobby-v'.length);
@@ -15,6 +15,7 @@ const SHELL = [
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/maskable-512.png',
+  '/img/knee-down.jpg',
   '/img/hill-bomb.jpg',
   '/img/trade-blows.jpg',
   '/img/rocket-rustlers.jpg',
@@ -35,6 +36,7 @@ const SHELL = [
   '/img/palmora.jpg',
   '/img/morph-mayhem.jpg',
   // the game cards' small copies
+  '/img/t/knee-down.jpg',
   '/img/t/hill-bomb.jpg',
   '/img/t/trade-blows.jpg',
   '/img/t/rocket-rustlers.jpg',

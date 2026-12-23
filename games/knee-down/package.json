@@ -1,0 +1,13 @@
+{
+  "name": "knee-down",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Grand prix motorcycle racing alone or with friends. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/knee-down",
+    "deploy": "wrangler deploy"
+  }
+}

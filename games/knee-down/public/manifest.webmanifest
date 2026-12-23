@@ -1,0 +1,15 @@
+{
+  "name": "Knee Down",
+  "short_name": "Knee Down",
+  "description": "Grand prix motorcycle racing alone or with friends.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#131315",
+  "theme_color": "#131315",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

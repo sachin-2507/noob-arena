@@ -301,14 +301,19 @@ export function makeTrack() {
   const lean = (i, lat) => -BANK[i] * clamp(lat, -26, 26);
   /** Height of the kerb over the road at d metres past the edge of the road. */
   const kerbH = (d) => (d <= 0 ? 0 : 0.012 + 0.052 * smooth(0, 0.8, d));
+  /** Where the gravel begins, in metres from the middle of the road (it runs to 1.4 m before the barrier). */
+  const gravelIn = (s, i) => {
+    const out = wall[s][i] - 1.4;
+    return lerp(out, HALF + Math.max(3.4, apron[s][i] + 0.6), smooth(0.3, 0.7, gravel[s][i]));
+  };
   function surface(i, lat) {
     const s = lat >= 0 ? 0 : 1;
-    const d = Math.abs(lat) - HALF;
+    const a = Math.abs(lat);
+    const d = a - HALF;
     if (d <= 0) return ROAD;
     if (d <= KERB_W && kerb[s][i]) return KERB;
     if (d <= apron[s][i]) return APRON;
-    if (gravel[s][i] > 0.5 && d > Math.max(3.4, apron[s][i] + 0.6) && Math.abs(lat) < wall[s][i] - 1.4)
-      return GRAVEL;
+    if (a < wall[s][i] - 1.4 && a > gravelIn(s, i)) return GRAVEL;
     return GRASS;
   }
 
@@ -436,6 +441,7 @@ export function makeTrack() {
     lean,
     kerbH,
     surface,
+    gravelIn,
     speeds,
     soft,
     /** The sample s metres past the start. */

@@ -1,0 +1,13 @@
+{
+  "name": "hill-bomb",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Downhill longboarding on mountain roads with traffic and rivals. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/hill-bomb",
+    "deploy": "wrangler deploy"
+  }
+}

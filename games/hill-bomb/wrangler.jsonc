@@ -1,0 +1,11 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Hill Bomb: lives at https://hill-bomb.noob-arena.workers.dev and inside the lobby at /play/hill-bomb/
+  "name": "hill-bomb",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  }
+}

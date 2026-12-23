@@ -10,6 +10,35 @@
    and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'hill-bomb',
+    name: 'Hill Bomb',
+    url: 'https://hill-bomb.noob-arena.workers.dev/',
+    path: '/play/hill-bomb/',
+    img: '/img/hill-bomb.jpg',
+    genre: 'Downhill longboarding',
+    cat: 'racing',
+    pitch:
+      'One board, no brakes, all the way down. Tuck on the straights, put a hand down in the bends and squeeze past the station wagons at 60 mph.',
+    tags: ['players:1', 'phone', 'pad', 'kb'],
+    added: '2026-12-23',
+    save: 'hill-bomb-save',
+    about: {
+      goal: 'Get to the bottom of the mountain first, and in one piece.',
+      how: [
+        'Three roads: a coast in the last sun, red desert rock and a misty forest pass. Each has a bronze, silver and gold time.',
+        'Tuck on the straights for speed. A tucked board barely turns, so stand up before the bend.',
+        'Slide into sharp bends: it takes speed off and turns you tight. Red on the little map means slide.',
+        'Close passes, long slides and overtaking Nico and the others build a chain, up to ×5. A fall ends it.',
+        'Your points open new shirts, helmets and wheels in the Kit.',
+      ],
+      controls: {
+        phone: 'Left thumb steers. Hold Tuck for speed and Slide for the bends.',
+        pad: 'Left stick steers, A or RT tucks, X or LT slides, Start pauses.',
+        kb: 'A and D or the arrows steer, W tucks, Space or S slides, R starts again, Esc pauses.',
+      },
+    },
+  },
+  {
     id: 'trade-blows',
     name: 'Trade Blows',
     url: 'https://trade-blows.noob-arena.workers.dev/',

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0b0b0c" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Hill Bomb" />
+    <meta
+      name="description"
+      content="Downhill longboarding in your browser. Tuck, carve and slide down real-looking mountain roads, squeeze past traffic and beat four rivals to the bottom."
+    />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <title>Hill Bomb</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div id="game"></div>
+
+    <!-- while riding -->
+    <div id="hud" hidden>
+      <div class="clock"><b id="time">0.0</b><small id="best"></small></div>
+      <canvas id="map" width="300" height="330" aria-hidden="true"></canvas>
+      <div class="speed"><b id="speed">0</b><small id="unit">mph</small></div>
+      <div class="slide" id="slide"></div>
+      <div class="score"><i id="mult"></i><b id="score">0</b></div>
+      <div class="pops" id="pops" role="status"></div>
+      <div class="count" id="count"></div>
+      <div class="hint" id="hint"></div>
+      <button class="stop" id="btnPause" aria-label="Pause"><i></i><i></i></button>
+    </div>
+    <div id="touch" hidden>
+      <div class="stick" id="stick"><i></i></div>
+      <button class="pad tuck" id="tTuck">Tuck</button>
+      <button class="pad slidepad" id="tSlide">Slide</button>
+    </div>
+
+    <!-- the start screen -->
+    <main id="menu" class="screen" hidden>
+      <h1>Hill Bomb</h1>
+      <p class="lead">One board. No brakes. All the way down.</p>
+      <div class="roads" id="roads" role="radiogroup" aria-label="Road"></div>
+      <div class="row">
+        <button class="go" id="btnGo">Drop in</button>
+        <button id="btnKit">Kit</button>
+        <button id="btnHelp">How to ride</button>
+        <button id="btnSet">Settings</button>
+      </div>
+    </main>
+
+    <section id="kit" class="screen side" hidden>
+      <h2>Kit</h2>
+      <p class="lead" id="kitPoints"></p>
+      <div id="kitRows"></div>
+      <div class="row"><button class="go" data-back>Done</button></div>
+    </section>
+
+    <section id="help" class="screen sheet" hidden>
+      <div class="card">
+        <h2>How to ride</h2>
+        <p>Get to the bottom first and in one piece. Riding close to trouble is what scores.</p>
+        <dl id="keys"></dl>
+        <ul>
+          <li><b>Tuck</b> on the straights for speed. A tucked board barely turns.</li>
+          <li>
+            <b>Slide</b> before a sharp bend: it scrubs speed and turns you tight. Red on the map means slide.
+          </li>
+          <li>
+            <b>Close passes</b>, long slides and passing riders build a chain, up to ×5. A fall ends it.
+          </li>
+          <li>Standing up straight above 57 mph makes the board shake. Tuck or slide to calm it.</li>
+        </ul>
+        <div class="row"><button class="go" data-back>Got it</button></div>
+      </div>
+    </section>
+
+    <section id="settings" class="screen sheet" hidden>
+      <div class="card">
+        <h2>Settings</h2>
+        <label class="set">Sound <input type="range" id="setSound" min="0" max="1" step="0.05" /></label>
+        <div class="set">Picture <span class="seg" id="setQuality"></span></div>
+        <div class="set">Speed in <span class="seg" id="setUnits"></span></div>
+        <div class="set">Speed blur <span class="seg" id="setBlur"></span></div>
+        <div class="set">Other riders <span class="seg" id="setRivals"></span></div>
+        <div class="row"><button class="go" data-back>Done</button></div>
+      </div>
+    </section>
+
+    <section id="pause" class="screen sheet" hidden>
+      <div class="card slim">
+        <h2>Paused</h2>
+        <button class="go" id="btnResume">Keep riding</button>
+        <button id="btnAgain">Start again</button>
+        <button id="btnPSet">Settings</button>
+        <button id="btnQuit">Leave the road</button>
+      </div>
+    </section>
+
+    <section id="result" class="screen side" hidden>
+      <p class="lead" id="resRoad"></p>
+      <h2 id="resTime"></h2>
+      <p class="medal" id="resMedal"></p>
+      <dl id="resStats"></dl>
+      <p class="unlock" id="resUnlock"></p>
+      <div class="row">
+        <button class="go" id="btnRetry">Ride again</button>
+        <button id="btnNext">Next road</button>
+        <button id="btnMenu">Menu</button>
+      </div>
+    </section>
+
+    <div id="boot">
+      <div>
+        <strong id="bootName">Hill Bomb</strong>
+        <span class="bar"><i id="bar"></i></span>
+        <p id="bootText">Loading…</p>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script src="js/human.js"></script>
+    <script src="js/real.js"></script>
+    <script src="js/cars.js"></script>
+    <!-- module preloads: written by scripts/preload.mjs -->
+    <link rel="modulepreload" href="js/data.js" />
+    <link rel="modulepreload" href="js/road.js" />
+    <link rel="modulepreload" href="js/sim.js" />
+    <link rel="modulepreload" href="js/world.js" />
+    <link rel="modulepreload" href="js/air.js" />
+    <link rel="modulepreload" href="js/land.js" />
+    <link rel="modulepreload" href="js/looks.js" />
+    <link rel="modulepreload" href="js/post.js" />
+    <link rel="modulepreload" href="js/rider.js" />
+    <link rel="modulepreload" href="js/fx.js" />
+    <link rel="modulepreload" href="js/traffic.js" />
+    <link rel="modulepreload" href="js/input.js" />
+    <link rel="modulepreload" href="js/hud.js" />
+    <link rel="modulepreload" href="js/audio.js" />
+    <!-- /module preloads -->
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

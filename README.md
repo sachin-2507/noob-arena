@@ -7,6 +7,7 @@ tablet, laptop or with a controller.
 
 | Game                                      | What it is                                                                                           | Live                                             |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| [Hill Bomb](games/hill-bomb/)             | Downhill longboarding: three mountain roads, traffic, rivals, hand-down slides and close passes.     | <https://hill-bomb.noob-arena.workers.dev>       |
 | [Trade Blows](games/trade-blows/)         | Eight craftspeople fight with their tools and knock each other off the stage. Bots or 4 online.      | <https://trade-blows.noob-arena.workers.dev>     |
 | [Rocket Rustlers](games/rocket-rustlers/) | Outlaws with steam rocket packs: guns, dynamite, four modes, bots or up to 8 friends online.         | <https://rocket-rustlers.noob-arena.workers.dev> |
 | [Cypher Club](games/cypher-club/)         | A hip hop club that never stops: 32 moves, your own routines, battles, a bar, up to 14 online.       | <https://cypher-club.noob-arena.workers.dev>     |
@@ -46,6 +47,7 @@ noob-arena/
 │   ├── palmora/               open-world city (three.js, single player, no Durable Objects)
 │   ├── saddle-smash/          3D horse race (three.js, bots), with test/ for the race physics
 │   ├── squad-surge/           3D superhero co-op (three.js, bots, online rooms), test/ plays whole missions
+│   ├── hill-bomb/             3D downhill longboarding (three.js, single player), test/ rides every road
 │   ├── trade-blows/           3D platform brawler (three.js, bots, online rooms), with test/ for the fighting
 │   ├── rocket-rustlers/       3D side-on shooter (three.js, bots, online rooms), with test/ for the physics
 │   ├── cypher-club/           3D hip hop club (three.js, music made by code, bots, online rooms), with test/

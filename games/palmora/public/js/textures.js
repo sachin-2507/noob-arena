@@ -1325,24 +1325,54 @@ TX.awning = canvasTex(64, 64, (g, w, h) => {
   for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 8, h);
   noise(g, w, h, 300, 0.08);
 });
-TX.hedge = canvasTex(128, 128, (g, w, h) => {
-  g.fillStyle = '#3f6a2a';
+// a clipped hedge a few steps off: small leaves by the thousand, each lit on its own, dark between. Greyish, so
+// that each hedge's own green shows (garden.js)
+TX.hedge = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#3c4430';
   g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 2600; i++) {
-    const v = Math.random();
-    g.fillStyle = v < 0.4 ? 'rgba(20,45,12,0.6)' : v < 0.8 ? 'rgba(95,140,55,0.55)' : 'rgba(150,180,80,0.5)';
-    g.beginPath();
-    g.ellipse(
-      Math.random() * w,
-      Math.random() * h,
-      1.5 + Math.random() * 2,
-      1 + Math.random(),
-      Math.random() * 3,
-      0,
-      Math.PI * 2,
-    );
-    g.fill();
+  for (let i = 0; i < 5200; i++) {
+    const v = i / 5200,
+      x = Math.random() * w,
+      y = Math.random() * h,
+      a = Math.random() * 6.283,
+      L = 3 + Math.random() * 3.4,
+      k = 0.45 + 0.75 * v + (Math.random() - 0.5) * 0.3;
+    g.fillStyle = `rgb(${Math.min(255, 150 * k) | 0},${Math.min(255, 168 * k) | 0},${Math.min(255, 108 * k) | 0})`;
+    for (const dx of x < 8 ? [0, w] : x > w - 8 ? [0, -w] : [0])
+      for (const dy of y < 8 ? [0, h] : y > h - 8 ? [0, -h] : [0]) {
+        g.beginPath();
+        g.ellipse(x + dx, y + dy, L, L * 0.48, a, 0, Math.PI * 2);
+        g.fill();
+      }
   }
+});
+// brickwork in running bond, four bricks by twelve courses to the tile (0.813 m each way): every brick its own shade,
+// some burnt darker, pale mortar joints
+const W_BRK = 0.813;
+TX.bricks = canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = '#b3aa9b';
+  g.fillRect(0, 0, w, h);
+  noise(g, w, h, 5000, 0.12);
+  let sd = 5150;
+  const R = () => ((sd = (sd * 16807) % 2147483647) - 1) / 2147483646,
+    ch = h / 12,
+    bw = w / 4;
+  for (let r = 0; r < 12; r++)
+    for (let c = 0; c < 4; c++) {
+      const k = R() < 0.12 ? 0.62 + 0.12 * R() : 0.84 + 0.3 * R(),
+        x = c * bw + (r % 2 ? bw / 2 : 0) + 3,
+        y = r * ch + 3;
+      for (const dx of x + bw > w ? [0, -w] : [0]) {
+        g.fillStyle = `rgb(${(158 * k) | 0},${((82 + 10 * R()) * k) | 0},${(62 * k) | 0})`;
+        g.fillRect(x + dx, y, bw - 6, ch - 6);
+        g.fillStyle = 'rgba(255,225,200,0.13)';
+        g.fillRect(x + dx, y, bw - 6, 2);
+        g.fillStyle = 'rgba(20,5,0,0.25)';
+        g.fillRect(x + dx, y + ch - 8.5, bw - 6, 2.5);
+      }
+    }
+  noise(g, w, h, 9000, 0.13);
+  noise(g, w, h, 5000, 0.1, true);
 });
 /* ---- shop signs: one atlas of made-up shop names, 2 columns x 8 rows of 8:1 boards ---- */
 const W_SIGN_NAMES = [

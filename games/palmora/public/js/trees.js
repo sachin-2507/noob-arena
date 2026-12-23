@@ -11,14 +11,15 @@ const TREE_N = { high: 60, medium: 34 }; // near trees drawn at most
 /* a spray of oak leaves on its twig, standing on the bottom edge of the picture: the twig, side twigs off it, and
    leaves along them, longish and blunt, dark and glossy with paler ones at the tips. Greyish, so that each tree's own
    green shows */
-const TREE_sprig = (() => {
-  const t = canvasTex(512, 512, (g, w) => {
+function TREE_spray(o) {
+  const t = canvasTex(o.size, o.size, (g, w) => {
     g.clearRect(0, 0, w, w);
+    g.scale(w / 512, w / 512);
     let sd = 4711;
     const R = () => ((sd = (sd * 16807) % 2147483647) - 1) / 2147483646;
     const leaves = [];
     const twig = (x, y, a, L, lw, d) => {
-      const n = Math.max(4, Math.round(L / 13));
+      const n = Math.max(4, Math.round(L / o.step));
       g.strokeStyle = d ? 'rgba(96,82,62,1)' : 'rgba(84,72,56,1)';
       g.lineCap = 'round';
       for (let i = 0; i < n; i++) {
@@ -43,17 +44,28 @@ const TREE_sprig = (() => {
             d + 1,
           );
         if (d || i > n * 0.35)
-          for (let k = 0; k < 3; k++)
-            leaves.push([x, y, a + (k - 1) * (0.7 + R() * 0.5) + (R() - 0.5) * 0.5, 13 + R() * 13, t2, R()]);
+          for (let k = 0; k < o.per; k++)
+            leaves.push([
+              x,
+              y,
+              a + (k - (o.per - 1) / 2) * (0.7 + R() * 0.5) * (o.per > 2 ? 1 : 1.7) + (R() - 0.5) * 0.5,
+              (13 + R() * 13) * o.leaf,
+              t2,
+              R(),
+            ]);
       }
-      leaves.push([x, y, a, 20 + R() * 8, 1, R()], [x, y, a + 0.6, 18, 1, R()], [x, y, a - 0.6, 18, 1, R()]);
+      leaves.push(
+        [x, y, a, (20 + R() * 8) * o.leaf, 1, R()],
+        [x, y, a + 0.6, 18 * o.leaf, 1, R()],
+        [x, y, a - 0.6, 18 * o.leaf, 1, R()],
+      );
     };
     twig(256, 508, -Math.PI / 2, 400, 9, 0);
     twig(256, 470, -Math.PI / 2 - 0.75, 270, 6, 1);
     twig(256, 470, -Math.PI / 2 + 0.75, 270, 6, 1);
     leaves.sort((a, b) => a[5] - b[5]);
     leaves.forEach(([x, y, a, L, tip, r], i) => {
-      const W = L * (0.3 + 0.12 * r),
+      const W = L * (0.3 + 0.12 * r) * o.wide,
         lt = 0.52 + 0.5 * (i / leaves.length) + 0.12 * tip,
         c = [116 + 26 * tip, 138 + 18 * tip, 74 + 4 * tip].map((v) => Math.min(255, Math.round(v * lt)));
       const cx = Math.cos(a),
@@ -81,7 +93,8 @@ const TREE_sprig = (() => {
   });
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
-})();
+}
+const TREE_sprig = TREE_spray({ size: 512, leaf: 1, wide: 1, step: 13, per: 3 });
 
 /* the tree, crown's middle 4.7 m up and about 3.4 m across each way. lv: 'near', 'far' or 'low', n how many sprays to a clump */
 function TREE_grow(seed, lv, n) {
@@ -409,24 +422,34 @@ function TREE_plant(list) {
     [52, 36],
   );
 }
-// the near ones of a kind. list: {m: a matrix for each part, c: the last part's colour}; parts: [shape, material, depth]
+// the near ones of a kind. list: {m: a matrix for each part, c: the last part's colour}, or its place, turn and size
+// (x, y, z, r, sx, sy, sz) in place of m; parts: [shape, material, depth]
 function TREE_near(list, parts, cap, R, reach) {
   cap = Math.min(cap, list.length);
   const ims = parts.map(([g, mat, dep], i) => {
     const im = new THREE.InstancedMesh(g, mat, cap);
-    im.castShadow = im.receiveShadow = true;
-    im.customDepthMaterial = dep;
+    im.castShadow = !!dep;
+    im.receiveShadow = true;
+    if (dep) im.customDepthMaterial = dep;
     im.frustumCulled = false;
     im.count = 0;
     if (i === parts.length - 1 && list[0].c) im.setColorAt(0, list[0].c);
     WORLD.add(im);
     return im;
   });
+  // (kept by squares of the map, so that looking for the near ones never goes through them all)
+  const cells = new Map();
   for (const t of list) {
-    t.x = t.m[0].elements[12];
-    t.z = t.m[0].elements[14];
+    if (t.m) {
+      t.x = t.m[0].elements[12];
+      t.z = t.m[0].elements[14];
+    }
+    const k = Math.floor(t.x / TREE_CELL) * 4096 + Math.floor(t.z / TREE_CELL),
+      a = cells.get(k);
+    if (a) a.push(t);
+    else cells.set(k, [t]);
   }
-  TREE.sets.push({ list, ims, cap, R, reach });
+  TREE.sets.push({ cells, ims, cap, R, reach });
 }
 /* a coconut palm close up. The crown: long fronds set round it at the golden angle, the young ones standing, the old
    ones arching over and hanging, each a rib with some seventy narrow leaflets, longest a third of the way out, that
@@ -637,13 +660,32 @@ function PALM_plant(trunks, fronds, n) {
   TREE_patch(fronds.customDepthMaterial, -1, true, true, PALM_U);
   trunks.customDepthMaterial = depth(-1, false);
 }
+const TREE_CELL = 32,
+  TREE_m4 = new THREE.Matrix4();
+// those of a set within r of (x, z), nearest first
+function TREE_round(s, x, z, r) {
+  const out = [];
+  for (let i = Math.floor((x - r) / TREE_CELL); i <= Math.floor((x + r) / TREE_CELL); i++)
+    for (let j = Math.floor((z - r) / TREE_CELL); j <= Math.floor((z + r) / TREE_CELL); j++)
+      for (const t of s.cells.get(i * 4096 + j) || [])
+        if ((t.d = Math.hypot(t.x - x, t.z - z)) < r) out.push(t);
+  return out.sort((a, b) => a.d - b.d);
+}
+function TREE_place(t) {
+  const c = Math.cos(t.r),
+    s = Math.sin(t.r);
+  return TREE_m4.set(c * t.sx, 0, s * t.sz, t.x, 0, t.sy, 0, t.y, -s * t.sx, 0, c * t.sz, t.z, 0, 0, 0, 1);
+}
 // which trees are the near ones: the closest, as many as there is room for, looked over again every few metres
 function TREE_update(dt) {
   TREE_U.treT.value = (TREE_U.treT.value + dt) % 3600;
   if (!TREE.sets.length) return;
   if (SET.quality === 'low') {
     // (turned down to Low since: the far ones everywhere)
-    for (const s of TREE.sets) s.R.value = s.ims[0].count = s.ims[1].count = 0;
+    for (const s of TREE.sets) {
+      s.R.value = 0;
+      s.ims.forEach((im) => (im.count = 0));
+    }
     TREE.at = null;
     return;
   }
@@ -654,13 +696,13 @@ function TREE_update(dt) {
   TREE.at = { x, z };
   for (const s of TREE.sets) {
     const far = s.reach[SET.quality === 'medium' ? 1 : 0],
-      L = s.list.filter((t) => (t.d = Math.hypot(t.x - x, t.z - z)) < far + 10).sort((a, b) => a.d - b.d),
+      L = TREE_round(s, x, z, far + 10),
       n = Math.min(L.length, s.cap);
     // (the far ones step aside exactly as far out as the near ones reach, less the way walked before the next look)
     s.R.value = Math.min(far, L.length > n ? L[n].d - 6 : 99);
     s.ims.forEach((im, i) => {
       for (let k = 0; k < n; k++) {
-        im.setMatrixAt(k, L[k].m[i]);
+        im.setMatrixAt(k, L[k].m ? L[k].m[i] : TREE_place(L[k]));
         if (im.instanceColor) im.setColorAt(k, L[k].c);
       }
       im.count = n;

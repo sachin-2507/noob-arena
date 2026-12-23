@@ -537,7 +537,14 @@ const WMAT = {
     metalness: 0.3,
     side: THREE.DoubleSide,
   }),
-  hedge: new THREE.MeshStandardMaterial({ map: TX.hedge, roughness: 1 }),
+  hedge: new THREE.MeshStandardMaterial({ map: TX.hedge, vertexColors: true, roughness: 1 }),
+  bricks: new THREE.MeshStandardMaterial({
+    map: TX.bricks,
+    bumpMap: TX.bricks,
+    bumpScale: -0.012, // (the pale joints are set back)
+    vertexColors: true,
+    roughness: 0.9,
+  }),
   rock: new THREE.MeshStandardMaterial({
     map: TX.rock,
     vertexColors: true,
@@ -1355,8 +1362,7 @@ function suburbLot(p) {
       (pz1 - pz0) / 8,
       WHITE,
     );
-    const hz = front < 0 ? p[1] + 0.3 : p[3] - 0.9,
-      hg = gbAt('hedge', cx, cz);
+    const hz = front < 0 ? p[1] + 0.3 : p[3] - 0.9;
     const gaps = [
       [px - 1, px + 1],
       [dx0 - 0.4, dx0 + 3.6],
@@ -1367,7 +1373,7 @@ function suburbLot(p) {
     for (const [g0, g1] of gaps.concat([[p[2] - 0.6, p[2] - 0.6]])) {
       if (g0 - x > 1) {
         const hh = wr(0.8, 1.1);
-        hg.box(x, CURB, hz, g0, CURB + hh, hz + 0.6, WHITE, 2, 2);
+        GDN_hedge(x, hz, g0, hz + 0.6, hh);
         addCol({ x0: x, x1: g0, z0: hz, z1: hz + 0.6, y1: CURB + hh, noCam: true });
       }
       x = g1;
@@ -1745,9 +1751,8 @@ function W_gasStation() {
   SIGNS.push({ x: px, y: G + 6.15, z: pz + 0.31, w: 3.7, text: 'REGULAR 3.49', type: 'price', rot: 0 });
   SIGNS.push({ x: px, y: G + 5.15, z: pz + 0.31, w: 3.7, text: 'DIESEL 4.19', type: 'price', rot: 0 });
   // hedges along the back and the west side
-  const hg = gbAt('hedge', cx, cz);
-  hg.box(X0, G, Z0, X1 - 12, G + 1.0, Z0 + 0.9, WHITE, 2, 2);
-  hg.box(X0, G, Z0 + 0.9, X0 + 0.9, G + 1.0, Z1 - 4, WHITE, 2, 2);
+  GDN_hedge(X0, Z0, X1 - 12, Z0 + 0.9, 1);
+  GDN_hedge(X0, Z0 + 0.9, X0 + 0.9, Z1 - 4, 1);
   // (they had no colliders, as the houses' hedges do: you walked and drove through them)
   addCol({ x0: X0, x1: X1 - 12, z0: Z0, z1: Z0 + 0.9, y1: G + 1.0, noCam: true });
   addCol({ x0: X0, x1: X0 + 0.9, z0: Z0 + 0.9, z1: Z1 - 4, y1: G + 1.0, noCam: true });
@@ -1773,14 +1778,15 @@ function W_fireStation(x1, z1) {
     HB = 5.6, // the bays' storey
     UP = 3.7, // the storey above
     OPEN = 4.3; // the bay doors' height
-  const brick = col3(0x9a4936),
-    brick2 = col3(0x8c4232),
+  const tr = gbAt('trim', E, F),
+    bk = SET.quality === 'low' ? tr : gbAt('bricks', E, F),
+    brick = col3(SET.quality === 'low' ? 0x9a4936 : 0xffffff),
+    brick2 = col3(SET.quality === 'low' ? 0x8c4232 : 0xf0e2dc),
     stone = col3(0xe6dece),
     dark = col3(0x33363b),
     glass = col3(0x26313a),
     hall = col3(0xcfd3d6),
     door = col3(0xf2f2ee),
-    tr = gbAt('trim', E, F),
     ap = gbAt('drive', E, F);
   // the storey above: brick with its windows (the city's brick facade), the flat roof
   gbAt('brick', E, F).box(W0, G + HB, B, E, G + HB + UP, F, WHITE, 12, 10.5, {
@@ -1799,7 +1805,7 @@ function W_fireStation(x1, z1) {
   tr.box(W0 - 0.06, G + HB - 0.05, F - 0.3, E + 0.06, G + HB + 0.22, F + 0.1, stone, 4, 4, { bottom: true });
   // the officers' wing: brick, a panelled door in a stone surround, two windows with stone sills
   const wx = W0 + 7;
-  tr.box(W0, G, B, wx, G + HB, F, brick);
+  bk.box(W0, G, B, wx, G + HB, F, brick, W_BRK, W_BRK);
   addCol({ x0: W0, x1: wx, z0: B, z1: F, y1: G + HB });
   tr.box(W0 + 0.9, G, F, W0 + 2.5, G + 2.75, F + 0.08, stone);
   tr.box(W0 + 1.1, G, F + 0.08, W0 + 2.3, G + 2.5, F + 0.1, col3(0x7a1a1e));
@@ -1811,7 +1817,7 @@ function W_fireStation(x1, z1) {
   }
   // the apparatus floor: a hall behind the bay openings
   tr.box(wx, G, B, E, G + HB, B + 0.4, hall);
-  tr.box(E - 0.4, G, B, E, G + HB, F - 0.6, brick);
+  bk.box(E - 0.4, G, B, E, G + HB, F - 0.6, brick, W_BRK, W_BRK);
   tr.box(wx, G + HB - 0.3, B, E, G + HB, F - 0.6, col3(0x9ea3a8), 4, 4, { bottom: true, top: false });
   ap.face(
     [wx, G + 0.012, F - 0.6],
@@ -1830,7 +1836,7 @@ function W_fireStation(x1, z1) {
     pw = 1.2;
   for (const [k, x] of piers.entries()) {
     const xa = k === 3 ? E - pw : x;
-    tr.box(xa, G, F - 0.6, xa + pw, G + OPEN, F + 0.12, k % 2 ? brick2 : brick);
+    bk.box(xa, G, F - 0.6, xa + pw, G + OPEN, F + 0.12, k % 2 ? brick2 : brick, W_BRK, W_BRK);
     tr.box(xa - 0.06, G, F - 0.66, xa + pw + 0.06, G + 0.55, F + 0.18, stone);
     tr.box(xa - 0.06, G + OPEN - 0.3, F - 0.66, xa + pw + 0.06, G + OPEN, F + 0.18, stone);
     addCol({ x0: xa, x1: xa + pw, z0: F - 0.6, z1: F + 0.12, y1: G + HB });
@@ -1866,7 +1872,7 @@ function W_fireStation(x1, z1) {
   // the hose tower, tall and narrow at the west end, with slit windows and a stone cap
   const tx0 = W0 - 4.6,
     TH = G + 15.5;
-  tr.box(tx0, G, B, W0, TH, B + 4.6, brick);
+  bk.box(tx0, G, B, W0, TH, B + 4.6, brick, W_BRK, W_BRK);
   tr.box(tx0 - 0.12, TH, B - 0.12, W0 + 0.12, TH + 0.5, B + 4.72, stone);
   for (const y of [G + 3.2, G + 7.2, G + 11.2])
     tr.box(tx0 + 1.95, y, B + 4.6, tx0 + 2.65, y + 2.2, B + 4.63, glass);
@@ -4071,14 +4077,48 @@ function W_houseFront(x0, z0, x1, z1, top, rh, front, roofCol) {
     M = new THREE.Matrix4(),
     white = col3(0xf4f2ec);
   if (W_hash(z0, x0) < 0.5) {
-    const brick = col3(wpickH([0x8a4d3c, 0x7a4636, 0x9a5a44], hv)),
+    // brick, on its own footing outside the wall: a wide fireplace, sloping in at the shoulders to the stack, two
+    // courses stepping out at the top under a cement crown, and the clay flue
+    const lo = SET.quality === 'low',
+      bk = lo ? tr : gbAt('bricks', x0, z0),
+      brick = col3(lo ? 0x8a4d3c : wpickH([0xffffff, 0xd6c6c0, 0xffe2d2], hv)),
       cap = col3(0xb8b4ac),
-      yt = top + rh + 0.7;
-    tr.box(x0 - 0.85, CURB, zc - 0.75, x0, top - 0.6, zc + 0.75, brick, 4, 4);
-    tr.box(x0 - 0.85, top - 0.6, zc - 0.75, x0, top - 0.45, zc + 0.75, brick, 4, 4); // the shoulder
-    tr.box(x0 - 0.65, top - 0.45, zc - 0.45, x0 - 0.1, yt, zc + 0.45, brick, 4, 4);
-    tr.box(x0 - 0.72, yt, zc - 0.52, x0 - 0.03, yt + 0.1, zc + 0.52, cap, 4, 4, { bottom: true });
-    tr.box(x0 - 0.48, yt + 0.1, zc - 0.12, x0 - 0.27, yt + 0.3, zc + 0.12, col3(0x3a3533), 4, 4);
+      yt = top + rh + 0.7,
+      ya = top - 0.75,
+      yb = top - 0.2;
+    bk.box(x0 - 0.85, CURB, zc - 0.75, x0, ya, zc + 0.75, brick, W_BRK, W_BRK, { top: false });
+    bk.box(x0 - 0.65, yb, zc - 0.45, x0 - 0.1, yt, zc + 0.45, brick, W_BRK, W_BRK);
+    const A = [
+        [x0, ya, zc - 0.75],
+        [x0 - 0.85, ya, zc - 0.75],
+        [x0 - 0.85, ya, zc + 0.75],
+        [x0, ya, zc + 0.75],
+      ],
+      B = [
+        [x0, yb, zc - 0.45],
+        [x0 - 0.65, yb, zc - 0.45],
+        [x0 - 0.65, yb, zc + 0.45],
+        [x0, yb, zc + 0.45],
+      ];
+    for (let k = 0; k < 3; k++) {
+      // (each slope is a trapezium: two triangles)
+      const [a, b, c, d] = [A[k], A[k + 1], B[k + 1], B[k]],
+        n = (Math.hypot(b[0] - a[0], b[2] - a[2]) / W_BRK) * 0.5,
+        m = (Math.hypot(c[0] - d[0], c[2] - d[2]) / W_BRK) * 0.5;
+      bk.tri(a, b, c, [-n, 0, n, 0, m, 0.75], brick);
+      bk.tri(a, c, d, [-n, 0, m, 0.75, -m, 0.75], brick);
+    }
+    if (!lo) {
+      bk.box(x0 - 0.69, yt - 0.2, zc - 0.49, x0 - 0.06, yt - 0.13, zc + 0.49, brick, W_BRK, W_BRK, {
+        bottom: true,
+      });
+      bk.box(x0 - 0.72, yt - 0.13, zc - 0.52, x0 - 0.03, yt, zc + 0.52, brick, W_BRK, W_BRK, {
+        bottom: true,
+      });
+    }
+    tr.box(x0 - 0.74, yt, zc - 0.54, x0 - 0.01, yt + 0.08, zc + 0.54, cap, 4, 4, { bottom: true });
+    tr.box(x0 - 0.51, yt + 0.08, zc - 0.14, x0 - 0.24, yt + 0.36, zc + 0.14, col3(0xa5684a), 4, 4);
+    tr.box(x0 - 0.47, yt + 0.361, zc - 0.1, x0 - 0.28, yt + 0.362, zc + 0.1, col3(0x15110f), 4, 4);
     addCol({ x0: x0 - 0.85, x1: x0, z0: zc - 0.75, z1: zc + 0.75, y1: yt + 0.1 });
   }
   if (!front) return;
@@ -4092,6 +4132,10 @@ function W_houseFront(x0, z0, x1, z1, top, rh, front, roofCol) {
       const [za, zb] = zr(a, b);
       tr.box(xa, ya, za, xb, yb2, zb, c, 4, 4);
     };
+  // the planted beds, either side of the way in
+  const bs = Math.floor(W_hash(x0 * 1.7, z1 * 0.6) * 4);
+  GDN_bed(x0 + 0.15, dx - 1.32, zw, o, bs);
+  GDN_bed(dx + 1.32, x1 - 0.15, zw, o, bs);
   // casing: two jambs and a head round the opening, the door set back in it
   box(dx - 0.62, yb, 0, dx - 0.5, yb + 2.26, 0.06, white);
   box(dx + 0.5, yb, 0, dx + 0.62, yb + 2.26, 0.06, white);
@@ -4791,16 +4835,44 @@ function W_details() {
   inst(hydG, 'trim', F.hydrant, (b) => at(b.x, CURB, b.z, b.h), true, col3(0xc23b22));
   for (const b of F.hydrant) addCol({ cx: b.x, cz: b.z, r: 0.2, y1: CURB + 0.6, noCam: true, lamp: true });
   // planter: concrete trough with a clipped shrub
+  const plAt = (b) => at(b.x, CURB, b.z, b.h);
   inst(
-    new THREE.BoxGeometry(1.5, 0.55, 1.1).translate(0, 0.27, 0),
+    mergeGeos([
+      new THREE.BoxGeometry(1.42, 0.5, 1.02).translate(0, 0.25, 0),
+      // its rim, standing proud round the soil
+      new THREE.BoxGeometry(1.54, 0.12, 0.09).translate(0, 0.52, 0.525),
+      new THREE.BoxGeometry(1.54, 0.12, 0.09).translate(0, 0.52, -0.525),
+      new THREE.BoxGeometry(0.09, 0.12, 0.96).translate(0.725, 0.52, 0),
+      new THREE.BoxGeometry(0.09, 0.12, 0.96).translate(-0.725, 0.52, 0),
+    ]),
     'trim',
     F.planter,
-    (b) => at(b.x, CURB, b.z, b.h),
+    plAt,
     true,
-    col3(0xb9b2a5),
+    col3(0x9d968a),
   );
-  const shrubG = new THREE.IcosahedronGeometry(0.62, 1).scale(1.15, 0.75, 0.85).translate(0, 0.82, 0);
-  inst(shrubG, 'hedge', F.planter, (b) => at(b.x, CURB, b.z, b.h + wr(-0.3, 0.3)));
+  inst(
+    new THREE.BoxGeometry(1.38, 0.04, 0.98).translate(0, 0.5, 0),
+    'hedge',
+    F.planter,
+    plAt,
+    true,
+    GDN_mulch,
+  );
+  F.planter.forEach((b, k) => {
+    // two shrubs in it, side by side, some in flower
+    const h = b.h + wr(-0.3, 0.3) * 0.3;
+    for (const s of [-1, 1])
+      GDN_bush(
+        b.x + Math.cos(h) * 0.36 * s,
+        b.z - Math.sin(h) * 0.36 * s,
+        0.42,
+        0.72,
+        GDN_GREENS[k % 4],
+        k % 3 ? null : GDN_BLOOMS[k % 6],
+        CURB + 0.5,
+      );
+  });
   // bus shelter, after a city street one: an aluminium frame with a fascia round the roof, the back and one end
   // glazed in framed panes with a grey band at eye height (so people see the glass), a perforated steel bench
   // with an armrest in the middle, a lit advert box closing the other end, and the bus-stop flag on its pole
@@ -5036,6 +5108,7 @@ function buildWorld() {
   buildProps();
   W_details();
   buildFort(); // last: its buildings take random draws, which would reshuffle anything built after them
+  GDN_plant();
   finishBuckets();
   for (const p of PLACES) if (!p.door) console.warn('place without door', p.id);
   WORLD.traverse((o) => {

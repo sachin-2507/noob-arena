@@ -669,6 +669,7 @@ function playTick(rdt) {
     STRAY_update(dt);
     AL_update(dt);
     DOL_update(dt);
+    GRS_update(dt);
     VEND_update(dt);
     BCH_update(dt);
     updateShells(dt, T);

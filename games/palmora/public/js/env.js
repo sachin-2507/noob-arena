@@ -457,6 +457,10 @@ function FX_wetPatch(m, puddles) {
           diffuseColor.rgb *= 1.0 - fxWet * 0.45 - fxPud * 0.25;
           roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.32, fxWet);
           roughnessFactor = mix(roughnessFactor, 0.02, fxPud);
+          #ifdef GRD_ON
+          // water fills the hollows between the stones (ground.js), and a puddle lies flat
+          grdN = normalize(mix(grdN, normalize(vGN), max(fxPud, fxWet * 0.55)));
+          #endif
         }`,
       )
       .replace(
@@ -488,6 +492,7 @@ function FX_wetPatch(m, puddles) {
   m.needsUpdate = true;
 }
 function FX_patchStreets() {
+  for (const k in WMAT) W_groundMat(k, WMAT[k]); // (close up: ground.js)
   for (const k of ['asphalt', 'lot', 'drive']) FX_wetPatch(WMAT[k], true);
   for (const k of ['sidewalk', 'plaza', 'path', 'tiles', 'marks']) FX_wetPatch(WMAT[k], false);
 }

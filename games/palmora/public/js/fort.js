@@ -206,6 +206,7 @@ function buildFort() {
   if (!lo && !WMAT.drygrass) {
     WMAT.drygrass = new THREE.MeshStandardMaterial({ map: TX.grass, roughness: 1 });
     WMAT.drygrass.color.setRGB(1.12, 0.94, 0.66);
+    W_groundMat('drygrass', WMAT.drygrass);
     const earth = (w, h, alpha) =>
       canvasTex(w, h, (g) => {
         const im = g.createImageData(w, h),

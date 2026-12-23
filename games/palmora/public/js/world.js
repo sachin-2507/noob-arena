@@ -687,9 +687,12 @@ function building(x0, z0, x1, z1, h, style, col, o) {
     // eaves seen from below
     tg.face([X0, top, Z0], [X1 - X0, 0, 0], [0, 0, ov], 0, 0, 1, 0.1, W_shade(rc, 0.6));
     tg.face([X1, top, Z1], [X0 - X1, 0, 0], [0, 0, -ov], 0, 0, 1, 0.1, W_shade(rc, 0.6));
-    const hg = gbAt('house', x0, z0);
-    hg.tri([x1, top, z1], [x1, top, z0], [x1, top + rh, zc], [0, 100, 1, 100, 0.5, 100 + rh / vs], c); // (100 up: no windows there, facade.js)
-    hg.tri([x0, top, z0], [x0, top, z1], [x0, top + rh, zc], [0, 100, 1, 100, 0.5, 100 + rh / vs], c); // (100 up: no windows there, facade.js)
+    // no windows up there: the bit of the pattern that has none (over the front door), and 100 up, which facade.js
+    // takes the same way
+    const hg = gbAt('house', x0, z0),
+      gv = [0.36, 100, 0.64, 100, 0.5, 100 + Math.min(0.32, rh / vs)];
+    hg.tri([x1, top, z1], [x1, top, z0], [x1, top + rh, zc], gv, c);
+    hg.tri([x0, top, z0], [x0, top, z1], [x0, top + rh, zc], gv, c);
     W_roofEdges(x0, z0, x1, z1, top, rh, ov);
   } else if (!o.plainRoof) {
     // cornice, parapet and rooftop clutter
@@ -1945,6 +1948,7 @@ function buildGroundAndRoads() {
   lg.box(CITY.x0, -3, LAND.z0, CITY.x1, 0, CITY.z0, WHITE, 8, 8);
   sg.box(CITY.x1, -3, LAND.z0, LAND.x1, 0, LAND.z1, WHITE, 8, 8);
   sg.box(CITY.x0, -3, CITY.z1, CITY.x1, 0, LAND.z1, WHITE, 8, 8);
+  GRS_learn('grass', lg);
   const lm = new THREE.Mesh(lg.geometry(), WMAT.grass),
     sm = new THREE.Mesh(sg.geometry(), WMAT.sand);
   lm.receiveShadow = sm.receiveShadow = true;
@@ -3763,6 +3767,7 @@ function finishBuckets() {
       continue;
     }
     const name = k.split('|')[0];
+    GRS_learn(name, gb); // (where grass grows, ground.js)
     const m = new THREE.Mesh(gb.geometry(), matByName(name));
     BUCKETS.delete(k); // its build buffers can go now, not after the last bucket
     if (m.geometry.boundingSphere.radius < 600) W_CULL.push(m);

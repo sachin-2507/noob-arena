@@ -12,6 +12,44 @@ const V = (x, y, z) => new V3(x, y, z);
 const plain = (rough = 0.7, metal = 0, side = false) => REAL.vm('plain', side ? { rough, metal, side } : { rough, metal });
 
 /* ---------------- materials ---------------- */
+/** Cars never blur with the world that rushes past: they leave a mark (alpha 0) that post.js reads. */
+export function sharp(m) {
+  if (m.userData.sharp) return m;
+  m.userData.sharp = true;
+  const before = m.onBeforeCompile;
+  const own = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile');
+  const key = m.customProgramCacheKey;
+  m.onBeforeCompile = function (sh, r) {
+    if (own) before.call(this, sh, r);
+    if (!m.transparent)
+      sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, '\n  gl_FragColor.a = 0.0;\n}');
+  };
+  m.customProgramCacheKey = function () {
+    return `${own ? key.call(this) : ''}sharp`;
+  };
+  if (m.transparent) {
+    // see-through things leave the mark of what lies behind them alone
+    const add = m.blending === THREE.AdditiveBlending;
+    m.blending = THREE.CustomBlending;
+    m.blendSrc = THREE.SrcAlphaFactor;
+    m.blendDst = add ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
+    m.blendSrcAlpha = THREE.ZeroFactor;
+    m.blendDstAlpha = THREE.OneFactor;
+  }
+  return m;
+}
+/** The plain paints of a car: like those of real.js, but kept apart so that they can carry the mark. */
+const ours = new Map();
+function carPlain(src) {
+  if (!ours.has(src)) {
+    const m = src.clone();
+    m.onBeforeCompile = src.onBeforeCompile;
+    m.customProgramCacheKey = src.customProgramCacheKey;
+    m.userData = { ...src.userData };
+    ours.set(src, sharp(m));
+  }
+  return ours.get(src);
+}
 const once = new Map();
 const made = (k, f) => {
   if (!once.has(k)) once.set(k, f());
@@ -94,7 +132,7 @@ function paintMat(map, cabin) {
       );
   };
   m.customProgramCacheKey = () => `gtpaint${cabin ? 1 : 0}`;
-  return REAL.patch(m, {});
+  return sharp(REAL.patch(m, {}));
 }
 /** The dark inside of the cabin shell, with the same windows cut out of it. */
 const liningMat = () =>
@@ -108,7 +146,7 @@ const liningMat = () =>
         .replace('#include <map_fragment>', 'if ( gtHoles( vGP, normalize( vGN ) ) < 0.0 ) discard;\n/*map*/');
     };
     m.customProgramCacheKey = () => 'gtlining';
-    return REAL.patch(m, {});
+    return sharp(REAL.patch(m, {}));
   });
 const glassMat = () =>
   made('glass', () => {
@@ -134,7 +172,7 @@ diffuseColor.a = clamp( mix( diffuseColor.a, 1.0, gF ) + dot( reflectedLight.dir
       );
     };
     m.customProgramCacheKey = () => 'gtglass';
-    return REAL.patch(m, {});
+    return sharp(REAL.patch(m, {}));
   });
 const lampGlass = () =>
   made('lampglass', () => {
@@ -147,7 +185,7 @@ const lampGlass = () =>
       depthWrite: false,
     });
     m.name = 'glass';
-    return REAL.patch(m, {});
+    return sharp(REAL.patch(m, {}));
   });
 const carbonMat = () =>
   made('carbon', () => {
@@ -180,14 +218,14 @@ const carbonMat = () =>
       side: THREE.DoubleSide,
     });
     m.name = 'carbon';
-    return REAL.patch(m, { world: 0.055, own: true });
+    return sharp(REAL.patch(m, { world: 0.055, own: true }));
   });
 /** Lamps: how bright is each car's own (the instance colour). */
 const lampMat = () =>
   made('lamp', () => {
     const m = new THREE.MeshBasicMaterial({ vertexColors: true });
     m.name = 'lamp';
-    return m;
+    return sharp(m);
   });
 
 /* ---------------- shapes ---------------- */
@@ -752,17 +790,19 @@ export function makeFleet(scene, list, { low = false, size = 1024, playerSize = 
     const far = trim(false);
     far.geo(plain(0.95, 0, true), tub2, '#0a0a0b');
     far.geo(plain(0.5), edge2, '#0c0c0d');
-    driver(near, true);
-    driver(far, false);
+    const [d1, d2] = [new REAL.Batch(), new REAL.Batch()];
+    driver(d1, true);
+    driver(d2, false);
     const [h1, h2] = [new REAL.Batch(), new REAL.Batch()];
     helmet(h1, true);
     helmet(h2, false);
-    const parts = (b) => b.build().children.map((o) => [o.geometry, o.material]);
+    const parts = (b) => b.build().children.map((o) => [o.geometry, carPlain(o.material)]);
     return {
       body: [bodyShell(true), bodyShell(false)],
       cabin: [cabinShell(true), cabinShell(false)],
       trim: [parts(near), parts(far)],
       helmet: [parts(h1)[0], parts(h2)[0]],
+      driver: [parts(d1)[0], parts(d2)[0]],
       glass: [cabinShell(true, 0.006), cabinShell(false, 0.006)],
       lining: cabinShell(false, 0.022),
       lampGlass: patchOf(1.79, 2.13, 0.44, 0.78, -0.004),
@@ -784,16 +824,17 @@ export function makeFleet(scene, list, { low = false, size = 1024, playerSize = 
     return m;
   };
   const LV = low ? [1] : [0, 1];
-  const tyreM = made('tyre', () => REAL.patch(new THREE.MeshStandardMaterial({ map: WALL(), roughness: 0.82 }), {}));
+  const tyreM = made('tyre', () => sharp(REAL.patch(new THREE.MeshStandardMaterial({ map: WALL(), roughness: 0.82 }), {})));
   const sets = [0, 1].map((lv) =>
     LV.includes(lv)
       ? {
           trim: geos.trim[lv].map(([g, m]) => many(g, m, n)),
           helmet: many(...geos.helmet[lv], n, { tint: true }),
+          driver: many(...geos.driver[lv], n),
           glass: many(geos.glass[lv], glassMat(), n, { cast: false, order: 3 }),
           tyre: many(geos.wheel[lv].tyre, tyreM, n * 4),
-          rim: many(geos.wheel[lv].rim, plain(0.32, 0.85).userData.into || plain(0.32, 0.85), n * 4),
-          hub: many(geos.wheel[lv].hub, plain(0.38, 0.9).userData.into || plain(0.38, 0.9), n * 4, { cast: false }),
+          rim: many(geos.wheel[lv].rim, carPlain(plain(0.32, 0.85).userData.into), n * 4),
+          hub: many(geos.wheel[lv].hub, carPlain(plain(0.38, 0.9).userData.into), n * 4, { cast: false }),
         }
       : null,
   );
@@ -829,7 +870,7 @@ export function makeFleet(scene, list, { low = false, size = 1024, playerSize = 
         g.fill();
       });
       const m = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.4, metalness: 0.45, depthWrite: false });
-      return REAL.patch(m, {});
+      return sharp(REAL.patch(m, {}));
     }),
     n * 4,
     { cast: false, order: 2 },
@@ -842,10 +883,29 @@ export function makeFleet(scene, list, { low = false, size = 1024, playerSize = 
       g.translate(0.0245, 0, 0);
       return g;
     }),
-    made('glowM', () => new THREE.MeshBasicMaterial({ color: 0xffffff, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })),
+    made('glowM', () => sharp(new THREE.MeshBasicMaterial({ color: 0xffffff, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }))),
     n * 4,
     { cast: false, tint: true, order: 1 },
   );
+  /* the dark that always lies under a car, whatever the light */
+  const under = many(
+    made('underG', () => new THREE.PlaneGeometry(2.9, 5.7).rotateX(-PI / 2)),
+    made('underM', () => {
+      const t = REAL.canvas(128, 256, (g, w, h) => {
+        g.filter = 'blur(11px)';
+        g.fillStyle = 'rgba(0,0,0,.78)';
+        g.fillRect(w * 0.2, h * 0.11, w * 0.6, h * 0.78);
+      });
+      const m = new THREE.MeshBasicMaterial({ map: t, color: 0x000000, transparent: true, depthWrite: false, fog: false });
+      m.polygonOffset = true;
+      m.polygonOffsetFactor = -4;
+      m.polygonOffsetUnits = -4;
+      return m;
+    }),
+    n,
+    { cast: false, order: 1 },
+  );
+  under.receiveShadow = false;
   /* the paint, each its own */
   const cars = list.map((o, i) => {
     const map = livery(i ? size : playerSize, { ...o.paint, seed: i + 1 });
@@ -910,9 +970,11 @@ export function makeFleet(scene, list, { low = false, size = 1024, playerSize = 
         for (const m of S.trim) m.setMatrixAt(k, s.m);
         if (s.inside) q.makeScale(0, 0, 0);
         S.helmet.setMatrixAt(k, s.inside ? q : s.m);
+        S.driver.setMatrixAt(k, s.inside ? q : s.m);
         S.helmet.setColorAt(k, c.helmet);
         S.glass.setMatrixAt(k, s.inside ? q : s.m);
         lining.setMatrixAt(all, s.m);
+        under.setMatrixAt(all, s.floor || s.m);
         lampG.setMatrixAt(all, s.m);
         head.setMatrixAt(all, s.m);
         tail.setMatrixAt(all, s.m);
@@ -946,10 +1008,10 @@ export function makeFleet(scene, list, { low = false, size = 1024, playerSize = 
       };
       sets.forEach((S, lv) => {
         if (!S) return;
-        for (const m of [...S.trim, S.helmet, S.glass]) set(m, at[lv]);
+        for (const m of [...S.trim, S.helmet, S.driver, S.glass]) set(m, at[lv]);
         for (const m of [S.tyre, S.rim, S.hub]) set(m, aw[lv]);
       });
-      for (const m of [lining, lampG, head, tail]) set(m, all);
+      for (const m of [lining, lampG, head, tail, under]) set(m, all);
       set(blur, bl);
       set(glow, gl);
     },
@@ -989,5 +1051,183 @@ export function makeFleet(scene, list, { low = false, size = 1024, playerSize = 
   };
   void IDENT;
   return fleet;
+}
+
+/* ================================ the driver's seat ================================ */
+/**
+ * What you see from inside: hands on a wheel that turns, a screen with revs, gear and lap time, the dash, a mirror.
+ * Its frame is the car's.
+ */
+export function makeCockpit() {
+  const g = new THREE.Group();
+  g.matrixAutoUpdate = false;
+  const K = carbonMat();
+  const matt = plain(0.92);
+  const b = new REAL.Batch();
+  // the dash: a hood that curves over, the binnacle behind the wheel, a panel of switches in the middle
+  const rows = [
+    [0.86, 0.74],
+    [0.885, 0.62],
+    [0.87, 0.5],
+    [0.82, 0.42],
+    [0.7, 0.4],
+  ];
+  const n = 14;
+  for (let i = 0; i < rows.length - 1; i++)
+    for (let k = 0; k < n; k++) {
+      const P = (r, q) => {
+        const x = lerp(0.72, -0.72, q / n);
+        const hood = Math.exp(-(((x - 0.36) / 0.19) ** 2)) * 0.028;
+        return [x, rows[r][0] - 0.018 + hood * (r < 4 ? 1 : 0) - x * x * 0.035, rows[r][1] - 0.02 * Math.cos(x * 3)];
+      };
+      b.quad(matt, P(i, k), P(i + 1, k), P(i + 1, k + 1), P(i, k + 1), i > 2 ? '#0c0d0f' : '#121316');
+    }
+  for (let i = 0; i < 6; i++) {
+    b.cyl(plain(0.4, 0.5), 0.02 - (i % 3) * 0.055, 0.77 - Math.floor(i / 3) * 0.05, 0.408, 0.011, 0.011, 0.03, ['#c3151c', '#c9ccce', '#2f7d57'][i % 3], 10, PI / 2);
+  }
+  // the middle tunnel with the brake balance and gear lever, and the door bars
+  b.box(matt, 0, 0.5, 0.1, 0.16, 0.2, 0.7, '#0d0e10');
+  b.cyl(plain(0.3, 0.7), 0.0, 0.68, 0.14, 0.013, 0.01, 0.2, '#a4a9ae', 8, 0.2);
+  b.ball(plain(0.5), 0, 0.79, 0.16, 0.022, '#15161a', 10);
+  // seat sides and belts at the edge of sight
+  b.bar(plain(0.8), [0.24, 0.83, -0.2], [0.29, 0.6, -0.08], 0.03, '#a3171c', 6);
+  b.bar(plain(0.8), [0.48, 0.83, -0.2], [0.43, 0.6, -0.08], 0.03, '#a3171c', 6);
+  // the mirror's frame
+  b.at(0.0, 1.075, 0.24, 0.24);
+  b.box(matt, 0, 0, 0.012, 0.3, 0.082, 0.02, '#0a0a0b');
+  b.bar(matt, [0, 0.03, 0.02], [0, 0.08, 0.05], 0.008, '#0a0a0b', 5);
+  b.pop();
+  for (const o of b.build({ cast: false }).children) {
+    o.material = o.material === K ? K : carPlain(o.material);
+    g.add(o);
+  }
+  /* mirror glass: shows what a small camera sees (main.js) */
+  const mirrorM = new THREE.MeshBasicMaterial({ color: 0x9aa3ab });
+  sharp(mirrorM);
+  const mirror = new THREE.Mesh(new THREE.PlaneGeometry(0.285, 0.068), mirrorM);
+  mirror.position.set(0, 1.075, 0.238);
+  mirror.rotation.y = PI + 0.24;
+  g.add(mirror);
+  /* the wheel: flat at the bottom, grips, buttons, a row of lights and a screen */
+  const wheel = new THREE.Group();
+  wheel.position.set(0.36, 0.765, 0.275);
+  wheel.rotation.order = 'YXZ';
+  const w = new REAL.Batch();
+  const grip = plain(0.75);
+  const N = 26;
+  const ring = (a) => {
+    const flat = Math.max(0, -Math.sin(a) - 0.72);
+    const r = 0.148 - flat * 0.1;
+    return [Math.cos(a) * r * 1.02, Math.sin(a) * r, 0];
+  };
+  for (let i = 0; i < N; i++) {
+    const [a, c] = [(i / N) * PI * 2, ((i + 1) / N) * PI * 2];
+    const side = Math.abs(Math.cos((a + c) / 2)) > 0.55;
+    w.bar(grip, ring(a), ring(c), side ? 0.0175 : 0.013, side ? '#17181b' : '#0c0d0f', 8);
+    w.ball(grip, ...ring(a), side ? 0.0175 : 0.013, side ? '#17181b' : '#0c0d0f', 8);
+  }
+  w.box(K, 0, 0.004, 0.012, 0.2, 0.108, 0.018, '#ffffff');
+  for (const s of [1, -1]) {
+    w.box(K, 0.115 * s, 0.012, 0.012, 0.06, 0.034, 0.012, '#ffffff');
+    for (let i = 0; i < 3; i++) w.cyl(plain(0.35), 0.083 * s, 0.035 - i * 0.028, -0.002, 0.0078, 0.0078, 0.012, ['#c3151c', '#e9b21a', '#2f7d57', '#1f5fae', '#e9e8e4', '#d97a1e'][i + (s > 0 ? 0 : 3)], 10, PI / 2);
+    w.box(plain(0.4, 0.6), 0.1 * s, 0.004, 0.036, 0.07, 0.03, 0.004, '#8d9295');
+    /* gloves: a palm on the rim, four fingers over it, a thumb along it, the arm behind */
+    const red = '#8e1218';
+    const at = [0.151 * s, 0.018, 0];
+    w.ball(plain(0.88), at[0] + 0.004 * s, at[1], 0.008, [0.026, 0.044, 0.026], red, 10);
+    for (let f = 0; f < 4; f++) {
+      const y = 0.03 - f * 0.019 + at[1] - 0.004;
+      w.bar(plain(0.88), [at[0] + 0.02 * s, y, -0.004], [at[0] - 0.012 * s, y + 0.002, -0.021], 0.0092, red, 7);
+      w.ball(plain(0.88), at[0] - 0.012 * s, y + 0.002, -0.021, 0.0092, '#1a1b1e', 7);
+    }
+    w.bar(plain(0.88), [at[0] - 0.004 * s, 0.052, -0.004], [at[0] - 0.03 * s, 0.062, -0.012], 0.0098, red, 7);
+  }
+  for (const o of w.build({ cast: false }).children) {
+    o.material = o.material === K ? K : carPlain(o.material);
+    wheel.add(o);
+  }
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 128;
+  const tex = new THREE.CanvasTexture(cv);
+  tex.encoding = THREE.sRGBEncoding;
+  const scrM = new THREE.MeshBasicMaterial({ map: tex });
+  scrM.color.setScalar(1.25);
+  sharp(scrM);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.124, 0.062), scrM);
+  scr.position.set(0, 0.012, 0.002);
+  scr.rotation.y = PI;
+  wheel.add(scr);
+  g.add(wheel);
+  /* forearms, which follow the hands */
+  const arms = [1, -1].map((s) => {
+    const m = new THREE.Mesh(
+      REAL.shape('forearm', () => new THREE.CylinderGeometry(0.036, 0.05, 1, 12)),
+      made('sleeve', () => sharp(REAL.patch(new THREE.MeshStandardMaterial({ color: REAL.C('#1b1e24'), roughness: 0.9 }), {}))),
+    );
+    m.receiveShadow = true;
+    g.add(m);
+    return [s, m];
+  });
+  const a = new V3();
+  const e = new V3();
+  const d = new V3();
+  const Y = V(0, 1, 0);
+  let last = '';
+  const paint = (o) => {
+    const c = cv.getContext('2d');
+    const key = `${o.gear}|${Math.round(o.rpm / 60)}|${Math.round(o.kmh)}|${o.time}|${o.delta}`;
+    if (key === last) return;
+    last = key;
+    c.fillStyle = '#05070a';
+    c.fillRect(0, 0, 256, 128);
+    const k = clamp((o.rpm - 1000) / 7200, 0, 1);
+    for (let i = 0; i < 24; i++) {
+      c.fillStyle = i / 24 < k ? (i > 20 ? '#4b7bff' : i > 16 ? '#ff2b1f' : i > 9 ? '#ffd21c' : '#33d06a') : '#171c22';
+      c.fillRect(6 + i * 10.2, 6, 8, 17);
+    }
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#ffffff';
+    c.font = `800 86px ${'"Barlow Condensed", "Arial Narrow", sans-serif'}`;
+    c.fillText(o.gear, 128, 80);
+    c.font = `700 38px ${'"Barlow Condensed", "Arial Narrow", sans-serif'}`;
+    c.fillText(String(Math.round(o.kmh)), 48, 60);
+    c.fillText(o.time, 208, 60);
+    c.font = `600 18px ${'"Barlow Condensed", "Arial Narrow", sans-serif'}`;
+    c.fillStyle = '#8fa0ad';
+    c.fillText('KM/H', 48, 88);
+    c.fillText('LAP', 208, 88);
+    c.font = `700 24px ${'"Barlow Condensed", "Arial Narrow", sans-serif'}`;
+    c.fillStyle = o.delta[0] === '-' ? '#3ddc78' : '#ff7a52';
+    c.fillText(o.delta, 208, 112);
+    tex.needsUpdate = true;
+  };
+  return {
+    g,
+    mirror: mirrorM,
+    /** steer in radians at the road wheels; o: what the screen shows. */
+    update(m, steer, o) {
+      g.matrix.copy(m);
+      g.matrixWorldNeedsUpdate = true;
+      wheel.rotation.set(-0.36, 0, -clamp(steer * 7, -2.3, 2.3));
+      wheel.updateMatrix();
+      for (const [s, arm] of arms) {
+        a.set(0.158 * s, 0.0, 0.03).applyMatrix4(wheel.matrix);
+        // (the arm ends behind the glove)
+        a.z -= 0.03;
+        e.set(0.36 + 0.27 * s, 0.6, -0.08);
+        d.copy(a).sub(e);
+        const l = d.length();
+        arm.scale.set(1, l, 1);
+        arm.position.copy(a).add(e).multiplyScalar(0.5);
+        arm.quaternion.setFromUnitVectors(Y, d.normalize());
+      }
+      if (o) paint(o);
+    },
+    dispose() {
+      tex.dispose();
+    },
+  };
 }
 export { NOSE, TAIL, shell2 };

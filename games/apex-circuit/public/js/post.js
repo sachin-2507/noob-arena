@@ -125,6 +125,7 @@ void main() {
   gl_FragColor.rgb += ( ign( gl_FragCoord.xy + 7.0 ) - 0.5 ) / 255.0; // (no bands in a smooth sky)
 }`,
     F,
+    main,
     true,
   );
 
@@ -164,6 +165,7 @@ void main() {
   const fwd = new V3();
   return {
     F,
+    main,
     /**
      * o: { order (draw nothing: only have the shaders made), tiny (into one corner, to get everything ready), sun: { dir, color, power }, flow: { dir, k },
      *      heat: [{ pos, size, k }], time, grade: { cool, warm, sat, glow, vig } }

@@ -27,7 +27,7 @@ const BASE = {
   design: 0,
   num: 27,
   vol: 0.8,
-  weak: false,
+  weak: 0,
 };
 const int = (v, lo, hi, d) => (Number.isInteger(v) && v >= lo && v <= hi ? v : d);
 
@@ -40,7 +40,7 @@ export function tidy(o) {
   s.design = int(o.design, 0, 4, s.design);
   s.num = int(o.num, 1, 99, s.num);
   if (typeof o.vol === 'number' && o.vol >= 0 && o.vol <= 1) s.vol = o.vol;
-  s.weak = o.weak === true;
+  s.weak = o.weak === 1 || o.weak === 2 ? o.weak : 0;
   return s;
 }
 

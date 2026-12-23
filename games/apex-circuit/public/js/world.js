@@ -334,7 +334,10 @@ export async function buildWorld(renderer, T, { low = REAL.LOW, look = 'golden',
       for (const g of sect) {
         const b = g.userData.ball;
         // (kept while its shadows may fall into view)
-        g.visible = frustum.intersectsSphere(b) || b.center.distanceTo(c) < b.radius + 30;
+        const far = b.center.distanceTo(c) - b.radius;
+        g.visible = frustum.intersectsSphere(b) || far < 30;
+        const k = g.userData.stacks;
+        if (k) k[0].geometry = far < 12 ? k[1] : k[2];
       }
       for (const g of groves) g.userData.update(camera);
       for (const q of grass) q.visible = q.userData.at.distanceTo(c) < q.userData.r + 70 && frustum.intersectsSphere(q.userData.ball);

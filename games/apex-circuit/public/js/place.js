@@ -738,7 +738,7 @@ export function furnish(G, sect, kind, { low, scene }) {
     by.get(g).push([look, pose, x, y, z, ry]);
   }
   for (const [g, list] of by) {
-    const m = HUMAN.crowd(list, { near: false, cell: low ? 0.06 : 0.03 });
+    const m = HUMAN.crowd(list, { near: false, cell: low ? 0.06 : 0.045 });
     REAL.patch(m.material);
     m.geometry.computeBoundingSphere();
     m.castShadow = !low;
@@ -865,7 +865,7 @@ function seat(stands, scene, low) {
   const looks = [];
   for (let i = 0; i < N; i++) {
     const pose = i % 8 < 5 ? 'sit' : i % 2 ? 'cheer' : 'hands';
-    const levels = HUMAN.crowd([[guest(rnd), pose, 0, 0, 0, 0]], { near: false, cell: [low ? 0.1 : 0.08, low ? 0.26 : 0.19] });
+    const levels = HUMAN.crowd([[guest(rnd), pose, 0, 0, 0, 0]], { near: false, cell: [0.1, low ? 0.26 : 0.22] });
     REAL.patch(levels[0].material);
     looks.push({ pose, near: levels[0], far: levels[1] });
   }

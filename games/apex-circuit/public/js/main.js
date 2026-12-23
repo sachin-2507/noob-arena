@@ -28,8 +28,8 @@ if (location.pathname.startsWith('/play/')) $('lobbyLink').href = '/';
 
 /* ================================ the picture ================================ */
 // Low is for phones and slow computers: plain, straight to the screen. The others go through post.js.
-const LOW = REAL.LOW || S.picture === 'low' || (S.picture === 'auto' && S.weak);
-const level = () => (LOW ? 'low' : S.picture === 'medium' ? 'medium' : 'high');
+const LOW = REAL.LOW || S.picture === 'low' || (S.picture === 'auto' && S.weak === 2);
+const level = () => (LOW ? 'low' : S.picture === 'medium' || (S.picture === 'auto' && S.weak) ? 'medium' : 'high');
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ antialias: LOW, powerPreference: 'high-performance' });
@@ -500,7 +500,7 @@ document.addEventListener('click', (e) => {
   S[k] = NUMBERS.includes(k) ? +b.dataset.v : b.dataset.v;
   sound.ui();
   if (k === 'picture') {
-    S.weak = false;
+    S.weak = 0;
     store.save();
     // another kind of picture needs another world
     if ((S.picture === 'low') !== (LOW && !REAL.LOW) && !REAL.LOW && old !== S.picture) return location.reload();
@@ -612,6 +612,7 @@ function taps() {
 /* ================================ the loop ================================ */
 let last = performance.now();
 let slowRuns = 0;
+let eased = false;
 const flow = { dir: new V3(), k: 0 };
 const eyeWas = new V3();
 const eyeV = new V3();
@@ -813,7 +814,7 @@ function draw(dt, extra) {
     renderer.render(scene, camera);
     return;
   }
-  if (!post) post = makePost(renderer, 4);
+  if (!post) post = makePost(renderer, level() === 'high' ? 4 : 2);
   const L = world.look;
   const sp = me.speed;
   const riding = g.mode === 'race' || (g.mode === 'replay' && !rep.tv);
@@ -845,17 +846,16 @@ function draw(dt, extra) {
 }
 /** Fewer dots when frames come too slowly; next time a plainer world if that was not enough. */
 function slowly(gap) {
-  const was = pace.ratio;
   pace.tick(gap);
   if (LOW || S.picture !== 'auto' || g.mode !== 'race') return;
   if (pace.ratio <= 0.72 && gap > 1 / 28 && gap < 0.25) slowRuns++;
   else slowRuns = Math.max(0, slowRuns - 0.5);
-  if (slowRuns > 240 && !S.weak) {
-    S.weak = true;
+  if (slowRuns > 240 && !eased) {
+    eased = true;
+    S.weak = Math.min(2, S.weak + 1);
     store.save();
     hud.say('This is a lot for your computer', 'Next time it starts with a lighter picture', 4, 'small');
   }
-  void was;
 }
 
 /* ---------------- knocks ---------------- */
@@ -1034,4 +1034,4 @@ await say(1);
 toMenu();
 requestAnimationFrame(frame);
 $('load').classList.add('off');
-if (DEBUG) Object.assign(window, { g, draw, world, fleet, cams, S, store, sound, input, tick, start, toMenu, stances, rigs, cur, T, camera, renderer, me, hud, replay, results, fx, F, FIELDS, rep, pace, lerp });
+if (DEBUG) Object.assign(window, { g, post, draw, world, fleet, cams, S, store, sound, input, tick, start, toMenu, stances, rigs, cur, T, camera, renderer, me, hud, replay, results, fx, F, FIELDS, rep, pace, lerp });

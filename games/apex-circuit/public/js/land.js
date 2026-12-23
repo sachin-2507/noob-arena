@@ -604,14 +604,23 @@ export function barriers(G, sect, { low }) {
     for (const [r, y] of low
       ? [[0.86, 0.02], [1, 0.5]]
       : [
-          [0.8, 0.02],
-          [0.97, 0.22],
-          [1, 0.5],
-          [0.97, 0.78],
+          [0.82, 0.01],
+          [0.985, 0.27],
+          [0.985, 0.73],
         ])
       prof.push(new THREE.Vector2(R * r, (k + y) * 0.205));
   prof.push(new THREE.Vector2(R * 0.8, 1.03), new THREE.Vector2(R * 0.55, 1.0));
-  const stackG = new THREE.LatheGeometry(prof, low ? 7 : 11);
+  const white = (g) => g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+  const stackG = white(new THREE.LatheGeometry(prof, low ? 7 : 10));
+  // from further off: a ring and a groove for each tyre
+  const plainG = low
+    ? stackG
+    : white(
+        new THREE.LatheGeometry(
+          [0, 1, 2, 3, 4].flatMap((k) => [new THREE.Vector2(R * 0.86, k * 0.205), new THREE.Vector2(R, (k + 0.5) * 0.205)]).concat(new THREE.Vector2(R * 0.7, 1.03)),
+          6,
+        ),
+      );
   const stackM = REAL.vm('plain', { rough: 0.9, stack: 1 });
   const each = 2; // samples between rows
   for (const [q, g] of sect.entries()) {
@@ -743,8 +752,6 @@ export function barriers(G, sect, { low }) {
       const Q = new THREE.Quaternion();
       const E = new THREE.Euler();
       const box = new THREE.Box3();
-      if (!stackG.attributes.color)
-        stackG.setAttribute('color', new THREE.BufferAttribute(new Float32Array(stackG.attributes.position.count * 3).fill(1), 3));
       stacks.forEach(([x, y, z, tone], k) => {
         const j = REAL.hash(k, q);
         M.compose(
@@ -757,8 +764,8 @@ export function barriers(G, sect, { low }) {
         im.setColorAt(k, c);
         box.expandByPoint(new V3(x, y, z));
       });
-      im.castShadow = !low;
-      im.receiveShadow = true;
+      im.receiveShadow = true; // (the rows behind cast the shadow)
+      g.userData.stacks = [im, stackG, plainG];
       im.userData.sphere = box.expandByScalar(1.2).getBoundingSphere(new THREE.Sphere());
       im.frustumCulled = false; // (its stretch is hidden as a whole, see world.js)
       g.add(im);

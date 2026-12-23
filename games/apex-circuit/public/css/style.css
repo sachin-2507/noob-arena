@@ -905,24 +905,33 @@ input[type='range'] {
 }
 @media (max-height: 480px) {
   h1 {
-    font-size: 40px;
+    font-size: 30px;
     width: auto;
   }
   #menu .col {
-    padding-top: 8px;
-    gap: 9px;
-    width: min(400px, 60%);
+    padding-top: 10px;
+    gap: 5px;
+    width: min(420px, 62%);
+  }
+  /* the way back sits beside the name, so that the choices get the height */
+  #lobbyLink {
+    position: absolute;
+    right: 16px;
+    top: 12px;
+    padding: 6px 12px;
+    color: var(--ink);
+    background: rgba(13, 14, 17, 0.8);
   }
   .foot {
-    padding: 8px 0;
+    padding: 6px 0;
   }
   .primary {
-    min-height: 50px;
-    font-size: 24px;
+    min-height: 46px;
+    font-size: 22px;
   }
   #record {
-    margin-top: 4px;
-    font-size: 16px;
+    margin-top: 2px;
+    font-size: 15px;
   }
   .card {
     padding: 14px 18px;

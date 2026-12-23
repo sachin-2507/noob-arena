@@ -30,6 +30,10 @@ if (location.pathname.startsWith('/play/')) $('lobbyLink').href = '/';
 // Low is for phones and slow computers: plain, straight to the screen. The others go through post.js.
 const LOW = REAL.LOW || S.picture === 'low' || (S.picture === 'auto' && S.weak === 2);
 const level = () => (LOW ? 'low' : S.picture === 'medium' || (S.picture === 'auto' && S.weak) ? 'medium' : 'high');
+// At the edge of a triangle a pixel can come out as no number at all, and the blur would draw it out into a white dash:
+// such a pixel stays dark. Every material ends with this chunk.
+THREE.ShaderChunk.dithering_fragment += `
+{ float nn = dot( gl_FragColor.rgb, vec3( 1.0 ) ); if ( ! ( nn > - 1e4 && nn < 1e5 ) ) gl_FragColor.rgb = vec3( 0.0 ); gl_FragColor.rgb = max( gl_FragColor.rgb, vec3( 0.0 ) ); }`;
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ antialias: LOW, powerPreference: 'high-performance' });
@@ -532,6 +536,8 @@ for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => (so
 addEventListener('pointerdown', () => sound.wake(), { capture: true });
 addEventListener('keydown', () => sound.wake(), { capture: true });
 addEventListener('blur', () => !DEBUG && pause(true));
+const upright = matchMedia('(orientation: portrait)');
+upright.addEventListener?.('change', () => upright.matches && input.kind === 'touch' && pause(true));
 document.addEventListener('visibilitychange', () => document.hidden && !DEBUG && pause(true));
 fingers(input, $('touch'));
 if (TOUCH) input.kind = 'touch';

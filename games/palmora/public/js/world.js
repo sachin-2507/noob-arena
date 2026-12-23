@@ -1647,43 +1647,33 @@ function W_gasStation() {
     sx1 = X0 + 32,
     sz0 = Z0 + 5,
     sz1 = Z0 + 20;
-  tr.box(sx0, G, sz0, sx1, G + 4.3, sz1, col3(0xe8dfcd), 4, 4, {
+  const gx0 = sx0 + 1.2,
+    gx1 = sx1 - 1.2,
+    dx = (sx0 + sx1) / 2, // the middle of the doors
+    wc = col3(0xe8dfcd);
+  tr.box(sx0, G, sz0, sx1, G + 4.3, sz1, wc, 4, 4, {
     topGB: gbAt('roof', cx, cz),
     topCol: col3(0x8e9296),
+    noSides: true,
   });
+  tr.face([sx1, G, sz0], [sx0 - sx1, 0, 0], [0, 4.3, 0], 0, 0, 1, 1, wc);
+  tr.face([sx1, G, sz1], [0, 0, sz0 - sz1], [0, 4.3, 0], 0, 0, 1, 1, wc);
+  tr.face([sx0, G, sz0], [0, 0, sz1 - sz0], [0, 4.3, 0], 0, 0, 1, 1, wc);
   addCol({ x0: sx0, x1: sx1, z0: sz0, z1: sz1, y1: G + 5.0 });
   tr.box(sx0 - 0.05, G + 4.3, sz1 - 0.3, sx1 + 0.05, G + 5.0, sz1 + 0.08, green);
   tr.box(sx0 - 0.05, G + 4.22, sz1, sx1 + 0.05, G + 4.3, sz1 + 0.1, yellow);
-  tr.box(sx0 + 1.2, G, sz1, sx1 - 1.2, G + 0.45, sz1 + 0.05, grey);
-  const GL = new GB(),
-    gx0 = sx0 + 1.2,
-    gx1 = sx1 - 1.2;
-  GL.box(gx0, G + 0.45, sz1, gx1, G + 3.4, sz1 + 0.03, WHITE, 4, 4);
-  const glassM = new THREE.MeshStandardMaterial({
-    color: 0x22313b,
-    emissive: 0xfff0d2,
-    emissiveIntensity: 0.06,
-    roughness: 0.12,
-    metalness: 0.35,
-  });
-  NIGHT.signs.push(glassM);
-  WORLD.add(new THREE.Mesh(GL.geometry(), glassM));
-  for (let x = gx0; x <= gx1 + 0.01; x += (gx1 - gx0) / 8)
-    tr.box(x - 0.06, G + 0.45, sz1, x + 0.06, G + 3.4, sz1 + 0.07, white);
-  tr.box(gx0, G + 3.4, sz1, gx1, G + 3.52, sz1 + 0.07, white);
-  // the entrance: double doors (the middle bay) under a small canopy
-  const dx = (sx0 + sx1) / 2;
-  tr.box(dx - 1.1, G + 0.02, sz1 + 0.04, dx + 1.1, G + 2.4, sz1 + 0.09, col3(0x3b4148));
-  tr.box(dx - 0.04, G + 0.02, sz1 + 0.09, dx + 0.04, G + 2.4, sz1 + 0.11, white);
+  MART_front(sx0, sx1, sz1, G, gx0, gx1, dx, tr); // the shop behind its glass, all of it (mart.js)
   tr.box(dx - 2.2, G + 3.45, sz1, dx + 2.2, G + 3.65, sz1 + 1.6, green, 4, 4, { bottom: true });
   SIGNS.push({ x: dx, y: G + 4.65, z: sz1 + 0.1, w: 6.4, text: 'PALM MART', type: 'gas', rot: 0 });
   // the ice chest and the propane cage by the door
-  tr.box(sx1 - 4.2, G, sz1 + 0.3, sx1 - 2.3, G + 1.25, sz1 + 1.1, white);
-  tr.box(sx1 - 4.21, G + 0.92, sz1 + 0.29, sx1 - 2.29, G + 1.12, sz1 + 1.11, blue);
-  addCol({ x0: sx1 - 4.2, x1: sx1 - 2.3, z0: sz1 + 0.3, z1: sz1 + 1.1, y1: G + 1.25, noCam: true });
-  tr.box(sx0 + 1.4, G, sz1 + 0.3, sx0 + 3.2, G + 1.7, sz1 + 1.1, col3(0x6c777c));
-  for (let k = 0; k < 4; k++)
-    tr.box(sx0 + 1.55 + k * 0.42, G + 0.1, sz1 + 0.55, sx0 + 1.85 + k * 0.42, G + 1.0, sz1 + 0.85, white);
+  addCol({
+    x0: sx1 - 4.2,
+    x1: sx1 - 2.3,
+    z0: sz1 + 0.3,
+    z1: sz1 + 1.1,
+    y1: G + 1.65,
+    noCam: true,
+  });
   addCol({ x0: sx0 + 1.4, x1: sx0 + 3.2, z0: sz1 + 0.3, z1: sz1 + 1.1, y1: G + 1.7, noCam: true });
   // parking bays before the store
   const mk = gbAt('marks', cx, cz),
@@ -4156,7 +4146,9 @@ function W_houseFront(x0, z0, x1, z1, top, rh, front, roofCol) {
     }
   }
   box(dx + 0.36, yb + 0.92, 0.025, dx + 0.42, yb + 0.98, 0.09, col3(0xc9a24a)); // knob
-  box(dx - 0.92, yb + 1.72, 0, dx - 0.78, yb + 2.02, 0.16, col3(0x2e2a26)); // porch lamp
+  // the porch lamp, on the side the door opens
+  if (SET.quality === 'low') box(dx - 0.92, yb + 1.72, 0, dx - 0.78, yb + 2.02, 0.16, col3(0x2e2a26));
+  else PORCH_lamp(tr, dx - 0.85 * o, yb + 1.87, zw, o);
   // concrete stoop, a step you can stand on
   box(dx - 0.9, CURB, 0, dx + 0.9, yb, 1.15, col3(0xc8c4bc));
   const [sa, sb] = zr(0, 1.15);
@@ -5109,6 +5101,7 @@ function buildWorld() {
   W_details();
   buildFort(); // last: its buildings take random draws, which would reshuffle anything built after them
   GDN_plant();
+  PORCH_plant();
   finishBuckets();
   for (const p of PLACES) if (!p.door) console.warn('place without door', p.id);
   WORLD.traverse((o) => {

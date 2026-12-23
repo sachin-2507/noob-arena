@@ -1913,6 +1913,7 @@ function GAS_update(dt) {
     far = Math.hypot(me.x - GAS.cx, me.z - GAS.cz);
   // the forecourt's light on the concrete at night
   if (GAS.glow) GAS.glow.material.opacity = far < 400 ? clamp((NIGHTF - 0.12) / 0.45, 0, 1) * 0.5 : 0;
+  if (GAS.walk) GAS.walk.material.opacity = GAS.glow.material.opacity * 1.9; // (the shop's, brighter: mart.js)
   const chk = (GAS.chkT -= dt) <= 0;
   if (chk) GAS.chkT = 0.25;
   for (const p of GAS.list) {

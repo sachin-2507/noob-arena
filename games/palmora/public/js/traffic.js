@@ -408,11 +408,12 @@ const TR_SIG_GEO = {};
 const TR_SIG_MAT = new THREE.MeshBasicMaterial({ color: 0xffa21a });
 function TR_sigMeshes(v) {
   if (v.trSig !== undefined) return v.trSig;
-  if (v.kind !== 'car' || !v.def.len) return (v.trSig = null);
+  if ((v.kind !== 'car' && !v.bikeG) || !v.def.len) return (v.trSig = null);
   const d = v.def,
     key = v.id;
   // (a car's own are in its lamps, cars.js; these are for the buses and lorries)
-  if (!v.carG && !TR_SIG_GEO[key]) {
+  const G = v.carG || v.bikeG;
+  if (!G && !TR_SIG_GEO[key]) {
     const L = d.len,
       W = d.wid,
       H = d.hgt;
@@ -425,7 +426,7 @@ function TR_sigMeshes(v) {
     );
   }
   // +x is the car's left side
-  v.trSig = (v.carG ? v.carG[v.lodCar ? 'near' : 'far'].sig : TR_SIG_GEO[key]).map((g) => {
+  v.trSig = (G ? G[v.lodCar ? 'near' : 'far'].sig : TR_SIG_GEO[key]).map((g) => {
     const m = new THREE.Mesh(g, TR_SIG_MAT);
     m.visible = false;
     v.vis.add(m);

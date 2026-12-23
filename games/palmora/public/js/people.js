@@ -2062,6 +2062,34 @@ function buildHat(add, hat, col) {
       );
     Th(TOR(0.156, 0.006), TM(0, 0.072, -0.008, Math.PI / 2 - 0.1, 0, 0, [1.02, 1.1, 1]), 0x2b2a22);
     Th(CYL(), TM(0, 0.11, -0.148, -0.75, 0, 0, [0.04, 0.004, 0.028]), shadeHex(col, 0.75));
+  } else if (hat === 'lid' || hat === 'openlid') {
+    // a motorbike helmet: a hard glossy shell down over the ears and nape, its lining, and either a chin bar with a
+    // dark visor shut over the eyes, or an open face with the strap under the jaw
+    const full = hat === 'lid',
+      cut = (n, ...a) => geo('lid' + n, () => new THREE.SphereGeometry(1, 30, 9, ...a)),
+      H = Math.PI / 2,
+      m = (k = 1) => TM(0, 0.018, -0.012, 0, 0, 0, [0.157 * k, 0.17 * k, 0.183 * k]),
+      hard = BOD_KIND.metal;
+    T(cut('top', 0, Math.PI * 2, 0, Math.PI * 0.43), m(), col, hard);
+    T(cut('back', H + 1.02, Math.PI * 2 - 2.04, Math.PI * 0.43, Math.PI * 0.3), m(), col, hard);
+    T(HAT_lining(), m(0.965), 0x17171a);
+    T(TOR(0.118, 0.014), TM(0, -0.1, -0.024, H, 0, 0, [1, 1.12, 1]), 0x131315);
+    if (full) {
+      T(cut('chin', H - 1.06, 2.12, Math.PI * 0.6, Math.PI * 0.19), TM(0, 0.018, -0.002, 0, 0, 0, [0.158, 0.17, 0.196]), col, hard); // prettier-ignore
+      T(cut('visor', H - 1.08, 2.16, Math.PI * 0.39, Math.PI * 0.225), TM(0, 0.018, -0.006, 0, 0, 0, [0.1595, 0.172, 0.192]), 0x0c0f13, BOD_KIND.eye); // prettier-ignore
+      for (const s of [-1, 1])
+        T(CYL(), TM(s * 0.151, 0.012, 0.05, 0, 0.32 * s, H, [0.02, 0.012, 0.02]), 0x1b1c1f, hard);
+      T(SPH(1), TM(0, -0.092, 0.168, 0.25, 0, 0, [0.036, 0.007, 0.012]), 0x0c0d0e);
+    } else {
+      T(cut('peak', H - 1.04, 2.08, Math.PI * 0.33, Math.PI * 0.1), m(1.03), shadeHex(col, 0.72), hard);
+      T(HAT_chinstrap(), TM(), 0x17171a);
+    }
+    T(
+      TOR(0.158, 0.0035),
+      TM(0, 0.052, -0.012, H, 0, 0, [1, 1.17, 1]),
+      full ? shadeHex(col, 0.55) : 0xb9bec4,
+      hard,
+    );
   } else if (hat === 'fire') {
     // a firefighter's helmet: the high crown with its comb, the brim swept long and low at the back to shed
     // water off the neck, and the leather front shield
@@ -2450,6 +2478,8 @@ function animPerson(P, dt, mode, spd) {
     P.spine.rotation.z -= P.spine.rotation.z * k;
     P.body.position.x -= P.body.position.x * k;
   }
+  // (a rider looks up along the road: BK_sit)
+  if (P.nod && mode !== 'ride') ((P.nod = false), (P.head.rotation.x = P.head.rotation.z = 0));
   // skirts flare with the legs, eyes blink now and then (and stay shut when knocked out)
   const swing = Math.max(Math.abs(L.g.rotation.x), Math.abs(R.g.rotation.x));
   P.skirtG.scale.z = 1 + Math.min(0.8, swing * 0.9);

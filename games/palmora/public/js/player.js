@@ -476,8 +476,10 @@ function onCrash(v, imp) {
   if (v !== PL.veh) return;
   sfx('crash');
   CAM.shake = Math.min(1, CAM.shake + imp / 25);
-  if (v.kind === 'bike' && imp > 12) exitVehicle(true);
-  else if (imp > 22) hurt((imp - 22) * 1.5, 'Crash');
+  if (v.kind === 'bike' && imp > 12) {
+    exitVehicle(true);
+    v.down = true;
+  } else if (imp > 22) hurt((imp - 22) * 1.5, 'Crash');
   if (imp > 8 && typeof crashCost === 'function') crashCost(v, imp);
 }
 function onVehicleHit(a, b, rv, ram) {
@@ -496,7 +498,10 @@ function onVehicleHit(a, b, rv, ram) {
     other.copHitAt = now;
     addWanted(1, other.kind === 'boat' ? 'Rammed a police boat' : 'Hit a police car');
   }
-  if (mine.kind === 'bike' && rv > 10) exitVehicle(true);
+  if (mine.kind === 'bike' && rv > 10) {
+    exitVehicle(true);
+    mine.down = true;
+  }
 }
 function onPedHit(v, p, sp) {
   if (v !== PL.veh || LAW_ok(p)) return;
@@ -614,7 +619,10 @@ function driveControls(dt, t) {
     v.kind === 'bike' || (v.kind === 'boat' && v.def.body === 'jetski') ? 'ride' : 'drive',
     0,
   );
-  if (PL.seatT >= 1) VH_hands(PL.P, v);
+  if (PL.seatT >= 1) {
+    BK_sit(PL.P, v);
+    VH_hands(PL.P, v);
+  }
   if (typeof DBY_pose === 'function') DBY_pose(PL.P); // a drive-by: the gun out of the window
   JET_gear(PL.P);
   // sliding in from the door: an arc from where we stood into the seat
@@ -1248,6 +1256,7 @@ function updateCamera(dt) {
   const fp = (CAM.mode === 3 || scope) && !dead && !PL.indoor && PL.exitT >= 1 && PL.seatT >= 1 && !PL.knock;
   PLR_setHead(!fp);
   CAR_cockpit(fp && v && v.carG && !v.dead ? v : null, dt);
+  BK_cockpit(fp && v && v.bikeG && !v.dead ? v : null, dt);
   CAR_window(v && v.carG && !v.dead && DBY.raise > 0.12 ? v : null, DBY.side);
   let projDirty = false;
   // shake: smooth wobble rather than per-frame noise
@@ -1433,11 +1442,14 @@ function PLR_fpCamera(dt, v, looking) {
     const yawOff = back ? Math.PI : wrapA(CAM.yaw - v.h),
       pitch = back ? 0 : CAM.pitch - 0.16;
     v.vis.getWorldQuaternion(PLR_q);
-    PLR_e.set(-pitch * 0.9, Math.PI + yawOff, 0);
+    // (on a bike the eyes rest lower, with the bars and the clock in the bottom of the view)
+    const eye = v.bikeG && BK_EYE[v.bikeG.near.kind];
+    PLR_e.set(-pitch * 0.9 - (eye && !back ? eye[2] : 0), Math.PI + yawOff, 0);
     PLR_q2.setFromEuler(PLR_e);
     camera.quaternion.copy(PLR_q).multiply(PLR_q2);
     // a little forward and up so the windscreen frame is in view, not the inside of the head
-    PLR_v2.set(0, 0.06, -0.12).applyQuaternion(camera.quaternion);
+    if (eye) PLR_v2.set(0, eye[0], eye[1]).applyQuaternion(camera.quaternion);
+    else PLR_v2.set(0, 0.06, -0.12).applyQuaternion(camera.quaternion);
     camera.position.copy(PLR_v).add(PLR_v2);
   } else {
     PL.P.root.updateMatrixWorld(true);

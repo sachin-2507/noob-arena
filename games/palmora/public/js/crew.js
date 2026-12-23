@@ -387,6 +387,7 @@ function DUO_board(v) {
     for (let k = 0; k < 4; k++) animPerson(P, 0.5, bike ? 'ride' : 'drive', 0);
     if (!bike) GC_sit(P);
     v.vis.add(P.root);
+    if (bike) BK_sit(P, v, true);
     v.pass = P;
   }
   DUO.seat = { v, P, fireT: 1, burst: 0, seeT: 0, foe: null, car: null };

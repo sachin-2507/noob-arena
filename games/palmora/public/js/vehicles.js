@@ -1265,455 +1265,54 @@ function buildCar(v) {
 /* ---- motorbikes ---- */
 // a bike's parts depend only on its model (and a delivery box), so they are built once per model and shared
 // like a car's; each bike built its own, and they were never freed when it left (eight geometries a bike)
-function VH_bikeGeo(v) {
-  const key = 'bike:' + v.id + (v.pizza ? ':pizza' : '');
-  if (GEO_CACHE[key]) return GEO_CACHE[key];
-  const d = v.def,
-    L = d.len,
-    r = d.wr,
-    sc = d.body === 'scooter',
-    sp = d.body === 'sport';
-  const zf = L * 0.36,
-    PB = VH_geo(),
-    B = VH_geo(),
-    FB = VH_geo();
-  const DARK = 0x26282b,
-    CHROME = 0xc9ced4,
-    SEAT = 0x1d1b1a;
-  if (sc) {
-    VH_box(B, DARK, 0.3, 0.07, 0.7, 0, 0.3, 0.05);
-    VH_ell(PB, 0, 0.21, 0.2, 0.48, 0, 0.52, -0.33);
-    VH_box(PB, 0, 0.36, 0.62, 0.09, 0, 0.62, 0.42, -0.22, 0, 0);
-    VH_ell(PB, 0, 0.17, 0.1, 0.3, 0, 0.36, 0.38);
-    VH_ell(B, SEAT, 0.16, 0.07, 0.33, 0, 0.74, -0.3);
-    VH_cyl(B, CHROME, 0.035, 0.035, 0.35, 0.12, 0.3, -0.62, Math.PI / 2, 0, 0);
-    VH_box(B, DARK, 0.12, 0.25, 0.35, -0.1, 0.32, -0.55);
-    if (v.pizza) {
-      /* a delivery scooter's insulated box on a rear carrier, as on real pizza scooters: a square case with a
-         lid hinged at the front, a latch at the back, a white band and the shop's round sign on it */
-      const RED = 0xb8262b,
-        WHITE = 0xf1ece4,
-        bz = -0.76,
-        by = 1.07;
-      for (const sx of [-1, 1]) {
-        VH_tube(B, DARK, 0.016, [sx * 0.16, 0.85, -0.5], [sx * 0.16, 0.85, -0.99]);
-        VH_tube(B, DARK, 0.016, [sx * 0.16, 0.85, -0.56], [sx * 0.13, 0.62, -0.6]);
-        VH_tube(B, DARK, 0.016, [sx * 0.16, 0.85, -0.92], [sx * 0.13, 0.6, -0.82]);
-      }
-      for (const z of [-0.52, -0.97]) VH_tube(B, DARK, 0.016, [-0.16, 0.85, z], [0.16, 0.85, z]);
-      VH_box(B, RED, 0.46, 0.42, 0.44, 0, by, bz);
-      VH_box(B, WHITE, 0.466, 0.08, 0.446, 0, by - 0.05, bz);
-      VH_box(B, 0x1a1a1c, 0.452, 0.012, 0.432, 0, by + 0.205, bz);
-      VH_box(B, RED, 0.48, 0.05, 0.46, 0, by + 0.235, bz);
-      VH_box(B, CHROME, 0.07, 0.05, 0.02, 0, by + 0.17, bz - 0.226);
-      VH_cyl(B, 0xffd23f, 0.085, 0.085, 0.01, 0, by + 0.06, bz - 0.225, Math.PI / 2, 0, 0, 14);
-      for (const sx of [-1, 1])
-        VH_cyl(B, 0xffd23f, 0.085, 0.085, 0.01, sx * 0.235, by + 0.06, bz, 0, 0, Math.PI / 2, 14);
-    }
-  } else if (sp) {
-    /* a litre superbike: a narrow nose with the lamp in it under a smoked screen, side panels sweeping down round
-       the engine to a belly pan, a sculpted tank your knees grip, a stepped seat and a tail kicked up behind; an
-       alloy beam frame, the engine dark in the gap, a swingarm and a short fat exhaust on the right */
-    const ALU = 0x8d9298;
-    VH_form(
-      PB,
-      0,
-      [
-        [zf + 0.24, 0.035, 0.84, 0.78],
-        [zf + 0.2, 0.085, 0.9, 0.73],
-        [zf + 0.08, 0.14, 0.965, 0.68],
-        [zf - 0.08, 0.165, 0.985, 0.66],
-        [zf - 0.24, 0.15, 0.95, 0.7],
-      ],
-      2.8,
-    );
-    for (const sx of [-1, 1])
-      VH_form(
-        PB,
-        0,
-        [
-          [zf + 0.02, 0.012, 0.86, 0.72, sx * 0.13],
-          [zf - 0.12, 0.024, 0.86, 0.5, sx * 0.165],
-          [zf - 0.3, 0.028, 0.8, 0.33, sx * 0.172],
-          [zf - 0.52, 0.026, 0.68, 0.27, sx * 0.162],
-          [zf - 0.74, 0.02, 0.5, 0.26, sx * 0.135],
-          [zf - 0.86, 0.008, 0.38, 0.29, sx * 0.11],
-        ],
-        3,
-      );
-    VH_form(
-      PB,
-      0,
-      [
-        [zf - 0.3, 0.06, 0.36, 0.27],
-        [zf - 0.42, 0.14, 0.34, 0.215],
-        [zf - 0.7, 0.13, 0.33, 0.21],
-        [zf - 0.9, 0.05, 0.31, 0.24],
-      ],
-      2.6,
-    );
-    VH_form(
-      PB,
-      0,
-      [
-        [0.36, 0.05, 0.95, 0.84],
-        [0.3, 0.115, 1.0, 0.8],
-        [0.16, 0.15, 1.035, 0.78],
-        [0.02, 0.135, 1.01, 0.78],
-        [-0.1, 0.095, 0.93, 0.78],
-        [-0.17, 0.06, 0.875, 0.79],
-      ],
-      2.5,
-    );
-    VH_form(
-      PB,
-      0,
-      [
-        [-0.3, 0.07, 0.86, 0.78],
-        [-0.46, 0.105, 0.925, 0.79],
-        [-0.64, 0.095, 0.985, 0.85],
-        [-0.8, 0.06, 1.02, 0.93],
-        [-0.88, 0.02, 1.02, 0.98],
-      ],
-      2.7,
-    );
-    VH_form(
-      B,
-      SEAT,
-      [
-        [-0.1, 0.06, 0.875, 0.82],
-        [-0.2, 0.115, 0.895, 0.81],
-        [-0.38, 0.115, 0.9, 0.8],
-        [-0.46, 0.08, 0.93, 0.82],
-      ],
-      3,
-    );
-    VH_form(
-      B,
-      SEAT,
-      [
-        [-0.47, 0.06, 0.955, 0.9],
-        [-0.56, 0.085, 0.995, 0.92],
-        [-0.74, 0.07, 1.03, 0.96],
-        [-0.79, 0.03, 1.035, 1.0],
-      ],
-      3,
-    );
-    VH_form(
-      B,
-      0x15181c,
-      [
-        [zf + 0.15, 0.055, 0.965, 0.92],
-        [zf + 0.05, 0.11, 1.05, 0.93],
-        [zf - 0.08, 0.125, 1.125, 0.94],
-        [zf - 0.13, 0.115, 1.12, 0.96],
-      ],
-      2.2,
-    );
-    // the engine: crankcase, a slanted cylinder block with its fins, and the clutch cover
-    VH_form(
-      B,
-      0x34363a,
-      [
-        [0.28, 0.1, 0.5, 0.3],
-        [0.2, 0.135, 0.56, 0.27],
-        [-0.1, 0.135, 0.56, 0.27],
-        [-0.2, 0.09, 0.5, 0.32],
-      ],
-      4,
-    );
-    VH_box(B, 0x44474c, 0.26, 0.26, 0.22, 0, 0.64, 0.14, 0.35, 0, 0);
-    for (let k = 0; k < 4; k++)
-      VH_box(B, 0x2a2c30, 0.275, 0.012, 0.235, 0, 0.57 + k * 0.05, 0.115 + k * 0.018, 0.35, 0, 0);
-    VH_cyl(B, 0x5a5e64, 0.085, 0.085, 0.29, 0, 0.42, -0.02, 0, 0, Math.PI / 2, 16);
-    for (const sx of [-1, 1]) {
-      VH_form(
-        B,
-        ALU,
-        [
-          [zf - 0.3, 0.02, 0.93, 0.8, sx * 0.09],
-          [0.2, 0.022, 0.86, 0.7, sx * 0.145],
-          [-0.06, 0.022, 0.74, 0.54, sx * 0.14],
-          [-0.2, 0.018, 0.6, 0.42, sx * 0.12],
-        ],
-        4,
-      );
-      VH_form(
-        B,
-        ALU,
-        [
-          [-0.16, 0.018, 0.5, 0.4, sx * 0.1],
-          [-0.36, 0.02, 0.44, 0.34, sx * 0.1],
-          [-zf + 0.02, 0.016, r + 0.04, r - 0.04, sx * 0.1],
-          [-zf - 0.05, 0.012, r + 0.025, r - 0.025, sx * 0.1],
-        ],
-        4,
-      );
-      VH_box(B, 0x2a2c30, 0.09, 0.018, 0.035, sx * 0.19, 0.42, -0.26); // a footrest,
-      VH_tube(B, 0x2a2c30, 0.008, [sx * 0.13, 1.0, zf - 0.04], [sx * 0.27, 1.13, zf - 0.02]); // a mirror
-      VH_ell(B, 0x1b1d20, 0.06, 0.032, 0.022, sx * 0.29, 1.145, zf - 0.02, 0, sx * -0.2, 0, 10);
-    }
-    // the exhaust: a pipe under the engine to a short can by the rear wheel
-    VH_tube(B, 0x8a7a62, 0.028, [0.07, 0.3, 0.2], [0.09, 0.26, -0.24]);
-    VH_tube(B, 0x8a7a62, 0.03, [0.09, 0.26, -0.24], [0.17, 0.42, -0.46]);
-    VH_form(
-      B,
-      0x9a9da2,
-      [
-        [-0.42, 0.03, 0.45, 0.38, 0.165],
-        [-0.48, 0.052, 0.49, 0.38, 0.175],
-        [-0.74, 0.056, 0.58, 0.46, 0.19],
-        [-0.78, 0.045, 0.575, 0.485, 0.19],
-      ],
-      2.6,
-    );
-    VH_cyl(B, 0x101113, 0.032, 0.032, 0.02, 0.19, 0.53, -0.785, Math.PI / 2, 0, 0, 12);
-    VH_tube(B, 0x2a2c30, 0.012, [0, 0.92, -0.8], [0, 0.72, -L * 0.47 + 0.01]); // the plate's hanger
-  } else {
-    /* a long, low cruiser: a teardrop tank, a deep scooped saddle, a V-twin with finned barrels and an air cleaner
-       between them, a fat rear mudguard and two long pipes */
-    VH_form(
-      PB,
-      0,
-      [
-        [0.6, 0.05, 0.99, 0.88],
-        [0.52, 0.13, 1.04, 0.83],
-        [0.34, 0.165, 1.05, 0.81],
-        [0.12, 0.125, 0.98, 0.79],
-        [-0.06, 0.06, 0.88, 0.78],
-      ],
-      2.2,
-    );
-    VH_box(B, CHROME, 0.03, 0.012, 0.42, 0, 1.045, 0.34, 0.06, 0, 0);
-    VH_cyl(B, CHROME, 0.035, 0.035, 0.03, 0, 1.055, 0.42, 0.1, 0, 0, 14);
-    // the rear mudguard wraps the wheel
-    for (let k = 0; k < 9; k++) {
-      const a0 = 0.35 + k * 0.24,
-        R0 = r + 0.055;
-      VH_box(
-        PB,
-        0,
-        0.2,
-        0.022,
-        R0 * 0.26,
-        0,
-        r + Math.sin(a0 + 0.12) * R0,
-        -zf - Math.cos(a0 + 0.12) * R0,
-        -(Math.PI / 2 - a0 - 0.12),
-        0,
-        0,
-      );
-    }
-    for (const [t, z] of [
-      [0.5, 0.24],
-      [-0.5, -0.1],
-    ]) {
-      VH_cyl(B, 0x3a3c40, 0.085, 0.085, 0.3, 0, 0.62, z, t, 0, 0, 16);
-      for (let k = -3; k <= 3; k++)
-        VH_cyl(
-          B,
-          CHROME,
-          0.115,
-          0.115,
-          0.012,
-          0,
-          0.62 + k * 0.036 * Math.cos(t),
-          z + k * 0.036 * Math.sin(t),
-          t,
-          0,
-          0,
-          16,
-        );
-      VH_ell(
-        B,
-        CHROME,
-        0.105,
-        0.045,
-        0.11,
-        0,
-        0.62 + 0.17 * Math.cos(t),
-        z + 0.17 * Math.sin(t),
-        t,
-        0,
-        0,
-        14,
-      );
-    }
-    VH_cyl(B, CHROME, 0.085, 0.085, 0.07, 0.15, 0.68, 0.07, 0, 0, Math.PI / 2, 18);
-    VH_form(
-      B,
-      0x3a3c40,
-      [
-        [0.34, 0.1, 0.5, 0.32],
-        [0.24, 0.14, 0.52, 0.28],
-        [-0.16, 0.14, 0.52, 0.28],
-        [-0.26, 0.1, 0.48, 0.33],
-      ],
-      3.5,
-    );
-    for (const sx of [-1, 1]) VH_cyl(B, CHROME, 0.1, 0.1, 0.03, sx * 0.14, 0.4, 0.04, 0, 0, Math.PI / 2, 18);
-    VH_form(
-      B,
-      SEAT,
-      [
-        [-0.02, 0.07, 0.8, 0.72],
-        [-0.12, 0.15, 0.79, 0.7],
-        [-0.3, 0.185, 0.77, 0.68],
-        [-0.44, 0.17, 0.86, 0.7],
-        [-0.52, 0.12, 0.88, 0.76],
-        [-0.74, 0.11, 0.87, 0.78],
-        [-0.8, 0.05, 0.86, 0.8],
-      ],
-      2.6,
-    );
-    VH_tube(B, CHROME, 0.036, [0.17, 0.42, 0.28], [0.2, 0.32, -0.3]);
-    VH_tube(B, CHROME, 0.045, [0.2, 0.32, -0.3], [0.21, 0.33, -0.98]);
-    VH_tube(B, CHROME, 0.034, [0.15, 0.6, -0.16], [0.22, 0.44, -0.35]);
-    VH_tube(B, CHROME, 0.043, [0.22, 0.44, -0.35], [0.23, 0.45, -0.98]);
-    VH_tube(B, 0x2a2c30, 0.035, [0, 0.98, 0.6], [0, 0.44, 0.38]);
-    VH_tube(B, 0x2a2c30, 0.035, [0, 0.78, 0.0], [0, 0.42, -0.24]);
-    for (const sx of [-1, 1]) {
-      VH_box(B, 0x2a2c30, 0.11, 0.02, 0.09, sx * 0.26, 0.36, 0.42);
-      VH_tube(B, 0x2a2c30, 0.012, [sx * 0.12, 0.36, 0.42], [sx * 0.24, 0.36, 0.42]);
-      VH_tube(B, CHROME, 0.022, [sx * 0.14, 0.72, -0.42], [sx * 0.14, r + 0.04, -zf + 0.02]);
-    }
-    for (const sx of [-1, 1]) VH_tube(B, 0x2a2c30, 0.035, [sx * 0.1, 0.5, -0.2], [sx * 0.1, r, -zf]);
-  }
-  // number plate and tail lamp at the back
-  const ch = !sc && !sp,
-    ty = sc ? 0.72 : sp ? 0.82 : r + 0.32,
-    tz = ch ? -zf - 0.22 : -L * 0.47;
-  VH_box(B, 0xffffff, 0.2, 0.1, 0.015, 0, ty - 0.1, tz - 0.01, 0.2, 0, 0, VH_UV.plate, 5);
-  // front end turns with the bars: forks, mudguard, headlamp, handlebars
-  const hb = sc ? 1.02 : sp ? 1.0 : 1.18;
-  const rake = sc ? 0.12 : sp ? 0.22 : 0.42;
-  for (const sx of [-1, 1])
-    VH_tube(
-      FB,
-      sc ? DARK : CHROME,
-      0.028,
-      [sx * (sc ? 0.08 : 0.097), 0, 0],
-      [sx * (sc ? 0.07 : 0.088), hb - r - 0.05, -rake],
-    );
-  if (sc) VH_ell(FB, DARK, 0.1, 0.05, 0.3, 0, r * 0.75 + 0.06, 0.02);
-  else {
-    // a mudguard close round the tyre, thick lower fork legs, twin brake discs and their calipers
-    for (let k = 0; k < 6; k++) {
-      const a = 0.75 + k * 0.3,
-        R0 = r + 0.028;
-      VH_box(FB, DARK, 0.15, 0.012, R0 * 0.33, 0, Math.sin(a) * R0, Math.cos(a) * R0, Math.PI / 2 - a, 0, 0);
-    }
-    for (const sx of [-1, 1]) {
-      const k = 0.42;
-      VH_tube(FB, sp ? 0xb08a3c : 0xaeb3b8, 0.04, [sx * 0.097, 0, 0], [sx * 0.092, (hb - r) * k, -rake * k]);
-      VH_cyl(FB, 0xa9adb2, r * 0.52, r * 0.52, 0.006, sx * 0.075, 0, 0, 0, 0, Math.PI / 2, 24);
-      VH_cyl(FB, 0x2a2c30, r * 0.3, r * 0.3, 0.009, sx * 0.075, 0, 0, 0, 0, Math.PI / 2, 18);
-      VH_box(FB, sp ? 0xa8322c : 0x3a3c40, 0.035, 0.1, 0.05, sx * 0.08, r * 0.3, -r * 0.42, 0.5, 0, 0);
-    }
-  }
-  // round bars and rubber grips, with a brake or clutch lever in front of each
-  const bw = sc ? 0.3 : sp ? 0.28 : 0.42;
-  VH_cyl(FB, sp ? 0x2a2c30 : CHROME, 0.014, 0.014, bw * 2, 0, hb - r, -rake - 0.05, 0, 0, Math.PI / 2, 10);
-  for (const sx of [-1, 1]) {
-    VH_cyl(FB, 0x111111, 0.021, 0.021, 0.13, sx * (bw - 0.02), hb - r, -rake - 0.05, 0, 0, Math.PI / 2, 12);
-    VH_tube(
-      FB,
-      0x9a9da2,
-      0.007,
-      [sx * (bw - 0.12), hb - r, -rake - 0.02],
-      [sx * (bw + 0.03), hb - r - 0.01, -rake + 0.02],
-    );
-  }
-  // side stand on the +x side, which a parked bike leans toward (roll -0.14): its foot meets the ground at
-  // that lean; shown only while the bike stands parked (updateVehicle)
-  const SB = VH_geo(),
-    sy = sc ? 0.26 : 0.34;
-  VH_tube(SB, 0x2a2c30, 0.022, [0.12, sy, -0.02], [0.3, 0.03, -0.2]);
-  VH_box(SB, 0x2a2c30, 0.07, 0.02, 0.1, 0.3, 0.02, -0.2);
-  const HB = VH_geo(),
-    TB = VH_geo(),
-    GF = VH_geo(),
-    GR = VH_geo();
-  const hy = sc ? 0.95 : sp ? 0.82 : hb - 0.16,
-    hz = sc ? L * 0.3 : sp ? L * 0.45 : zf - rake + 0.16;
-  if (sp) {
-    // two slim lamps swept back into the nose, in dark housings
-    for (const sx of [-1, 1]) {
-      VH_box(B, 0x0d0e10, 0.105, 0.05, 0.05, sx * 0.062, hy + 0.012, hz - 0.012, -0.25, sx * 0.62, sx * 0.24);
-      VH_box(
-        HB,
-        0xffffff,
-        0.085,
-        0.03,
-        0.05,
-        sx * 0.064,
-        hy + 0.012,
-        hz - 0.004,
-        -0.25,
-        sx * 0.62,
-        sx * 0.24,
-      );
-    }
-  } else if (sc) VH_box(HB, 0xffffff, 0.15, 0.12, 0.06, 0, hy, hz);
-  else {
-    // a round lamp in a chrome bowl
-    VH_ell(B, CHROME, 0.095, 0.095, 0.1, 0, hy, hz - 0.03, 0, 0, 0, 16);
-    VH_cyl(HB, 0xffffff, 0.08, 0.08, 0.03, 0, hy, hz + 0.06, Math.PI / 2, 0, 0, 18);
-  }
-  VH_box(TB, 0xffffff, 0.14, 0.06, 0.04, 0, ty, tz);
-  VH_quad(GF, 1, 0.5, 0.4, 0, hy, hz + 0.05, 'f');
-  VH_quad(GF, 0.2, 2.6, 9, 0, 0.06, hz + 5, 'u');
-  VH_quad(GR, 1, 0.45, 0.35, 0, ty, tz - 0.03, 'b');
-  return (GEO_CACHE[key] = {
-    bar: [bw - 0.02, hb - r, -rake - 0.05], // the middle of a grip, against the front wheel's axle
-    zf,
-    fork: VH_build(FB),
-    paint: VH_build(PB),
-    trim: VH_build(B),
-    stand: VH_build(SB),
-    head: VH_build(HB),
-    tail: VH_build(TB),
-    glowF: VH_build(GF),
-    glowR: VH_build(GR),
-  });
-}
-
 function buildBike(v) {
   const d = v.def,
-    L = d.len,
-    r = d.wr,
-    sc = d.body === 'scooter',
-    sp = d.body === 'sport';
-  const paint = new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.28, metalness: 0.45 });
+    r = d.wr;
+  const paint = Q().env
+    ? new THREE.MeshPhysicalMaterial({
+        color: v.color,
+        roughness: 0.38,
+        metalness: 0.4,
+        clearcoat: 1,
+        clearcoatRoughness: 0.05,
+      })
+    : new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.26, metalness: 0.2 });
   v.paint = paint;
-  const G = VH_bikeGeo(v);
-  // front end turns with the bars: forks, mudguard, headlamp, handlebars
+  const G = BK_geo(v),
+    N = G.near,
+    M = (v.bikeM = {});
+  v.bikeG = G;
+  v.lodCar = true;
+  // front end turns with the bars: forks, mudguard, handlebars, and the headlamp where it is mounted on them
+  let front;
   for (const sz of [1, -1]) {
     const piv = new THREE.Group();
     piv.position.set(0, r, sz * G.zf);
     v.vis.add(piv);
-    const wh = VH_mesh(piv, VH_wheelGeo(r, 0.13, !sc && !sp), VH_MAT.trim, true);
-    v.wheels.push(wh);
+    v.wheels.push(VH_mesh(piv, N.wheels[sz > 0 ? 0 : 1], CAR_TRIM, true));
     if (sz > 0) {
+      front = piv;
       v.steerPivots.push(piv);
-      VH_mesh(piv, G.fork, VH_MAT.trim, true);
+      M.fork = VH_mesh(piv, N.fork, CAR_TRIM, true);
+      M.forkPaint = VH_mesh(piv, N.forkPaint, paint, true);
       v.hold = { o: piv, bar: G.bar };
     }
   }
-  VH_mesh(v.vis, G.paint, paint, true);
-  VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
+  M.paint = VH_mesh(v.vis, N.paint, paint, true);
+  M.trim = VH_mesh(v.vis, N.trim, CAR_TRIM, true);
   // side stand, shown only while the bike stands parked (updateVehicle)
-  v.stand = VH_mesh(v.vis, G.stand, VH_MAT.trim, true);
+  v.stand = VH_mesh(v.vis, N.stand, CAR_TRIM, true);
+  const at = N.turns ? front : v.vis;
   VH_lampSet(
     v,
-    VH_mesh(v.vis, G.head, VH_MAT.headOff),
-    VH_mesh(v.vis, G.tail, VH_MAT.tailOff),
-    VH_mesh(v.vis, G.glowF, VH_MAT.glowF),
+    VH_mesh(at, N.head, VH_MAT.headOff),
+    VH_mesh(v.vis, N.tail, VH_MAT.tailOff),
+    VH_mesh(at, G.glowF, VH_MAT.glowF),
     VH_mesh(v.vis, G.glowR, VH_MAT.glowR),
   );
   v.seat = { x: 0, y: 0.35, z: -0.2 };
   v.radius = 0.45;
-  v.half = L / 2 - 0.45;
+  v.half = d.len / 2 - 0.45;
 }
 
 /* ---- boats: a V hull that sweeps up at the bow ---- */
@@ -2477,13 +2076,16 @@ function VH_hands(P, v) {
 function VH_rider(v) {
   const want = v.driver === 'ai' && !v.dead && VEHICLES.includes(v);
   if (want && !v.rider) {
+    if (v.bikeG && !v.bikeLook) v.driverLook = v.bikeLook = BK_look(v);
     const P = makePerson(v.driverLook || randomLook());
     P.root.position.set(v.seat.x, v.seat.y, v.seat.z);
     for (let k = 0; k < 4; k++) animPerson(P, 0.5, v.kind === 'bike' ? 'ride' : 'drive', 0);
     v.vis.add(P.root);
+    BK_sit(P, v);
     VH_hands(P, v);
     v.rider = P;
   } else if (!want && v.rider) VH_dropRider(v);
+  else if (v.rider && v.bikeG && v.lodCar) BK_ride(v);
 }
 function VH_dropRider(v) {
   if (!v.rider) return;
@@ -3239,8 +2841,13 @@ function updateCar(v, dt) {
     if (live && v.ground && C.thr > 0.9 && d.accel > 12 && vF > 1 && vF < 13) tp -= 0.1 * (1 - vF / 13);
     const lean = -Math.atan(clamp((vF * v.yawR) / 9.8, -1.1, 1.1)) * 0.85;
     const parked = !v.driver && Math.abs(vF) < 0.5;
-    if (v.stand) v.stand.visible = parked;
-    const tr = parked ? -0.14 : v.ground ? lean : v.rollV;
+    // knocked down or burnt out, it lies on its side (picked up again by whoever gets on)
+    if (v.driver) v.down = false;
+    const lying = v.dead || v.down;
+    if (v.stand) v.stand.visible = parked && !lying;
+    // stopped with someone on it: a foot goes down and the bike leans onto it (BK_sit)
+    v.foot = damp(v.foot || 0, v.driver && v.ground && v.speed < 0.9 ? 1 : 0, 7, dt);
+    const tr = lying ? -1.28 : parked ? -0.14 : v.ground ? lean - 0.07 * v.foot : v.rollV;
     v.rollV += (tr - v.rollV) * Math.min(1, dt * 5);
   } else {
     // body on its springs: squat and dive, roll in corners, settle after bumps
@@ -3261,7 +2868,9 @@ function updateCar(v, dt) {
     if (C.hb > 0 && (bike ? k === 1 : k >= 2)) continue;
     v.wheels[k].rotation.x += roll + (v.spin && (bike ? k === 1 : k >= 2) ? 30 * dt : 0);
   }
-  for (const p of v.steerPivots) p.rotation.y = v.steer * d.steer * 0.8;
+  // (a bike's bars barely turn once it is moving: it leans into the bend instead)
+  const bars = v.bikeG ? 1 / (1 + (v.speed / 5) ** 2) : 1;
+  for (const p of v.steerPivots) p.rotation.y = v.steer * d.steer * 0.8 * bars;
   v.rpm = clamp(Math.abs(vF) / d.top, 0, 1);
 }
 
@@ -3647,7 +3256,10 @@ function updateVehicle(v, dt, t) {
       // on its torsion bars: rocks back when it fires, and rides up over a car it has flattened
       v.vis.rotation.set(v.pitchV + v.susP, 0, v.rollV + v.susR);
       v.vis.position.y = v.heave * 0.5 + v.tk.lift;
-    } else v.vis.rotation.set(v.pitchV, 0, v.rollV);
+    } else {
+      v.vis.rotation.set(v.pitchV, 0, v.rollV);
+      if (v.bikeG) v.vis.position.y = 0.18 * sstep(-0.85, -1.28, v.rollV); // (down on its bar and peg)
+    }
   }
   // damage: steam, then smoke, then fire and an explosion
   if (!v.dead) {
@@ -4013,7 +3625,7 @@ function VH_lod(fx, fz) {
     if (v.carG && !v.dead) {
       CAR_lod(v, d < (v.lodCar ? cn * cn * 1.3 : cn * cn));
       CAR_driver(v, d, dn);
-    }
+    } else if (v.bikeG && !v.dead) BK_lod(v, d < (v.lodCar ? cn * cn * 1.3 : cn * cn));
     if (on === v.lodNear) continue;
     v.lodNear = on;
     for (const m of v.casters) m.castShadow = on;
@@ -4074,6 +3686,10 @@ function updateParked(fx, fz) {
     ...Object.keys(VDEFS)
       .filter((k) => VDEFS[k].kind === 'heli')
       .map((k) => () => HELI_geo({ id: k, def: VDEFS[k] })),
+    // the motorbikes
+    ...Object.keys(VDEFS)
+      .filter((k) => VDEFS[k].kind === 'bike')
+      .map((k) => () => BK_geo({ def: VDEFS[k] })),
     // and the boats' fittings and the light plane's
     ...Object.keys(VDEFS)
       .filter((k) => VDEFS[k].kind === 'boat' || (VDEFS[k].kind === 'plane' && !VDEFS[k].jet))

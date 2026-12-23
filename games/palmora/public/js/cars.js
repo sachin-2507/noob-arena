@@ -31,7 +31,10 @@ const CAR_TRIM = (() => {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vS;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vS.x;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vS.y;');
+      .replace(
+        '#include <metalnessmap_fragment>', // (with no reflections to show, on Low, bare metal would come out black)
+        'float metalnessFactor = vS.y;\n#ifndef USE_ENVMAP\nmetalnessFactor *= 0.3;\n#endif',
+      );
   };
   m.customProgramCacheKey = () => 'carTrim';
   return m;

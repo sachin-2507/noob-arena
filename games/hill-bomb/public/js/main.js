@@ -92,7 +92,7 @@ const most = () => {
  * If a step up turns out too much, it goes back and stays there.
  */
 function governor(max, min) {
-  const g = { ratio: Math.min(max, window.devicePixelRatio || 1), rest: 60 };
+  const g = { ratio: Math.min(max, window.devicePixelRatio || 1), rest: 1 };
   const N = 90;
   let [sum, n, quick, since, tries] = [0, 0, 0, 99, 0];
   const set = (r) => {
@@ -101,10 +101,10 @@ function governor(max, min) {
     resize();
   };
   g.tick = (gap) => {
-    if (gap > 0.25 || document.hidden) return (sum = n = 0); // a pause, not slowness
-    if (g.rest > 0) return g.rest--; // just loaded: the first frames say nothing
+    if (gap > 0.25 || document.hidden) return 0; // a pause or a hiccup says nothing either
+    if (g.rest > 0) return (g.rest -= gap); // just loaded: the first second says nothing
     sum += gap;
-    if (++n < N) return 0;
+    if (++n < N && sum < 2) return 0; // (a slow device must not wait for that many frames)
     const mean = sum / n;
     sum = n = 0;
     since++;
@@ -682,7 +682,7 @@ function ride() {
   sim = new Sim(road, { seed: 1 + Math.floor(Math.random() * 1e6), rivals: save.set.rivals });
   if (DEBUG && params.has('at')) sim.me.s = road.start + +params.get('at');
   mode = 'intro';
-  gov.rest = 60;
+  gov.rest = 1;
   T = 0;
   tucked = 0;
   cam.cut = true;

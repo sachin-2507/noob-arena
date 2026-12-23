@@ -3625,7 +3625,8 @@ function VH_lod(fx, fz) {
     if (v.carG && !v.dead) {
       CAR_lod(v, d < (v.lodCar ? cn * cn * 1.3 : cn * cn));
       CAR_driver(v, d, dn);
-    } else if (v.bikeG && !v.dead) BK_lod(v, d < (v.lodCar ? cn * cn * 1.3 : cn * cn));
+    } else if (v.armG && !v.dead) ARM_lod(v, d < (v.lodCar ? cn * cn * 5 : cn * cn * 4));
+    else if (v.bikeG && !v.dead) BK_lod(v, d < (v.lodCar ? cn * cn * 1.3 : cn * cn));
     if (on === v.lodNear) continue;
     v.lodNear = on;
     for (const m of v.casters) m.castShadow = on;
@@ -3674,7 +3675,7 @@ function updateParked(fx, fz) {
       TRUCK_wheelGeo(FT_R, 0.48, false, FT_WHEEL)
     ),
     () => (TRUCK_build(), TRUCK_wheelGeo(TRUCK_R, 0.42)),
-    () => TANK_build(),
+    () => ARM_tank(),
     () => JET_build(),
     () => (
       BUS_geo(),

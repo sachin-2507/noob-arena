@@ -7,28 +7,6 @@
    turns on the spot), the turret follows your aim, and the gun fires shells that burst where they land. You
    ride with your head and shoulders out of the commander's hatch */
 const TANK_LINK = 0.25; // a track link's pitch: one texture repeat
-const TANK_TEX = canvasTex(64, 64, (g, w, h) => {
-  // one link: a steel shoe with two raised grousers, the rubber pads between them, the end connectors and the
-  // dark gap to the next link
-  g.fillStyle = '#2b2a27';
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = '#3d3c37';
-  g.fillRect(0, 4, w, h - 14);
-  g.fillStyle = '#4d4b44';
-  g.fillRect(0, 10, w, 7);
-  g.fillRect(0, 34, w, 7);
-  g.fillStyle = '#5e5b52';
-  g.fillRect(0, 10, w, 2);
-  g.fillRect(0, 34, w, 2);
-  g.fillStyle = '#1d1d1b';
-  g.fillRect(22, 18, 20, 14);
-  g.fillStyle = '#55524a';
-  g.fillRect(0, 4, 6, h - 14);
-  g.fillRect(w - 6, 4, 6, h - 14);
-  g.fillStyle = '#171716';
-  g.fillRect(0, h - 10, w, 10);
-});
-TANK_TEX.wrapS = TANK_TEX.wrapT = THREE.RepeatWrapping;
 const TANK_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.12 });
 const TANK_C = {
   od: 0x535a35, // olive drab
@@ -41,110 +19,6 @@ const TANK_C = {
   tarp: 0x6b6446,
 };
 
-// the track: a closed loop round the sprocket (back), the road wheels and the idler (front), as a strip with
-// thickness; v runs along the loop in links so the texture can scroll
-function TANK_trackGeo(xc) {
-  const P = [];
-  const arc = (cz, cy, R, a0, a1, n) => {
-    for (let i = 0; i <= n; i++) {
-      const a = a0 + ((a1 - a0) * i) / n;
-      P.push([cz + Math.cos(a) * R, cy + Math.sin(a) * R]);
-    }
-  };
-  const D = Math.PI / 180;
-  P.push([-2.62, 0.05]);
-  for (let i = 1; i < 6; i++) P.push([-2.62 + (5.32 * i) / 6, 0.05]);
-  P.push([2.7, 0.05]);
-  arc(3.25, 0.66, 0.34, -72 * D, 90 * D, 9); // round the idler
-  for (let i = 1; i < 6; i++) P.push([3.25 - (6.55 * i) / 6, 1.0 - 0.025 * Math.sin((i / 6) * Math.PI)]);
-  arc(-3.3, 0.68, 0.32, 90 * D, 252 * D, 9); // round the sprocket
-  P.push([-2.62, 0.05]); // closed
-  // lengths along the loop, and the outward normal at each point (the loop runs anticlockwise seen from +x)
-  const S = [0];
-  for (let i = 1; i < P.length; i++)
-    S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
-  const N = P.map((p, i) => {
-    const a = P[i === 0 ? P.length - 2 : i - 1],
-      b = P[i === P.length - 1 ? 1 : i + 1];
-    const tz = b[0] - a[0],
-      ty = b[1] - a[1],
-      l = Math.hypot(tz, ty) || 1;
-    return [ty / l, -tz / l]; // (z, y)
-  });
-  const pos = [],
-    nor = [],
-    uv = [];
-  const t = 0.045,
-    w = 0.31;
-  const V = (x, k, off, nx, ny, nz, u) => {
-    pos.push(x, P[k][1] + N[k][1] * off, P[k][0] + N[k][0] * off);
-    nor.push(nx, ny, nz);
-    uv.push(u, S[k] / TANK_LINK);
-  };
-  // a quad, wound so its face points along the normal wanted
-  const quad = (a, b, c, d, nw) => {
-    const base = pos.length / 3;
-    a();
-    b();
-    c();
-    d();
-    const p = (i) => [pos[(base + i) * 3], pos[(base + i) * 3 + 1], pos[(base + i) * 3 + 2]];
-    const A = p(0),
-      B = p(1),
-      C = p(2);
-    const ux = B[0] - A[0],
-      uy = B[1] - A[1],
-      uz = B[2] - A[2],
-      vx = C[0] - A[0],
-      vy = C[1] - A[1],
-      vz = C[2] - A[2];
-    const cx = uy * vz - uz * vy,
-      cy = uz * vx - ux * vz,
-      cz = ux * vy - uy * vx;
-    return cx * nw[0] + cy * nw[1] + cz * nw[2] >= 0;
-  };
-  const idx = [];
-  for (let k = 0; k < P.length - 1; k++) {
-    const n0 = N[k];
-    const faces = [
-      // outside (the shoes), inside (where the wheels run), and the two edges
-      [(x, kk, s) => V(x, kk, t, 0, N[kk][1], N[kk][0], s), [xc - w, xc + w], [0, 1], [0, n0[1], n0[0]]],
-      [(x, kk, s) => V(x, kk, -t, 0, -N[kk][1], -N[kk][0], s), [xc - w, xc + w], [0, 1], [0, -n0[1], -n0[0]]],
-    ];
-    for (const [mk, xs, us, nw] of faces) {
-      const b = pos.length / 3;
-      const ok = quad(
-        () => mk(xs[0], k, us[0]),
-        () => mk(xs[1], k, us[1]),
-        () => mk(xs[1], k + 1, us[1]),
-        () => mk(xs[0], k + 1, us[0]),
-        nw,
-      );
-      if (ok) idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-      else idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
-    }
-    for (const sx of [-1, 1]) {
-      const x = xc + w * sx,
-        b = pos.length / 3;
-      const ok = quad(
-        () => V(x, k, t, sx, 0, 0, 0.04),
-        () => V(x, k, -t, sx, 0, 0, 0.04),
-        () => V(x, k + 1, -t, sx, 0, 0, 0.04),
-        () => V(x, k + 1, t, sx, 0, 0, 0.04),
-        [sx, 0, 0],
-      );
-      if (ok) idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-      else idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeBoundingSphere();
-  return g;
-}
 // a side profile (z, y) extruded across the hull, w wide
 function TANK_side(pts, w) {
   const sh = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
@@ -178,261 +52,27 @@ function TANK_dust(B, top, amt) {
   }
 }
 const TANK_GEO = {};
-function TANK_build() {
-  if (TANK_GEO.hull) return TANK_GEO;
-  const C = TANK_C,
-    PI = Math.PI;
-  /* the hull */
-  const H = VH_geo();
-  VH_add(
-    H,
-    TANK_side(
-      [
-        [-3.5, 0.5],
-        [2.85, 0.42],
-        [3.52, 1.02],
-        [-3.6, 1.02],
-      ],
-      2.04,
-    ),
-    C.od2,
-  );
-  VH_add(
-    H,
-    TANK_side(
-      [
-        [-3.62, 1.02],
-        [3.55, 1.02],
-        [2.05, 1.72],
-        [-3.35, 1.76],
-        [-3.62, 1.5],
-      ],
-      3.5,
-    ),
-    C.od,
-  );
-  // side skirts: armoured plates hung from the hull's edge over the top of the tracks, with gaps between
-  for (const sx of [-1, 1]) {
-    for (let i = 0; i < 6; i++) {
-      const z0 = -3.25 + i * 1.08;
-      VH_box(H, i % 2 ? C.od : C.od3, 0.06, 0.5, 1.06, sx * 1.78, 0.8, z0 + 0.53);
-      VH_box(H, C.od2, 0.07, 0.05, 1.06, sx * 1.79, 1.03, z0 + 0.53); // the top lip
-    }
-    // the front plate angles down to the idler, a rubber flap at the back
-    VH_box(H, C.od3, 0.06, 0.5, 0.72, sx * 1.78, 0.78, 3.12, -0.5, 0, 0);
-    VH_box(H, C.rubber, 0.05, 0.45, 0.04, sx * 1.42, 0.62, -3.66);
-    // road wheels: seven twin wheels a side, rubber tyred, with the hub and its cap; the sprocket at the back with
-    // its teeth, the idler at the front
-    for (let k = 0; k < 7; k++) {
-      const z = -2.62 + (5.32 * k) / 6;
-      for (const o of [-0.17, 0.17]) {
-        VH_cyl(H, C.rubber, 0.36, 0.36, 0.2, sx * 1.42 + o, 0.46, z, 0, 0, PI / 2, 16);
-        VH_cyl(H, C.od2, 0.29, 0.29, 0.21, sx * 1.42 + o, 0.46, z, 0, 0, PI / 2, 14);
-      }
-      VH_cyl(H, C.od3, 0.11, 0.13, 0.1, sx * 1.62, 0.46, z, 0, 0, PI / 2, 8);
-      VH_cyl(H, C.steel, 0.05, 0.05, 0.12, sx * 1.66, 0.46, z, 0, 0, PI / 2, 6);
-    }
-    VH_cyl(H, C.od2, 0.3, 0.3, 0.5, sx * 1.42, 0.68, -3.3, 0, 0, PI / 2, 16);
-    for (let k = 0; k < 11; k++) {
-      const a = (k / 11) * PI * 2;
-      VH_box(H, C.steel, 0.5, 0.08, 0.08, sx * 1.42, 0.68 + Math.sin(a) * 0.32, -3.3 + Math.cos(a) * 0.32, a);
-    }
-    VH_cyl(H, C.steel, 0.12, 0.12, 0.56, sx * 1.42, 0.68, -3.3, 0, 0, PI / 2, 10);
-    VH_cyl(H, C.od2, 0.31, 0.31, 0.5, sx * 1.42, 0.66, 3.25, 0, 0, PI / 2, 16);
-    VH_cyl(H, C.steel, 0.1, 0.1, 0.54, sx * 1.42, 0.66, 3.25, 0, 0, PI / 2, 10);
-    // headlights in their guards on the glacis corners, tow hooks low on the nose
-    VH_box(H, C.od2, 0.34, 0.22, 0.2, sx * 1.36, 1.42, 2.62);
-    VH_cyl(H, C.lens, 0.075, 0.075, 0.03, sx * 1.44, 1.43, 2.73, PI / 2, 0, 0, 10);
-    VH_cyl(H, 0xd88a2a, 0.04, 0.04, 0.03, sx * 1.27, 1.43, 2.73, PI / 2, 0, 0, 8);
-    VH_tube(H, C.steel, 0.018, [sx * 1.2, 1.3, 2.75], [sx * 1.2, 1.62, 2.86]);
-    VH_tube(H, C.steel, 0.018, [sx * 1.52, 1.3, 2.75], [sx * 1.52, 1.62, 2.86]);
-    VH_tube(H, C.steel, 0.018, [sx * 1.2, 1.62, 2.86], [sx * 1.52, 1.62, 2.86]);
-    VH_tor(H, C.steel, 0.12, 0.035, sx * 0.85, 0.78, 3.36, 0, PI / 2);
-    VH_tor(H, C.steel, 0.12, 0.035, sx * 1.1, 1.22, -3.64, 0, PI / 2);
-    // stowage on the fenders: a tool box at the back, the tow cable along the top, the shovel and the pick
-    VH_box(H, C.od2, 0.5, 0.34, 0.9, sx * 1.48, 1.93, -2.7);
-    VH_tube(H, C.steel, 0.03, [sx * 1.62, 1.79, -1.6], [sx * 1.62, 1.79, 1.4]);
-    VH_tube(H, C.steel, 0.03, [sx * 1.55, 1.79, -1.6], [sx * 1.55, 1.79, 1.4]);
-    VH_box(H, 0x6b5232, 0.06, 0.05, 1.1, sx * 1.28, 1.78, 0.6);
-    VH_box(H, C.steel, 0.2, 0.03, 0.28, sx * 1.28, 1.78, 1.25);
-  }
-  // the driver's hatch and his three periscopes, the engine deck's grilles, the exhaust louvres at the back
-  VH_box(H, C.od2, 0.72, 0.07, 0.62, 0, 1.75, 1.55);
-  for (const x of [-0.24, 0, 0.24]) VH_box(H, C.glass, 0.16, 0.08, 0.06, x, 1.8, 1.9, -0.35, 0, 0);
-  for (let i = 0; i < 9; i++) VH_box(H, C.steel, 2.5, 0.05, 0.08, 0, 1.78, -2.0 - i * 0.16);
-  VH_box(H, 0x252622, 2.5, 0.02, 1.4, 0, 1.765, -2.64);
-  for (let i = 0; i < 5; i++) VH_box(H, 0x1b1b19, 2.4, 0.05, 0.03, 0, 1.18 + i * 0.07, -3.63, -0.5, 0, 0);
-  VH_box(H, C.od2, 0.2, 0.2, 0.08, 1.2, 1.4, -3.62);
-  VH_box(H, 0x9b1c14, 0.14, 0.06, 0.02, 1.2, 1.4, -3.67);
-  VH_box(H, 0x9b1c14, 0.14, 0.06, 0.02, -1.2, 1.4, -3.67);
-  // a white tactical number on the hull sides
-  for (const sx of [-1, 1]) VH_box(H, 0xd9d6c8, 0.005, 0.14, 0.45, sx * 1.815, 0.83, 1.6);
-  TANK_dust(H, 1.25, 0.55);
-  /* the turret, in its own frame on the ring */
-  const T = VH_geo();
-  VH_cyl(T, C.steel, 1.2, 1.2, 0.1, 0, 0.0, 0, 0, 0, 0, 24);
-  VH_add(
-    T,
-    TANK_plan(
-      [
-        [0.5, 2.0],
-        [1.5, 1.55],
-        [1.58, -1.25],
-        [1.38, -2.3],
-        [-1.38, -2.3],
-        [-1.58, -1.25],
-        [-1.5, 1.55],
-        [-0.5, 2.0],
-      ],
-      0.64,
-      0.93,
-      0.06,
-    ).translate(0, 0.05, 0),
-    C.od,
-  );
-  // add-on armour boxes and stowage bins along the turret sides
-  for (const sx of [-1, 1]) {
-    VH_box(T, C.od3, 0.22, 0.4, 1.4, sx * 1.62, 0.36, -0.45);
-    VH_box(T, C.od2, 0.24, 0.05, 1.42, sx * 1.62, 0.58, -0.45);
-    // smoke dischargers: four tubes on each cheek, angled out and up
-    for (let k = 0; k < 4; k++)
-      VH_cyl(
-        T,
-        C.od2,
-        0.055,
-        0.055,
-        0.32,
-        sx * (1.1 + k * 0.12),
-        0.56,
-        1.42 - k * 0.07,
-        1.0,
-        0,
-        -sx * 0.5,
-        8,
-      );
-    VH_box(T, C.od2, 0.55, 0.1, 0.32, sx * 1.27, 0.46, 1.35, 0, sx * 0.4, 0);
-    // grab handles on the roof
-    VH_tor(T, C.steel, 0.14, 0.02, sx * 1.15, 0.7, 0.6, PI / 2, 0);
-    // radio aerials at the back corners
-    VH_cyl(T, C.steel, 0.04, 0.05, 0.14, sx * 1.15, 0.75, -1.95, 0, 0, 0, 6);
-    VH_tube(T, 0x222320, 0.011, [sx * 1.15, 0.8, -1.95], [sx * 1.25, 3.0, -2.25]);
-  }
-  // the gunner's sight on the left of the roof, its armoured doors closed over the glass
-  VH_box(T, C.od2, 0.5, 0.36, 0.55, 0.62, 0.86, 1.25);
-  VH_box(T, C.glass, 0.4, 0.2, 0.02, 0.62, 0.88, 1.53);
-  // the commander's panoramic sight, the loader's hatch, the wind sensor mast at the back
-  VH_cyl(T, C.od2, 0.16, 0.2, 0.3, 0.05, 0.83, -0.35, 0, 0, 0, 10);
-  VH_box(T, C.od2, 0.34, 0.26, 0.34, 0.05, 1.08, -0.35);
-  VH_box(T, C.glass, 0.24, 0.14, 0.02, 0.05, 1.1, -0.17);
-  VH_cyl(T, C.od2, 0.36, 0.38, 0.08, 0.72, 0.72, -0.45, 0, 0, 0, 16);
-  VH_cyl(T, C.steel, 0.02, 0.02, 0.5, 0, 0.95, -1.9, 0, 0, 0, 6);
-  VH_ell(T, C.steel, 0.07, 0.07, 0.07, 0, 1.22, -1.9, 0, 0, 0, 6);
-  // the commander's cupola (right), its vision blocks round it and the open hatch standing up at its outer side
-  // (so you can be seen from behind)
-  VH_cyl(T, C.od2, 0.42, 0.45, 0.24, -0.75, 0.8, -0.45, 0, 0, 0, 16);
-  for (let k = 0; k < 7; k++) {
-    const a = (k / 7) * PI * 2 + 0.3;
-    VH_box(
-      T,
-      C.glass,
-      0.14,
-      0.08,
-      0.04,
-      -0.75 + Math.sin(a) * 0.44,
-      0.86,
-      -0.45 + Math.cos(a) * 0.44,
-      0,
-      a,
-      0,
-    );
-  }
-  VH_tor(T, C.od, 0.36, 0.05, -0.75, 0.92, -0.45, PI / 2, 0);
-  VH_cyl(T, C.od2, 0.38, 0.38, 0.06, -1.18, 1.25, -0.45, 0, 0, PI / 2 + 0.15, 16);
-  // the commander's machine gun on its mount in front of the hatch
-  VH_box(T, C.steel, 0.05, 0.22, 0.05, -0.75, 1.03, -0.02);
-  VH_box(T, C.steel, 0.12, 0.13, 0.55, -0.75, 1.17, 0.05);
-  VH_cyl(T, C.steel, 0.022, 0.022, 0.75, -0.75, 1.19, 0.68, PI / 2, 0, 0, 6);
-  VH_box(T, C.od2, 0.16, 0.18, 0.26, -0.62, 1.12, 0.02);
-  // the bustle rack: a basket of tubes round the back with a rolled tarp and boxes in it
-  for (const y of [0.3, 0.62]) {
-    VH_tube(T, C.steel, 0.025, [-1.4, y, -2.3], [-1.4, y, -2.85]);
-    VH_tube(T, C.steel, 0.025, [1.4, y, -2.3], [1.4, y, -2.85]);
-    VH_tube(T, C.steel, 0.025, [-1.4, y, -2.85], [1.4, y, -2.85]);
-  }
-  for (const x of [-1.4, -0.7, 0, 0.7, 1.4]) VH_tube(T, C.steel, 0.02, [x, 0.22, -2.85], [x, 0.64, -2.85]);
-  VH_box(T, C.steel, 2.8, 0.03, 0.55, 0, 0.22, -2.57);
-  VH_cyl(T, C.tarp, 0.17, 0.17, 2.2, -0.05, 0.42, -2.7, 0, 0, PI / 2, 10);
-  VH_box(T, C.od2, 0.6, 0.32, 0.4, 0.85, 0.4, -2.5);
-  VH_box(T, 0x5b5438, 0.5, 0.26, 0.36, -0.95, 0.37, -2.52);
-  // the tactical number on the turret sides
-  for (const sx of [-1, 1]) VH_box(T, 0xd9d6c8, 0.005, 0.16, 0.5, sx * 1.735, 0.38, -0.45);
-  TANK_dust(T, 0.25, 0.25);
-  /* the gun: the mantlet, the barrel with its thermal sleeve, clamp bands, fume extractor and muzzle sensor,
-     in the gun's own frame (it elevates on its trunnions) */
-  const G = VH_geo();
-  VH_box(G, C.od, 0.92, 0.5, 0.5, 0, 0, 0.0);
-  VH_box(G, C.od2, 0.2, 0.18, 0.2, 0.3, 0.1, 0.3); // the coaxial machine gun's port
-  VH_cyl(G, C.steel, 0.03, 0.03, 0.2, 0.3, 0.1, 0.45, PI / 2, 0, 0, 6);
-  const B = VH_geo();
-  VH_cyl(B, C.od, 0.13, 0.15, 0.6, 0, 0, 0.5, PI / 2, 0, 0, 12);
-  VH_cyl(B, C.od, 0.092, 0.1, 2.2, 0, 0, 1.9, PI / 2, 0, 0, 12);
-  VH_cyl(B, C.od3, 0.105, 0.105, 0.06, 0, 0, 1.3, PI / 2, 0, 0, 12);
-  VH_cyl(B, C.od3, 0.1, 0.1, 0.06, 0, 0, 2.2, PI / 2, 0, 0, 12);
-  VH_cyl(B, C.od, 0.11, 0.15, 0.18, 0, 0, 3.09, PI / 2, 0, 0, 12);
-  VH_cyl(B, C.od, 0.15, 0.15, 0.6, 0, 0, 3.47, PI / 2, 0, 0, 12);
-  VH_cyl(B, C.od, 0.15, 0.1, 0.18, 0, 0, 3.86, PI / 2, 0, 0, 12);
-  VH_cyl(B, C.od, 0.086, 0.09, 1.3, 0, 0, 4.6, PI / 2, 0, 0, 12);
-  VH_cyl(B, C.od3, 0.098, 0.098, 0.05, 0, 0, 4.4, PI / 2, 0, 0, 12);
-  VH_cyl(B, C.steel, 0.09, 0.09, 0.08, 0, 0, 5.24, PI / 2, 0, 0, 12);
-  VH_cyl(B, 0x0b0b0b, 0.062, 0.062, 0.01, 0, 0, 5.285, PI / 2, 0, 0, 12); // the bore
-  VH_box(B, C.steel, 0.09, 0.08, 0.14, 0, 0.12, 5.1);
-  // lamps (night and braking), as the cars have them: the headlamp lenses in their guards, the tail lamps in
-  // black housings on the rear plate, and their glows (with a pool of light on the road ahead)
-  const HB = VH_geo(),
-    TB = VH_geo(),
-    GF = VH_geo(),
-    GR = VH_geo();
-  for (const sx of [-1, 1]) {
-    VH_cyl(HB, 0xffffff, 0.068, 0.068, 0.02, sx * 1.44, 1.43, 2.752, PI / 2, 0, 0, 10);
-    VH_box(H, 0x1d1f22, 0.26, 0.16, 0.06, sx * 1.22, 1.55, -3.62);
-    VH_box(TB, 0xffffff, 0.2, 0.1, 0.03, sx * 1.22, 1.55, -3.66);
-    VH_quad(GF, 1, 0.5, 0.42, sx * 1.44, 1.43, 2.79, 'f');
-    VH_quad(GR, 1, 0.6, 0.45, sx * 1.22, 1.55, -3.7, 'b');
-  }
-  VH_quad(GF, 0.22, 5.2, 12, 0, 0.06, 2.9 + 6, 'u');
-  TANK_GEO.head = VH_build(HB);
-  TANK_GEO.tail = VH_build(TB);
-  TANK_GEO.glowF = VH_build(GF);
-  TANK_GEO.glowR = VH_build(GR);
-  TANK_GEO.hull = VH_build(H);
-  TANK_GEO.turret = VH_build(T);
-  TANK_GEO.mantlet = VH_build(G);
-  TANK_GEO.barrel = VH_build(B);
-  TANK_GEO.track = [TANK_trackGeo(1.42), TANK_trackGeo(-1.42)];
-  return TANK_GEO;
-}
 const TANK_RING = { y: 1.74, z: 0.35 }, // the turret ring on the hull
   TANK_TRUN = { y: 0.4, z: 2.0 }, // the gun's trunnions in the turret
   TANK_HATCH = { x: -0.75, y: 0.24, z: -0.45 }; // where the commander stands, in the turret
 function buildTank(v) {
-  const G = TANK_build();
-  VH_mesh(v.vis, G.hull, TANK_MAT, true);
-  v.tracks = [];
-  for (const g of G.track) {
-    const tex = TANK_TEX.clone();
-    tex.needsUpdate = true;
-    const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82, metalness: 0.35 });
-    v.tracks.push(VH_mesh(v.vis, g, m, true));
-  }
+  const G = (v.armG = ARM_tank()),
+    N = G.near,
+    M = (v.armM = { run: [] }),
+    W = ARM_track();
+  v.lodCar = true;
+  M.hull = VH_mesh(v.vis, N.hull, ARM_HULL, true);
+  // each side's running gear has its own travel, so its own material (one program between them all)
+  for (const g of N.run) M.run.push(VH_mesh(v.vis, g, ARM_mat([1.35, 0.2], [W.tex, W.len]), true));
   v.turret = new THREE.Group();
   v.turret.position.set(0, TANK_RING.y, TANK_RING.z);
   v.vis.add(v.turret);
-  VH_mesh(v.turret, G.turret, TANK_MAT, true);
+  M.turret = VH_mesh(v.turret, N.turret, ARM_TOP, true);
   v.gun = new THREE.Group();
   v.gun.position.set(0, TANK_TRUN.y, TANK_TRUN.z);
   v.turret.add(v.gun);
-  VH_mesh(v.gun, G.mantlet, TANK_MAT, true);
-  v.barrel = VH_mesh(v.gun, G.barrel, TANK_MAT, true);
+  M.shield = VH_mesh(v.gun, N.shield, ARM_TOP, true);
+  v.barrel = M.barrel = VH_mesh(v.gun, N.barrel, ARM_TOP, true);
   VH_lampSet(
     v,
     VH_mesh(v.vis, G.head, VH_MAT.headOff),
@@ -468,8 +108,8 @@ function TANK_tick(v, dt) {
   tk.trL += (sL * dt) / TANK_LINK;
   tk.trR += (sR * dt) / TANK_LINK;
   if (!v.dead) {
-    v.tracks[0].material.map.offset.y = tk.trL % 1;
-    v.tracks[1].material.map.offset.y = tk.trR % 1;
+    v.armM.run[0].material.userData.u.uTrav.value = (tk.trL * TANK_LINK) % 2000;
+    v.armM.run[1].material.userData.u.uTrav.value = (tk.trR * TANK_LINK) % 2000;
   }
   // the clatter of the tracks, faster as it goes
   if (mine && !v.dead) {

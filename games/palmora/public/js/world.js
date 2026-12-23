@@ -3234,6 +3234,7 @@ function buildProps() {
     map: TX.frond,
     alphaTest: 0.3,
   });
+  if (np && SET.quality !== 'low' && renderer.capabilities.isWebGL2) PALM_plant(trunks, fronds, np); // (trees.js)
   W_split(trunks);
   W_split(fronds);
   // beach umbrellas
@@ -3283,38 +3284,8 @@ function buildProps() {
   tops.castShadow = true;
   WORLD.add(tops, sticks);
   // leafy trees
-  const TG = W_treeGeo();
-  const ttr = new THREE.InstancedMesh(
-      TG.trunk,
-      new THREE.MeshStandardMaterial({ map: TX.bark, color: 0x9c9284, roughness: 1 }),
-      TREES.length,
-    ),
-    tcan = new THREE.InstancedMesh(
-      TG.crown,
-      new THREE.MeshStandardMaterial({
-        map: TX.leaves,
-        color: 0xffffff,
-        vertexColors: true,
-        roughness: 0.95,
-      }),
-      TREES.length,
-    ),
-    tcard = TG.cards
-      ? new THREE.InstancedMesh(
-          TG.cards,
-          new THREE.MeshStandardMaterial({
-            map: TX.leafCard,
-            color: 0xffffff,
-            vertexColors: true,
-            roughness: 0.95,
-            alphaTest: 0.5,
-            side: THREE.DoubleSide,
-          }),
-          TREES.length,
-        )
-      : null;
   const tc = new THREE.Color();
-  let nt = 0;
+  const trees = [];
   TREES.forEach((t) => {
     const gy = groundAt(t.x, t.z);
     e.set(0, wr(0, 6), 0);
@@ -3322,35 +3293,54 @@ function buildProps() {
     sc.set(t.s, t.s * wr(0.9, 1.25), t.s);
     tc.setHSL(wr(0.22, 0.3), wr(0.35, 0.55), wr(0.2, 0.3));
     if (W_keepClear(t.x, t.z)) return;
-    const k = nt++;
     ps.set(t.x, gy, t.z);
-    m4.compose(ps, q, sc);
-    ttr.setMatrixAt(k, m4);
-    tcan.setMatrixAt(k, m4);
-    tcan.setColorAt(k, tc);
-    if (tcard) {
-      tcard.setMatrixAt(k, m4);
-      tcard.setColorAt(k, tc);
-    }
+    trees.push({ m: new THREE.Matrix4().compose(ps, q, sc), c: tc.clone() });
     // up to the top of the crown: it stopped at 3 m, so a helicopter (or a car off a jump) went
     // straight through the leaves
     addCol({ cx: t.x, cz: t.z, r: 0.3, y1: gy + 6.6 * sc.y, noTop: true, noCam: true });
   });
-  ttr.count = tcan.count = nt;
-  ttr.castShadow = tcan.castShadow = true;
-  W_split(ttr);
-  W_split(tcan);
-  if (tcard) {
-    tcard.count = nt;
-    W_split(tcard);
-  }
+  if (trees.length) TREE_plant(trees); // (trees.js)
   // street lamps + glow pools for the night (none on the runway's approach or in a stunt ramp's lane)
   for (let k = LAMPS.length - 1; k >= 0; k--) if (W_keepClear(LAMPS[k].x, LAMPS[k].z)) LAMPS.splice(k, 1);
-  const poleG = mergeGeos([
-    new THREE.CylinderGeometry(0.08, 0.12, 7.5, 6).translate(0, 3.75, 0),
-    new THREE.BoxGeometry(0.1, 0.1, 2.2).translate(0, 7.4, 1.1),
-  ]);
-  const headG = new THREE.BoxGeometry(0.5, 0.16, 0.9).translate(0, 7.3, 2.1);
+  // (a cobra-head street light: a bolted foot, a tapering pole with its little access door, an arm that sweeps up
+  // and over, and a flat-bellied head with the lens under it)
+  const lampLow = SET.quality === 'low';
+  const poleG = lampLow
+    ? mergeGeos([
+        new THREE.CylinderGeometry(0.08, 0.12, 7.5, 6).translate(0, 3.75, 0),
+        new THREE.BoxGeometry(0.1, 0.1, 2.2).translate(0, 7.4, 1.1),
+      ])
+    : mergeGeos([
+        new THREE.CylinderGeometry(0.062, 0.11, 7.05, 8, 1, true).translate(0, 3.525, 0),
+        new THREE.CylinderGeometry(0.1, 0.17, 0.34, 8, 1, true).translate(0, 0.21, 0),
+        new THREE.BoxGeometry(0.44, 0.05, 0.44).translate(0, 0.03, 0),
+        ...[-1, 1].flatMap((a) =>
+          [-1, 1].map((b) =>
+            new THREE.CylinderGeometry(0.012, 0.028, 0.09, 4, 1, true).translate(a * 0.17, 0.08, b * 0.17),
+          ),
+        ),
+        new THREE.BoxGeometry(0.1, 0.24, 0.03).translate(0, 0.78, 0.1),
+        new THREE.TubeGeometry(
+          new THREE.CatmullRomCurve3([
+            new V3(0, 6.7, 0),
+            new V3(0, 7.12, 0.14),
+            new V3(0, 7.36, 0.75),
+            new V3(0, 7.42, 1.75),
+          ]),
+          7,
+          0.042,
+          5,
+        ),
+        new THREE.SphereGeometry(0.5, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2)
+          .scale(0.36, 0.26, 0.86)
+          .translate(0, 7.36, 2.08),
+        new THREE.CylinderGeometry(0.02, 0.04, 0.08, 5, 1, true).translate(0, 7.51, 2.0), // the light sensor on top
+      ]);
+  const headG = lampLow
+    ? new THREE.BoxGeometry(0.5, 0.16, 0.9).translate(0, 7.3, 2.1)
+    : new THREE.SphereGeometry(0.5, 10, 3, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)
+        .scale(0.33, 0.16, 0.8)
+        .translate(0, 7.36, 2.1);
   const poles = new THREE.InstancedMesh(
     poleG,
     mat(0x50565c, { metalness: 0.6, roughness: 0.4 }),
@@ -4209,175 +4199,6 @@ function W_faceTo(g, o, U, V, nx, ny, nz, u1, v1, col) {
   else g.face(o, U, V, 0, 0, u1, v1, col);
 }
 const W_faceUp = (g, o, U, V, u1, v1, col) => W_faceTo(g, o, U, V, 0, 1, 0, u1, v1, col);
-/* a street tree as real ones grow (it was a straight pole holding up a ball): the trunk flares at the foot,
-   tapers and forks at about 2.3 m into three limbs and a leader; the crown is a cluster of leafy masses round
-   the ends of the limbs, gaps between them showing the wood, flatter underneath, lit on its top and outside
-   and shaded underneath and in the middle (vertex colours, times each tree's own tint) */
-function W_treeGeo() {
-  const q = SET.quality,
-    wood = [],
-    Y = new V3(0, 1, 0),
-    qq = new THREE.Quaternion();
-  const limb = (x0, y0, z0, x1, y1, z1, r0, r1, sides) => {
-    const d = new V3(x1 - x0, y1 - y0, z1 - z0),
-      len = d.length();
-    const g = new THREE.CylinderGeometry(r1, r0, len, sides, 1, true).translate(0, len / 2, 0);
-    g.applyQuaternion(qq.setFromUnitVectors(Y, d.normalize()));
-    wood.push(g.translate(x0, y0, z0));
-  };
-  const ts = q === 'low' ? 5 : 7, // sides: trunk, limbs
-    ls = q === 'low' ? 4 : 5;
-  limb(0, -0.05, 0, 0.02, 0.4, 0, 0.32, 0.22, ts); // the flare where the roots spread
-  limb(0.02, 0.4, 0, 0.07, 2.35, 0.02, 0.22, 0.16, ts);
-  const ends = [];
-  for (const [a, L, deg] of [
-    [0.3, 2.15, 50],
-    [2.45, 1.9, 44],
-    [4.3, 2.05, 56],
-  ]) {
-    const t = (deg * Math.PI) / 180,
-      ex = 0.07 + Math.cos(a) * Math.sin(t) * L,
-      ey = 2.3 + Math.cos(t) * L,
-      ez = 0.02 + Math.sin(a) * Math.sin(t) * L;
-    limb(0.07, 2.25, 0.02, ex, ey, ez, 0.13, 0.05, ls);
-    ends.push([ex, ey, ez, a]);
-  }
-  limb(0.07, 2.25, 0.02, -0.05, 5.0, 0.06, 0.12, 0.04, ls); // the leader, up the middle
-  // the leafy masses: the top, one over each limb's end, and three filling between the limbs lower down
-  const masses = [[-0.05, 5.6, 0.05, 1.55]];
-  for (const [x, y, z, a] of ends)
-    masses.push([x + Math.cos(a) * 0.25, y + 0.45, z + Math.sin(a) * 0.25, 1.36]);
-  for (const [a, rr, y, r] of [
-    [1.4, 1.5, 4.2, 1.1],
-    [3.4, 1.35, 4.45, 1.16],
-    [5.35, 1.55, 4.1, 1.04],
-  ])
-    masses.push([Math.cos(a) * rr, y, Math.sin(a) * rr, r]);
-  // Low graphics (phones): the simplest shapes, 140 triangles a crown (the canopies were the biggest
-  // triangle cost on Low, ~1,400 trees); Balanced rounds only the big masses
-  const geos = masses.map(([x, y, z, r], bi) => {
-    const g = new THREE.IcosahedronGeometry(r, q === 'low' || (q === 'medium' && bi > 3) ? 0 : 1),
-      p = g.attributes.position,
-      n = g.attributes.normal,
-      col = new Float32Array(p.count * 3);
-    for (let k = 0; k < p.count; k++) {
-      const vx = p.getX(k),
-        vy = p.getY(k),
-        vz = p.getZ(k),
-        l = Math.hypot(vx, vy, vz);
-      n.setXYZ(k, vx / l, vy / l, vz / l); // smooth, even on the simplest shape
-      // lumpy: clumps of leaves, two sizes
-      const f =
-        1 +
-        0.13 * Math.sin(vx * 3.3 + bi * 1.7) * Math.cos(vz * 2.9 - vy * 1.4 + bi) +
-        0.09 * Math.sin(vx * 7.1 - vz * 5.3 + bi * 2.3) * Math.sin(vy * 6.7 + vx * 2.1);
-      const wx = x + vx * f,
-        wy = y + vy * f * (vy < 0 ? 0.62 : 0.88),
-        wz = z + vz * f;
-      p.setXYZ(k, wx, wy, wz);
-      // light: higher up, and facing out of the crown
-      const cx = wx,
-        cy = wy - 4.6,
-        cz = wz,
-        cl = Math.hypot(cx, cy, cz) || 1,
-        out = Math.max(0, (vx * cx + vy * cy + vz * cz) / (l * cl)),
-        up = Math.min(1, Math.max(0, (wy - 3.1) / 3.6)),
-        kk = 0.42 + 0.36 * up + 0.34 * out;
-      col[k * 3] = kk;
-      col[k * 3 + 1] = kk;
-      col[k * 3 + 2] = kk * 0.92;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    return g;
-  });
-  // Balanced and High: a shell of leaf cards round each mass (TX.leafCard, cut out), so the crown's edge is a
-  // ragged fringe of leaf sprays with sky through it, as a real one is, not the smooth outline of the masses;
-  // the masses shrink a little inside them to be the dense shade at the heart. The cards' normals point out from
-  // the middle of the crown, so they light as one canopy, not as flat boards. (Their own seed: the world's
-  // random sequence is not touched.) Low keeps the masses alone
-  let cards = null;
-  if (q !== 'low') {
-    for (const g of geos) {
-      const p = g.attributes.position;
-      for (let k = 0; k < p.count; k++) {
-        const bi = geos.indexOf(g),
-          [mx, my, mz] = masses[bi];
-        p.setXYZ(k, mx + (p.getX(k) - mx) * 0.8, my + (p.getY(k) - my) * 0.8, mz + (p.getZ(k) - mz) * 0.8);
-      }
-      // (in the shade of the sprays round them)
-      const cl = g.attributes.color;
-      for (let k = 0; k < cl.count; k++) cl.setXYZ(k, cl.getX(k) * 0.8, cl.getY(k) * 0.8, cl.getZ(k) * 0.8);
-    }
-    let sd = 977;
-    const rnd = () => ((sd = (sd * 16807) % 2147483647) - 1) / 2147483646;
-    const pos = [],
-      nor = [],
-      uv = [],
-      col = [],
-      idx = [],
-      n = new V3(),
-      U = new V3(),
-      W = new V3(),
-      c = new V3(),
-      v = new V3();
-    masses.forEach(([x, y, z, r], bi) => {
-      const N = (q === 'high' ? 12 : 8) + (bi === 0 ? 4 : 0);
-      for (let i = 0; i < N; i++) {
-        // out from the mass, more up and round the sides than down under it
-        const th = rnd() * Math.PI * 2,
-          cy = -0.4 + rnd() * 1.4,
-          sr = Math.sqrt(Math.max(0, 1 - cy * cy));
-        n.set(Math.cos(th) * sr, cy, Math.sin(th) * sr);
-        c.set(x + n.x * r * 0.78, y + n.y * r * (n.y < 0 ? 0.52 : 0.8), z + n.z * r * 0.78);
-        // the card faces out, give or take, turned about its own middle at random
-        n.x += (rnd() - 0.5) * 0.9;
-        n.y += (rnd() - 0.5) * 0.9;
-        n.z += (rnd() - 0.5) * 0.9;
-        n.normalize();
-        U.set(0, 1, 0).cross(n);
-        if (U.lengthSq() < 1e-4) U.set(1, 0, 0);
-        U.normalize();
-        W.copy(n).cross(U).normalize();
-        const a = rnd() * Math.PI * 2,
-          ca = Math.cos(a),
-          sa = Math.sin(a),
-          s = r * (1.15 + rnd() * 0.45);
-        const ux = (U.x * ca + W.x * sa) * s,
-          uy = (U.y * ca + W.y * sa) * s,
-          uz = (U.z * ca + W.z * sa) * s,
-          wx = (W.x * ca - U.x * sa) * s,
-          wy = (W.y * ca - U.y * sa) * s,
-          wz = (W.z * ca - U.z * sa) * s;
-        const base = pos.length / 3;
-        for (const [f, h, tu, tv] of [
-          [-0.5, -0.5, 0, 0],
-          [0.5, -0.5, 1, 0],
-          [0.5, 0.5, 1, 1],
-          [-0.5, 0.5, 0, 1],
-        ]) {
-          const px = c.x + ux * f + wx * h,
-            py = c.y + uy * f + wy * h,
-            pz = c.z + uz * f + wz * h;
-          pos.push(px, py, pz);
-          v.set(px, py - 4.6, pz).normalize();
-          nor.push(v.x, v.y, v.z);
-          uv.push(tu, tv);
-          const up = Math.min(1, Math.max(0, (py - 3.1) / 3.6)),
-            kk = 0.5 + 0.32 * up;
-          col.push(kk, kk, kk * 0.92);
-        }
-        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      }
-    });
-    cards = new THREE.BufferGeometry();
-    cards.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    cards.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    cards.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    cards.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    cards.setIndex(idx);
-  }
-  return { trunk: mergeGeos(wood), crown: mergeGeos(geos), cards };
-}
 
 /* ---------------- the cargo port on the south shore, below the industrial district ---------------- */
 const W_PORT = { x0: RX[10] - 10, x1: RX[14] - 20 };

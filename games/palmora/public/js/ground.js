@@ -206,6 +206,12 @@ function W_groundMat(name, m) {
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * grdR, 0.02, 1.0);') // prettier-ignore
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(grdN, 0.0)).xyz) * (dot(grdN, normalize(vGN)) < 0.0 ? -1.0 : 1.0);'); // prettier-ignore
+    // (grass has no sheen of its own at a low angle: that would whiten the far side of every lawn)
+    if (name === 'grass' || name === 'drygrass')
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <lights_physical_fragment>',
+        '#include <lights_physical_fragment>\nmaterial.specularF90 = 0.1;',
+      );
   };
   m.customProgramCacheKey = () => 'grd-' + (full() ? name : 'flat');
   return m;
@@ -376,6 +382,10 @@ if (fract(aB.w * 13.0) > 0.95) vGC = mix(vGC, vec3(0.2, 0.16, 0.07), 0.6);`,
         .replace(
           '#include <normal_fragment_begin>',
           THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'),
+        )
+        .replace(
+          '#include <lights_physical_fragment>',
+          '#include <lights_physical_fragment>\nmaterial.specularF90 = 0.1;',
         );
     };
     m.customProgramCacheKey = () => 'grs';

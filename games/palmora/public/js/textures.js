@@ -983,8 +983,8 @@ TX.frond = canvasTex(256, 512, (g, w, h) => {
       reach = half / 2 - 3,
       cols = dead
         ? ['#8a6a3c', '#7d5d33', '#9b7b4a', '#6e5230', '#a88a58']
-        : ['#3f7a26', '#4c8a2e', '#5a9934', '#477f2b', '#66a23a', '#71a843'];
-    for (let y = h - 4; y > 1; y -= 3) {
+        : ['#46702a', '#527c30', '#5f8a36', '#4b752c', '#6c943c', '#7a9c44'];
+    for (let y = h - 4; y > 1; y -= 5) {
       const t = 1 - y / h;
       if (t < 0.1) continue; // the bare stalk
       for (const s of [-1, 1]) {
@@ -994,7 +994,7 @@ TX.frond = canvasTex(256, 512, (g, w, h) => {
             FROND_W(t) *
             (Math.random() < (dead ? 0.3 : 0.08) ? 0.45 + Math.random() * 0.4 : 0.9 + Math.random() * 0.1),
           rise = len * (0.5 + 0.15 * t),
-          th = 2.2 * Math.min(1, len / 20);
+          th = 2 * Math.min(1, len / 20);
         g.fillStyle = cols[(Math.random() * cols.length) | 0];
         g.beginPath();
         g.moveTo(cx, y + th);
@@ -1344,94 +1344,6 @@ TX.hedge = canvasTex(128, 128, (g, w, h) => {
     g.fill();
   }
 });
-// tree leaves, grey-green so each tree's tint shows: dark hollows between the clumps, then leaves in shade,
-// then the sunlit leaves on the outside of the clumps over them, each a small pointed oval
-TX.leaves = canvasTex(256, 256, (g, w, h) => {
-  g.fillStyle = '#8e9a7c';
-  g.fillRect(0, 0, w, h);
-  const leaf = (n, a0, a1, cols) => {
-    for (let i = 0; i < n; i++) {
-      const x = Math.random() * w,
-        y = Math.random() * h,
-        r = a0 + Math.random() * (a1 - a0),
-        t = Math.random() * Math.PI;
-      g.fillStyle = cols[(Math.random() * cols.length) | 0];
-      for (const [ox, oy] of [
-        [0, 0],
-        [x < r * 2 ? w : x > w - r * 2 ? -w : 0, y < r * 2 ? h : y > h - r * 2 ? -h : 0],
-      ]) {
-        g.beginPath();
-        g.ellipse(x + ox, y + oy, r, r * 0.48, t, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-  };
-  leaf(160, 6, 11, ['rgba(38,48,30,0.55)', 'rgba(52,62,40,0.5)']);
-  leaf(1500, 2.5, 4.5, ['#66724f', '#5b6847', '#727e5a']);
-  leaf(1700, 2.5, 4.5, ['#a3b08c', '#b5c29c', '#c6d2ad', '#98a682', '#d4ddb8']);
-});
-
-// a spray of leaves on its twigs, on clear ground (the leaf cards round a tree's crown, cut out with alphaTest):
-// twigs from the middle, and pointed leaves with a midrib along each, denser and in more shade towards the middle
-// and thinning out to a ragged edge, grey-green like TX.leaves so each tree's own tint shows through
-TX.leafCard = (() => {
-  const t = canvasTex(256, 256, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.lineCap = 'round';
-    for (let i = 0; i < 8; i++) {
-      const a = Math.random() * 6.283,
-        L = 62 + Math.random() * 44;
-      g.strokeStyle = 'rgba(78,64,48,0.95)';
-      g.lineWidth = 2.2 - i * 0.12;
-      g.beginPath();
-      g.moveTo(128, 128);
-      g.quadraticCurveTo(
-        128 + Math.cos(a + 0.35) * L * 0.5,
-        128 + Math.sin(a + 0.35) * L * 0.5,
-        128 + Math.cos(a) * L,
-        128 + Math.sin(a) * L,
-      );
-      g.stroke();
-    }
-    const greens = [
-      [92, 112, 70],
-      [106, 126, 80],
-      [124, 144, 94],
-      [138, 156, 104],
-      [80, 98, 60],
-      [150, 166, 112],
-    ];
-    for (let i = 0; i < 720; i++) {
-      const rr = Math.sqrt(Math.random()) * 114,
-        a = Math.random() * 6.283,
-        x = 128 + Math.cos(a) * rr,
-        y = 128 + Math.sin(a) * rr,
-        L = 6 + Math.random() * 7,
-        W = L * (0.36 + Math.random() * 0.12),
-        r = a + (Math.random() - 0.5) * 1.7,
-        lt = 0.82 + 0.26 * Math.random() - (1 - rr / 114) * 0.3,
-        c = greens[(Math.random() * greens.length) | 0];
-      g.fillStyle = `rgb(${Math.min(255, Math.round(c[0] * lt))},${Math.min(255, Math.round(c[1] * lt))},${Math.min(255, Math.round(c[2] * lt))})`;
-      // a pointed leaf: two arcs meeting at the tip and the stalk end
-      const cx = Math.cos(r),
-        sy = Math.sin(r);
-      g.beginPath();
-      g.moveTo(x - cx * L, y - sy * L);
-      g.quadraticCurveTo(x - sy * W * 1.6, y + cx * W * 1.6, x + cx * L, y + sy * L);
-      g.quadraticCurveTo(x + sy * W * 1.6, y - cx * W * 1.6, x - cx * L, y - sy * L);
-      g.fill();
-      g.strokeStyle = 'rgba(58,68,44,0.5)';
-      g.lineWidth = 0.7;
-      g.beginPath();
-      g.moveTo(x - cx * L * 0.9, y - sy * L * 0.9);
-      g.lineTo(x + cx * L * 0.8, y + sy * L * 0.8);
-      g.stroke();
-    }
-  });
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  return t;
-})();
-
 /* ---- shop signs: one atlas of made-up shop names, 2 columns x 8 rows of 8:1 boards ---- */
 const W_SIGN_NAMES = [
   ['CAFE LUNA', '#2b2d42', '#ffd166'],
@@ -1567,38 +1479,67 @@ TX.chain = (() => {
 /* ---- tree bark ---- */
 // tree bark: grey-brown with long furrows running up the trunk and paler ridges between them, a few
 // patches of grey lichen
-TX.bark = canvasTex(64, 128, (g, w, h) => {
-  g.fillStyle = '#6b6153';
-  g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 26; i++) {
-    let x = Math.random() * w;
-    const y0 = Math.random() * h,
-      len = 20 + Math.random() * 60;
-    g.strokeStyle = `rgba(30,24,18,${0.35 + Math.random() * 0.3})`;
-    g.lineWidth = 1 + Math.random() * 1.5;
-    g.beginPath();
-    g.moveTo(x, y0);
-    for (let y = y0; y < y0 + len; y += 6) g.lineTo((x += (Math.random() - 0.5) * 2.2), y);
-    g.stroke();
-  }
-  for (let i = 0; i < 60; i++) {
-    g.fillStyle = `rgba(165,155,138,${0.12 + Math.random() * 0.2})`;
-    g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 6 + Math.random() * 16);
-  }
-  for (let i = 0; i < 10; i++) {
-    g.fillStyle = 'rgba(150,160,140,0.22)';
-    g.beginPath();
-    g.ellipse(
-      Math.random() * w,
-      Math.random() * h,
-      2 + Math.random() * 4,
-      3 + Math.random() * 6,
-      0,
-      0,
-      Math.PI * 2,
-    );
-    g.fill();
-  }
+// live oak bark: ragged grey-brown ridges that run up the trunk and lock into one another, narrow uneven furrows
+// between them, the face of each ridge flaking. (Cells drawn out along the grain, their edges pushed about by noise;
+// the furrows are where two cells meet.) It repeats both ways
+TX.bark = canvasTex(256, 256, (g, w, h) => {
+  const hash = (x, y, k) => {
+      const s = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453;
+      return s - Math.floor(s);
+    },
+    // smooth noise, nx by ny patches across the picture, wrapping round at its edges
+    ns = (u, v, nx, ny, k) => {
+      const x = u * nx,
+        y = v * ny,
+        i = Math.floor(x),
+        j = Math.floor(y),
+        a = (x - i) ** 2 * (3 - 2 * (x - i)),
+        b = (y - j) ** 2 * (3 - 2 * (y - j)),
+        q = (p, r) => hash((((i + p) % nx) + nx) % nx, (((j + r) % ny) + ny) % ny, k);
+      return (q(0, 0) * (1 - a) + q(1, 0) * a) * (1 - b) + (q(0, 1) * (1 - a) + q(1, 1) * a) * b;
+    },
+    CX = 9,
+    CY = 4,
+    im = g.createImageData(w, h),
+    d = im.data;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const u = x / w,
+        v = y / h,
+        px = u * CX + (ns(u, v, 6, 5, 1) - 0.5) * 1.1 + (ns(u, v, 26, 22, 2) - 0.5) * 0.42,
+        py = v * CY + (ns(u, v, 7, 5, 3) - 0.5) * 0.7 + (ns(u, v, 24, 20, 4) - 0.5) * 0.22,
+        ci = Math.floor(px),
+        cj = Math.floor(py);
+      let f1 = 9,
+        f2 = 9,
+        id = 0;
+      for (let b = -1; b <= 1; b++)
+        for (let a = -1; a <= 1; a++) {
+          const X = (((ci + a) % CX) + CX) % CX,
+            Y = (((cj + b) % CY) + CY) % CY,
+            e = Math.hypot(ci + a + 0.15 + 0.7 * hash(X, Y, 5) - px, (cj + b + hash(X, Y, 6) - py) * 0.8);
+          if (e < f1) {
+            f2 = f1;
+            f1 = e;
+            id = hash(X, Y, 7);
+          } else if (e < f2) f2 = e;
+        }
+      const e = Math.min(1, Math.max(0, (f2 - f1 - 0.03) / 0.36)),
+        ridge = e * e * (3 - 2 * e),
+        flake = ns(u, v, 44, 15, 8),
+        grit = ns(u, v, 110, 70, 9),
+        crack = Math.max(0, 1 - Math.abs(ns(u, v, 34, 9, 10) - 0.5) * 11) * ridge,
+        lichen = Math.max(0, ns(u, v, 6, 5, 11) - 0.66) * 2.2 * ridge * (0.5 + grit * 0.5),
+        s =
+          (0.42 + 0.4 * ridge + 0.17 * (id - 0.5)) * (0.72 + 0.34 * flake + 0.24 * grit) * (1 - 0.32 * crack),
+        k = (y * w + x) * 4;
+      // the furrows are redder and darker, the worn faces grey
+      d[k] = 255 * (s * (0.6 - 0.02 * ridge) * (1 - lichen) + 0.6 * lichen);
+      d[k + 1] = 255 * (s * (0.5 + 0.03 * ridge) * (1 - lichen) + 0.63 * lichen);
+      d[k + 2] = 255 * (s * (0.4 + 0.075 * ridge) * (1 - lichen) + 0.54 * lichen);
+      d[k + 3] = 255;
+    }
+  g.putImageData(im, 0, 0);
 });
 /* ---- palm trunk: stacked rings of old frond bases ---- */
 TX.palmBark = canvasTex(64, 128, (g, w, h) => {

@@ -250,7 +250,7 @@ function stand(b, L, { color = '#1f3f7a', roof = true, sign = 0 } = {}) {
     for (let x = -X + 0.4; x < X - 0.2; x += 0.54) {
       if (aisle.some((a) => Math.abs(x - a) < 0.75)) continue;
       const v = REAL.hash(Math.round(x * 20), k);
-      const c = v < 0.1 ? '#e8e6de' : color;
+      const c = v < 0.03 ? '#cfcdc6' : color;
       const z = k * RD + 0.5;
       b.quad(seat, [x - 0.22, y(k) + 0.42, z - 0.2], [x - 0.22, y(k) + 0.42, z + 0.2], [x + 0.22, y(k) + 0.42, z + 0.2], [x + 0.22, y(k) + 0.42, z - 0.2], c);
       b.quad(seat, [x + 0.22, y(k) + 0.42, z + 0.2], [x - 0.22, y(k) + 0.42, z + 0.2], [x - 0.22, y(k) + 0.82, z + 0.28], [x + 0.22, y(k) + 0.82, z + 0.28], c);

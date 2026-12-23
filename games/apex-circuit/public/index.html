@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#101114" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Apex Circuit" />
+    <meta
+      name="description"
+      content="A realistic 3D GT race: ten cars on a hillside circuit, real tyre grip, rain, slipstream, cockpit view and television replays."
+    />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <title>Apex Circuit</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div id="game"></div>
+
+    <!-- In the race -->
+    <div id="hud" hidden>
+      <div id="left">
+        <div id="posBox">
+          <div><b id="posN">1</b><small id="posOf">/10</small></div>
+          <span id="lapN">Lap 1/3</span>
+        </div>
+        <ol id="tower"></ol>
+      </div>
+      <div id="clock">
+        <b id="time">0:00.00</b><em id="delta"></em>
+        <div id="sectors" aria-hidden="true"><i></i><i></i><i></i></div>
+        <dl>
+          <dt>Last</dt>
+          <dd id="last">–</dd>
+          <dt>Best</dt>
+          <dd id="best">–</dd>
+        </dl>
+      </div>
+      <div id="split"></div>
+      <div id="right">
+        <button id="pauseBtn" aria-label="Pause"><i></i><i></i></button>
+        <canvas id="map" aria-hidden="true"></canvas>
+      </div>
+      <div id="lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <div id="msg" role="status">
+        <b id="note"></b>
+        <span id="noteSub"></span>
+      </div>
+      <div id="flag" hidden></div>
+      <div id="dash" aria-hidden="true">
+        <div id="revs"></div>
+        <div id="dashRow">
+          <div id="tyres"><i id="tFL"></i><i id="tFR"></i><i id="tRL"></i><i id="tRR"></i></div>
+          <div id="gear">N</div>
+          <div id="speedBox"><b id="speed">0</b><small>km/h</small></div>
+          <div id="pedals"><i class="b"><u id="pBrk"></u></i><i class="t"><u id="pThr"></u></i></div>
+        </div>
+        <div id="tells"><span id="aid">TC</span><span id="draft">Slipstream</span></div>
+      </div>
+      <!-- fingers -->
+      <div id="touch" hidden>
+        <div id="t-steer"><span><i></i></span></div>
+        <button data-t="brake" id="bBrake">Brake</button>
+        <button data-t="gas" id="bGas">Gas</button>
+        <button data-t="down" id="bDown" class="s g" aria-label="Gear down">−</button>
+        <button data-t="up" id="bUp" class="s g" aria-label="Gear up">+</button>
+        <button data-t="camera" id="bCam" class="s">View</button>
+        <button data-t="reset" id="bReset" class="s">Reset</button>
+      </div>
+      <div id="keysHint">
+        <kbd>C</kbd> view <kbd>V</kbd> look back <kbd>R</kbd> reset <kbd>P</kbd> pause
+      </div>
+    </div>
+
+    <!-- Watching it again -->
+    <div id="replay" hidden>
+      <button id="rPlay">Pause</button>
+      <input id="rBar" type="range" min="0" max="1000" value="0" aria-label="Place in the replay" />
+      <span id="rTime">0:00</span>
+      <button id="rSlow" aria-pressed="false">Slow motion</button>
+      <button id="rCam">TV cameras</button>
+      <button id="rCar">Next car</button>
+      <button id="rEnd">Close</button>
+    </div>
+
+    <!-- Menu -->
+    <section id="menu" class="screen" hidden>
+      <div class="col">
+        <a id="lobbyLink" href="https://lobby.noob-arena.workers.dev/">&larr; All games</a>
+        <h1>Apex Circuit</h1>
+        <div class="tabs" role="tablist" aria-label="Menu pages">
+          <button role="tab" data-tab="race" aria-selected="true">Race</button>
+          <button role="tab" data-tab="car" aria-selected="false">Car</button>
+          <button role="tab" data-tab="set" aria-selected="false">Settings</button>
+        </div>
+        <div class="pages">
+          <div class="page" data-page="race">
+            <div class="row">
+              <span>Event</span>
+              <div class="seg" data-k="mode">
+                <button data-v="race">Race</button><button data-v="lap">Time attack</button>
+              </div>
+            </div>
+            <div class="row">
+              <span>Weather</span>
+              <div class="seg two" data-k="look">
+                <button data-v="golden">Golden hour</button><button data-v="midday">Midday</button
+                ><button data-v="overcast">Overcast</button><button data-v="rain">Rain</button>
+              </div>
+            </div>
+            <div class="row only-race">
+              <span>Rivals</span>
+              <div class="seg" data-k="level">
+                <button data-v="rookie">Rookie</button><button data-v="club">Club</button
+                ><button data-v="pro">Pro</button><button data-v="ace">Ace</button>
+              </div>
+            </div>
+            <div class="row only-race">
+              <span>Laps</span>
+              <div class="seg" data-k="laps">
+                <button data-v="2">2</button><button data-v="3">3</button><button data-v="5">5</button
+                ><button data-v="10">10</button>
+              </div>
+            </div>
+            <div class="row only-race">
+              <span>Start from</span>
+              <div class="seg" data-k="grid">
+                <button data-v="front">Front</button><button data-v="middle">Middle</button
+                ><button data-v="back">Back</button>
+              </div>
+            </div>
+            <p class="only-lap hint">
+              Alone on the circuit against the clock. Your best clean lap drives along as a ghost.
+            </p>
+          </div>
+          <div class="page" data-page="car" hidden>
+            <div class="row">
+              <span>Paint</span>
+              <div id="paints" class="swatches"></div>
+            </div>
+            <div class="row">
+              <span>Design</span>
+              <div class="seg two" id="designs" data-k="design"></div>
+            </div>
+            <div class="row">
+              <span>Number</span>
+              <div class="stepper">
+                <button id="numDown" aria-label="Lower number">−</button><b id="numV">27</b
+                ><button id="numUp" aria-label="Higher number">+</button>
+              </div>
+            </div>
+            <div class="row">
+              <span>Gears</span>
+              <div class="seg" data-k="gears">
+                <button data-v="auto">Automatic</button><button data-v="manual">Manual</button>
+              </div>
+            </div>
+            <div class="row">
+              <span>Driving help</span>
+              <div class="seg" data-k="aids">
+                <button data-v="on">On</button><button data-v="off">Off</button>
+              </div>
+            </div>
+            <p class="hint">Help keeps the wheels from spinning and locking, and catches slides.</p>
+          </div>
+          <div class="page" data-page="set" hidden>
+            <div class="row">
+              <span>Picture</span>
+              <div class="seg" data-k="picture">
+                <button data-v="auto">Auto</button><button data-v="high">High</button
+                ><button data-v="medium">Medium</button><button data-v="low">Low</button>
+              </div>
+            </div>
+            <div class="row">
+              <label for="vol">Sound</label>
+              <input id="vol" type="range" min="0" max="100" value="80" />
+            </div>
+            <div class="row">
+              <span>Camera shake</span>
+              <div class="seg" data-k="shake">
+                <button data-v="on">On</button><button data-v="off">Less</button>
+              </div>
+            </div>
+            <table class="keys">
+              <tr><th></th><th>Keys</th><th>Controller</th></tr>
+              <tr><td>Steer</td><td><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></td><td>Left stick</td></tr>
+              <tr><td>Gas</td><td><kbd>W</kbd> or <kbd>↑</kbd></td><td>Right trigger</td></tr>
+              <tr><td>Brake, reverse</td><td><kbd>S</kbd> or <kbd>↓</kbd></td><td>Left trigger</td></tr>
+              <tr><td>Handbrake</td><td><kbd>Space</kbd></td><td>B or circle</td></tr>
+              <tr><td>Gears</td><td><kbd>E</kbd> up, <kbd>Q</kbd> down</td><td>Bumpers</td></tr>
+              <tr><td>View, look back</td><td><kbd>C</kbd>, <kbd>V</kbd></td><td>Y or triangle, stick press</td></tr>
+              <tr><td>Back on the road</td><td><kbd>R</kbd></td><td>Share</td></tr>
+              <tr><td>Pause, mute</td><td><kbd>P</kbd>, <kbd>M</kbd></td><td>Options</td></tr>
+            </table>
+          </div>
+        </div>
+        <div class="foot">
+          <button id="go" class="primary">Go to the grid</button>
+          <p id="record"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause -->
+    <section id="pause" class="screen center" hidden>
+      <div class="card">
+        <h2>Paused</h2>
+        <button id="resume" class="primary">Carry on</button>
+        <button id="restart" class="plain">Start again</button>
+        <button id="quit" class="plain">Back to the menu</button>
+      </div>
+    </section>
+
+    <!-- After the race -->
+    <section id="results" class="screen side" hidden>
+      <div class="card">
+        <h2 id="resT">Race result</h2>
+        <p id="resS"></p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr><th>Place</th><th>Driver</th><th class="n">Time</th><th class="n">Best lap</th></tr>
+            </thead>
+            <tbody id="resB"></tbody>
+          </table>
+        </div>
+        <button id="again" class="primary">Race again</button>
+        <div class="pair">
+          <button id="watch" class="plain">Watch replay</button>
+          <button id="toMenu" class="plain">Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Loading -->
+    <div id="load">
+      <b>Apex Circuit</b>
+      <div class="bar"><i id="ldBar"></i></div>
+      <span id="ldT">Laying the asphalt</span>
+    </div>
+    <div id="turn">Turn your phone sideways to drive</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script>
+      THREE.ColorManagement.legacyMode = false;
+    </script>
+    <script src="js/real.js"></script>
+    <script src="js/human.js"></script>
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

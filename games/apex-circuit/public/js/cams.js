@@ -256,9 +256,10 @@ function stands(G) {
       continue;
     }
     const pit = !side && (s < 290 || s > T.length - 160);
-    const lat = sg * (pit ? T.wall[side][i] + 1.1 : T.wall[side][i] + 2.4);
+    // (their lenses look through a gap in the fence: nothing hangs before them)
+    const lat = sg * (T.wall[side][i] - 0.12);
     const p = G.spot(s, lat);
-    const up = pit ? 2.1 : [3.4, 2.7, 5.6][n % 3];
+    const up = pit ? 1.9 : [2.3, 1.75, 4.4][n % 3];
     out.push({ s, kind: 'post', x: p.x, y: p.y + up, z: p.z, past: 46, reach: 150 });
   }
   return out;

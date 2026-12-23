@@ -294,7 +294,8 @@ export function arches(hi = true) {
         edge.pos.push((x - 0.05) * s, y + inn[1] * 0.014 * k, z + inn[0] * 0.014);
         tub.pos.push((x - 0.03) * s, y + inn[1] * 0.004 * k, z + inn[0] * 0.004);
         tub.pos.push(0.5 * s, y + inn[1] * 0.004 * k, z + inn[0] * 0.004);
-        if (i) {
+        // (nothing hangs down behind the rear wheels)
+        if (i && !(zc < 0 && i > n + 2)) {
           for (const j of [0, 1]) {
             const a1 = e0 + (i - 1) * 3 + j;
             const b1 = e0 + i * 3 + j;
@@ -506,6 +507,8 @@ float gtHoles( vec3 p, vec3 n ) {
     h = min( h, gQuad( q, vec2( 0.8, 0.31 ), vec2( 0.925, 0.31 ), vec2( 0.905, 0.66 ), vec2( 0.845, 0.66 ), 0.02 ) );
     h = min( h, gQuad( q, vec2( -0.9, 0.55 ), vec2( -0.7, 0.5 ), vec2( -0.66, 0.735 ), vec2( -0.83, 0.755 ), 0.03 ) );
   }
+  // open behind the rear wheels, so that the tyres can be seen and the air gets out
+  if ( p.z < -1.7 ) h = min( h, max( 0.625 - ax, p.y - 0.4 + 0.1 * smoothstep( 0.72, 0.62, ax ) ) );
   if ( p.z < -2.0 ) {
     // lamps and the grille of the tail
     h = min( h, gQuad( vec2( ax, p.y ), vec2( 0.36, 0.715 ), vec2( 0.86, 0.69 ), vec2( 0.845, 0.765 ), vec2( 0.4, 0.765 ), 0.02 ) );

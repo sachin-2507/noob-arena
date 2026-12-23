@@ -14,7 +14,7 @@ export const TEAMS = [
 ];
 /** Paints for the player: base, second, third colour. */
 export const PAINTS = [
-  { name: 'Red', a: '#b30f18', b: '#f2f0ea', c: '#15161a' },
+  { name: 'Red', a: '#ab1410', b: '#f2f0ea', c: '#15161a' },
   { name: 'Racing green', a: '#0b3f2c', b: '#d8b04a', c: '#f0ece0' },
   { name: 'Midnight blue', a: '#0d1f4a', b: '#e8e6df', c: '#e2562a' },
   { name: 'White', a: '#ecebe6', b: '#c8161d', c: '#15161a' },

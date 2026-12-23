@@ -37,9 +37,9 @@ const V3 = THREE.Vector3;
     return F;
   };
   REAL.RECIPES.tarmac = {
-    tile: 1.5,
-    rough: 0.88,
-    bump: 1.3,
+    tile: 1.2,
+    rough: 0.9,
+    bump: 0.75,
     px(o, x, y) {
       const N = REAL.noise;
       const f = stones();
@@ -47,10 +47,10 @@ const V3 = THREE.Vector3;
       const [h, k] = [f[i], f[i + 1]];
       const g = N.at(N.grain(), x, y);
       const c = N.at(N.cloud(), x, y);
-      const v = (0.27 + (0.12 + 0.34 * k * k) * smooth(0.05, 0.4, h)) * (0.88 + 0.24 * c) + (g - 0.5) * 0.09;
-      o.r = v;
-      o.g = v * 0.992;
-      o.b = v * 0.985;
+      const v = (0.3 + (0.08 + 0.24 * k * k) * smooth(0.05, 0.4, h)) * (0.9 + 0.2 * c) + (g - 0.5) * 0.07;
+      o.r = v * 0.985;
+      o.g = v;
+      o.b = v * 0.975;
       o.h = h * (0.5 + 0.5 * k) + g * 0.15;
     },
   };
@@ -386,7 +386,7 @@ const KERB_MAP = /* glsl */ `{
   float q = abs( fract( s / 3.0 ) - 0.5 ) * 3.0; // 0..1.5: red below .75
   float red = 1.0 - smoothstep( 0.75 - w * 0.7, 0.75 + w * 0.7, q );
   float chip = smoothstep( 0.62, 0.86, rlNoise( vRlW.xz * 3.1 ) * 0.55 + rlNoise( vRlW.xz * 13.0 ) * 0.45 );
-  vec3 paint = mix( vec3( 0.46, 0.45, 0.42 ), vec3( 0.23, 0.007, 0.006 ), red );
+  vec3 paint = mix( vec3( 0.46, 0.45, 0.42 ), vec3( 0.27, 0.012, 0.004 ), red );
   diffuseColor.rgb = mix( diffuseColor.rgb * 0.45, paint * ( 0.6 + 0.6 * diffuseColor.g ), 0.985 - chip * 0.16 );
   // ribs across it, and the black of the tyres that ride it
   float rib = fract( s / 0.3 );
@@ -411,7 +411,7 @@ export function layRoad(G, { low }) {
 
   const wetO = { wet: 0.001, puddles: 0.001 };
   const roadM = along(
-    REAL.vm('tarmac', { tile: 1.5, macro: 0.1, ...wetO, color: '#a2a29e', road: 1 }),
+    REAL.vm('tarmac', { tile: 1.2, macro: 0.1, ...wetO, color: '#9fa39a', road: 1 }),
     4,
     ROAD_MAP,
     'roughnessFactor = clamp( roughnessFactor - rdShine, 0.05, 1.0 );',

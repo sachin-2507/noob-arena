@@ -145,6 +145,7 @@ export async function buildWorld(renderer, T, { low = REAL.LOW, look = 'golden',
   let L = null;
   let now = '';
   let rain = null;
+  const windPast = { value: new V3() };
   let quality = low ? 'low' : 'high';
   const day = new V3();
   const drop = () => {
@@ -191,6 +192,13 @@ export async function buildWorld(renderer, T, { low = REAL.LOW, look = 'golden',
     shade();
     if (L.wet && !rain) {
       rain = REAL.weather('rain', { n: low ? 700 : 2600, box: 30, color: '#c3ccd4', power: 1.1 });
+      // drops are drawn out along the way they fall past a camera that moves; parts of the circuit lie below zero
+      const m = rain.material;
+      m.uniforms.wind = windPast;
+      m.vertexShader = m.vertexShader
+        .replace('uniform float t, h;', 'uniform float t, h; uniform vec3 wind;')
+        .replace('p -= vec3( 1.1, - 15.0, 0.6 ) * 0.03 * k.y;', 'p -= ( vec3( 1.1, - 15.0, 0.6 ) - wind ) * 0.02 * k.y;')
+        .replace('a *= step( 0.02, p.y );', '');
       scene.add(rain);
     }
     if (rain) rain.visible = !!L.wet;
@@ -302,6 +310,21 @@ export async function buildWorld(renderer, T, { low = REAL.LOW, look = 'golden',
       return dome;
     },
     height: G.stand,
+    /** How fast the camera goes, for the rain. */
+    set wind(v) {
+      windPast.value.copy(v);
+    },
+    /** The sun as post.js wants it, for shafts of light. */
+    get shafts() {
+      return { dir: day, color: REAL.C(L.sun.color), power: L.sun.power > 1 ? (day.y < 0.5 ? 0.5 : 0.2) : 0 };
+    },
+    /** Which stretches a camera sees (the mirror has a look of its own). */
+    sight(camera) {
+      camera.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      for (const g of sect) g.visible = frustum.intersectsSphere(g.userData.ball);
+      for (const q of grass) q.visible = false;
+    },
     /** Every frame, after the camera has moved. focus: where the action is (x, y, z). */
     update(camera, focus, t) {
       camera.updateMatrixWorld();

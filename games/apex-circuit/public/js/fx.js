@@ -356,6 +356,10 @@ void main() {
           o: { life: 0.7 + rnd() * 0.8, s0: 0.3, s1: 1.3 + rnd(), a: 0.3 },
         });
     },
+    /** Spray and smoke are left out of the mirror. */
+    clearView(on) {
+      puffs.material.visible = !on;
+    },
     /** A flash from the pipes of car i. */
     backfire(i, power = 1) {
       fire.set(i, { t: 0, p: power });

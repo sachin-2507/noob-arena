@@ -13,6 +13,7 @@ const plain = (rough = 0.7, metal = 0, side = false) => REAL.vm('plain', side ? 
 
 /* ---------------- materials ---------------- */
 /** Cars never blur with the world that rushes past: they leave a mark (alpha 0) that post.js reads. */
+export const MARK = { value: 0 }; // 1 when the picture goes straight to the screen, where alpha means see-through
 export function sharp(m) {
   if (m.userData.sharp) return m;
   m.userData.sharp = true;
@@ -21,8 +22,9 @@ export function sharp(m) {
   const key = m.customProgramCacheKey;
   m.onBeforeCompile = function (sh, r) {
     if (own) before.call(this, sh, r);
-    if (!m.transparent)
-      sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, '\n  gl_FragColor.a = 0.0;\n}');
+    if (m.transparent) return;
+    sh.uniforms.gtMark = MARK;
+    sh.fragmentShader = `uniform float gtMark;\n${sh.fragmentShader.replace(/}\s*$/, '\n  gl_FragColor.a = gtMark;\n}')}`;
   };
   m.customProgramCacheKey = function () {
     return `${own ? key.call(this) : ''}sharp`;
@@ -68,7 +70,7 @@ function paintMat(map, cabin) {
     roughness: 0.36,
     clearcoat: 1,
     clearcoatRoughness: 0.035,
-    envMapIntensity: 0.85,
+    envMapIntensity: 0.66,
   });
   m.name = 'paint';
   m.userData.dirt = { value: 0 };
@@ -478,11 +480,19 @@ function trim(hi) {
       REAL.shape('mirror', () => {
         const g = new THREE.SphereGeometry(1, 14, 10, 0, PI * 2, 0, PI);
         g.scale(0.105, 0.062, 0.07);
+        // flat where the glass sits
+        const a = g.attributes.position;
+        for (let i = 0; i < a.count; i++) if (a.getZ(i) < -0.034) a.setZ(i, -0.034);
+        g.computeVertexNormals();
         return g;
       }),
       '#ffffff',
     );
-    b.box(plain(0.06, 1), 0, 0, -0.056, 0.165, 0.088, 0.004, '#aeb6bd');
+    b.geo(
+      plain(0.05, 1),
+      REAL.shape('mirrorGlass', () => new THREE.CircleGeometry(1, 24).scale(0.084, 0.048, 1).rotateY(PI).translate(0, 0, -0.0355)),
+      '#6f7981',
+    );
     b.pop();
   }
   /* on the roof: an aerial, on the tail: the rain lamp's housing; on the screen: one long wiper */
@@ -1038,6 +1048,14 @@ export function makeFleet(scene, list, { low = false, size = 1024, playerSize = 
       a.needsUpdate = true;
       c.dent.computeVertexNormals();
     },
+    /** As new again. */
+    heal(i) {
+      const c = cars[i];
+      if (!c.dent) return;
+      c.body.geometry = geos.body[c.lv];
+      c.dent.dispose();
+      c.dent = null;
+    },
     dispose() {
       for (const c of cars) {
         c.map.dispose();
@@ -1080,7 +1098,7 @@ export function makeCockpit() {
         const hood = Math.exp(-(((x - 0.36) / 0.19) ** 2)) * 0.028;
         return [x, rows[r][0] - 0.018 + hood * (r < 4 ? 1 : 0) - x * x * 0.035, rows[r][1] - 0.02 * Math.cos(x * 3)];
       };
-      b.quad(matt, P(i, k), P(i + 1, k), P(i + 1, k + 1), P(i, k + 1), i > 2 ? '#0c0d0f' : '#121316');
+      b.quad(matt, P(i, k), P(i + 1, k), P(i + 1, k + 1), P(i, k + 1), i > 2 ? '#08090a' : '#0b0c0e');
     }
   for (let i = 0; i < 6; i++) {
     b.cyl(plain(0.4, 0.5), 0.02 - (i % 3) * 0.055, 0.77 - Math.floor(i / 3) * 0.05, 0.408, 0.011, 0.011, 0.03, ['#c3151c', '#c9ccce', '#2f7d57'][i % 3], 10, PI / 2);
@@ -1129,18 +1147,33 @@ export function makeCockpit() {
   w.box(K, 0, 0.004, 0.012, 0.2, 0.108, 0.018, '#ffffff');
   for (const s of [1, -1]) {
     w.box(K, 0.115 * s, 0.012, 0.012, 0.06, 0.034, 0.012, '#ffffff');
-    for (let i = 0; i < 3; i++) w.cyl(plain(0.35), 0.083 * s, 0.035 - i * 0.028, -0.002, 0.0078, 0.0078, 0.012, ['#c3151c', '#e9b21a', '#2f7d57', '#1f5fae', '#e9e8e4', '#d97a1e'][i + (s > 0 ? 0 : 3)], 10, PI / 2);
+    for (let i = 0; i < 3; i++) w.cyl(plain(0.35), 0.083 * s, 0.035 - i * 0.028, 0.001, 0.0062, 0.0062, 0.008, ['#c3151c', '#e9b21a', '#2f7d57', '#1f5fae', '#e9e8e4', '#d97a1e'][i + (s > 0 ? 0 : 3)], 10, PI / 2);
     w.box(plain(0.4, 0.6), 0.1 * s, 0.004, 0.036, 0.07, 0.03, 0.004, '#8d9295');
-    /* gloves: a palm on the rim, four fingers over it, a thumb along it, the arm behind */
-    const red = '#8e1218';
-    const at = [0.151 * s, 0.018, 0];
-    w.ball(plain(0.88), at[0] + 0.004 * s, at[1], 0.008, [0.026, 0.044, 0.026], red, 10);
+    /* gloves: the heel of the hand outside the rim, four fingers round it, a thumb along it, a cuff */
+    const red = '#6d0d12';
+    const skin = '#17181b';
+    const G2 = plain(0.88);
+    const X = 0.151;
+    const at = (x, y, z) => [x * s, y, z];
+    w.ball(G2, ...at(X + 0.021, 0.004, -0.014), [0.021, 0.043, 0.025], red, 14);
+    w.ball(G2, ...at(X + 0.006, 0.02, -0.024), [0.02, 0.026, 0.014], red, 12); // the ball of the thumb
     for (let f = 0; f < 4; f++) {
-      const y = 0.03 - f * 0.019 + at[1] - 0.004;
-      w.bar(plain(0.88), [at[0] + 0.02 * s, y, -0.004], [at[0] - 0.012 * s, y + 0.002, -0.021], 0.0092, red, 7);
-      w.ball(plain(0.88), at[0] - 0.012 * s, y + 0.002, -0.021, 0.0092, '#1a1b1e', 7);
+      const y = 0.037 - f * 0.0205;
+      const r = f === 3 ? 0.0088 : 0.0102;
+      const P = [at(X + 0.03, y, -0.004), at(X + 0.025, y, 0.022), at(X + 0.001, y + 0.001, 0.029), at(X - 0.022, y + 0.002, 0.012), at(X - 0.022, y + 0.002, -0.002)];
+      for (let k = 0; k < 4; k++) {
+        w.bar(G2, P[k], P[k + 1], r, k > 2 ? skin : red, 9);
+        w.ball(G2, ...P[k + 1], r * 1.01, k > 1 ? skin : red, 9);
+      }
+      w.ball(G2, ...P[0], r * 1.12, red, 9);
     }
-    w.bar(plain(0.88), [at[0] - 0.004 * s, 0.052, -0.004], [at[0] - 0.03 * s, 0.062, -0.012], 0.0098, red, 7);
+    const Th = [at(X + 0.008, 0.028, -0.03), at(X - 0.006, 0.05, -0.0275), at(X - 0.013, 0.072, -0.019)];
+    w.bar(G2, Th[0], Th[1], 0.0122, red, 9);
+    w.ball(G2, ...Th[1], 0.0124, red, 9);
+    w.bar(G2, Th[1], Th[2], 0.011, skin, 9);
+    w.ball(G2, ...Th[2], 0.0111, skin, 9);
+    w.bar(G2, at(X + 0.022, -0.018, -0.022), at(X + 0.034, -0.052, -0.052), 0.0305, red, 14);
+    w.bar(G2, at(X + 0.0335, -0.05, -0.05), at(X + 0.036, -0.058, -0.057), 0.0345, skin, 14);
   }
   for (const o of w.build({ cast: false }).children) {
     o.material = o.material === K ? K : carPlain(o.material);
@@ -1162,7 +1195,7 @@ export function makeCockpit() {
   /* forearms, which follow the hands */
   const arms = [1, -1].map((s) => {
     const m = new THREE.Mesh(
-      REAL.shape('forearm', () => new THREE.CylinderGeometry(0.036, 0.05, 1, 12)),
+      REAL.shape('forearm', () => new THREE.CylinderGeometry(0.0335, 0.052, 1, 14)),
       made('sleeve', () => sharp(REAL.patch(new THREE.MeshStandardMaterial({ color: REAL.C('#1b1e24'), roughness: 0.9 }), {}))),
     );
     m.receiveShadow = true;
@@ -1210,13 +1243,11 @@ export function makeCockpit() {
     update(m, steer, o) {
       g.matrix.copy(m);
       g.matrixWorldNeedsUpdate = true;
-      wheel.rotation.set(-0.36, 0, -clamp(steer * 7, -2.3, 2.3));
+      wheel.rotation.set(-0.36, 0, -clamp(steer * 5.6, -2, 2));
       wheel.updateMatrix();
       for (const [s, arm] of arms) {
-        a.set(0.158 * s, 0.0, 0.03).applyMatrix4(wheel.matrix);
-        // (the arm ends behind the glove)
-        a.z -= 0.03;
-        e.set(0.36 + 0.27 * s, 0.6, -0.08);
+        a.set(0.186 * s, -0.054, -0.054).applyMatrix4(wheel.matrix);
+        e.set(0.36 + 0.265 * s, 0.56, -0.16);
         d.copy(a).sub(e);
         const l = d.length();
         arm.scale.set(1, l, 1);

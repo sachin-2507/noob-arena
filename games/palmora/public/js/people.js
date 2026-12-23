@@ -902,6 +902,7 @@ function makePerson(look) {
     look: null,
     ph: Math.random() * 6,
     gw: 0,
+    tw: 0,
     blinkT: 1 + Math.random() * 3,
   };
   P.meshes = [];
@@ -942,7 +943,13 @@ function makePerson(look) {
     const elbow = G();
     elbow.position.y = -RIG.up;
     g.add(elbow);
-    return { g, elbow };
+    // the hand: wrist, knuckles, middle joints, thumb (body.js HAND_*); worked out only when they move
+    const hand = [G(), G(), G(), G()];
+    elbow.add(hand[0]);
+    hand[0].add(hand[1], hand[3]);
+    hand[1].add(hand[2]);
+    for (const h of hand) h.matrixAutoUpdate = false;
+    return { g, elbow, hand, s, grip: 0, held: false };
   };
   P.legL = leg(1);
   P.legR = leg(-1);
@@ -958,6 +965,8 @@ function disposePerson(P) {
   for (const me of P.meshes) me.geometry.dispose();
   if (P.skel) P.skel.dispose();
 }
+// (a sniper scope brings them close: how many times nearer they look, squared)
+const PED_zoom2 = () => Math.min(100, Math.max(1, 0.6 / Math.tan((camera.fov * Math.PI) / 360)) ** 2);
 // far away people drop their eyes and shadow: too small to see, and it saves a lot of drawing
 function setPersonNear(P, on) {
   if (P.near === on) return;
@@ -1672,7 +1681,7 @@ function setLook(P, L) {
         );
         add(
           up,
-          BOD_arm(B, s, 'bare' + y1, -RIG.up - RIG.fo - 0.006, (y) => -0.0045 * BOD_st(-0.504, -0.524, y), {
+          BOD_arm(B, s, 'bare' + y1, -RIG.up - RIG.fo + HAND_WRIST, () => 0, {
             from: y1 + 0.05,
           }),
           SKIN,
@@ -1681,7 +1690,7 @@ function setLook(P, L) {
       } else
         add(
           up,
-          BOD_arm(B, s, 'bare', -RIG.up - RIG.fo - 0.006, (y) => -0.0045 * BOD_st(-0.504, -0.524, y)),
+          BOD_arm(B, s, 'bare', -RIG.up - RIG.fo + HAND_WRIST, () => 0),
           SKIN,
           TM(),
         );
@@ -1847,6 +1856,10 @@ function setLook(P, L) {
       P.meshes.push(me);
     }
   }
+  for (const a of [P.armL, P.armR])
+    HAND_joints(a.s, fem ? 0.9 : 1).forEach(
+      (p, i) => (a.hand[i].position.set(...p), a.hand[i].updateMatrix()),
+    );
   P.armL.g.position.x = D.shX;
   P.armR.g.position.x = -D.shX;
   P.legL.g.position.x = D.legX;
@@ -1856,8 +1869,7 @@ function setLook(P, L) {
 function buildHair(add, style, col, hatOn) {
   const S = HS;
   const H = (g, m = TM(), c = col, k = BOD_KIND.hair) => add('head', g, c, m, k);
-  const UP = new V3(0, 1, 0),
-    DK = shadeHex(col, 0.72);
+  const UP = new V3(0, 1, 0);
   // a tapered tuft: base point, direction, length, radius (and a flattening across x, for a mohawk's fin)
   const spike = (b, d, len, r, fx = 1) => {
     _aq.setFromUnitVectors(UP, d.normalize());
@@ -2030,23 +2042,26 @@ function buildHat(add, hat, col) {
     for (const s of [-1, 1]) T(SPH(1), TM(s * 0.25, 0.13, 0, 0, 0, s * 0.5, [0.05, 0.012, 0.2]));
     T(CYL(), TM(0, 0.125, 0, 0, 0, 0, [0.128, 0.025, 0.142]), band);
   } else if (hat === 'helmet') {
+    // (it sits level with the brows, tipped back a touch, so the eyes are clear of the rim)
+    const up = TM(0, 0.016, 0.002, -0.075),
+      Th = (g, m, c, k) => T(g, up.clone().multiply(m), c, k);
     // a combat helmet: the shell comes down over the ears and the nape, a hair of flare at the rim, a mount for
     // night-vision goggles on the front and a chin strap either side
-    T(DOME(0.6), TM(0, 0.03, -0.008, -0.1, 0, 0, [0.164, 0.158, 0.178]));
-    T(HAT_lining(), TM(0, 0.03, -0.008, -0.1, 0, 0, [0.158, 0.152, 0.172]), 0x24221c);
-    T(TOR(0.156, 0.009), TM(0, -0.016, -0.004, Math.PI / 2 - 0.1, 0, 0, [1, 1.08, 1]), shadeHex(col, 0.8));
-    T(CYL(), TM(0, 0.085, 0.158, 0.32, 0, 0, [0.024, 0.016, 0.014]), 0x1d1f22);
+    Th(DOME(0.6), TM(0, 0.03, -0.008, -0.1, 0, 0, [0.164, 0.158, 0.178]));
+    Th(HAT_lining(), TM(0, 0.03, -0.008, -0.1, 0, 0, [0.158, 0.152, 0.172]), 0x24221c);
+    Th(TOR(0.156, 0.009), TM(0, -0.016, -0.004, Math.PI / 2 - 0.1, 0, 0, [1, 1.08, 1]), shadeHex(col, 0.8));
+    Th(CYL(), TM(0, 0.085, 0.158, 0.32, 0, 0, [0.024, 0.016, 0.014]), 0x1d1f22);
     T(HAT_chinstrap(), TM(), 0x3a3528);
     // and as modern ones are: a rail down either side for lights and a headset, and the rubber band round the
     // crown, with the cover's velcro patch at the back
     for (const s of [-1, 1])
-      T(
+      Th(
         CYL(),
         TM(s * 0.163, 0.018, -0.012, Math.PI / 2 - 0.1, 0, s * 0.14, [0.007, 0.1, 0.012]),
         shadeHex(col, 0.62),
       );
-    T(TOR(0.156, 0.006), TM(0, 0.072, -0.008, Math.PI / 2 - 0.1, 0, 0, [1.02, 1.1, 1]), 0x2b2a22);
-    T(CYL(), TM(0, 0.11, -0.148, -0.75, 0, 0, [0.04, 0.004, 0.028]), shadeHex(col, 0.75));
+    Th(TOR(0.156, 0.006), TM(0, 0.072, -0.008, Math.PI / 2 - 0.1, 0, 0, [1.02, 1.1, 1]), 0x2b2a22);
+    Th(CYL(), TM(0, 0.11, -0.148, -0.75, 0, 0, [0.04, 0.004, 0.028]), shadeHex(col, 0.75));
   } else if (hat === 'fire') {
     // a firefighter's helmet: the high crown with its comb, the brim swept long and low at the back to shed
     // water off the neck, and the leather front shield
@@ -2183,6 +2198,12 @@ function animPerson(P, dt, mode, spd) {
     o.rotation.x += (x - o.rotation.x) * k;
     if (z !== undefined) o.rotation.z += (z - o.rotation.z) * k;
   };
+  HAND_rest(AL, k, mode);
+  HAND_rest(AR, k, mode);
+  // (a shooter's turned stance, weapons.js WPN_stance, sits on top of whatever the body does: taken off here and put
+  // back, a little less of it, at the end)
+  P.spine.rotation.y -= P.tw;
+  P.head.rotation.y += P.tw;
   let bodyTilt = 0,
     bodyY = 0;
   let ky = k,
@@ -2438,6 +2459,9 @@ function animPerson(P, dt, mode, spd) {
     P.eyes.scale.y = Math.max(0.12, Math.abs(P.blinkT + 0.06) / 0.06);
     if (P.blinkT < -0.12) ((P.blinkT = 1.5 + Math.random() * 3.5), (P.eyes.scale.y = 1));
   } else P.eyes.scale.y = 1;
+  P.tw = Math.abs(P.tw) < 0.002 ? 0 : P.tw * (1 - 0.6 * k);
+  P.spine.rotation.y += P.tw;
+  P.head.rotation.y -= P.tw;
   P.body.rotation.x += (bodyTilt - P.body.rotation.x) * k;
   P.body.position.y += (bodyY - P.body.position.y) * ky;
   // lying forward in the water (the crawl): the body tips over round the feet, so slide it back to keep the
@@ -2652,6 +2676,7 @@ function TR_legIK(P, hy, hz, w) {
   P.body.position.y += (hy - RIG.hipY - P.body.position.y) * w;
   P.body.position.z += (hz - P.body.position.z) * w;
 }
+const TR_HOLDS = { phone: 0.62, text: 0.6, umbrella: 1, hose: 0.9 };
 function TR_pose(p, dt, mode, spd, kind) {
   const P = p.P;
   animPerson(P, dt, mode, spd);
@@ -2676,6 +2701,7 @@ function TR_pose(p, dt, mode, spd, kind) {
     AR = P.armR;
   let hx = 0,
     hy = 0;
+  if (TR_HOLDS[k]) HAND_curl(AR, lerp(AR.grip, TR_HOLDS[k], w)); // the fingers close on what they hold
   TR_phone(p, (k === 'phone' || k === 'text') && w > 0.6);
   TR_nozzle(p, k === 'hose' && w > 0.5);
   if (k === 'umbrella') {
@@ -3542,7 +3568,7 @@ function updatePeds(dt, fx, fz, threats) {
     } else if (umbOn && pose === 'wait' && p.umb) pose = 'umbrella';
     p.P.root.position.set(p.x, p.y, p.z);
     p.P.root.rotation.y = p.h;
-    setPersonNear(p.P, dd < 45 * 45);
+    setPersonNear(p.P, dd < 45 * 45 * PED_zoom2());
     // animate near peds every frame, far ones every other frame
     if (dd < 70 * 70 || (i + pedPhase) % 2 === 0) {
       const adt = dd < 70 * 70 ? dt : dt * 2;

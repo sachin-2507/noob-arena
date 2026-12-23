@@ -2611,7 +2611,7 @@ function MEL_pose(P) {
     const e = MEL.t >= 0 && MEL.side === s ? ext : 0;
     I.G.set(sx * s * (0.5 - 0.42 * e), sy + 0.03 - 0.05 * e, 0.2 + 0.4 * e);
     I.pole.set(-s, -0.75, -0.15);
-    WPN_reach(s > 0 ? P.armR : P.armL, I.G, I.pole, Math.max(g, e));
+    WPN_reach(s > 0 ? P.armR : P.armL, I.G, I.pole, Math.max(g, e), 1.3);
   }
   P.root.rotation.y += MEL.side * 0.2 * ext;
 }
@@ -3469,7 +3469,41 @@ const WPN_IK = {
   L: new V3(),
   pole: new V3(),
 };
-function WPN_reach(arm, T, pole, wgt) {
+/* How a long gun is shot: not square on, but turned, the left shoulder forward, or that arm would never reach the
+   fore-end; the head stays on the target. Carried, the butt stays in the shoulder and the muzzle goes down and
+   across (low ready), both hands on it. (The turn eases in; animPerson eases it out again.) */
+const WPN_TURN = { up: -0.66, down: -0.34, pistol: -0.12 };
+function WPN_stance(P, want) {
+  const d = (want - P.tw) * 0.3;
+  P.tw += d;
+  P.spine.rotation.y += d;
+  P.head.rotation.y -= d;
+}
+// where a long gun is when it is carried: I.Gl (the grip) and I.Dl (the barrel), against the right shoulder
+function WPN_lowReady(sx, sy) {
+  const I = WPN_IK;
+  I.Dl.set(0.62, -0.5, 0.6).normalize();
+  I.Gl.set(sx + 0.08, sy - 0.07, 0.1).addScaledVector(I.Dl, 0.33);
+}
+// the firing hand round the pistol grip (I.G, the gun's own axes in I.X, I.Y, I.Z; it is raked back, the thumb on top)
+function WPN_gripR(arm, w) {
+  const I = WPN_IK;
+  I.t.copy(I.Y).multiplyScalar(0.96).addScaledVector(I.Z, 0.26);
+  HAND_hold(arm, I.G, I.t, null, I.pole, w, 0.95);
+}
+// the other hand (at I.L): under a long gun's fore-end, the palm up and the thumb forward along the near side; or
+// round the front of the firing hand on a pistol
+function WPN_gripL(arm, long, w) {
+  const I = WPN_IK;
+  if (long) {
+    I.w.copy(I.X).multiplyScalar(-0.93).addScaledVector(I.Y, 0.36);
+    HAND_hold(arm, I.L, I.Z, I.w, I.pole, w, 0.78);
+  } else {
+    I.t.copy(I.Y).multiplyScalar(0.96).addScaledVector(I.Z, 0.26);
+    HAND_hold(arm, I.L, I.t, null, I.pole, w, 0.8);
+  }
+}
+function WPN_reach(arm, T, pole, wgt, grip = 1) {
   const I = WPN_IK,
     S = arm.g.position,
     a = RIG.up,
@@ -3498,6 +3532,8 @@ function WPN_reach(arm, T, pole, wgt) {
   arm.elbow.rotation.x += (-bend - arm.elbow.rotation.x) * wgt;
   arm.elbow.rotation.y *= 1 - wgt;
   arm.elbow.rotation.z *= 1 - wgt;
+  arm.held = true;
+  HAND_curl(arm, lerp(arm.grip, grip, wgt));
 }
 // the flamethrower: each 'shot' (16 a second) throws a little more burning fuel down the aim. Anyone in the stream
 // catches fire (and runs), a car in it takes damage until it goes up, and where it comes down the ground burns
@@ -3636,6 +3672,7 @@ function WPN_pose(P) {
     sx = P.armR.g.position.x, // the right shoulder (it is on -x)
     sy = P.armR.g.position.y;
   if (m.parent !== sp) sp.add(m);
+  if (!d.thrown && !d.waist) WPN_stance(P, long ? lerp(WPN_TURN.down, WPN_TURN.up, r) : WPN_TURN.pistol * r);
   P.root.updateMatrixWorld(true);
   // the aim in the spine's space
   sp.getWorldQuaternion(I.q2).invert();
@@ -3668,7 +3705,7 @@ function WPN_pose(P) {
     WPN_reach(P.armR, I.G, I.pole, 1);
     I.L.set(-sx, sy, 0.02).addScaledVector(I.D, 0.5);
     I.pole.set(0.8, -1, 0);
-    WPN_reach(P.armL, I.L, I.pole, free * 0.9);
+    WPN_reach(P.armL, I.L, I.pole, free * 0.9, 0.15);
     P.head.rotation.x = r > 0.01 ? clamp(-Math.asin(clamp(I.D.y, -1, 1)), -1, 1) * 0.4 * r : 0;
     return;
   }
@@ -3679,8 +3716,7 @@ function WPN_pose(P) {
     I.Gl.set(sx + 0.16, sy - 0.48, 0.18);
     I.G.set(sx + 0.15, sy - 0.4, 0.2);
   } else if (long) {
-    I.Dl.set(0.3, -0.72, 0.62).normalize();
-    I.Gl.set(sx + 0.1, sy - 0.24, 0.16).addScaledVector(I.Dl, 0.33);
+    WPN_lowReady(sx, sy);
     I.G.set(sx + 0.07, sy + 0.05, 0.04).addScaledVector(I.D, 0.33); // the butt in the shoulder pocket
   } else {
     I.Dl.set(0.05, -0.82, 0.57).normalize();
@@ -3705,15 +3741,18 @@ function WPN_pose(P) {
   m.position.copy(I.G);
   // the right hand on the grip; the left on the handguard (a long gun) or cupping the right (a pistol, raised)
   I.pole.set(long ? -1 + 0.4 * (1 - r) : -0.45, -1, -0.35);
-  WPN_reach(P.armR, I.G, I.pole, 1);
+  WPN_gripR(P.armR, 1);
   if (d.waist)
     I.L.copy(I.G)
       .addScaledVector(I.D, d.lh ? d.lh[0] : 0.14)
       .addScaledVector(I.Y, d.lh ? d.lh[1] : 0.2); // on the carry handle (or the front grip)
-  else if (long) I.L.copy(I.G).addScaledVector(I.D, 0.3).addScaledVector(I.Y, 0.015);
+  else if (long)
+    I.L.copy(I.G)
+      .addScaledVector(I.D, 0.3)
+      .addScaledVector(I.Y, WPN.cur === 'rifle' ? 0.068 : 0.046);
   else I.L.copy(I.G).addScaledVector(I.X, 0.04).addScaledVector(I.Y, -0.025).addScaledVector(I.D, -0.015);
   I.pole.set(0.7, -1, long ? 0 : -0.3);
-  WPN_reach(P.armL, I.L, I.pole, long ? 1 : r);
+  WPN_gripL(P.armL, long && !d.waist, long ? 1 : r);
   // the head and eyes line up behind the sights
   P.head.rotation.x = r > 0.01 ? clamp(-Math.asin(clamp(I.D.y, -1, 1)), -1, 1) * 0.5 * r : 0;
 }
@@ -4711,5 +4750,5 @@ function DBY_pose(P) {
   m.quaternion.setFromRotationMatrix(I.m);
   m.position.copy(I.G);
   I.pole.set(left ? 0.45 : -0.45, -1, -0.35);
-  WPN_reach(arm, I.G, I.pole, r);
+  WPN_gripR(arm, r);
 }

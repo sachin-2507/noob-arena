@@ -614,6 +614,7 @@ function driveControls(dt, t) {
     v.kind === 'bike' || (v.kind === 'boat' && v.def.body === 'jetski') ? 'ride' : 'drive',
     0,
   );
+  if (PL.seatT >= 1) VH_hands(PL.P, v);
   if (typeof DBY_pose === 'function') DBY_pose(PL.P); // a drive-by: the gun out of the window
   JET_gear(PL.P);
   // sliding in from the door: an arc from where we stood into the seat

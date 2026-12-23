@@ -1813,6 +1813,7 @@ function VH_carGeo(d) {
   // traffic drivers, seen through the glass: a few looks per model (police wear the uniform)
   const drv = (d.police ? VH_DRIVERS_POLICE : VH_DRIVERS).map((k) => VH_driverGeo(k, seat, hip, swY, swZ));
   return (GEO_CACHE[key] = {
+    wheelAt: [seat.x, swY, swZ],
     body,
     glass,
     trim,
@@ -2021,6 +2022,7 @@ function buildCar(v) {
     if (sz > 0) v.steerPivots.push(piv);
   }
   v.trimGeo = [G.trim, VH_trimWheels(G, W, L, r)]; // near, far (see VH_lod)
+  v.hold = { o: v.vis, c: G.wheelAt, r: 0.16 };
   v.seat = { x: G.seat.x, y: G.seat.y, z: G.seat.z }; // keeps the driver's head under the roof
   v.radius = W / 2 + 0.05;
   v.half = L / 2 - W / 2;
@@ -2430,6 +2432,7 @@ function VH_bikeGeo(v) {
   VH_quad(GF, 0.2, 2.6, 9, 0, 0.06, hz + 5, 'u');
   VH_quad(GR, 1, 0.45, 0.35, 0, ty, tz - 0.03, 'b');
   return (GEO_CACHE[key] = {
+    bar: [bw - 0.02, hb - r, -rake - 0.05], // the middle of a grip, against the front wheel's axle
     zf,
     fork: VH_build(FB),
     paint: VH_build(PB),
@@ -2461,6 +2464,7 @@ function buildBike(v) {
     if (sz > 0) {
       v.steerPivots.push(piv);
       VH_mesh(piv, G.fork, VH_MAT.trim, true);
+      v.hold = { o: piv, bar: G.bar };
     }
   }
   VH_mesh(v.vis, G.paint, paint, true);
@@ -3202,6 +3206,39 @@ class Vehicle {
   }
 }
 
+/* ---- hands on the bars and the wheel ----
+   v.hold says where they go: on a bike the two grips (they turn with the forks), in a car the rim of the wheel at
+   nine and three o'clock, going round with it as it is steered */
+const VH_HT = new V3(),
+  VH_HA = new V3(),
+  VH_HP = new V3(),
+  VH_HI = new THREE.Matrix4();
+function VH_hands(P, v) {
+  const h = v.hold;
+  if (!h) return;
+  h.o.updateWorldMatrix(true, false);
+  P.spine.updateWorldMatrix(true, false);
+  VH_HI.copy(P.spine.matrixWorld).invert().multiply(h.o.matrixWorld);
+  for (const arm of [P.armL, P.armR]) {
+    const s = arm.s;
+    if (h.bar) {
+      VH_HT.set(s * h.bar[0], h.bar[1], h.bar[2]);
+      VH_HA.set(-s, 0, 0);
+    } else {
+      const a = (s > 0 ? 0.2 : Math.PI - 0.2) - clamp(v.steer || 0, -1, 1) * 0.9,
+        c = Math.cos(a) * h.r,
+        u = Math.sin(a) * h.r,
+        ct = Math.cos(VH_WHEEL_TILT),
+        st = Math.sin(VH_WHEEL_TILT);
+      VH_HT.set(h.c[0] + c, h.c[1] + u * ct, h.c[2] + u * st);
+      VH_HA.set(-Math.sin(a) * s, Math.cos(a) * s * ct, Math.cos(a) * s * st);
+    }
+    VH_HT.applyMatrix4(VH_HI);
+    VH_HA.transformDirection(VH_HI);
+    HAND_hold(arm, VH_HT, VH_HA, null, VH_HP.set(s * 0.75, -1, -0.2), 1, h.bar ? 1 : 0.95);
+  }
+}
+
 /* ---- riders, lights and dents ---- */
 // traffic on open bikes gets a real rider; car drivers are a simple stand-in behind tinted glass
 function VH_rider(v) {
@@ -3211,6 +3248,7 @@ function VH_rider(v) {
     P.root.position.set(v.seat.x, v.seat.y, v.seat.z);
     for (let k = 0; k < 4; k++) animPerson(P, 0.5, v.kind === 'bike' ? 'ride' : 'drive', 0);
     v.vis.add(P.root);
+    VH_hands(P, v);
     v.rider = P;
   } else if (!want && v.rider) VH_dropRider(v);
 }

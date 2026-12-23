@@ -826,63 +826,6 @@ const BOD_limb = (b, k, s = 0) =>
       },
     ),
   );
-/* the same limb with cloth over it: d is how far off the skin it hangs at the top, d1 at the end, stopping at y1
-   with a hem you can see the thickness of. taper < 1 lets a trouser leg fall straight instead of hugging the calf */
-const BOD_sleeve = (b, k, d, d1, y1, straight = 0, s = 0) =>
-  geo(`bod:${b}${k}:${d},${d1},${y1},${straight},${s}`, () => {
-    const L = BOD_LIMB[b][k],
-      out = [],
-      at = (y) => {
-        let i = 1;
-        while (i < L.length - 1 && L[i][0] > y) i++;
-        const A = L[i - 1],
-          B = L[i],
-          t = Math.min(1, Math.max(0, (y - A[0]) / (B[0] - A[0])));
-        return [1, 2, 3].map((j) => A[j] + (B[j] - A[j]) * t);
-      },
-      y0 = L[0][0] + d,
-      wide = at(k === 'shin' ? 0 : -0.1);
-    const ys = [];
-    for (const r of L) if (r[0] > y1 + 0.02) ys.push(r[0]);
-    ys.push(y1);
-    ys.forEach((y, i) => {
-      const t = BOD_st(0, y1, y),
-        e = d + (d1 - d) * t,
-        w = at(y),
-        s = straight * BOD_st(-0.02, -0.12, y);
-      const r = w.map((v, j) => v * (1 - s) + wide[j] * s + e);
-      // (the top of the shoulder leans in to the neck, s: which side)
-      out.push([i ? y : y0, ...r, s ? -s * 0.036 * BOD_st(-0.05, 0.02, i ? y : y0) : 0]);
-    });
-    // the hem: turned in, dark inside
-    const e = out[out.length - 1];
-    out.push([y1 - 0.002, e[1] - 0.004, e[2] - 0.004, e[3] - 0.004]);
-    out.push([y1 + 0.012, e[1] - 0.009, e[2] - 0.009, e[3] - 0.009]);
-    const seed = k.length + d * 90;
-    return BOD_loft(out, {
-      n: 16,
-      sub: 2,
-      ao: (y, a) =>
-        (k === 'thigh' || k === 'upper' ? 1 - 0.3 * BOD_st(-0.14, 0.0, y) : 1) *
-        (y < y1 + 0.004 && y > y1 - 0.0025 ? 0.82 : 1),
-      warp(pos, q, a, y) {
-        // it breaks into folds behind the knee, inside the elbow and where it lands on the shoe
-        const bend =
-            k === 'thigh'
-              ? BOD_g(y + 0.42, 0.07)
-              : k === 'shin'
-                ? BOD_g(y - 0.0, 0.07)
-                : k === 'upper'
-                  ? BOD_g(y + 0.24, 0.05)
-                  : BOD_g(y, 0.05),
-          land = k === 'shin' ? BOD_g(y - y1 - 0.03, 0.05) : 0,
-          f = (bend * 0.6 + land) * 0.0042 * Math.sin(y * 150 + Math.sin(a * 2 + seed) * 1.6);
-        const l = Math.hypot(pos[q], pos[q + 2]) || 1;
-        pos[q] += (pos[q] / l) * f;
-        pos[q + 2] += (pos[q + 2] / l) * f;
-      },
-    });
-  });
 
 /* ---------------- one skin over the joints ----------------
    Everybody was a dozen stiff pieces, one on each joint, and it showed: a line round every knee, elbow, hip and
@@ -902,6 +845,8 @@ const BOD_J = {
   foreR: 9,
   head: 10,
 };
+// after them, each hand's own: the hand, the row of knuckles, the fingers' middle joints, the thumb
+const BOD_HJ = { L: 11, R: 15 };
 const _bodV = new V3();
 const _bodA = new THREE.Matrix4(),
   _bodB = new THREE.Matrix4();
@@ -931,6 +876,13 @@ function BOD_bind(D) {
   const T = (x, y, r = 0) => new THREE.Matrix4().makeRotationZ(r).setPosition(x, y, 0),
     up = (s) => T(s * D.shX, RIG.shY, s * 0.1),
     dn = new THREE.Matrix4().makeTranslation(0, -RIG.up, 0);
+  const hand = (s) => {
+    const J = HAND_joints(s, D === BUILD.f ? 0.9 : 1),
+      at = (M, p) => M.clone().multiply(new THREE.Matrix4().makeTranslation(...p)),
+      h = at(up(s).multiply(dn), J[0]),
+      k = at(h, J[1]);
+    return [h, k, at(k, J[2]), at(h, J[3])];
+  };
   return [
     T(0, 0),
     T(0, 0),
@@ -943,6 +895,8 @@ function BOD_bind(D) {
     up(-1),
     up(-1).multiply(dn),
     T(0, RIG.neckY),
+    ...hand(1),
+    ...hand(-1),
   ];
 }
 // how much a point at this height of the trunk goes with the spine (the rest with the hips)
@@ -1090,13 +1044,15 @@ function BOD_weld(g, b, s, dT, dA) {
         1 / e,
       );
       const L = Math.max(0.6, G.length()),
-        h = 1 - Math.abs(f0 / L) / BOD_WELD;
+        // (only at the shoulder: lower down the arm just hangs beside the ribs)
+        h = (1 - Math.abs(f0 / L) / BOD_WELD) * BOD_st(0.35, 0.42, P.y);
       if (h <= 0) continue;
       G.normalize();
       n.fromBufferAttribute(N, i).transformDirection(M);
-      // (seen from inside the other shape it is hidden; it keeps the join's own light there)
-      n.lerp(G, h * (f0 > 0 ? 0.5 : 1 - 0.5 * h)).normalize();
-      P.addScaledVector(n, h * h * BOD_WELD * 0.25);
+      // (what is well inside the other shape keeps its own light: a raised arm uncovers it)
+      const show = BOD_st(-0.018, 0, f0);
+      n.lerp(G, h * 0.5 * show).normalize();
+      P.addScaledVector(n, h * h * BOD_WELD * 0.25 * show);
       N.setXYZ(i, ...n.clone().transformDirection(MI).toArray());
       p.setXYZ(i, ...P.clone().applyMatrix4(MI).toArray());
     }
@@ -1271,6 +1227,10 @@ const BOD_arm = (b, s, key, y1, d, o = {}) =>
     }
     const g = BOD_mesh(rows, n, s, { cap: !split });
     if (!split) BOD_weld(g, b, s, o.trunk || 0, d(-0.05));
+    // a bare arm ends in the ring the hand begins with, lit the same: one skin
+    if (!cloth)
+      for (let j = 0, N = g.attributes.normal, at = N.count - n; j < n; j++)
+        N.setXYZ(at + j, ...HAND_ringN(b, s, (j / n) * Math.PI * 2));
     return g;
   });
 /* all of one person's body in one shape: bags of parts by joint. Parts that bend bring their own weights; what
@@ -1400,6 +1360,8 @@ function BOD_body(P, bags, D) {
       P.armR.g,
       P.armR.elbow,
       P.head,
+      ...P.armL.hand,
+      ...P.armR.hand,
     ]);
   BOD_bind(D).forEach((m, i) => P.skel.boneInverses[i].copy(m).invert());
   const me = new THREE.SkinnedMesh(BOD_merge(bags, D), BOD_MATS);
@@ -1548,10 +1510,21 @@ const BOD_shape = (out, flip) => {
   g.userData = { ao: new Float32Array(out.ao), mix: new Float32Array(out.mix) };
   return g;
 };
+// how far along a finger its rings are (0 the knuckle, 1 the tip)
+const HAND_T = () =>
+  BOD_Q()
+    ? [-0.17, -0.06, 0.04, 0.14, 0.3, 0.42, 0.5, 0.6, 0.7, 0.77, 0.84, 0.92, 0.975, 1]
+    : [-0.17, 0, 0.14, 0.42, 0.5, 0.74, 0.92, 1];
+// where the hand's joints are, each from the one before it: wrist, knuckles, middle joints; the thumb from the wrist
+const HAND_joints = (s, hs) => [
+  [0, -RIG.fo, 0],
+  [s * 0.003 * hs, -0.076 * hs, 0],
+  [-s * 0.01 * hs, -0.0325 * hs, 0],
+  [0, 0, 0.01 * hs],
+];
 const BOD_FINGER = (b, s) => {
   // where each finger runs: from its knuckle, bending towards the palm at each joint
   const hs = b === 'f' ? 0.9 : 1,
-    q = BOD_Q(),
     ky = -RIG.fo - 0.09 * hs;
   return [0, 1, 2, 3].map((f) => {
     const len = [0.074, 0.083, 0.077, 0.06][f] * hs,
@@ -1566,9 +1539,7 @@ const BOD_FINGER = (b, s) => {
       y = ky + 0.014 * hs,
       z = z0 - fan * 0.014,
       was = -0.17;
-    for (const t of q
-      ? [-0.17, 0, 0.14, 0.3, 0.42, 0.5, 0.6, 0.7, 0.77, 0.84, 0.92, 0.975, 1]
-      : [-0.17, 0, 0.42, 0.5, 0.74, 0.92, 1]) {
+    for (const t of HAND_T()) {
       const m = (t + was) / 2,
         a = a0 * BOD_st(-0.1, 0.06, m) + a1 * BOD_st(0.4, 0.52, m) + a2 * BOD_st(0.7, 0.8, m),
         d = (t - was) * len;
@@ -1579,7 +1550,7 @@ const BOD_FINGER = (b, s) => {
       const k =
         (1.04 -
           0.2 * Math.max(0, t) +
-          0.12 * BOD_st(0.16, -0.05, t) +
+          0.02 * BOD_st(0.16, -0.05, t) +
           0.075 * BOD_g(t - 0.46, 0.05) +
           0.045 * BOD_g(t - 0.75, 0.04)) *
         (t > 0.9 ? Math.sqrt(Math.max(0.14, 1 - ((t - 0.9) / 0.112) ** 2)) : 1);
@@ -1610,47 +1581,130 @@ const BOD_THUMB = (b, s) => {
     [-0.026, -0.1115, 0.0503, 0.0045],
   ].map(([x, y, z, r, o]) => [s * x * hs, -RIG.fo + 0.004 + y * hs, z * hs, r * hs, o]);
 };
+/* The hand is one skin: the wrist's outline goes over into the palm's, and where the thumb and the fingers leave the
+   palm both are drawn out to the same rounded surface (as at the shoulder, BOD_weld), lit and bent as one. */
+const HAND_WRIST = 0.016; // how far above the wrist joint the forearm's skin becomes the hand's
+// the palm: [below the wrist, half thickness, towards the thumb, towards the little finger]
+const HAND_PALM = [
+  [0.02, 0.0195, 0.0274, 0.0262],
+  [0.004, 0.0188, 0.0274, 0.0262],
+  [-0.012, 0.0172, 0.027, 0.0262],
+  [-0.028, 0.0162, 0.0305, 0.03],
+  [-0.044, 0.016, 0.034, 0.0335],
+  [-0.06, 0.0152, 0.037, 0.035],
+  [-0.075, 0.0136, 0.0382, 0.035],
+  [-0.087, 0.0112, 0.037, 0.0335],
+  [-0.0965, 0.0078, 0.035, 0.031],
+  [-0.102, 0.004, 0.032, 0.028],
+];
+const HAND_size = (b) => (b === 'f' ? 0.9 : 1);
+// the two pads of the palm, the knuckles and tendons on the back: how far the surface is moved (e: 1 the back, -1 the palm)
+function HAND_relief(y, z, e) {
+  if (e < 0)
+    return (
+      e *
+      (0.0085 * BOD_g(z - 0.017, 0.014) * BOD_g(y + 0.036, 0.022) +
+        0.005 * BOD_g(z + 0.018, 0.013) * BOD_g(y + 0.045, 0.026))
+    );
+  let x = 0;
+  for (const kz of [0.027, 0.009, -0.009, -0.0255])
+    x += e * BOD_g(z - kz, 0.0062) * (0.0026 * BOD_g(y + 0.087, 0.009) + 0.0009 * BOD_g(y + 0.06, 0.026));
+  return x;
+}
+// the outline at y (metres from the wrist joint), at the angle a: [towards the back of the hand, towards the thumb]
+function HAND_ring(b, y, a) {
+  const hs = HAND_size(b),
+    k = BOD_st(HAND_WRIST, -0.014, y),
+    c = Math.cos(a),
+    e = Math.sin(a),
+    A = BOD_armR(b, -RIG.up - RIG.fo + y),
+    r = BOD_row(HAND_PALM, y / hs),
+    m = Math.pow(Math.abs(c) ** 2.5 + Math.abs(e) ** 2.5, -1 / 2.5),
+    z = c * m * (c > 0 ? r[1] : r[2]),
+    x = e * m * r[0] + HAND_relief(y / hs, z, e),
+    X = e * A[0],
+    Z = c * (c > 0 ? A[1] : A[2]);
+  return [X + (x * hs - X) * k, Z + (z * hs - Z) * k];
+}
+// which way the skin faces at the ring the arm and the hand share
+function HAND_ringN(b, s, a) {
+  const at = (y, q) => HAND_ring(b, y, q),
+    p = at(HAND_WRIST, a + 0.05),
+    q = at(HAND_WRIST, a - 0.05),
+    u = at(HAND_WRIST + 0.004, a),
+    d = at(HAND_WRIST - 0.004, a),
+    tx = p[0] - q[0],
+    tz = p[1] - q[1],
+    L = Math.hypot(tx, tz) || 1,
+    nx = tz / L,
+    nz = -tx / L,
+    // (a runs from the thumb's side to the back of the hand: this is outwards or inwards)
+    o = nx * Math.sin(a) + nz * Math.cos(a) < 0 ? -1 : 1,
+    ny = (-((u[0] - d[0]) * nx + (u[1] - d[1]) * nz) * o) / 0.008,
+    M = Math.hypot(1, ny);
+  return [(s * nx * o) / M, ny / M, (nz * o) / M];
+}
+// how far a point (from the wrist joint, the back of the hand at +x) is from the palm
+function HAND_palmD(b, x, y, z) {
+  const hs = HAND_size(b),
+    Y = Math.max(-0.102, Math.min(0.02, y / hs)),
+    r = BOD_row(HAND_PALM, Y),
+    q = z / hs,
+    Z = q / (q > 0 ? r[1] : r[2]);
+  let X = x / hs / r[0];
+  const g = Math.pow(Math.abs(X) ** 2.5 + Math.abs(Z) ** 2.5, 0.4) || 1e-6;
+  X = (x / hs - HAND_relief(Y, q, X / g)) / r[0];
+  const rho = Math.pow(Math.abs(X) ** 2.5 + Math.abs(Z) ** 2.5, 0.4) || 1e-6,
+    F = Math.hypot(x, z) * (1 - 1 / rho),
+    below = Y * hs - y;
+  return below > 0 ? Math.hypot(Math.max(0, F), below) : F;
+}
+// and from a finger or the thumb: [how far, how many rings along]
+function HAND_tubeD(pts, x, y, z) {
+  let best = 1e9,
+    at = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const A = pts[i - 1],
+      B = pts[i],
+      ux = B[0] - A[0],
+      uy = B[1] - A[1],
+      uz = B[2] - A[2],
+      t = Math.max(
+        0,
+        Math.min(1, ((x - A[0]) * ux + (y - A[1]) * uy + (z - A[2]) * uz) / (ux * ux + uy * uy + uz * uz)),
+      ),
+      d = Math.hypot(x - A[0] - ux * t, y - A[1] - uy * t, z - A[2] - uz * t) - A[3] - (B[3] - A[3]) * t;
+    if (d < best) ((best = d), (at = i - 1 + t));
+  }
+  return [best, at];
+}
 const BOD_hand = (b, s) =>
   geo(`bod:hand${b}${s}${BOD_Q()}`, () => {
-    const hs = b === 'f' ? 0.9 : 1,
-      wf = b === 'f' ? 0.88 : 1,
-      n = 16,
-      out = { pos: [], idx: [], ao: [], mix: [] };
-    // the palm: [below the wrist, half thickness, towards the thumb, towards the little finger]
-    [
-      [0.02, 0.0205 * wf, 0.0278 * wf, 0.0265 * wf],
-      [0.004, 0.0188, 0.0274, 0.0262],
-      [-0.012, 0.0172, 0.027, 0.0262],
-      [-0.028, 0.0162, 0.0305, 0.03],
-      [-0.044, 0.016, 0.034, 0.0335],
-      [-0.06, 0.0152, 0.037, 0.035],
-      [-0.075, 0.0136, 0.0382, 0.035],
-      [-0.087, 0.0112, 0.037, 0.0335],
-      [-0.0965, 0.0078, 0.035, 0.031],
-      [-0.102, 0.004, 0.032, 0.028],
-    ].forEach(([y, t, f, k], i, A) => {
+    const hs = HAND_size(b),
+      hi = BOD_Q() > 0,
+      n = hi ? 16 : 12, // (as many as the arm has)
+      m = hi ? 8 : 6,
+      H0 = BOD_HJ[s > 0 ? 'L' : 'R'],
+      fore = s > 0 ? BOD_J.foreL : BOD_J.foreR,
+      W = [], // for each point: [how much with the forearm, the hand, the knuckles, the middle joints, the thumb]
+      own = [], // and which part it belongs to: 0 the palm, 1-4 a finger, 5 the thumb
+      out = { pos: [], idx: [], ao: [], mix: [] },
+      pale = (e, y) => BOD_st(0.05, 0.75, -e) * BOD_st(-0.002, -0.02, y),
+      ys = [HAND_WRIST / hs, 0.007, -0.003, -0.012, -0.02, -0.028, -0.036, -0.044, -0.052];
+    if (!hi) ys.splice(0, 9, HAND_WRIST / hs, 0.004, -0.012, -0.028, -0.044);
+    ys.push(-0.06, -0.068, -0.075, -0.082, -0.087, -0.092, -0.0965, -0.102);
+    ys.forEach((yy, i) => {
+      const y = yy * hs,
+        w = BOD_st(0.012, -0.02, y);
       for (let j = 0; j < n; j++) {
         const a = (j / n) * Math.PI * 2,
-          c = Math.cos(a),
           e = Math.sin(a),
-          m = Math.pow(Math.abs(c) ** 2.5 + Math.abs(e) ** 2.5, -1 / 2.5),
-          z = c * m * (c > 0 ? f : k),
-          in_ = Math.max(0, -e);
-        let x = e * m * t;
-        x -=
-          in_ *
-          (0.0085 * BOD_g(z - 0.017, 0.014) * BOD_g(y + 0.036, 0.022) +
-            0.005 * BOD_g(z + 0.018, 0.013) * BOD_g(y + 0.045, 0.026));
-        // the knuckles, and the tendons running back from them
-        if (e > 0)
-          for (const kz of [0.027, 0.009, -0.009, -0.0255])
-            x +=
-              e *
-              BOD_g(z - kz, 0.0062) *
-              (0.0026 * BOD_g(y + 0.087, 0.009) + 0.0009 * BOD_g(y + 0.06, 0.026));
-        out.pos.push(s * x * hs, -RIG.fo + y * hs, z * hs);
-        out.ao.push(1 - 0.16 * in_ * BOD_g(z, 0.014) * BOD_g(y + 0.055, 0.03));
-        out.mix.push(BOD_st(0.05, 0.75, -e) * BOD_st(-0.002, -0.02, y));
+          [x, z] = HAND_ring(b, y, a);
+        out.pos.push(s * x, -RIG.fo + y, z);
+        out.ao.push(1 - 0.16 * Math.max(0, -e) * BOD_g(z / hs, 0.014) * BOD_g(yy + 0.055, 0.03));
+        out.mix.push(pale(e, y));
+        W.push([1 - w, w, 0, 0, 0]);
+        own.push(0);
         if (i) {
           const j1 = (j + 1) % n,
             q = i * n + j,
@@ -1658,18 +1712,95 @@ const BOD_hand = (b, s) =>
           out.idx.push(q - n, q, r - n, q, r, r - n);
         }
       }
-      if (i === A.length - 1) for (let j = 1; j < n - 1; j++) out.idx.push(i * n, i * n + j + 1, i * n + j);
+      if (i === ys.length - 1) for (let j = 1; j < n - 1; j++) out.idx.push(i * n, i * n + j + 1, i * n + j);
     });
     if (s < 0)
       for (let k = 0; k < out.idx.length; k += 3)
         [out.idx[k + 1], out.idx[k + 2]] = [out.idx[k + 2], out.idx[k + 1]];
-    const at = out.idx.length,
-      m = BOD_Q() ? 8 : 6;
-    for (const p of BOD_FINGER(b, s)) BOD_tube(out, p, m, new V3(s, 0, 0), 0.94);
-    BOD_tube(out, BOD_THUMB(b, s), m, new V3(s * 0.75, 0.1, 0.65).normalize(), 0.9);
-    // (the tubes wind the same way on both sides)
-    void at;
-    return BOD_shape(out);
+    const ts = HAND_T(),
+      // how far along a finger or the thumb a ring is, and what it goes with there
+      fingerW = (i) => {
+        const k = Math.min(ts.length - 1, i),
+          f = Math.floor(k),
+          t = ts[f] + ((ts[f + 1] || 1) - ts[f]) * (k - f),
+          a = BOD_st(-0.13, 0.12, t),
+          c = BOD_st(0.34, 0.58, t);
+        return [0, 1 - a, a * (1 - c), a * c, 0];
+      },
+      thumbW = (i) => {
+        const a = BOD_st(0.2, 3.2, i);
+        return [0, 1 - a, 0, 0, a];
+      },
+      tubes = BOD_FINGER(b, s).map((p) => ({ p, w: fingerW, k: 0.015 * hs }));
+    tubes.push({ p: BOD_THUMB(b, s), w: thumbW, k: 0.022 * hs });
+    tubes.forEach(({ p, w }, f) => {
+      BOD_tube(
+        out,
+        p,
+        m,
+        f < 4 ? new V3(s, 0, 0) : new V3(s * 0.75, 0.1, 0.65).normalize(),
+        f < 4 ? 0.97 : 1,
+      );
+      for (let i = 0; i <= p.length; i++)
+        for (let j = 0; j < (i < p.length ? m : 1); j++)
+          (W.push(w(Math.min(i, p.length - 1))), own.push(f + 1));
+    });
+    const g = BOD_shape(out),
+      P = g.attributes.position,
+      N = g.attributes.normal,
+      { ao, mix } = g.userData,
+      v = new V3(),
+      nn = new V3(),
+      G = new V3(),
+      E = 0.0015,
+      palm = (x, y, z) => HAND_palmD(b, s * x, y + RIG.fo, z);
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i);
+      nn.fromBufferAttribute(N, i);
+      if (i < n) {
+        N.setXYZ(i, ...HAND_ringN(b, s, (i / n) * Math.PI * 2));
+        continue;
+      }
+      for (let q = own[i] ? own[i] - 1 : 0; q < (own[i] || 5); q++) {
+        const T = tubes[q],
+          f = own[i] ? palm : (x, y, z) => HAND_tubeD(T.p, x, y, z)[0],
+          f0 = f(v.x, v.y, v.z);
+        if (Math.abs(f0) > T.k * 1.6) continue;
+        G.set(f(v.x + E, v.y, v.z) - f0, f(v.x, v.y + E, v.z) - f0, f(v.x, v.y, v.z + E) - f0).multiplyScalar(
+          1 / E,
+        );
+        const L = Math.max(0.6, G.length()),
+          h = 1 - Math.abs(f0 / L) / T.k;
+        if (h <= 0) continue;
+        G.normalize();
+        nn.lerp(G, h * 0.5).normalize();
+        v.addScaledVector(nn, h * h * T.k * 0.25);
+        const o = own[i] ? [0, 1, 0, 0, 0] : T.w(HAND_tubeD(T.p, v.x, v.y, v.z)[1]);
+        W[i] = W[i].map((x, k) => x + (o[k] - x) * h * 0.5);
+        ao[i] += (0.95 - ao[i]) * h;
+        mix[i] += (pale(nn.x * s, v.y + RIG.fo) - mix[i]) * h;
+      }
+      P.setXYZ(i, v.x, v.y, v.z);
+      N.setXYZ(i, nn.x, nn.y, nn.z);
+    }
+    // four joints a point at most: the ones that count
+    const si = new Uint8Array(P.count * 4),
+      sw = new Uint8Array(P.count * 4),
+      J = [fore, H0, H0 + 1, H0 + 2, H0 + 3];
+    W.forEach((w, i) => {
+      const o = [0, 1, 2, 3, 4].sort((x, y) => w[y] - w[x]).slice(0, 4),
+        t = o.reduce((x, k) => x + w[k], 0);
+      let left = 255;
+      for (let k = 3; k >= 0; k--) {
+        const c = k ? Math.round((255 * w[o[k]]) / t) : left;
+        si[i * 4 + k] = c ? J[o[k]] : 0;
+        sw[i * 4 + k] = c;
+        left -= c;
+      }
+    });
+    g.userData.si = si;
+    g.userData.sw = sw;
+    return g;
   });
 // the nails: small curved plates let into the ends of the fingers and the thumb
 const BOD_nails = (b, s) =>
@@ -1691,10 +1822,10 @@ const BOD_nails = (b, s) =>
           for (let j = 0; j < 5; j++) {
             const t = i / 3,
               a = (j / 4 - 0.5) * 1.5,
-              r = (A[3] + (B[3] - A[3]) * Math.pow(t, 3)) * (t > 0.9 ? 1.12 : 1.035),
+              r = (A[3] + (B[3] - A[3]) * Math.pow(t, 3)) * (t > 0.9 ? 1.07 : 1.035),
               w = i === 0 || i === 3 ? 0.86 : 1,
               l = len * (0.08 + 1.0 * t);
-            const c = Math.cos(a * w) * r * 0.955,
+            const c = Math.cos(a * w) * r * 0.99,
               e = Math.sin(a * w) * r;
             out.pos.push(
               A[0] + T.x * l + U.x * c + S.x * e,
@@ -1712,8 +1843,143 @@ const BOD_nails = (b, s) =>
     for (const p of BOD_FINGER(b, s)) plate(p, p.length - 4, p.length - 2, new V3(s, 0, 0));
     const t = BOD_THUMB(b, s);
     plate(t, 6, 8, new V3(s * 0.75, 0.1, 0.65).normalize());
-    return BOD_shape(out);
+    // (a nail goes with the end of its finger)
+    const g = BOD_shape(out),
+      H0 = BOD_HJ[s > 0 ? 'L' : 'R'],
+      n = out.pos.length / 3;
+    g.userData.si = new Uint8Array(n * 4);
+    g.userData.sw = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      g.userData.si[i * 4] = H0 + (i < 80 ? 2 : 3);
+      g.userData.sw[i * 4] = 255;
+    }
+    return g;
   });
+
+/* ---------------- hands that hold ----------------
+   A hand closes round a bar: the fingers fold at the knuckles and again at their middle joints, the thumb comes
+   round to meet them, and the wrist turns to whatever way the bar lies. */
+// close a hand: 0 open and easy, 1 round a grip, 1.3 a fist
+function HAND_curl(arm, g) {
+  if (Math.abs(arm.grip - g) < 0.003) return;
+  arm.grip = g;
+  const [, k, m, t] = arm.hand;
+  k.rotation.z = -arm.s * g;
+  m.rotation.z = -arm.s * 1.25 * g;
+  t.rotation.set(0.25 * Math.min(1, g), 0, -arm.s * 0.7 * g);
+  k.updateMatrix();
+  m.updateMatrix();
+  t.updateMatrix();
+}
+const HAND_ID = new THREE.Quaternion(),
+  // how closed a hand is when it holds nothing
+  HAND_AT = {
+    run: 0.6,
+    crouch: 0.35,
+    drive: 0.7,
+    ride: 0.9,
+    hands: 0,
+    lie: 0.12,
+    swim: 0,
+    cheer: 1.2,
+    rope: 1,
+  };
+// let go, by degrees: the wrist straightens and the fingers go back to how they hang
+function HAND_rest(arm, k, mode) {
+  if (arm.held) {
+    const h = arm.hand[0];
+    arm.elbow.rotation.y *= 1 - k;
+    arm.elbow.rotation.z *= 1 - k;
+    arm.g.rotation.y *= 1 - k;
+    h.quaternion.slerp(HAND_ID, k);
+    if (Math.abs(h.quaternion.w) > 0.99999 && Math.abs(arm.g.rotation.y) < 0.002) {
+      h.quaternion.identity();
+      arm.g.rotation.y = arm.elbow.rotation.y = arm.elbow.rotation.z = 0;
+      arm.held = false;
+    }
+    h.updateMatrix();
+  }
+  const g = HAND_AT[mode] === undefined ? 0.1 : HAND_AT[mode];
+  HAND_curl(arm, arm.grip + (g - arm.grip) * k);
+}
+const HND = {
+  q: new THREE.Quaternion(),
+  q2: new THREE.Quaternion(),
+  m: new THREE.Matrix4(),
+  f: new V3(),
+  u: new V3(),
+  w: new V3(),
+  d: new V3(),
+  p: new V3(),
+  W: new V3(),
+  X: new V3(),
+  Y: new V3(),
+  Z: new V3(),
+  T: new V3(),
+  A: new V3(),
+};
+/* reach out and hold a bar, all in the spine's space. T: the middle of the grip; A: along it, towards the thumb's
+   side; H: which way the fingers point (null: on from the forearm, the wrist straight but for the turn the bar
+   asks); pole: which way the elbow goes; w: how much of it to do; g: how closed the hand is on it */
+function HAND_hold(arm, T, A, H, pole, w, g = 1) {
+  const I = HND,
+    s = arm.s,
+    S = arm.g.position,
+    a = RIG.up,
+    b = RIG.fo;
+  I.Z.copy(A).normalize();
+  I.f.subVectors(T, S).normalize();
+  let d = 0;
+  for (let i = 0; i < 3; i++) {
+    I.Y.copy(H || I.f).negate();
+    I.Y.addScaledVector(I.Z, -I.Y.dot(I.Z));
+    if (I.Y.lengthSq() < 1e-4) I.Y.set(0.01, 1, 0).addScaledVector(I.Z, -I.Z.y);
+    I.Y.normalize();
+    I.X.crossVectors(I.Y, I.Z);
+    I.W.copy(T)
+      .addScaledVector(I.X, s * 0.031)
+      .addScaledVector(I.Y, 0.077);
+    // from the shoulder to the wrist, over the elbow
+    I.d.subVectors(I.W, S);
+    d = Math.min(a + b - 0.002, Math.max(0.1, I.d.length()));
+    I.d.normalize();
+    const phi = Math.acos(Math.min(1, Math.max(-1, (a * a + d * d - b * b) / (2 * a * d))));
+    I.p.copy(pole).addScaledVector(I.d, -I.d.dot(pole));
+    if (I.p.lengthSq() < 1e-6) I.p.set(0, -1, 0);
+    I.p.normalize();
+    I.u.copy(I.d).multiplyScalar(Math.cos(phi)).addScaledVector(I.p, Math.sin(phi));
+    I.f.copy(I.d).multiplyScalar(d).addScaledVector(I.u, -a).normalize();
+  }
+  I.m.makeBasis(I.X, I.Y, I.Z);
+  I.q2.setFromRotationMatrix(I.m); // the hand
+  // the upper arm: its -y down the bone, its +z the side the elbow folds to
+  I.w.copy(I.f).addScaledVector(I.u, -I.u.dot(I.f));
+  if (I.w.lengthSq() < 1e-6) I.w.copy(I.p).negate();
+  I.w.normalize();
+  I.u.negate();
+  I.X.crossVectors(I.u, I.w);
+  I.m.makeBasis(I.X, I.u, I.w);
+  I.q.setFromRotationMatrix(I.m);
+  arm.g.quaternion.slerp(I.q, w);
+  const bend = Math.PI - Math.acos(Math.min(1, Math.max(-1, (a * a + b * b - d * d) / (2 * a * b))));
+  // what is left for the wrist; the forearm rolls with it over half of its turn, as the two bones in it do
+  I.q.multiply(HND_x.setFromAxisAngle(HND_ax, -bend)).invert();
+  I.q.multiply(I.q2);
+  let roll = 2 * Math.atan2(I.q.y, I.q.w);
+  if (roll > Math.PI) roll -= Math.PI * 2;
+  else if (roll < -Math.PI) roll += Math.PI * 2;
+  roll *= 0.6;
+  const e = arm.elbow.rotation;
+  e.set(e.x + (-bend - e.x) * w, e.y + (roll - e.y) * w, e.z * (1 - w));
+  I.q.premultiply(HND_x.setFromAxisAngle(HND_ay, -roll));
+  arm.hand[0].quaternion.slerp(I.q, w);
+  arm.hand[0].updateMatrix();
+  arm.held = true;
+  HAND_curl(arm, arm.grip + (g - arm.grip) * w);
+}
+const HND_x = new THREE.Quaternion(),
+  HND_ax = new V3(1, 0, 0),
+  HND_ay = new V3(0, 1, 0);
 
 /* ---------------- the neck: out of the shoulders' slope, up behind the jaw ---------------- */
 const BOD_neck = (fem) =>

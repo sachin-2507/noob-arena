@@ -1689,14 +1689,14 @@ function SOLD_pose(p, dt) {
   p.raise = damp(p.raise, p.aiming ? 1 : 0, 6, dt);
   p.kick = Math.max(0, p.kick - dt * 9);
   const r = p.raise;
+  WPN_stance(P, lerp(WPN_TURN.down, WPN_TURN.up, r));
   P.root.updateMatrixWorld(true);
   sp.getWorldQuaternion(I.q2).invert();
   const me = SOLD_me;
   if (r > 0.01) I.D.set(me.x - p.x, me.y + PLR_tgtY() - (p.y + 1.4), me.z - p.z).normalize();
   else I.D.set(Math.sin(p.h), 0, Math.cos(p.h));
   I.D.applyQuaternion(I.q2);
-  I.Dl.set(0.3, -0.72, 0.62).normalize();
-  I.Gl.set(sx + 0.1, sy - 0.24, 0.16).addScaledVector(I.Dl, 0.33);
+  WPN_lowReady(sx, sy);
   I.G.set(sx + 0.07, sy + 0.05, 0.04).addScaledVector(I.D, 0.33);
   I.D.lerp(I.Dl, 1 - r).normalize();
   I.G.lerp(I.Gl, 1 - r);
@@ -1712,10 +1712,10 @@ function SOLD_pose(p, dt) {
   m.quaternion.setFromRotationMatrix(I.m);
   m.position.copy(I.G);
   I.pole.set(-1 + 0.4 * (1 - r), -1, -0.35);
-  WPN_reach(P.armR, I.G, I.pole, 1);
-  I.L.copy(I.G).addScaledVector(I.D, 0.3).addScaledVector(I.Y, 0.015);
+  WPN_gripR(P.armR, 1);
+  I.L.copy(I.G).addScaledVector(I.D, 0.3).addScaledVector(I.Y, 0.068);
   I.pole.set(0.7, -1, 0);
-  WPN_reach(P.armL, I.L, I.pole, 1);
+  WPN_gripL(P.armL, true, 1);
   if (r > 0.01) P.head.rotation.x = clamp(-Math.asin(clamp(I.D.y, -1, 1)), -1, 1) * 0.5 * r;
 }
 

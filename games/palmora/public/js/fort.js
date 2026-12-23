@@ -1800,6 +1800,7 @@ function FORT_update(dt) {
     }
   }
   for (const p of FT.soldiers) {
+    if (p.dead && FT.alert > 0) p.known = true;
     // one of them hurt (or worse): the whole base is up. Not for one taken down from behind without a sound
     // while you are sneaking about (FT_sneak has the others raise it if they come across the body)
     if (p.hp < 100 && !p.hit) {
@@ -2011,9 +2012,9 @@ function TWR_lamps() {
     [FT.X1 - 5, FT.Z0 + 5],
   ].map(([x, z]) => ({ x: x + (x < -600 ? 1.6 : -1.6), y: 8.45, z: z + (z < -900 ? 1.6 : -1.6) }));
 }
-/* ---- sneaking in: each soldier sees out to 38 m by day and 16 at night, in front of them and a little to the
-   sides (only right beside them behind), at your crouched height past whatever is in the way; a searchlight's
-   pool on you is seen at once from its tower. Seen, the meter fills (quicker the closer they are); out of sight
+/* ---- sneaking in: each soldier sees out to 38 m by day and 16 at night, in front of them and, slower, to the
+   sides (behind them, only when all but touching), at your crouched height past whatever is in the way; a
+   searchlight's pool on you is seen at once from its tower. Seen, the meter fills (quicker the closer they are); out of sight
    it drains. Full: spotted, and the alarm goes up ---- */
 function FT_sneak(dt, me, first) {
   if (!FT.sneak) {
@@ -2059,15 +2060,18 @@ function FT_sneakSee(me) {
       dz = me.z - p.z,
       d = Math.hypot(dx, dz);
     if (d > R) continue;
-    const front = (dx * Math.sin(p.h) + dz * Math.cos(p.h)) / (d || 1);
-    if (front < -0.25 && d > 3) continue;
+    const front = (dx * Math.sin(p.h) + dz * Math.cos(p.h)) / (d || 1),
+      back = front < -0.25;
+    // (behind one you are heard only once all but touching, and not at once: time to use a knife)
+    if (back && d > 1.1) continue;
     const ey = (p.y || 0) + 1.6;
     if (segBlock(p.x, ey, p.z, me.x, ty, me.z) < 1 || SMK_blocks(p.x, ey, p.z, me.x, ty, me.z)) continue;
-    see = Math.max(see, 0.45 + 1.6 * (1 - d / R));
+    // straight ahead and close quickest, far off or out of the corner of the eye slower
+    see = Math.max(see, back ? 0.4 : (0.3 + 1.6 * (1 - d / R)) * (0.45 + 0.55 * sstep(-0.25, 0.6, front)));
   }
   // one of theirs lying where a soldier can see them: they raise the alarm
   for (const b of FT.soldiers) {
-    if (!b.dead) continue;
+    if (!b.dead || b.known) continue; // (one they know of already does not set it off again)
     for (const p of FT.soldiers) {
       if (p.dead || p.state === 'knocked') continue;
       const dx = b.x - p.x,

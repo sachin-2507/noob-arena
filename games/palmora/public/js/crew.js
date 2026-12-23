@@ -319,6 +319,8 @@ function DUO_think(p, dt) {
   }
   p.fireT = undefined;
   if (p.gun && p.gun.visible && (p.easeT = (p.easeT || 0) - dt) <= 0) COP_gun(p, false);
+  // you are crouched: down beside you, and creeping when you creep (they hurry to catch up when well behind)
+  const low = follow && PL.crouch && pd < 9;
   if (follow) {
     if (pd > 3.4 || (p.moving && pd > 2.1)) {
       // a step behind and to one side of you, as fast as it takes to keep up
@@ -329,9 +331,19 @@ function DUO_think(p, dt) {
       o.tz = me.z - Math.cos(PL.h) * back - Math.sin(PL.h) * sd;
       o.spd = pd > 11 ? 7 : pd > 5.5 ? 5 : Math.max(1.7, Math.min(4.6, Math.hypot(PL.vx, PL.vz)));
       o.mode = o.spd > 2.6 ? 'run' : 'walk';
+      if (low) {
+        o.spd = pd > 4.5 ? 2.2 : 1.7;
+        o.mode = 'crouch';
+      }
       return o;
     }
     p.moving = false;
+    if (low) {
+      // keeping still: eyes the way you are looking
+      o.mode = 'crouch';
+      o.faceH = PL.h;
+      return o;
+    }
   }
   // left in the road: off it, onto the nearest pavement
   if (!follow && onRoad(p.x, p.z)) {

@@ -194,11 +194,108 @@ scene.add(SKY);
 const SUN = new THREE.DirectionalLight(0xffffff, 2.2);
 SUN.castShadow = Q().shadows;
 SUN.shadow.mapSize.set(Q().shadowSize, Q().shadowSize);
-SUN.shadow.bias = -0.0004;
+SUN.shadow.bias = -0.00009; // (over the box's depth: about 6 cm; more, and shadows come away from people's feet)
 SUN.shadow.normalBias = 0.04;
 const SH = 110;
-Object.assign(SUN.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 10, far: 900 });
+Object.assign(SUN.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 150, far: 850 });
 scene.add(SUN, SUN.target);
+
+/* ---- where things touch the ground ----
+   Light hardly reaches the ground under a shoe or a car, whatever the sun does. One soft dark patch each, all
+   drawn in a single call, on every quality: it is what makes things stand on the ground and not hover */
+const FXC_N = 110,
+  FXC_s = new THREE.InstancedBufferAttribute(new Float32Array(FXC_N * 2), 2),
+  FXC = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2).setAttribute('aS', FXC_s),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+      vertexShader: `
+        attribute vec2 aS; varying vec2 vS; varying vec2 vP;
+        void main() { vS = aS; vP = position.xz; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        varying vec2 vS; varying vec2 vP;
+        void main() {
+          // vS.y: 0 a pair of shoes, 1 a car
+          float d = length(vP), man = (1.0 - smoothstep(0.0, 1.0, d));
+          vec2 b = smoothstep(vec2(1.0), vec2(0.62, 0.8), abs(vP));
+          gl_FragColor = vec4(0.0, 0.0, 0.0, vS.x * mix(man * man * (3.0 - 2.0 * man), b.x * b.y, vS.y));
+        }`,
+    }),
+    FXC_N,
+  );
+FXC.frustumCulled = false;
+FXC.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+FXC_s.setUsage(THREE.DynamicDrawUsage);
+FXC.count = 0;
+scene.add(FXC);
+const FXC_m = new THREE.Matrix4(),
+  FXC_v = new V3(),
+  FXC_k = new V3(),
+  FXC_q = new THREE.Quaternion();
+function FX_contacts(focus) {
+  let n = 0;
+  const put = (x, y, z, q, w, l, a, car) => {
+    if (n >= FXC_N) return;
+    FXC.setMatrixAt(n, FXC_m.compose(FXC_v.set(x, y, z), q, FXC_k.set(w, 1, l)));
+    FXC_s.setXY(n++, a, car);
+  };
+  const cx = camera.position.x,
+    cz = camera.position.z,
+    foot = (r, gy) => {
+      const p = r.position,
+        d = Math.hypot(p.x - cx, p.z - cz);
+      if (d > 60 || !r.visible) return;
+      const up = p.y - gy;
+      if (up > 0.9 || up < -0.4) return;
+      const P = r.userData.feet;
+      if (P.body.rotation.x < -0.8) {
+        // flat on their back: the feet stay put and the body lies behind them
+        const h = r.rotation.y;
+        put(p.x - Math.sin(h) * 0.85, gy + 0.012, p.z - Math.cos(h) * 0.85, r.quaternion, 0.42, 1, 0.6, 0);
+        return;
+      }
+      const k = Math.max(0, up);
+      put(
+        p.x,
+        gy + 0.012,
+        p.z,
+        r.quaternion,
+        0.33 + k * 0.2,
+        0.3 + k * 0.2,
+        0.62 * (1 - k / 0.9) * Math.min(1, (60 - d) / 15),
+        0,
+      );
+    };
+  if (!focus.indoor)
+    for (const v of VEHICLES) {
+      if (v.kind === 'boat' || !v.ground || v.sink || !v.root.visible) continue;
+      const d = Math.hypot(v.pos.x - cx, v.pos.z - cz);
+      if (d > 110) continue;
+      const bike = v.kind === 'bike' ? 0.62 : 1,
+        air = v.kind === 'plane' || v.kind === 'heli' ? 0.6 : 1;
+      put(
+        v.pos.x,
+        v.pos.y + 0.014,
+        v.pos.z,
+        v.root.quaternion,
+        ((v.def.wid || 1.8) / 2 + 0.16) * bike,
+        ((v.def.len || 4.5) / 2 + 0.14) * air,
+        0.72 * Math.min(1, (110 - d) / 25),
+        1,
+      );
+    }
+  if (typeof PL !== 'undefined' && PL.P && !PL.veh && !PL.swim && PL.P.root.parent === scene)
+    foot(PL.P.root, groundAt(PL.x, PL.z, PL.y + 0.3));
+  for (const r of PED_GROUP.children) if (r.userData.feet) foot(r, r.position.y);
+  FXC.count = n;
+  FXC.visible = n > 0;
+  FXC.instanceMatrix.needsUpdate = true;
+  FXC_s.needsUpdate = true;
+}
 const HEMI = new THREE.HemisphereLight(0xcfe6ff, 0x6b5a45, 0.6);
 scene.add(HEMI);
 
@@ -800,6 +897,7 @@ function updateEnv(dt, gameHours, focus) {
   SUN.target.position.copy(FX_FOC);
   SUN.position.copy(FX_FOC).addScaledVector(ld, 400);
   SKY.position.copy(camera.position);
+  FX_contacts(focus);
   // night lights
   const glow = NIGHTF;
   for (const k in FAC) FAC[k].emissiveIntensity = glow * (k === 'shop' ? 0.95 : 0.9) + rainy * day * 0.08;

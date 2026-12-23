@@ -174,6 +174,12 @@ function randomLook() {
       : L.top === 'hawaii' || L.top === 'dress' || Math.random() < 0.38
         ? pick(PED_COLOURS)
         : pick(PED_NEUTRALS);
+  // prints: stripes, checks, a flowery dress
+  if ((L.top === 'tee' || L.top === 'polo') && Math.random() < 0.3) L.pat = 'stripes';
+  else if (L.top === 'dress' && Math.random() < 0.5) L.pat = 'hawaii';
+  else if (L.top === 'jacket' && Math.random() < 0.3) L.pat = 'check';
+  if (L.pat) L.patCol = pick([0xf0ece2, 0x1d1f22, 0x1f2a44, 0xb03a2e, 0x2f5a4a]);
+  else if (L.top === 'hawaii') L.patCol = pick([0xf0ece2, 0xe2574c, 0xf0b13a, 0xe77fa3, 0xf4f1ea]);
   L.bottom = pick(
     fem ? ['shorts', 'skirt', 'jeans', 'trousers'] : ['jeans', 'shorts', 'cargo', 'trousers', 'swim'],
   );
@@ -202,7 +208,7 @@ function randomLook() {
 // as most people's are, then dark brown, hazel, amber, green, grey-green, blue and grey
 const EYE_COLS = [0x6b4426, 0x3b2414, 0x8a6a3a, 0xa8742c, 0x5b7f4a, 0x7d8a6a, 0x4f7fb8, 0x7d8b98];
 const PMAT_FLAT = new THREE.MeshBasicMaterial({ vertexColors: true });
-const GOLD_C = 0xd9a13a;
+const GOLD_C = 0xe3b75a;
 const shadeHex = (hex, f) => new THREE.Color(hex).multiplyScalar(f).getHex();
 const mixHex = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
 
@@ -219,59 +225,6 @@ const CONE = () => geo('cone', () => new THREE.ConeGeometry(1, 1, 12).translate(
 const CYL = () => geo('cyl', () => new THREE.CylinderGeometry(1, 1, 1, 20));
 const TOR = (r, t, arc) =>
   geo(`tor${r},${t},${arc}`, () => new THREE.TorusGeometry(r, t, 4, r < 0.05 ? 14 : 24, arc || Math.PI * 2));
-/* A real ear (they were small blobs sunk in the skull, 4 mm proud of it): the auricle's outline, wide at the
-   top and narrowing to the lobe, a thin plate with a rounded rim (the helix); it leans back and stands out from
-   the head at the back as real ears do, with the shaded bowl (concha) inside it. Built in the ear's own frame
-   (u back, v up, w out from the head) and put on side s; the right ear is the left one mirrored, which turns
-   its triangles inside out, so their order is flipped back. */
-const EARG = (s, part) =>
-  geo(`ear${s}${part}`, () => {
-    let g;
-    if (part === 'shell') {
-      const sh = new THREE.Shape();
-      sh.moveTo(0.004, 0.026);
-      sh.quadraticCurveTo(0.008, 0.037, 0.022, 0.036); // over the top
-      sh.quadraticCurveTo(0.037, 0.03, 0.034, 0.006); // down the back
-      sh.quadraticCurveTo(0.031, -0.016, 0.02, -0.026);
-      sh.quadraticCurveTo(0.015, -0.037, 0.007, -0.032); // round the lobe
-      sh.quadraticCurveTo(0.0, -0.027, 0.002, -0.016);
-      sh.lineTo(0.004, 0.026); // up the front, where it joins the head
-      g = new THREE.ExtrudeGeometry(sh, {
-        depth: 0.004,
-        bevelEnabled: true,
-        bevelThickness: 0.003,
-        bevelSize: 0.0025,
-        bevelSegments: 1,
-        curveSegments: 3,
-      });
-    } else
-      g = new THREE.CircleGeometry(1, 10)
-        .scale(0.009, 0.013, 1)
-        .translate(0.014, -0.003, 0.0075)
-        .toNonIndexed();
-    g.deleteAttribute('uv');
-    g.applyMatrix4(
-      new THREE.Matrix4()
-        .makeTranslation(s * 0.108, -0.026, -0.012) // from the eyes' level down to the nose's, below the sideburns
-        .multiply(new THREE.Matrix4().makeBasis(new V3(0, 0, -1), new V3(0, 1, 0), new V3(s, 0, 0)))
-        .multiply(new THREE.Matrix4().makeRotationY(-0.6)) // stands out at the back
-        .multiply(new THREE.Matrix4().makeRotationZ(-0.25)), // leans back
-    );
-    if (s < 0)
-      for (const a of Object.values(g.attributes)) {
-        const n = a.itemSize,
-          arr = a.array;
-        for (let t = 0; t < arr.length; t += 3 * n)
-          for (let k = 0; k < n; k++) {
-            const tmp = arr[t + n + k];
-            arr[t + n + k] = arr[t + 2 * n + k];
-            arr[t + 2 * n + k] = tmp;
-          }
-      }
-    return g;
-  });
-// a flat patch for a print laid over clothes (a camouflage blotch): seven triangles, facing out along +z
-const BLOT = () => geo('blot', () => new THREE.CircleGeometry(1, 7));
 const DOME = (k) =>
   geo('dome' + k, () => new THREE.SphereGeometry(1, 28, 12, 0, Math.PI * 2, 0, Math.PI * k));
 const prof = (pts) => (y) => {
@@ -339,6 +292,60 @@ const BUILD = {
     upR: 0.036,
     foR: 0.032,
   },
+};
+// how strappy tops are cut, front and back: from under the arm (0), up to the strap (0.72), to the middle (1)
+const TOP_CUT = {
+  vest: [
+    HEAD_curve([
+      [0, 0.408],
+      [0.3, 0.42],
+      [0.5, 0.468],
+      [0.62, 0.52],
+      [0.74, 0.53],
+      [0.86, 0.5],
+      [1, 0.487],
+    ]),
+    HEAD_curve([
+      [0, 0.408],
+      [0.3, 0.424],
+      [0.5, 0.476],
+      [0.62, 0.524],
+      [0.74, 0.535],
+      [0.86, 0.519],
+      [1, 0.512],
+    ]),
+  ],
+  cami: [
+    HEAD_curve([
+      [0, 0.402],
+      [0.4, 0.412],
+      [0.6, 0.452],
+      [0.72, 0.474],
+      [0.84, 0.456],
+      [1, 0.438],
+    ]),
+    HEAD_curve([
+      [0, 0.402],
+      [0.4, 0.418],
+      [0.6, 0.458],
+      [0.72, 0.476],
+      [0.84, 0.47],
+      [1, 0.466],
+    ]),
+  ],
+  gown: [
+    HEAD_curve([
+      [0, 0.41],
+      [0.5, 0.425],
+      [0.72, 0.446],
+      [1, 0.428],
+    ]),
+    HEAD_curve([
+      [0, 0.41],
+      [0.5, 0.41],
+      [1, 0.405],
+    ]),
+  ],
 };
 const RIG = {
   hipY: 0.95,
@@ -519,6 +526,10 @@ const HAIR_LINE = {
     [180, -0.86],
   ]),
 };
+// the hairline's height at an angle: a real one is not a ruled curve (a cut fringe is)
+const HAIR_yh = (name, f, az) =>
+  f((Math.abs(az) * 180) / Math.PI) +
+  (name === 'bangs' ? 0 : 0.018 * Math.sin(az * 11 + 1.3) * Math.sin(az * 5));
 const HAIR_SHELLS = {
   buzz: { line: 'std', top: 0.004, edgeF: 0.002, edgeS: 0.0015 },
   short: { line: 'std', top: 0.024, edgeF: 0.01, edgeS: 0.003, lift: 0.009, comb: 0.0025, seg: [56, 30] },
@@ -561,6 +572,7 @@ const HAIRSHELL = (kind) =>
     const g = new THREE.SphereGeometry(1, ws, hs, -Math.PI / 2),
       pos = g.attributes.position,
       clamped = new Uint8Array(pos.count),
+      ea = new Uint8Array(pos.count), // how far in from the edge: the last hairs end one by one
       P = new V3(),
       N = new V3();
     for (let i = 0; i < pos.count; i++) {
@@ -569,8 +581,8 @@ const HAIRSHELL = (kind) =>
         z = pos.getZ(i);
       const az = Math.atan2(x, z),
         deg = (Math.abs(az) * 180) / Math.PI,
-        // a real hairline is not a ruled curve (a cut fringe is)
-        yh = line(deg) + (o.line === 'bangs' ? 0 : 0.018 * Math.sin(az * 11 + 1.3) * Math.sin(az * 5));
+        yh = HAIR_yh(o.line, line, az);
+      ea[i] = Math.round(255 * Math.min(1, Math.max(0, (y - yh) / 0.16)));
       if (y < yh) {
         const r = Math.sqrt(1 - yh * yh);
         x = Math.sin(az) * r;
@@ -584,6 +596,7 @@ const HAIRSHELL = (kind) =>
         k = Math.min(1, Math.max(0, (y - yh) / 0.45)),
         kk = k * k * (3 - 2 * k);
       let t = edge + (o.top - edge) * kk;
+      if (o.line !== 'bangs') t = 0.0008 + (t - 0.0008) * Math.min(1, Math.max(0, (y - yh) / 0.13)); // down on the skin at the edge
       // combed clumps running from the front back over the top and down the sides (lines of longitude), and
       // a lift at the front where a short cut is pushed up off the forehead
       if (o.comb) t += o.comb * (0.5 + 0.5 * Math.sin(az * 18 + Math.sin(y * 6) * 1.2)) * k;
@@ -621,6 +634,91 @@ const HAIRSHELL = (kind) =>
     g.deleteAttribute('uv');
     g.computeVertexNormals();
     HAIR_weld(g);
+    if (o.line !== 'bangs') g.userData.ea = ea;
+    return g;
+  });
+/* Loose locks: thin tapering ribbons lying along the hair, their ends lifting off it, so the outline of a head of
+   hair is hair and not a smooth cap. They run back over the top and down the sides, as it is combed.
+   o: how many, how long (in head heights), how wide, how far the ends lift */
+const HAIR_LOCKS = {
+  short: { n: 74, len: 0.62, w: 0.0085, lift: 0.0075, top: 0.024 },
+  spiky: { n: 60, len: 0.4, w: 0.008, lift: 0.014, top: 0.014 },
+  tight: { n: 22, len: 0.55, w: 0.0045, lift: 0.004, top: 0.008 },
+  long: { n: 44, len: 0.7, w: 0.0075, lift: 0.0035, top: 0.014, side: 1 },
+  bob: { n: 44, len: 0.6, w: 0.0085, lift: 0.0035, top: 0.016, side: 1 },
+};
+const HAIR_locks = (kind) =>
+  geo('locks:' + kind, () => {
+    const o = HAIR_LOCKS[kind],
+      line = HAIR_LINE[HAIR_SHELLS[kind].line],
+      name = HAIR_SHELLS[kind].line,
+      rnd = (i, k) => {
+        const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
+        return v - Math.floor(v);
+      },
+      pos = [],
+      idx = [],
+      ea = [],
+      u = new V3(),
+      f = new V3(),
+      P = new V3(),
+      N = new V3(),
+      S = new V3(),
+      K = 6;
+    for (let i = 0; i < o.n; i++) {
+      const az0 = i * 2.39996,
+        low = HAIR_yh(name, line, Math.atan2(Math.sin(az0), Math.cos(az0))),
+        y0 = low + 0.06 + (0.96 - low) * Math.pow((i + 0.5) / o.n, 0.8) * 0.94,
+        r0 = Math.sqrt(Math.max(0, 1 - Math.min(0.99, y0) ** 2));
+      u.set(Math.sin(az0) * r0, Math.min(0.99, y0), Math.cos(az0) * r0);
+      const w = o.w * (0.6 + 0.8 * rnd(i, 1)),
+        len = o.len * (0.55 + 0.7 * rnd(i, 2)),
+        lift = o.lift * (0.4 + rnd(i, 3)),
+        bend = (rnd(i, 4) - 0.5) * 0.9,
+        base = pos.length / 3;
+      for (let k = 0; k <= K; k++) {
+        const t = k / K,
+          az = Math.atan2(u.x, u.z),
+          yh = HAIR_yh(name, line, az),
+          kk = Math.min(1, Math.max(0, (u.y - yh) / 0.45));
+        P.set(...headShape(u.x, u.y, u.z));
+        N.set(P.x / (HS.x * HS.x), P.y / (HS.y * HS.y), P.z / (HS.z * HS.z)).normalize();
+        // which way it lies here: back along the top, down the sides
+        const sd = Math.min(1, Math.max(0, (Math.abs(u.x) - 0.5) / 0.35));
+        f.set(
+          bend * 0.35 + (1 - sd) * u.x * 0.5,
+          -sd - 0.25 * (u.z < 0 ? 1 : 0),
+          -(1 - sd) + sd * bend * 0.5,
+        );
+        if (o.side) f.set((u.x < 0 ? -1 : 1) * (0.5 + 0.8 * (1 - sd)), -0.35 - sd, -0.12 + bend * 0.12);
+        f.addScaledVector(u, -f.dot(u)).normalize();
+        S.crossVectors(N, f).normalize();
+        P.addScaledVector(
+          N,
+          0.0016 +
+            o.top * (0.2 + 0.8 * kk * kk * (3 - 2 * kk)) +
+            lift * t * t -
+            0.004 * Math.max(0, 1 - t * 4),
+        );
+        const h = w * Math.min(1, t * 3 + 0.05) * Math.pow(1 - t, 0.6);
+        pos.push(P.x + S.x * h, P.y + S.y * h, P.z + S.z * h);
+        pos.push(P.x + N.x * h * 0.35, P.y + N.y * h * 0.35, P.z + N.z * h * 0.35);
+        pos.push(P.x - S.x * h, P.y - S.y * h, P.z - S.z * h);
+        ea.push(255, 255, 255);
+        if (k)
+          for (let e = 0; e < 2; e++) {
+            const q = base + (k - 1) * 3 + e;
+            idx.push(q, q + 1, q + 3, q + 1, q + 4, q + 3);
+          }
+        u.addScaledVector(f, len / K).normalize();
+        // (never past the hairline)
+        if (u.y < yh - 0.05) u.y = yh - 0.05;
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
     return g;
   });
 // an afro: a round, slightly irregular volume with a fine bumpy surface (it was a ball ringed with balls)
@@ -690,9 +788,7 @@ const _ae = new THREE.Euler(),
   _aq = new THREE.Quaternion(),
   _ap = new V3(),
   _as = new V3(),
-  _av = new V3(),
-  _an3 = new THREE.Matrix3(),
-  _ac = new THREE.Color();
+  _an3 = new THREE.Matrix3();
 // a transform: position, rotation (Euler) and scale (number or [x, y, z])
 function TM(x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1) {
   _aq.setFromEuler(_ae.set(rx, ry, rz));
@@ -712,6 +808,7 @@ function mergeParts(list, colors) {
     col = colors ? new Float32Array(nv * 3) : null,
     // what each part is made of (body.js), when the parts say
     kind = colors && list.some((p) => p.k !== undefined) ? new Float32Array(nv) : null,
+    ex = kind ? new Uint8Array(nv * 4) : null, // a second colour, and how near an edge (body.js)
     idx = nv > 65000 ? new Uint32Array(ni) : new Uint16Array(ni);
   let ov = 0,
     oi = 0;
@@ -724,29 +821,56 @@ function mergeParts(list, colors) {
     const ao = p.g.userData.ao,
       mix = p.mix && p.g.userData.mix,
       nm = mix ? p.mix.length : 0;
-    if (kind && p.k) kind.fill(p.k, ov, ov + n);
-    for (let i = 0; i < n; i++) {
-      _av
-        .fromBufferAttribute(P, i)
-        .applyMatrix4(p.m)
-        .toArray(pos, (ov + i) * 3);
-      _av
-        .fromBufferAttribute(N, i)
-        .applyMatrix3(_an3)
-        .normalize()
-        .toArray(nor, (ov + i) * 3);
-      if (!col) continue;
-      let c = p.c;
-      if (ao || mix) {
-        c = _ac.copy(p.c);
+    const ea = p.ea || p.g.userData.ea;
+    if (kind && p.k) kind.fill(p.g.userData.ea && p.k === 2 ? 2.2 : p.k, ov, ov + n);
+    if (ex && (p.e || ea))
+      for (let i = 0, w = ov * 4; i < n; i++, w += 4) {
+        if (p.e) ((ex[w] = p.e[0]), (ex[w + 1] = p.e[1]), (ex[w + 2] = p.e[2]));
+        if (ea) ex[w + 3] = ea[i];
+      }
+    // (plain numbers: a head is ten thousand points, and people come and go all the time)
+    const A = P.array,
+      B = N.array,
+      m = p.m.elements,
+      q3 = _an3.elements;
+    for (let i = 0, a = 0, w = ov * 3; i < n; i++, a += 3, w += 3) {
+      const x = A[a],
+        y = A[a + 1],
+        z = A[a + 2],
+        u = B[a],
+        v = B[a + 1],
+        t = B[a + 2];
+      pos[w] = m[0] * x + m[4] * y + m[8] * z + m[12];
+      pos[w + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+      pos[w + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+      const X = q3[0] * u + q3[3] * v + q3[6] * t,
+        Y = q3[1] * u + q3[4] * v + q3[7] * t,
+        Z = q3[2] * u + q3[5] * v + q3[8] * t,
+        k = 1 / (Math.sqrt(X * X + Y * Y + Z * Z) || 1);
+      nor[w] = X * k;
+      nor[w + 1] = Y * k;
+      nor[w + 2] = Z * k;
+    }
+    if (col) {
+      const c = p.c;
+      for (let i = 0, w = ov * 3; i < n; i++, w += 3) {
+        let r = c.r,
+          g = c.g,
+          b = c.b;
         for (let q = 0; q < nm; q++) {
           const [mc, k] = p.mix[q],
-            w = mix[i * nm + q] * k;
-          if (w > 0.004) c.lerp(mc, w);
+            f = mix[i * nm + q] * k;
+          if (f > 0.004) {
+            r += (mc.r - r) * f;
+            g += (mc.g - g) * f;
+            b += (mc.b - b) * f;
+          }
         }
-        if (ao) c.multiplyScalar(ao[i]);
+        const d = ao ? ao[i] : 1;
+        col[w] = r * d;
+        col[w + 1] = g * d;
+        col[w + 2] = b * d;
       }
-      c.toArray(col, (ov + i) * 3);
     }
     if (p.g.index) {
       const I = p.g.index.array;
@@ -762,7 +886,10 @@ function mergeParts(list, colors) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   if (col) g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  if (kind) g.setAttribute('aK', new THREE.BufferAttribute(kind, 1));
+  if (kind) {
+    g.setAttribute('aK', new THREE.BufferAttribute(kind, 1));
+    g.setAttribute('aE', new THREE.BufferAttribute(ex, 4, true));
+  }
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingSphere();
   return g;
@@ -822,12 +949,14 @@ function makePerson(look) {
   P.armL = arm(1);
   P.armR = arm(-1);
   root.scale.setScalar(0.93);
+  root.userData.feet = P; // it stands on the ground (env.js FX_contacts)
   Object.assign(P, { root, body, hips, spine, head, headC, eyes });
   setLook(P, look || defaultLook());
   return P;
 }
 function disposePerson(P) {
   for (const me of P.meshes) me.geometry.dispose();
+  if (P.skel) P.skel.dispose();
 }
 // far away people drop their eyes and shadow: too small to see, and it saves a lot of drawing
 function setPersonNear(P, on) {
@@ -850,6 +979,8 @@ function setLook(P, L) {
     HAT = BOD_dye(L.hatCol),
     B = fem ? 'f' : 'm',
     KD = BOD_KIND;
+  const lin = (c) => new THREE.Color(c).convertSRGBToLinear(),
+    PALM = mixHex(SKIN, 0xe2b197, L.skin >= 3 ? 0.5 : 0.22);
   const dress = L.top === 'dress' || L.top === 'gown';
   const longSl = LONG_SLEEVE[L.top],
     shortSl = SHORT_SLEEVE[L.top],
@@ -860,12 +991,19 @@ function setLook(P, L) {
   const bags = {};
   // add(joint, geometry, colour, matrix, kind, mix): kind is what it is made of (BOD_KIND; skin by its colour,
   // cloth otherwise) or 'flat', unlit
-  const add = (k, g, c, m, kind, mix) => {
+  const enc = (hex) =>
+    new THREE.Color(hex)
+      .convertSRGBToLinear()
+      .toArray()
+      .map((v) => Math.round(255 * Math.sqrt(v)));
+  const add = (k, g, c, m, kind, mix, e, ea) => {
     const b = bags[k] || (bags[k] = { solid: [], flat: [] });
     const part = { g, m, c: new THREE.Color(c).convertSRGBToLinear() };
     if (kind === 'flat') return b.flat.push(part);
     part.k = kind !== undefined ? kind : c === SKIN ? KD.skin : c === GOLD_C ? KD.metal : KD.cloth;
     if (mix) part.mix = mix;
+    if (e) part.e = e;
+    if (ea) part.ea = ea;
     b.solid.push(part);
   };
   // a spot on the torso surface at height y, angle a (0 = front), pushed out by d
@@ -879,51 +1017,105 @@ function setLook(P, L) {
     { hoodie: -0.01, jacket: -0.03, suit: -0.06, hawaii: 0.0, dress: 0.19, gown: 0.19 }[L.top] ?? 0.04;
   const loose = { hoodie: 0.013, jacket: 0.015, suit: 0.011, hawaii: 0.01 }[L.top] ?? 0.008;
   const shirtTop = sleeveless ? 0.47 : D.topY;
+  /* what it is woven or printed as (body.js, the cloth part of the shader; a woman's a touch more: her
+     armholes sit further in), with a second colour for prints */
+  const fk = fem ? 0.005 : 0,
+    CLOTH = L.camo
+      ? 0.15
+      : { hawaii: 0.2, stripes: 0.25, check: 0.3 }[L.top === 'hawaii' ? 'hawaii' : L.pat] || 0,
+    TK = CLOTH + fk,
+    TE = enc(L.pat || L.top === 'hawaii' ? (L.patCol !== undefined ? L.patCol : 0xf0ece2) : 0xffffff),
+    BK =
+      (L.camo ? 0.15 : L.bottom === 'jeans' ? 0.1 : L.bottom === 'swim' || L.bottom === 'skirt' ? 0 : 0.35) +
+      fk;
+  // a strappy top is cut low at the front and the back and under the arms, up to the straps
+  const neckline = (a) => {
+    const f = Math.abs(a - Math.PI / 2) / (Math.PI / 2), // 1 at the middle of the front or the back, 0 at the side
+      c = TOP_CUT[L.top === 'tank' && !fem ? 'vest' : L.top === 'gown' ? 'gown' : 'cami'];
+    return c[a < Math.PI / 2 ? 0 : 1](f);
+  };
   add(
     'spine',
-    geo(`bod:shirt${B}${loose},${shirt0},${shirtTop}`, () =>
-      BOD_torso(D, fem, loose, shirt0, shirtTop, {
-        hem: { hoodie: 0.006, jacket: 0.004, suit: 0.014, dress: 0, gown: 0 }[L.top] ?? 0.012,
-        openTop: false,
-      }),
+    BOD_shirt(
+      B,
+      sleeveless ? L.top : '',
+      shirt0,
+      shirtTop,
+      loose,
+      { hoodie: 0.006, jacket: 0.004, suit: 0.014, dress: 0, gown: 0 }[L.top] ?? 0.012,
+      sleeveless && neckline,
+      sleeveless ? undefined : longSl ? { hoodie: 0.014, jacket: 0.014 }[L.top] || 0.01 : 0.009,
     ),
     TOP,
     TM(),
+    TK,
+    null,
+    TE,
   );
   if (sleeveless) {
     // bare shoulders above a strappy top
     add(
       'spine',
-      geo('bod:chest' + B, () => BOD_torso(D, fem, 0, 0.4, D.topY, { rows: 12, openEnd: true })),
+      geo('bod:chest' + B, () =>
+        BOD_weld(BOD_torso(D, fem, 0, 0.38, D.topY, { rows: 18, n: 46, openEnd: true }), B, 0, 0, 0),
+      ),
       SKIN,
       TM(),
     );
     // straps go over the shoulders (a gown is strapless); tank tops have wide ones
-    if (L.top !== 'gown')
+    if (L.top !== 'gown') {
+      const [w, x] = L.top !== 'tank' ? [0.006, 0.074] : fem ? [0.0125, 0.072] : [0.0225, 0.082];
       for (const s of [-1, 1])
         add(
           'spine',
-          TOR(0.1, L.top === 'tank' ? 0.014 : 0.006, Math.PI),
+          BOD_strap(L.top, D, fem, s, x, w, fem ? 0.45 : 0.5, fem ? 0.455 : 0.505, loose + 0.0008),
           TOP,
-          TM(s * (fem ? 0.085 : 0.1), 0.46, 0, 0, Math.PI / 2, 0, [zs * 1.3, 0.92, 1]),
+          TM(),
+          TK,
+          null,
+          TE,
         );
-    if (L.top !== 'tank')
-      add(
-        'spine',
-        TOR(tp(0.46) + 0.004, 0.006),
-        shadeHex(TOP, 0.8),
-        TM(0, 0.465, 0, Math.PI / 2, 0, 0, [1, zs, 1]),
-      );
+    }
   }
   const front = (y, d = 0.004) => onTorso(y, 0, loose + d);
   const strip = (key, rows, d) => BOD_strip(key + loose, D, fem, rows, loose + d);
-  if (L.top === 'tee' || L.top === 'hawaii' || L.top === 'polo')
+  if (L.top === 'tee')
     add(
       'spine',
-      TOR(fem ? 0.054 : 0.064, L.top === 'polo' ? 0.0125 : 0.006),
-      shadeHex(TOP, 0.84),
-      TM(0, D.topY - 0.008, 0.002, Math.PI / 2 + 0.16, 0, 0, [1, 0.96, 1.3]),
+      TOR(fem ? 0.056 : 0.066, 0.0055),
+      shadeHex(TOP, 0.88),
+      TM(0, D.topY - 0.009, 0.002, Math.PI / 2 + 0.16, 0, 0, [1, 0.96, 1.7]),
+      TK,
     );
+  if (L.top === 'polo' || L.top === 'hawaii' || (L.top === 'jacket' && L.pat === 'check'))
+    add(
+      'spine',
+      BOD_collar(B, L.top === 'polo' ? 0.2 : 0.42, L.top === 'polo' ? 0.022 : 0.034),
+      L.pat === 'stripes' ? TOP : shadeHex(TOP, 0.94),
+      TM(),
+      L.pat === 'stripes' ? fk : TK,
+      null,
+      TE,
+    );
+  // buttoned down the front: the edge of the placket and its buttons
+  if (L.top === 'hawaii') {
+    for (const e of [-0.013, 0.013])
+      add(
+        'spine',
+        strip(
+          'edge' + e,
+          [
+            [0.545, e - 0.0008, e + 0.0008],
+            [0.012, e - 0.0008, e + 0.0008],
+          ],
+          0.0012,
+        ),
+        shadeHex(TOP, 0.55),
+        TM(),
+      );
+    for (const y of [0.5, 0.42, 0.34, 0.26, 0.18, 0.1])
+      add('spine', SPH(0), 0xe9e4d8, TM(...front(y, 0.0015), 0, 0, 0, [0.0052, 0.0052, 0.002]), KD.leather);
+  }
   if (L.top === 'polo') {
     add(
       'spine',
@@ -941,45 +1133,34 @@ function setLook(P, L) {
     for (const y of [0.53, 0.485, 0.44])
       add('spine', SPH(0), 0xe9e7e2, TM(...front(y, 0.003), 0, 0, 0, [0.0045, 0.0045, 0.003]));
   }
-  if (L.top === 'hawaii') {
-    const pal = [0xffffff, new THREE.Color(TOP).offsetHSL(0.5, 0, 0).getHex()];
-    for (let i = 0; i < 36; i++) {
-      const a = i * 2.39996,
-        y = 0.04 + (i / 36) * 0.46;
-      const [x, yy, z] = onTorso(y, a, loose + 0.001);
-      add('spine', SPH(0), pal[i % 2], TM(x, yy, z, 0, a, 0, [0.016, 0.016, 0.005]));
-    }
-  }
-  // a camouflage uniform: irregular blotches of the pattern's colours (two overlapping patches each) over the
-  // jacket, the sleeves and the trouser legs
-  const camo = L.camo && Array.isArray(L.camo) ? L.camo : null;
-  const blot = (k, x, y, z, a, sz, i, col) => {
-    const sq = 0.55 + ((i * 0.37) % 0.4),
-      r = (i * 1.3) % 3.1;
-    add(k, BLOT(), col, TM(x, y, z, 0, a, r, [sz, sz * sq, 1]));
-    add(
-      k,
-      BLOT(),
-      col,
-      TM(x + Math.cos(a) * sz * 0.6, y - sz * 0.35, z - Math.sin(a) * sz * 0.6, 0, a, r + 1.2, [
-        sz * 0.7,
-        sz * 0.5,
-        1,
-      ]),
-    );
-  };
-  if (camo)
-    for (let i = 0; i < 26; i++) {
-      const a = i * 2.39996 + 0.4,
-        y = 0.03 + ((i * 0.618) % 1) * 0.46;
-      const [x, yy, z] = onTorso(y, a, loose + 0.0065);
-      blot('spine', x, yy, z, a, 0.026 + (i % 3) * 0.008, i, camo[i % camo.length]);
-    }
+  const camo = L.camo;
   if (L.top === 'hoodie') {
     add('spine', TOR(0.074, 0.028), TOP, TM(0, D.topY - 0.03, -0.012, Math.PI / 2 - 0.25));
     add('spine', SPH(1), TOP, TM(0, D.topY - 0.07, -0.105, 0, 0, 0, [0.1, 0.075, 0.05]));
-    for (const s of [-1, 1])
-      add('spine', CAPG(0.003, 0.1), 0xdedcd6, TM(s * 0.032, D.topY - 0.07, front(0.48)[2] + 0.01));
+    for (const s of [-1, 1]) {
+      const x = s * 0.03;
+      add(
+        'spine',
+        strip(
+          'cord' + s,
+          [
+            [0.555, x - 0.0026, x + 0.0026],
+            [0.47, x * 1.12 - 0.0026, x * 1.12 + 0.0026],
+            [0.405 - s * 0.008, x * 1.05 - 0.0026, x * 1.05 + 0.0026],
+          ],
+          0.0045,
+        ),
+        0xdedcd6,
+        TM(),
+      );
+      add(
+        'spine',
+        CAPG(0.0032, 0.014),
+        0x8d8f94,
+        TM(x * 1.05, 0.408 - s * 0.008, front(0.4, 0.0045)[2]),
+        KD.metal,
+      );
+    }
     add(
       'spine',
       strip(
@@ -1017,7 +1198,47 @@ function setLook(P, L) {
         0xd9d6cf,
         TM(),
       );
-    for (const s of [-1, 1])
+    const flannel = L.pat === 'check';
+    if (camo || L.shut) {
+      add(
+        'spine',
+        strip(
+          'fly',
+          [
+            [y1 + 0.012, -0.017, 0.017],
+            [y0 - 0.02, -0.017, 0.017],
+          ],
+          0.0035,
+        ),
+        shadeHex(TOP, 0.97),
+        TM(),
+        TK,
+        null,
+        TE,
+      );
+      for (const s of camo ? [-1, 1] : []) {
+        const P4 = (n, ya, yb, x0, x1, e, sh) =>
+          add(
+            'spine',
+            strip(
+              n + s,
+              [
+                [ya, s > 0 ? x0 : -x1, s > 0 ? x1 : -x0],
+                [yb, s > 0 ? x0 : -x1, s > 0 ? x1 : -x0],
+              ],
+              e,
+            ),
+            shadeHex(TOP, sh),
+            TM(),
+            TK,
+            null,
+            TE,
+          );
+        P4('pkt', 0.44, 0.32, 0.036, 0.122, 0.0045, 0.98);
+        P4('flap', 0.45, 0.405, 0.033, 0.125, 0.0075, 0.92);
+      }
+    }
+    for (const s of flannel || camo || L.shut ? [] : [-1, 1])
       add(
         'spine',
         strip(
@@ -1030,21 +1251,25 @@ function setLook(P, L) {
           ].map(([y, x]) => [y, s * x - 0.007, s * x + 0.007]),
           0.0065,
         ),
-        shadeHex(TOP, camo || L.shut ? 0.85 : 0.62),
+        shadeHex(TOP, 0.62),
         TM(),
       );
-    add(
-      'spine',
-      geo('bod:rib' + B, () => BOD_torso(D, fem, loose + 0.004, shirt0 - 0.004, shirt0 + 0.042, { rows: 5 })),
-      shadeHex(TOP, 0.78),
-      TM(),
-    );
-    add(
-      'spine',
-      TOR(fem ? 0.062 : 0.072, 0.0135),
-      shadeHex(TOP, 0.78),
-      TM(0, D.topY - 0.012, -0.004, Math.PI / 2 + 0.2, 0, 0, [1, 0.95, 1.5]),
-    );
+    if (!flannel)
+      add(
+        'spine',
+        geo('bod:rib' + B, () =>
+          BOD_torso(D, fem, loose + 0.004, shirt0 - 0.004, shirt0 + 0.042, { rows: 5 }),
+        ),
+        shadeHex(TOP, 0.78),
+        TM(),
+      );
+    if (!flannel)
+      add(
+        'spine',
+        TOR(fem ? 0.062 : 0.072, 0.0135),
+        shadeHex(TOP, 0.78),
+        TM(0, D.topY - 0.012, -0.004, Math.PI / 2 + 0.2, 0, 0, [1, 0.95, 1.5]),
+      );
   }
   if (L.top === 'suit') {
     // the shirt's V, the tie down it, the lapels folded back either side, two buttons and a pocket square
@@ -1161,33 +1386,36 @@ function setLook(P, L) {
   // neck, jewellery
   // a real neck is most of the jaw's width and runs up into the skull behind the jaw, so no gap shows under it
   add('spine', BOD_neck(fem), SKIN, TM());
+  bags.spine.solid[bags.spine.solid.length - 1].neck = true;
   if (L.jewel === 'chain' || L.jewel === 'both' || L.jewel === 'diamond') {
     const dia = L.jewel === 'diamond';
-    add(
-      'spine',
-      TOR(0.078, dia ? 0.009 : 0.0075),
-      dia ? 0xdff6ff : GOLD_C,
-      TM(0, D.topY - 0.03, 0.022, Math.PI / 2 - 0.45, 0, 0, [1, 0.85, 1]),
-    );
-    add(
-      'spine',
-      SPH(0),
-      dia ? 0xffffff : GOLD_C,
-      TM(...front(0.45, 0.012), 0, 0, 0, dia ? [0.018, 0.024, 0.01] : 0.014),
-    );
+    const over = sleeveless ? 0.001 : loose + 0.002,
+      py = D.topY - 0.017 - 0.088;
+    add('spine', BOD_chain(B, over, 0.1, dia ? 0.0048 : 0.0042), dia ? 0xdff0f6 : GOLD_C, TM(), KD.metal);
+    if (dia)
+      add(
+        'spine',
+        geo('oct', () => new THREE.OctahedronGeometry(1)),
+        0xffffff,
+        TM(...onTorso(py - 0.014, 0, over + 0.007), 0, 0, 0, [0.013, 0.017, 0.007]),
+        KD.metal,
+      );
+    else
+      add(
+        'spine',
+        CYL(),
+        GOLD_C,
+        TM(...onTorso(py - 0.011, 0, over + 0.004), Math.PI / 2, 0, 0, [0.0115, 0.003, 0.0125]),
+        KD.metal,
+      );
   }
 
   /* hips and legs */
+  let waist = 0.03;
   if (!dress) {
     const swim = L.bottom === 'swim';
     // trousers reach the waist, but stop just under a long top so they never poke through it
-    const waist = swim ? 0.06 : shirt0 + 0.03;
-    add(
-      'hips',
-      geo(`bod:hips${B}${waist}`, () => BOD_torso(D, fem, 0.007, -0.09, waist, { rows: 9 })),
-      BOT,
-      TM(),
-    );
+    waist = swim ? 0.06 : shirt0 + 0.03;
     if (L.bottom === 'skirt') {
       const yb = -0.36,
         rt = tp(0.1) + 0.02,
@@ -1226,6 +1454,9 @@ function setLook(P, L) {
       ),
       TOP,
       TM(),
+      TK,
+      null,
+      TE,
     );
     add('skirt', TOR(rb, 0.007), shadeHex(TOP, 0.75), TM(0, yb, 0, Math.PI / 2, 0, 0, [1, zs + 0.1, 1]));
   }
@@ -1240,27 +1471,21 @@ function setLook(P, L) {
       // jeans follow the leg, smart trousers and cargo pants hang straighter
       const st = L.bottom === 'jeans' ? 0.62 : 0.8,
         e = L.bottom === 'cargo' ? 0.013 : 0.008;
-      add(th, BOD_sleeve(B, 'thigh', e, e + 0.007, -0.485), BOT, TM());
-      add(sh, BOD_sleeve(B, 'shin', e + 0.007, e + 0.001, -0.43, st), BOT, TM());
-      if (camo)
-        for (let i = 0; i < 13; i++) {
-          const onTh = i < 8,
-            r = (onTh ? 0.0885 : 0.0665) * (fem ? 0.97 : 1),
-            a = i * 2.39996 + (s > 0 ? 0.3 : 1.7),
-            y = -(onTh
-              ? RIG.thigh * (0.08 + (i / 8) * 0.85)
-              : (RIG.shin - 0.05) * (0.1 + ((i - 8) / 5) * 0.7));
-          blot(
-            onTh ? th : sh,
-            Math.sin(a) * r,
-            y,
-            Math.cos(a) * r,
-            a,
-            0.03 + (i % 3) * 0.008,
-            i + 7,
-            camo[i % camo.length],
-          );
-        }
+      add(
+        'hips',
+        BOD_leg(
+          B,
+          s,
+          `${L.bottom}${waist}`,
+          waist,
+          -0.88,
+          (y) => e + 0.007 * BOD_st(-0.05, -0.45, y) - 0.006 * BOD_st(-0.45, -0.88, y),
+          { straight: st, hem: true },
+        ),
+        BOT,
+        TM(),
+        BK,
+      );
       if (L.bottom === 'cargo')
         for (const [y, h] of [
           [-0.23, 0.062],
@@ -1283,11 +1508,24 @@ function setLook(P, L) {
             TM(s * (0.079 + (h < 0.02 ? 0.004 : 0)), y, 0, 0, 0, s * 0.06, [0.016, h, 0.052]),
           );
     } else {
-      add(th, BOD_limb(B, 'thigh'), SKIN, TM());
-      if (pantsTop)
-        add(th, BOD_sleeve(B, 'thigh', 0.012, 0.024, L.bottom === 'shorts' ? -0.3 : -0.2), BOT, TM());
-      else if (L.bottom === 'swim' && !dress) add(th, BOD_sleeve(B, 'thigh', 0.01, 0.026, -0.2), BOT, TM());
-      add(sh, BOD_limb(B, 'shin'), SKIN, TM());
+      // shorts, trunks, or what is worn under a skirt, over a bare leg
+      const y1 = pantsTop ? -0.3 : L.bottom === 'swim' && !dress ? -0.2 : -0.13,
+        d1 = y1 < -0.15 ? 0.024 : 0.006;
+      add(
+        'hips',
+        BOD_leg(B, s, `s${waist}${y1}`, waist, y1, (y) => 0.007 + (d1 - 0.007) * BOD_st(-0.04, y1, y), {
+          hem: true,
+        }),
+        dress ? TOP : BOT,
+        TM(),
+        dress ? TK : BK,
+      );
+      add(
+        'hips',
+        BOD_leg(B, s, 'bare' + y1, y1 + 0.09, -0.892, () => 0),
+        SKIN,
+        TM(),
+      );
     }
     // feet hang below the shin; the ground is 8 cm under the ankle
     const gy = -RIG.shin - 0.08,
@@ -1395,8 +1633,18 @@ function setLook(P, L) {
       fo = 'fore' + k;
     if (longSl) {
       const e = { hoodie: 0.014, jacket: 0.014 }[L.top] || 0.01;
-      add(up, BOD_sleeve(B, 'upper', e, e, -0.288, 0, s), TOP, TM());
-      add(fo, BOD_sleeve(B, 'fore', e, e * 0.75, -RIG.fo + 0.006), TOP, TM());
+      add(
+        up,
+        BOD_arm(B, s, 'long' + e, -RIG.up - RIG.fo + 0.006, (y) => e * (1 - 0.25 * BOD_st(-0.3, -0.5, y)), {
+          hem: true,
+          trunk: loose,
+        }),
+        TOP,
+        TM(),
+        TK,
+        null,
+        TE,
+      );
       // a cuff: ribbed on a hoodie or a bomber, a strip of shirt under a suit
       if (L.top === 'suit') add(fo, CYL(), 0xeceae4, TM(0, -RIG.fo, 0, 0, 0, 0, [0.026, 0.02, 0.034]));
       else
@@ -1407,66 +1655,43 @@ function setLook(P, L) {
           TM(0, -RIG.fo + 0.008, 0, Math.PI / 2, 0, 0, [0.8, 1, 1.5]),
         );
     } else {
-      add(up, BOD_limb(B, 'upper', s), SKIN, TM());
-      if (shortSl)
+      if (shortSl) {
+        const y1 = L.top === 'polo' ? -0.13 : -0.155,
+          d1 = L.top === 'hawaii' ? 0.021 : 0.015;
         add(
           up,
-          BOD_sleeve(
-            B,
-            'upper',
-            0.009,
-            L.top === 'hawaii' ? 0.021 : 0.015,
-            L.top === 'polo' ? -0.13 : -0.155,
-            0,
-            s,
-          ),
+          BOD_arm(B, s, `short${y1}${d1}`, y1, (y) => 0.009 + (d1 - 0.009) * BOD_st(-0.02, y1, y), {
+            hem: true,
+            trunk: loose,
+          }),
           TOP,
           TM(),
+          TK,
+          null,
+          TE,
         );
-      add(fo, BOD_limb(B, 'fore'), SKIN, TM());
-    }
-    if (camo && longSl)
-      for (let i = 0; i < 11; i++) {
-        const onUp = i < 6,
-          r = (onUp ? 0.0565 : 0.0455) * (fem ? 0.84 : 1),
-          a = i * 2.39996 + (s > 0 ? 0.9 : 2.1),
-          y = -(onUp ? RIG.up * (0.12 + (i / 6) * 0.8) : RIG.fo * (0.1 + ((i - 6) / 5) * 0.75));
-        blot(
-          onUp ? up : fo,
-          Math.sin(a) * r,
-          y,
-          Math.cos(a) * r,
-          a,
-          0.024 + (i % 2) * 0.008,
-          i + 3,
-          camo[i % camo.length],
+        add(
+          up,
+          BOD_arm(B, s, 'bare' + y1, -RIG.up - RIG.fo - 0.006, (y) => -0.0045 * BOD_st(-0.504, -0.524, y), {
+            from: y1 + 0.05,
+          }),
+          SKIN,
+          TM(),
         );
-      }
-    /* a real hand, in proportion (wrist to fingertip about a tenth of the height, a tenth smaller on a woman):
-       the palm, which faces the thigh; four fingers, the middle one longest, each in two parts (the first
-       phalanx, then the other two) curled as a resting hand is, a little more from the index to the little
-       finger, so the same hand reads as relaxed hanging down and as gripping on a wheel, a handlebar or an
-       umbrella; and the thumb forward of the palm. (It was a small anime mitten half that size.) */
-    const hs = fem ? 0.9 : 1,
-      wy = -RIG.fo,
-      ky = wy - 0.086 * hs;
-    add(fo, SPH(0), SKIN, TM(0, wy - 0.045 * hs, 0, 0, 0, 0, [0.016 * hs, 0.05 * hs, 0.038 * hs]));
-    for (let f = 0; f < 4; f++) {
-      const r = [0.0088, 0.009, 0.0086, 0.0076][f] * hs,
-        len = [0.07, 0.078, 0.073, 0.056][f] * hs,
-        p1 = len * 0.56,
-        z = [0.027, 0.009, -0.009, -0.025][f] * hs,
-        a1 = -s * (0.3 + f * 0.07),
-        a2 = a1 - s * (0.62 + f * 0.06);
-      add(fo, CAPG(r, p1), SKIN, TM(0, ky, z, 0, 0, a1));
-      add(fo, CAPG(r * 0.92, len - p1), SKIN, TM(p1 * Math.sin(a1), ky - p1 * Math.cos(a1), z, 0, 0, a2));
+      } else
+        add(
+          up,
+          BOD_arm(B, s, 'bare', -RIG.up - RIG.fo - 0.006, (y) => -0.0045 * BOD_st(-0.504, -0.524, y)),
+          SKIN,
+          TM(),
+        );
     }
-    add(
-      fo,
-      CAPG(0.0095 * hs, 0.044 * hs),
-      SKIN,
-      TM(-s * 0.004, wy - 0.026 * hs, 0.031 * hs, -0.36, 0, -s * 0.17),
-    );
+    // the hands (body.js), the palms paler than the backs on dark skin
+    add(fo, BOD_hand(B, s), SKIN, TM(), KD.skin, [[lin(PALM), 0.75]]);
+    if (SET.quality !== 'low')
+      add(fo, BOD_nails(B, s), mixHex(SKIN, 0xf0b0a2, 0.3), TM(), KD.leather, [
+        [lin(mixHex(SKIN, 0xf3e6da, 0.7)), 0.8],
+      ]);
     if (s < 0 && (L.jewel === 'watch' || L.jewel === 'both')) {
       add(fo, CYL(), GOLD_C, TM(0, -RIG.fo + 0.04, 0, 0, 0, 0, [D.foR + 0.008, 0.025, D.foR + 0.008]));
       add(
@@ -1495,40 +1720,32 @@ function setLook(P, L) {
   // dyed hair doesn't dye the brows or the beard: those keep a natural tone when the hair colour isn't one
   const hsl = new THREE.Color(HAIR).getHSL({});
   const BODY_HAIR = hsl.s < 0.3 || (hsl.h > 0.02 && hsl.h < 0.16) ? HAIR : 0x2e2219;
-  const lin = (c) => new THREE.Color(c).convertSRGBToLinear(),
-    // stubble shades the skin; fair stubble on darker skin only greys it a little (it was a pale mask)
-    lum = (c) => new THREE.Color(c).getHSL({}).l,
-    shade = lum(BODY_HAIR) > lum(SKIN) ? 0.3 : 0.75,
-    bk = { none: 0.07, stubble: 0.42, mustache: 0.16, goatee: 0.16, full: 0.9 }[L.beard || 'none'] || 0;
-  // the face is one sculpted piece; the lips, nostrils, a little warmth in the cheeks and the beard's shadow are
-  // colour laid into it (body.js BOD_head)
+  /* the face is one sculpted piece; brows, lips, nostrils, stubble, freckles, pores and the edge of the hair are
+     drawn into its skin (body.js BOD_mat), so they are as fine as the screen is */
+  const hd = SET.quality === 'high' ? 2 : SET.quality === 'low' ? 0 : 1,
+    bald = L.hair === 'bald',
+    code =
+      100 +
+      (fem ? 100 : 0) +
+      (fem ? 0 : { none: 0, stubble: 1, mustache: 2, goatee: 3, full: 4 }[L.beard || 'none'] || 0) * 10 +
+      Math.round((vary(7) + 0.5) * 9);
   add(
     'head',
-    BOD_head(fem, SET.quality === 'high' ? 2 : SET.quality === 'low' ? 0 : 1),
+    BOD_head(fem, hd),
     SKIN,
     TM(),
-    KD.skin,
-    [
-      [lin(mixHex(shadeHex(SKIN, 0.8), 0x9c3f45, fem ? 0.5 : 0.24)), fem ? 0.95 : 0.8],
-      [lin(shadeHex(SKIN, 0.28)), 0.9],
-      [lin(mixHex(SKIN, 0xc4503f, 0.5)), fem ? 0.36 : 0.26],
-      [lin(BODY_HAIR), fem ? 0 : bk * shade],
-      [lin(BODY_HAIR), L.beard === 'goatee' ? 0.8 : 0],
-    ],
+    1 + code / 1000,
+    null,
+    enc(BODY_HAIR),
+    bald ? null : BOD_hairline(fem, hd, L.hair === 'bob' ? 'bangs' : L.hair === 'long' ? 'long' : 'std'),
   );
-  add('head', BOD_mouth(fem), shadeHex(SKIN, 0.4), TM(), KD.skin);
-  BOD_eyes((g, c, m, kind) => add('eyes', g, c, m, kind), fem, SKIN, iris, -0.014);
-  for (const s of [1, -1]) {
-    add('head', BOD_brow(s, fem), mixHex(shadeHex(BODY_HAIR, 0.85), SKIN, 0.16), TM(), KD.hair);
-    // the ears, unless long hair or a bob covers them
-    if (L.hair !== 'long' && L.hair !== 'bob') {
-      add('head', EARG(s, 'shell'), SKIN, TM());
-      add('head', EARG(s, 'bowl'), shadeHex(SKIN, 0.74), TM(), KD.skin);
-    }
-  }
-  if (L.beard === 'full') add('head', BOD_beard(), BODY_HAIR, TM(), KD.hair);
+  BOD_eyes((g, c, m, kind) => add('eyes', g, c, m, kind, null, enc(iris)), fem, SKIN, -0.014);
+  // the ears, a little redder than the face, unless long hair or a bob covers them
+  if (L.hair !== 'long' && L.hair !== 'bob')
+    for (const s of [1, -1]) add('head', BOD_ear(s), mixHex(SKIN, 0xc4604c, 0.14), TM(), KD.skin);
+  if (L.beard === 'full') add('head', BOD_beard(), BODY_HAIR, TM(), 2.4);
   if (L.beard === 'mustache' || L.beard === 'goatee' || L.beard === 'full')
-    add('head', BOD_tache(), BODY_HAIR, TM(), KD.hair);
+    add('head', BOD_tache(), BODY_HAIR, TM(), 2.4);
   buildHair(add, L.hair, HAIR, hatOn);
   if (hatOn) buildHat(add, L.hat, HAT);
   if (L.glasses && L.glasses !== 'none') {
@@ -1605,10 +1822,18 @@ function setLook(P, L) {
     upperR: P.armR.g,
     foreR: P.armR.elbow,
   };
+  // the body: one skin on all its joints (body.js); the head, the eyes and a skirt are their own
+  const skin = {};
+  for (const k in bags)
+    if (BOD_J[k] !== undefined && k !== 'head' && bags[k].solid.length) skin[k] = bags[k].solid;
+  const bm = BOD_body(P, skin, D);
+  bm.castShadow = P.near;
+  P.hips.add(bm);
+  P.meshes.push(bm);
   for (const k in bags) {
     const b = bags[k],
       h = host[k];
-    if (b.solid.length) {
+    if (b.solid.length && !skin[k]) {
       const me = new THREE.Mesh(mergeParts(b.solid, true), k === 'skirt' ? BOD_MAT2 : BOD_MAT);
       me.castShadow = k !== 'eyes' && P.near;
       if (k === 'eyes') me.visible = P.near;
@@ -1630,7 +1855,7 @@ function setLook(P, L) {
 
 function buildHair(add, style, col, hatOn) {
   const S = HS;
-  const H = (g, m = TM(), c = col) => add('head', g, c, m, BOD_KIND.hair);
+  const H = (g, m = TM(), c = col, k = BOD_KIND.hair) => add('head', g, c, m, k);
   const UP = new V3(0, 1, 0),
     DK = shadeHex(col, 0.72);
   // a tapered tuft: base point, direction, length, radius (and a flattening across x, for a mohawk's fin)
@@ -1641,26 +1866,8 @@ function buildHair(add, style, col, hatOn) {
   // a point on the top of the head (above the eyes the head is the plain ellipsoid); a runs round from the back
   const onTop = (a, e, k = 1.02) =>
     new V3(Math.sin(a) * Math.cos(e) * S.x * k, Math.sin(e) * S.y * k, -Math.cos(a) * Math.cos(e) * S.z * k);
-  // a lock of hair from a to b: a flattened capsule, the flat side against the head
-  const lock = (a, b, r, flat = 0.4, c = col) => {
-    const d = new V3().subVectors(b, a),
-      len = d.length();
-    _aq.setFromUnitVectors(new V3(0, -1, 0), d.normalize());
-    H(CAPG(r, +len.toFixed(3)), new THREE.Matrix4().compose(a, _aq, _as.set(1, 1, flat)), c);
-  };
-  // a parting: a thin darker line from the hairline back over the top, on the hair's surface
-  const part = (x, k0 = 1.075, k1 = 1.11) => {
-    const a = Math.atan2(x, S.x) * 1.3,
-      es = [0.62, 0.86, 1.1, 1.36];
-    for (let i = 0; i < 3; i++)
-      lock(
-        onTop(Math.PI - a, es[i], k0 + ((k1 - k0) * i) / 3),
-        onTop(Math.PI - a, es[i + 1], k0 + ((k1 - k0) * (i + 1)) / 3),
-        0.0024,
-        1,
-        DK,
-      );
-  };
+  // (a parting is a groove in the shell itself)
+  const locks = (k) => !hatOn && SET.quality !== 'low' && H(HAIR_locks(k));
   switch (style) {
     case 'bald':
       break;
@@ -1689,6 +1896,7 @@ function buildHair(add, style, col, hatOn) {
     case 'spiky':
       // short hair worked into small gelled points over the top, the front ones lifted forward
       H(HAIRSHELL('spiky'));
+      locks('spiky');
       if (!hatOn)
         for (const [e, n, len] of [
           [1.38, 1, 0.042],
@@ -1710,46 +1918,48 @@ function buildHair(add, style, col, hatOn) {
     case 'quiff':
       // short back and sides, the front swept up and back in one smooth roll
       H(HAIRSHELL('short'));
+      locks('short');
       if (!hatOn) {
         H(SPH(1), TM(0, 0.112, 0.082, -0.72, 0, 0, [0.104, 0.024, 0.07]));
         H(SPH(1), TM(0.006, 0.137, 0.028, -0.28, 0, 0.05, [0.1, 0.02, 0.07]));
       }
-      part(0.04);
       break;
     case 'afro':
       H(HAIRSHELL('short')); // under the volume, only its hairline shows
-      if (!hatOn) H(AFROG(), TM(0, 0.07, -0.062, 0, 0, 0, [0.19, 0.185, 0.178]));
+      if (!hatOn) H(AFROG(), TM(0, 0.07, -0.062, 0, 0, 0, [0.19, 0.185, 0.178]), col, 2.5);
       break;
     case 'curly':
-      H(HAIRSHELL(hatOn ? 'short' : 'curly'));
+      H(HAIRSHELL(hatOn ? 'short' : 'curly'), TM(), col, hatOn ? 2 : 2.5);
       break;
     case 'bob':
       H(HAIRSHELL('bob'));
+      locks('bob');
       break;
     case 'long': {
       H(HAIRSHELL('long'));
+      locks('long');
       // down over the shoulders and the back
       H(BOD_mane(0.36));
-      part(0);
       break;
     }
     case 'ponytail':
       H(HAIRSHELL('tight'));
+      locks('tight');
       // gathered at the back of the head in a tie, the tail hanging down the back
       H(TOR(0.022, 0.007), TM(0, 0.058, -0.136, -1.19, 0, 0), 0x1d1f22);
       H(PTAILG(), TM(0, 0.064, -0.132, 0.38, 0, 0));
-      part(0.035);
       break;
     case 'bun':
       H(HAIRSHELL('tight'));
+      locks('tight');
       if (!hatOn) {
         H(SPH(1), TM(0, 0.142, -0.085, 0, 0, 0, [0.056, 0.05, 0.056]));
         H(TOR(0.04, 0.008), TM(0, 0.123, -0.07, Math.PI / 2 + 0.7, 0, 0), 0x1d1f22);
       }
-      part(0);
       break;
     case 'braids':
       H(HAIRSHELL('tight'));
+      locks('tight');
       // two plaits behind the ears, their strands crossing left and right all the way down, tied at the end
       for (const s of [-1, 1]) {
         for (let i = 0; i < 7; i++)
@@ -1763,15 +1973,43 @@ function buildHair(add, style, col, hatOn) {
           );
         H(SPH(0), TM(s * 0.1, -0.296, -0.093, 0, 0, 0, [0.011, 0.009, 0.011]), 0x1d1f22);
       }
-      part(0);
       break;
     default:
       // short: a short crop, the forehead showing, parted on one side and a touch fuller at the front
       H(HAIRSHELL('short'));
-      part(0.04);
+      locks('short');
   }
 }
 
+// the inside of a helmet, seen from below
+const HAT_lining = () =>
+  geo('lining', () => {
+    const g = new THREE.SphereGeometry(1, 20, 6, 0, Math.PI * 2, 0, Math.PI * 0.6),
+      N = g.attributes.normal;
+    const I = g.index.array;
+    for (let i = 0; i < I.length; i += 3) [I[i + 1], I[i + 2]] = [I[i + 2], I[i + 1]];
+    for (let i = 0; i < N.count; i++) N.setXYZ(i, -N.getX(i), -N.getY(i), -N.getZ(i));
+    return g;
+  });
+// a chin strap: down in front of either ear and under the jaw, lying on the skin
+const HAT_chinstrap = () =>
+  geo('chinstrap', () => {
+    const out = { pos: [], ao: [], mix: [], idx: [] },
+      pts = [],
+      n = 24;
+    for (let i = 0; i <= n; i++) {
+      const t = (i / n) * 2 - 1, // one side to the other
+        k = Math.abs(t),
+        y = Math.max(-0.95, 0.1 - 1.05 * Math.pow(1 - k, 0.72)),
+        az = (t < 0 ? -1 : 1) * (1.42 - 0.62 * (1 - k)),
+        r = Math.sqrt(Math.max(0, 1 - y * y)),
+        p = new V3(...headShape(k < 0.02 ? 0 : Math.sin(az) * r, y, Math.cos(az) * r));
+      p.addScaledVector(new V3(p.x, p.y * 0.4, p.z * 0.5).normalize(), 0.003);
+      pts.push([p.x, p.y, p.z, 0.0022]);
+    }
+    BOD_tube(out, pts, 6, new V3(0, 0, 1), 3.4);
+    return BOD_shape(out);
+  });
 function buildHat(add, hat, col) {
   const T = (g, m, c = col, kind = BOD_KIND.cloth) => add('head', g, c, m, kind);
   const band = shadeHex(col, 0.55);
@@ -1795,9 +2033,10 @@ function buildHat(add, hat, col) {
     // a combat helmet: the shell comes down over the ears and the nape, a hair of flare at the rim, a mount for
     // night-vision goggles on the front and a chin strap either side
     T(DOME(0.6), TM(0, 0.03, -0.008, -0.1, 0, 0, [0.164, 0.158, 0.178]));
+    T(HAT_lining(), TM(0, 0.03, -0.008, -0.1, 0, 0, [0.158, 0.152, 0.172]), 0x24221c);
     T(TOR(0.156, 0.009), TM(0, -0.016, -0.004, Math.PI / 2 - 0.1, 0, 0, [1, 1.08, 1]), shadeHex(col, 0.8));
     T(CYL(), TM(0, 0.085, 0.158, 0.32, 0, 0, [0.024, 0.016, 0.014]), 0x1d1f22);
-    for (const s of [-1, 1]) T(CAPG(0.005, 0.11), TM(s * 0.128, -0.03, 0.035, 0.32, 0, s * 0.12), 0x3a3528);
+    T(HAT_chinstrap(), TM(), 0x3a3528);
     // and as modern ones are: a rail down either side for lights and a headset, and the rubber band round the
     // crown, with the cover's velcro patch at the back
     for (const s of [-1, 1])
@@ -2115,12 +2354,16 @@ function animPerson(P, dt, mode, spd) {
     set(AR.g, -0.4, -0.9);
     set(P.spine, 0.1);
   } else if (mode === 'lie') {
-    set(L.g, 0.1, 0.15);
-    set(R.g, -0.1, -0.2);
-    set(L.knee, 0.3);
-    set(R.knee, 0.1);
-    set(AL.g, -0.3, 1.2);
-    set(AR.g, 0.2, -1.4);
+    // on their back: one knee up with the foot flat on the ground, the other leg out straight, the arms flung wide
+    // and resting on the ground (nothing goes down through it)
+    set(L.g, -0.42, 0.12);
+    set(L.knee, 0.95);
+    set(R.g, -0.05, -0.2);
+    set(R.knee, 0.05);
+    set(AL.g, -0.1, 1.15);
+    set(AR.g, -0.07, -0.75);
+    set(AL.elbow, -0.22);
+    set(AR.elbow, -0.12);
     set(P.spine, 0);
     bodyTilt = -Math.PI / 2;
     bodyY = 0.12;

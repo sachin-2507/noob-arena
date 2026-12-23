@@ -1,0 +1,11 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Powder Hound: lives at https://powder-hound.noob-arena.workers.dev and inside the lobby at /play/powder-hound/
+  "name": "powder-hound",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  }
+}

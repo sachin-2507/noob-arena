@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Powder Hound</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta
+      name="description"
+      content="Snowboard down a whole mountain: deep powder, frozen rivers, pines, jumps and an avalanche behind you."
+    />
+    <meta name="theme-color" content="#14171c" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  </head>
+  <body data-screen="load">
+    <canvas id="view" aria-label="The mountain"></canvas>
+
+    <div id="hud" aria-hidden="true">
+      <div id="place"><b>1</b><i>st</i></div>
+      <div id="score"><b>0</b><i></i></div>
+      <div id="chase"><i>Avalanche</i><b>0</b><span>m behind</span></div>
+      <div id="way"><s></s></div>
+      <div id="flow"><s></s></div>
+      <div id="toast"></div>
+      <div id="big"></div>
+      <div id="hint"></div>
+    </div>
+
+    <div id="pads">
+      <div id="stickZone"></div>
+      <div id="stick"><i id="nub"></i></div>
+      <button id="btnJump" type="button" tabindex="-1">
+        <span class="g">Jump</span><span class="a">Grab</span>
+      </button>
+      <button id="btnBoost" type="button" tabindex="-1"><span>Boost</span></button>
+    </div>
+    <button id="btnPause" type="button" aria-label="Pause"><i></i><i></i></button>
+
+    <section id="load" class="sheet">
+      <h1>Powder <em>Hound</em></h1>
+      <div class="bar"><s id="loadBar"></s></div>
+      <p id="loadText">Waking the mountain</p>
+    </section>
+
+    <section id="home" class="sheet" hidden>
+      <header>
+        <h1>Powder <em>Hound</em></h1>
+        <p id="modeLine"></p>
+      </header>
+      <div id="modes" class="row" role="radiogroup" aria-label="Way to ride"></div>
+      <div id="runs" class="runs" role="radiogroup" aria-label="Mountain"></div>
+      <button id="go" class="go" type="button">Drop in</button>
+      <nav>
+        <button id="openKit" type="button">Outfit</button>
+        <button id="openHow" type="button">How to ride</button>
+        <button id="openSet" type="button">Settings</button>
+        <a id="lobbyLink" href="https://lobby.noob-arena.workers.dev/">All games</a>
+      </nav>
+    </section>
+
+    <section id="kit" class="sheet side" hidden>
+      <h2>Outfit</h2>
+      <p id="kitLine"></p>
+      <div id="kits"></div>
+      <button class="go back" type="button">Done</button>
+    </section>
+
+    <section id="how" class="sheet side" hidden>
+      <h2>How to ride</h2>
+      <div id="howList"></div>
+      <button class="go back" type="button">Got it</button>
+    </section>
+
+    <section id="set" class="sheet side" hidden>
+      <h2>Settings</h2>
+      <label>Sound <input id="sFx" type="range" min="0" max="1" step="0.05" /></label>
+      <label>Music <input id="sMusic" type="range" min="0" max="1" step="0.05" /></label>
+      <label
+        >Picture
+        <select id="sLevel">
+          <option value="auto">Automatic</option>
+          <option value="0">Lightest</option>
+          <option value="1">Light</option>
+          <option value="2">Medium</option>
+          <option value="3">High</option>
+          <option value="4">Highest</option>
+        </select>
+      </label>
+      <label>Camera shake <input id="sShake" type="checkbox" /></label>
+      <label>Swap touch sides <input id="sSwap" type="checkbox" /></label>
+      <button class="go back" type="button">Done</button>
+    </section>
+
+    <section id="pause" class="sheet small" hidden>
+      <h2>Paused</h2>
+      <button id="pResume" class="go" type="button">Keep riding</button>
+      <button id="pAgain" type="button">Start this run again</button>
+      <button id="pHow" type="button">How to ride</button>
+      <button id="pSet" type="button">Settings</button>
+      <button id="pHome" type="button">Back to the menu</button>
+    </section>
+
+    <section id="end" class="sheet small" hidden>
+      <p id="endKicker"></p>
+      <h2 id="endTitle"></h2>
+      <div id="endMedal"></div>
+      <dl id="endList"></dl>
+      <button id="eAgain" class="go" type="button">Ride again</button>
+      <button id="eNext" type="button">Next mountain</button>
+      <button id="eHome" type="button">Menu</button>
+    </section>
+
+    <noscript>Powder Hound needs JavaScript.</noscript>
+    <script
+      src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"
+      crossorigin="anonymous"
+    ></script>
+    <!-- module preloads: written by scripts/preload.mjs -->
+    <link rel="modulepreload" href="js/body.js" />
+    <link rel="modulepreload" href="js/noise.js" />
+    <link rel="modulepreload" href="js/pose.js" />
+    <link rel="modulepreload" href="js/bones.js" />
+    <link rel="modulepreload" href="js/game.js" />
+    <link rel="modulepreload" href="js/camera.js" />
+    <link rel="modulepreload" href="js/data.js" />
+    <link rel="modulepreload" href="js/input.js" />
+    <link rel="modulepreload" href="js/kit.js" />
+    <link rel="modulepreload" href="js/modes.js" />
+    <link rel="modulepreload" href="js/save.js" />
+    <link rel="modulepreload" href="js/sound.js" />
+    <link rel="modulepreload" href="js/world.js" />
+    <link rel="modulepreload" href="js/build.js" />
+    <link rel="modulepreload" href="js/mountain.js" />
+    <link rel="modulepreload" href="js/files.js" />
+    <link rel="modulepreload" href="js/land.js" />
+    <link rel="modulepreload" href="js/light.js" />
+    <link rel="modulepreload" href="js/paint.js" />
+    <link rel="modulepreload" href="js/post.js" />
+    <link rel="modulepreload" href="js/rider.js" />
+    <link rel="modulepreload" href="js/rocks.js" />
+    <link rel="modulepreload" href="js/trees.js" />
+    <link rel="modulepreload" href="js/shadow.js" />
+    <link rel="modulepreload" href="js/sky.js" />
+    <link rel="modulepreload" href="js/spray.js" />
+    <!-- /module preloads -->
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

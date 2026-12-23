@@ -1,0 +1,13 @@
+{
+  "name": "powder-hound",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Downhill snowboarding from a sunset summit to the valley: powder, tricks, rivals and an avalanche. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/powder-hound",
+    "deploy": "wrangler deploy"
+  }
+}

@@ -10,6 +10,36 @@
    and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'powder-hound',
+    name: 'Powder Hound',
+    url: 'https://powder-hound.noob-arena.workers.dev/',
+    path: '/play/powder-hound/',
+    img: '/img/powder-hound.jpg',
+    genre: 'Downhill snowboarding',
+    cat: 'racing',
+    pitch:
+      'Three kilometres of deep powder from the summit to the valley. Lean until your hand drags through the snow, and send it off every ridge.',
+    tags: ['players:1', 'phone', 'pad', 'kb'],
+    added: '2026-12-23',
+    save: 'powder-hound-save',
+    about: {
+      goal: 'Ride a whole mountain, your way: just for the feeling, for the win, or for your life.',
+      how: [
+        'Free Ride has no clock and nothing on the screen. Race three rivals, outrun an avalanche, or go for tricks.',
+        'Hold a turn to dig the edge in. Deep carves, tricks and close calls fill the boost.',
+        'Hold Jump to crouch and let go at the lip. In the air: spin, flip and grab, then straighten up to land.',
+        'Three mountains: a golden evening, a cold blue morning, and a full moon with falling snow.',
+        'Medals open new outfits.',
+      ],
+      controls: {
+        phone:
+          'Left thumb carves, tucks and brakes; right thumb has Jump and Boost. In the air Jump becomes Grab.',
+        pad: 'Left stick carves, spins and flips, A jumps and grabs, RT tucks, LT brakes, X boosts, Start pauses.',
+        kb: 'Left and right carve and spin, up tucks, down brakes, Space jumps and grabs, Shift boosts, Esc pauses.',
+      },
+    },
+  },
+  {
     id: 'apex-circuit',
     name: 'Apex Circuit',
     url: 'https://apex-circuit.noob-arena.workers.dev/',

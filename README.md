@@ -7,6 +7,7 @@ tablet, laptop or with a controller.
 
 | Game                                      | What it is                                                                                           | Live                                             |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| [Powder Hound](games/powder-hound/)       | Downhill snowboarding: three mountains of deep powder, tricks, rivals and an avalanche behind you.   | <https://powder-hound.noob-arena.workers.dev>    |
 | [Apex Circuit](games/apex-circuit/)       | A realistic GT race: ten cars, one hillside circuit, sun or rain, a cockpit view and TV replays.     | <https://apex-circuit.noob-arena.workers.dev>    |
 | [Knee Down](games/knee-down/)             | Grand prix motorcycles: five circuits, 12 on the grid, a championship, up to 8 friends online.       | <https://knee-down.noob-arena.workers.dev>       |
 | [Hill Bomb](games/hill-bomb/)             | Downhill longboarding: three mountain roads, traffic, rivals, hand-down slides and close passes.     | <https://hill-bomb.noob-arena.workers.dev>       |
@@ -49,6 +50,7 @@ noob-arena/
 │   ├── palmora/               open-world city (three.js, single player, no Durable Objects)
 │   ├── saddle-smash/          3D horse race (three.js, bots), with test/ for the race physics
 │   ├── squad-surge/           3D superhero co-op (three.js, bots, online rooms), test/ plays whole missions
+│   ├── powder-hound/          3D downhill snowboarding (three.js, single player), test/ rides every mountain
 │   ├── apex-circuit/          3D GT race (three.js, single player), with test/ for the cars and whole races
 │   ├── knee-down/             3D motorcycle grand prix (three.js, bots, online rooms), test/ rides every circuit
 │   ├── hill-bomb/             3D downhill longboarding (three.js, single player), test/ rides every road

@@ -18,6 +18,7 @@
   // One entry per game Worker (same Cloudflare account).
   "services": [
     { "binding": "G_APEX_CIRCUIT", "service": "apex-circuit" },
+    { "binding": "G_POWDER_HOUND", "service": "powder-hound" },
     { "binding": "G_KNEE_DOWN", "service": "knee-down" },
     { "binding": "G_HILL_BOMB", "service": "hill-bomb" },
     { "binding": "G_TRADE_BLOWS", "service": "trade-blows" },

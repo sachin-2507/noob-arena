@@ -99,7 +99,7 @@ function W_facadeLayout(kind) {
         else if (kind === 'brick') out.push({ x: x + 22, y: y + 16, w: cw - 44, h: ch - 30 });
         else if (kind === 'stucco') out.push({ x: x + 16, y: y + 14, w: cw - 32, h: ch - 32 });
         else if (kind === 'house') {
-          if ((fy * 3 + fx) % 2 === 0) out.push({ x: x + 24, y: y + 18, w: cw - 48, h: ch - 38 });
+          if (fx !== 1 || fy === 1) out.push({ x: x + 24, y: y + 18, w: cw - 48, h: ch - 38 });
         } else if (kind === 'apart')
           out.push(
             fx === 1
@@ -351,7 +351,7 @@ function facadePair(kind) {
   const W = 256,
     H = 224;
   const rects = W_facadeLayout(kind);
-  const lit = rects.map(() => Math.random() < 0.4);
+  const lit = rects.map(() => Math.random() < 0.5);
   let shopRooms = null; // a shop's lit rooms, painted once for the day map and the night glow
   const map = canvasTex(W * 2, H * 2, (g) => {
     g.scale(2, 2);

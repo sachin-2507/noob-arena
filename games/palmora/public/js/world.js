@@ -413,12 +413,17 @@ class GB {
       w = x1 - x0,
       d = z1 - z0,
       vb = (o.vOff || 0) / vs,
-      vt = vb + h / vs;
+      // fit (FAC_KIND): the pattern stretched a little so that whole windows and floors go into the wall
+      F = o.fit,
+      n = (L, c, s, every) => (Math.max(1, Math.round(L / every)) * c) / s,
+      vt = vb + (F ? n(h, F.cell[1], vs, F.floor || F.cell[1]) : h / vs),
+      uw = F ? n(w, F.cell[0], us, F.cell[0]) : w / us,
+      ud = F ? n(d, F.cell[0], us, F.cell[0]) : d / us;
     if (!o.noSides) {
-      this.face([x0, y0, z1], [w, 0, 0], [0, h, 0], 0, vb, w / us, vt, col);
-      this.face([x1, y0, z0], [-w, 0, 0], [0, h, 0], 0, vb, w / us, vt, col);
-      this.face([x1, y0, z1], [0, 0, -d], [0, h, 0], 0, vb, d / us, vt, col);
-      this.face([x0, y0, z0], [0, 0, d], [0, h, 0], 0, vb, d / us, vt, col);
+      this.face([x0, y0, z1], [w, 0, 0], [0, h, 0], 0, vb, uw, vt, col);
+      this.face([x1, y0, z0], [-w, 0, 0], [0, h, 0], 0, vb, uw, vt, col);
+      this.face([x1, y0, z1], [0, 0, -d], [0, h, 0], 0, vb, ud, vt, col);
+      this.face([x0, y0, z0], [0, 0, d], [0, h, 0], 0, vb, ud, vt, col);
     }
     if (o.top !== false && !o.topGB)
       this.face([x0, y1, z1], [w, 0, 0], [0, 0, -d], x0 / us, -z1 / us, x1 / us, -z0 / us, col);
@@ -465,6 +470,7 @@ for (const k of [
     roughness: gl ? 0.15 : k === 'office' ? 0.6 : 0.85,
     metalness: gl ? 0.5 : 0,
   });
+  W_facadeMat(k, FAC[k]); // (close up: facade.js)
 }
 const WMAT = {
   roof: new THREE.MeshStandardMaterial({ map: TX.roof, vertexColors: true, roughness: 0.95 }),
@@ -625,6 +631,9 @@ function building(x0, z0, x1, z1, h, style, col, o) {
   o = o || {};
   const g0 = o.base !== undefined ? o.base : CURB;
   const c = col3(col);
+  // (a hair off its neighbours' colour: the wall's material tells buildings apart by it)
+  c.r *= 1 - 0.012 * W_hash(x0 + 3, z0);
+  c.b *= 1 - 0.012 * W_hash(x0, z0 + 5);
   const sides = W_roadSides(x0, z0, x1, z1);
   let y = g0;
   if (o.store) {
@@ -640,7 +649,10 @@ function building(x0, z0, x1, z1, h, style, col, o) {
   const us = style === 'house' ? 8 : 12,
     vs = style === 'house' ? 7 : 10.5;
   gbAt(style, x0, z0).box(x0, y, z0, x1, g0 + h, z1, c, us, vs, {
-    vOff: 0, // floors line up with the top of the shop front (or the ground)
+    // floors line up with the top of the shop front (or the ground). The pattern's first floor of all has the
+    // ways in (facade.js), so walls that don't start at the pavement begin one repeat up
+    vOff: style === 'house' || (!o.store && o.base === undefined) ? 0 : vs,
+    fit: FAC_KIND[style],
     topGB: o.pitched ? null : gbAt('roof', x0, z0),
     topCol: W_roofCol(x0, z0),
     top: !o.pitched,
@@ -676,8 +688,8 @@ function building(x0, z0, x1, z1, h, style, col, o) {
     tg.face([X0, top, Z0], [X1 - X0, 0, 0], [0, 0, ov], 0, 0, 1, 0.1, W_shade(rc, 0.6));
     tg.face([X1, top, Z1], [X0 - X1, 0, 0], [0, 0, -ov], 0, 0, 1, 0.1, W_shade(rc, 0.6));
     const hg = gbAt('house', x0, z0);
-    hg.tri([x1, top, z1], [x1, top, z0], [x1, top + rh, zc], [0, 0, 1, 0, 0.5, rh / vs], c);
-    hg.tri([x0, top, z0], [x0, top, z1], [x0, top + rh, zc], [0, 0, 1, 0, 0.5, rh / vs], c);
+    hg.tri([x1, top, z1], [x1, top, z0], [x1, top + rh, zc], [0, 100, 1, 100, 0.5, 100 + rh / vs], c); // (100 up: no windows there, facade.js)
+    hg.tri([x0, top, z0], [x0, top, z1], [x0, top + rh, zc], [0, 100, 1, 100, 0.5, 100 + rh / vs], c); // (100 up: no windows there, facade.js)
     W_roofEdges(x0, z0, x1, z1, top, rh, ov);
   } else if (!o.plainRoof) {
     // cornice, parapet and rooftop clutter
@@ -909,10 +921,13 @@ function W_balconies(x0, z0, x1, z1, fb, top, k0, sides, railCol) {
     rc = col3(railCol || wpick([0xffffff, 0x2b2f33, 0x2b2f33, 0x6f8a91]));
 
   const every = wrng() < 0.5 ? 1 : 2;
+  const nf = Math.max(1, Math.round((top - fb) / 3.5)),
+    fh = (top - fb) / nf;
   W_walls(x0, z0, x1, z1, sides, (ax, az, dx, dz, nx, nz, L) => {
-    for (let uc = 6; uc + 1.6 <= L; uc += 12)
-      for (let k = k0; fb + k * 3.5 + 2.4 < top; k += every) {
-        const fy = fb + k * 3.5,
+    const cw = L / Math.max(1, Math.round(L / 4)); // (the windows' spacing, as GB.box fits them)
+    for (let uc = cw * 1.5; uc + 1.6 <= L; uc += cw * 3)
+      for (let k = k0; k < nf; k += every) {
+        const fy = fb + k * fh,
           w = 3.0,
           dep = 1.1;
         const ax0 = ax + dx * (uc - w / 2),
@@ -3908,9 +3923,12 @@ const W_hash = (x, z) => {
    encourage), light grey and older darker grey on others, warm gravel ballast on a few */
 const W_ROOF_COLS = [0xffffff, 0xffffff, 0xf2f2ee, 0xc4c5c3, 0xbfbfbf, 0x8e9092, 0xc9b28c, 0xa89a82];
 const W_roofCol = (x, z) => col3(W_ROOF_COLS[Math.floor(W_hash(x * 0.37, z * 0.41) * W_ROOF_COLS.length)]);
-/* the house siding texture leaves its ground-floor middle column (4 m into each 8 m repeat, counted from
-   where the wall's texture starts) without a window: the front door goes there */
-const W_doorX = (x0, x1, front) => (front < 0 ? x1 - 4 : x0 + 4);
+/* a house's wall leaves the second window along on the ground floor out (counted from where the wall's pattern
+   starts, GB.box): the front door goes there */
+const W_doorX = (x0, x1, front) => {
+  const e = ((x1 - x0) / Math.max(1, Math.round((x1 - x0) / FAC_KIND.house.cell[0]))) * 1.5;
+  return front < 0 ? x1 - e : x0 + e;
+};
 /* a pitched roof's edges, as on a real house: white fascia boards along the eaves with aluminium gutters on
    them and a downspout from each end back to the wall and down it, and under each gable overhang a soffit
    and a rake board along the sloping edge (the roof was bare planes: open sky showed under the overhangs) */

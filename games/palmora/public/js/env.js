@@ -900,6 +900,8 @@ function updateEnv(dt, gameHours, focus) {
   FX_contacts(focus);
   // night lights
   const glow = NIGHTF;
+  FAC_U.facSun.value.copy(ld);
+  FAC_U.facDay.value = day * (1 - rainy * 0.45) + flash * 0.5;
   for (const k in FAC) FAC[k].emissiveIntensity = glow * (k === 'shop' ? 0.95 : 0.9) + rainy * day * 0.08;
   if (NIGHT.lampMat) {
     NIGHT.lampMat.emissiveIntensity = 0.05 + glow * 3;

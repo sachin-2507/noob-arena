@@ -197,7 +197,10 @@ export async function buildWorld(renderer, T, { low = REAL.LOW, look = 'golden',
       m.uniforms.wind = windPast;
       m.vertexShader = m.vertexShader
         .replace('uniform float t, h;', 'uniform float t, h; uniform vec3 wind;')
-        .replace('p -= vec3( 1.1, - 15.0, 0.6 ) * 0.03 * k.y;', 'p -= ( vec3( 1.1, - 15.0, 0.6 ) - wind ) * 0.02 * k.y;')
+        .replace(
+          'p -= vec3( 1.1, - 15.0, 0.6 ) * 0.03 * k.y;',
+          'p -= ( vec3( 1.1, - 15.0, 0.6 ) - wind ) * 0.02 * k.y;',
+        )
         .replace('a *= step( 0.02, p.y );', '');
       scene.add(rain);
     }
@@ -321,7 +324,9 @@ export async function buildWorld(renderer, T, { low = REAL.LOW, look = 'golden',
     /** Which stretches a camera sees (the mirror has a look of its own). */
     sight(camera) {
       camera.updateMatrixWorld();
-      frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      frustum.setFromProjectionMatrix(
+        pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      );
       for (const g of sect) g.visible = frustum.intersectsSphere(g.userData.ball);
       for (const q of grass) q.visible = false;
     },
@@ -329,7 +334,9 @@ export async function buildWorld(renderer, T, { low = REAL.LOW, look = 'golden',
     update(camera, focus, t) {
       camera.updateMatrixWorld();
       sun.follow(focus.x, focus.y, focus.z);
-      frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      frustum.setFromProjectionMatrix(
+        pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      );
       const c = camera.position;
       for (const g of sect) {
         const b = g.userData.ball;
@@ -340,7 +347,9 @@ export async function buildWorld(renderer, T, { low = REAL.LOW, look = 'golden',
         if (k) k[0].geometry = far < 12 ? k[1] : k[2];
       }
       for (const g of groves) g.userData.update(camera);
-      for (const q of grass) q.visible = q.userData.at.distanceTo(c) < q.userData.r + 70 && frustum.intersectsSphere(q.userData.ball);
+      for (const q of grass)
+        q.visible =
+          q.userData.at.distanceTo(c) < q.userData.r + 70 && frustum.intersectsSphere(q.userData.ball);
       place.update(camera, t);
     },
     dispose() {

@@ -54,10 +54,7 @@ function spline(P, t) {
   const w1 = (3 * f * f * f - 6 * f * f + 4) / 6;
   const w2 = (-3 * f * f * f + 3 * f * f + 3 * f + 1) / 6;
   const w3 = (f * f * f) / 6;
-  return [
-    a[0] * w0 + b[0] * w1 + c[0] * w2 + d[0] * w3,
-    a[1] * w0 + b[1] * w1 + c[1] * w2 + d[1] * w3,
-  ];
+  return [a[0] * w0 + b[0] * w1 + c[0] * w2 + d[0] * w3, a[1] * w0 + b[1] * w1 + c[1] * w2 + d[1] * w3];
 }
 
 /* ---------------- the lower body ---------------- */
@@ -316,8 +313,11 @@ export function arches(hi = true) {
       }
       tub.pos.push(0.5 * s, 0.12, zc - AXLE.arch, 0.5 * s, 0.12, zc + AXLE.arch, 0.5 * s, 0.12, zc);
       const mid = m + 15;
-      for (let i = 0; i < 12; i++) tub.idx.push(...(s > 0 ? [mid, m + i + 1, m + i] : [mid, m + i, m + i + 1]));
-      tub.idx.push(...(s > 0 ? [mid, m, m + 13, mid, m + 14, m + 12] : [mid, m + 13, m, mid, m + 12, m + 14]));
+      for (let i = 0; i < 12; i++)
+        tub.idx.push(...(s > 0 ? [mid, m + i + 1, m + i] : [mid, m + i, m + i + 1]));
+      tub.idx.push(
+        ...(s > 0 ? [mid, m, m + 13, mid, m + 14, m + 12] : [mid, m + 13, m, mid, m + 12, m + 14]),
+      );
     }
   return [edge, tub].map((d) => {
     const g = new THREE.BufferGeometry();

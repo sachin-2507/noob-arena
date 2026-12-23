@@ -119,7 +119,10 @@ export class Hud {
     this.slow = 0.12;
     put(el.last, clock(v.last || NaN));
     put(el.best, clock(v.best));
-    put(el.lapN, this.race ? `Lap ${Math.min(v.lap + 1, this.laps)}/${this.laps}` : v.out ? 'Out lap' : `Lap ${v.lap}`);
+    put(
+      el.lapN,
+      this.race ? `Lap ${Math.min(v.lap + 1, this.laps)}/${this.laps}` : v.out ? 'Out lap' : `Lap ${v.lap}`,
+    );
     put(el.posN, String(v.place));
     v.order.forEach((o, i) => {
       const r = this.rows.get(o.fi);
@@ -171,7 +174,10 @@ export class Hud {
         g.strokeStyle = col;
         g.stroke();
       }
-      const [a, b] = [this.at(T.PX[0] + T.LX[0] * 24, T.PZ[0] + T.LZ[0] * 24), this.at(T.PX[0] - T.LX[0] * 24, T.PZ[0] - T.LZ[0] * 24)];
+      const [a, b] = [
+        this.at(T.PX[0] + T.LX[0] * 24, T.PZ[0] + T.LZ[0] * 24),
+        this.at(T.PX[0] - T.LX[0] * 24, T.PZ[0] - T.LZ[0] * 24),
+      ];
       g.beginPath();
       g.moveTo(...a);
       g.lineTo(...b);

@@ -87,7 +87,12 @@ function boards() {
 const H = 1536;
 const uvName = (k) => [0.002, 1 - (k * 128 + 127) / H, 0.998, 1 - (k * 128 + 1) / H];
 const uvSign = (k) => [(k * 256 + 2) / 1024, 1 - 1278 / H, (k * 256 + 254) / 1024, 1 - 1026 / H];
-const uvBay = (k) => [((k % 8) * 128 + 2) / 1024, 1 - (1406 + Math.floor(k / 8) * 128) / H, ((k % 8) * 128 + 126) / 1024, 1 - (1282 + Math.floor(k / 8) * 128) / H];
+const uvBay = (k) => [
+  ((k % 8) * 128 + 2) / 1024,
+  1 - (1406 + Math.floor(k / 8) * 128) / H,
+  ((k % 8) * 128 + 126) / 1024,
+  1 - (1282 + Math.floor(k / 8) * 128) / H,
+];
 
 /** An upright sheet at x that looks towards -x. */
 const face = (b, m, x, y0, y1, z0, z1, color, uv) =>
@@ -223,14 +228,42 @@ function stand(b, L, { color = '#1f3f7a', roof = true, sign = 0 } = {}) {
   /* steps */
   for (let k = 0; k < ROWS; k++) {
     const z = k * RD;
-    b.quad(conc, [-X, k ? y(k - 1) : -1, z], [-X, y(k), z], [X, y(k), z], [X, k ? y(k - 1) : -1, z], '#b9b6ae');
+    b.quad(
+      conc,
+      [-X, k ? y(k - 1) : -1, z],
+      [-X, y(k), z],
+      [X, y(k), z],
+      [X, k ? y(k - 1) : -1, z],
+      '#b9b6ae',
+    );
     b.quad(conc, [-X, y(k), z], [-X, y(k), z + RD], [X, y(k), z + RD], [X, y(k), z], '#a8a59c');
   }
   b.box(conc, 0, top, ROWS * RD + 0.8, L, 0.2, 1.6, '#aaa79e');
   // the ends and the back
   for (const s of [-1, 1])
-    for (let k = 0; k < ROWS; k++) b.box(conc, s * (X + 0.1), (y(k) + 0.9) / 2 - 0.5, k * RD + RD / 2, 0.2, y(k) + 1.9, RD, '#b5b2a9', 'y');
-  b.box(REAL.vm('metalSheet', { macro: 0.2, foot: 0.5 }), 0, top / 2 + 0.1, back, L + 0.4, top + 2.2, 0.15, '#9ba1a5', 'y');
+    for (let k = 0; k < ROWS; k++)
+      b.box(
+        conc,
+        s * (X + 0.1),
+        (y(k) + 0.9) / 2 - 0.5,
+        k * RD + RD / 2,
+        0.2,
+        y(k) + 1.9,
+        RD,
+        '#b5b2a9',
+        'y',
+      );
+  b.box(
+    REAL.vm('metalSheet', { macro: 0.2, foot: 0.5 }),
+    0,
+    top / 2 + 0.1,
+    back,
+    L + 0.4,
+    top + 2.2,
+    0.15,
+    '#9ba1a5',
+    'y',
+  );
   for (let i = 0; i < Math.round(L / 5); i++) {
     // doors and lit ways through, seen from behind
     const x = -X + 2.5 + i * 5;
@@ -241,7 +274,15 @@ function stand(b, L, { color = '#1f3f7a', roof = true, sign = 0 } = {}) {
   for (let i = 0; i < n; i++) {
     const w = L / n;
     const x = -X + i * w;
-    b.quad(boards(), [x + w, front - 1.12, -0.05], [x, front - 1.12, -0.05], [x, front - 0.12, -0.05], [x + w, front - 0.12, -0.05], '#ffffff', uvName((i + sign) % 8));
+    b.quad(
+      boards(),
+      [x + w, front - 1.12, -0.05],
+      [x, front - 1.12, -0.05],
+      [x, front - 0.12, -0.05],
+      [x + w, front - 0.12, -0.05],
+      '#ffffff',
+      uvName((i + sign) % 8),
+    );
   }
   /* seats */
   const spots = [];
@@ -252,15 +293,31 @@ function stand(b, L, { color = '#1f3f7a', roof = true, sign = 0 } = {}) {
       const v = REAL.hash(Math.round(x * 20), k);
       const c = v < 0.03 ? '#cfcdc6' : color;
       const z = k * RD + 0.5;
-      b.quad(seat, [x - 0.22, y(k) + 0.42, z - 0.2], [x - 0.22, y(k) + 0.42, z + 0.2], [x + 0.22, y(k) + 0.42, z + 0.2], [x + 0.22, y(k) + 0.42, z - 0.2], c);
-      b.quad(seat, [x + 0.22, y(k) + 0.42, z + 0.2], [x - 0.22, y(k) + 0.42, z + 0.2], [x - 0.22, y(k) + 0.82, z + 0.28], [x + 0.22, y(k) + 0.82, z + 0.28], c);
+      b.quad(
+        seat,
+        [x - 0.22, y(k) + 0.42, z - 0.2],
+        [x - 0.22, y(k) + 0.42, z + 0.2],
+        [x + 0.22, y(k) + 0.42, z + 0.2],
+        [x + 0.22, y(k) + 0.42, z - 0.2],
+        c,
+      );
+      b.quad(
+        seat,
+        [x + 0.22, y(k) + 0.42, z + 0.2],
+        [x - 0.22, y(k) + 0.42, z + 0.2],
+        [x - 0.22, y(k) + 0.82, z + 0.28],
+        [x + 0.22, y(k) + 0.82, z + 0.28],
+        c,
+      );
       spots.push([x, y(k), k * RD]);
     }
-    for (const a of aisle) b.box(conc, a, y(k) + RH / 4, k * RD + RD - 0.2, 1.2, RH / 2, 0.4, '#d6c98f', 'yZ');
+    for (const a of aisle)
+      b.box(conc, a, y(k) + RH / 4, k * RD + RD - 0.2, 1.2, RH / 2, 0.4, '#d6c98f', 'yZ');
   }
   // rails in front
   for (const h of [0.5, 0.95]) b.bar(steel, [-X, front + h, 0.02], [X, front + h, 0.02], 0.022, '#c9cccd', 5);
-  for (let x = -X; x <= X + 0.01; x += L / Math.round(L / 2)) b.bar(steel, [x, front, 0.02], [x, front + 0.95, 0.02], 0.02, '#c9cccd', 5);
+  for (let x = -X; x <= X + 0.01; x += L / Math.round(L / 2))
+    b.bar(steel, [x, front, 0.02], [x, front + 0.95, 0.02], 0.02, '#c9cccd', 5);
   /* a roof on ribs that lean out over the seats */
   if (roof) {
     const [ZF, ZB, YF, YB] = [-1.4, back + 0.3, top + 5.0, top + 3.6];
@@ -283,7 +340,15 @@ function stand(b, L, { color = '#1f3f7a', roof = true, sign = 0 } = {}) {
     const R = X + 0.8;
     const M = REAL.vm('metalSheet', { macro: 0.2 });
     b.quad(M, [R, YF, ZF], [-R, YF, ZF], [-R, YB, ZB], [R, YB, ZB], '#d5d8d9', [0, 0, 20, 6]);
-    b.quad(M, [-R, YF - 0.04, ZF], [R, YF - 0.04, ZF], [R, YB - 0.04, ZB], [-R, YB - 0.04, ZB], '#c4c8ca', [0, 0, 20, 6]);
+    b.quad(
+      M,
+      [-R, YF - 0.04, ZF],
+      [R, YF - 0.04, ZF],
+      [R, YB - 0.04, ZB],
+      [-R, YB - 0.04, ZB],
+      '#c4c8ca',
+      [0, 0, 20, 6],
+    );
     b.box(PL(0.4), 0, YF - 0.12, ZF, R * 2, 0.6, 0.08, color);
     for (let i = 0; i < Math.round(L / 9); i++) {
       const x = -X + 4.5 + i * 9;
@@ -363,9 +428,15 @@ export function furnish(G, sect, kind, { low, scene }) {
       const e = Math.min(z, s + 6);
       const [p, q] = [G.spot(s, 0), G.spot(e, 0)];
       const b = at(s + 1).userData.b;
-      const P = (o, lat) => [T.PX[o.i] + T.LX[o.i] * lat, G.beside(o.i, 11) + 0.03, T.PZ[o.i] + T.LZ[o.i] * lat];
+      const P = (o, lat) => [
+        T.PX[o.i] + T.LX[o.i] * lat,
+        G.beside(o.i, 11) + 0.03,
+        T.PZ[o.i] + T.LZ[o.i] * lat,
+      ];
       const inside = s > S0 - 16 && s < S0 + BAYS * BAY + 10;
-      const wide = inside ? 24.2 : lerp(17, 24, clamp(1 - Math.max(S0 - 16 - s, s - S0 - BAYS * BAY - 10) / 40, 0, 1));
+      const wide = inside
+        ? 24.2
+        : lerp(17, 24, clamp(1 - Math.max(S0 - 16 - s, s - S0 - BAYS * BAY - 10) / 40, 0, 1));
       b.quad(tar, P(p, 10.5), P(q, 10.5), P(q, wide), P(p, wide), '#ffffff');
       const up = 0.012;
       const Q = (o, lat) => {
@@ -406,12 +477,43 @@ export function furnish(G, sect, kind, { low, scene }) {
             // tool chests, tyres on racks, a trolley
             b.box(PL(0.35, 0.3), 6.9, 0.55, z + 1.6, 0.6, 1.0, 1.7, team.b);
             b.box(PL(0.35, 0.3), 6.9, 0.55, z - 1.4, 0.6, 1.0, 1.3, team.a);
-            for (let q = 0; q < 4; q++) b.cyl(PL(0.9), 1.6 + (q % 2) * 0.75, 0.18 + Math.floor(q / 2) * 0.3, z + 2.3, 0.33, 0.33, 0.28, '#1a1a1b', 12);
+            for (let q = 0; q < 4; q++)
+              b.cyl(
+                PL(0.9),
+                1.6 + (q % 2) * 0.75,
+                0.18 + Math.floor(q / 2) * 0.3,
+                z + 2.3,
+                0.33,
+                0.33,
+                0.28,
+                '#1a1a1b',
+                12,
+              );
           } else {
-            face(b, REAL.vm('shutter', { macro: 0.2 }), 0.2, 0, 3.7, z - 2.8, z + 2.8, '#c9cdd0', [0, 0, 3.4, 2.3]);
+            face(
+              b,
+              REAL.vm('shutter', { macro: 0.2 }),
+              0.2,
+              0,
+              3.7,
+              z - 2.8,
+              z + 2.8,
+              '#c9cdd0',
+              [0, 0, 3.4, 2.3],
+            );
           }
           face(b, W, 0, 3.6, 4.3, z - 3, z + 3, own ? team.a : '#d9dbdc');
-          face(b, boards(), -0.02, 3.68, 4.24, z - 0.3, z + 0.3, '#ffffff', uvBay((k * 2 + (sd > 0 ? 1 : 0)) % 16));
+          face(
+            b,
+            boards(),
+            -0.02,
+            3.68,
+            4.24,
+            z - 0.3,
+            z + 0.3,
+            '#ffffff',
+            uvBay((k * 2 + (sd > 0 ? 1 : 0)) % 16),
+          );
         }
         b.box(W, 0, 2.1, 0, 0.35, 4.2, 0.3, '#e3e4e4', 'y');
         // the shell behind and above
@@ -419,10 +521,13 @@ export function furnish(G, sect, kind, { low, scene }) {
         b.box(W, deep / 2 - 0.8, 4.4, 0, deep + 1.6, 0.26, BAY, '#c3c6c7');
         // glass upstairs with a gallery before it
         face(b, glass(), 1.4, 4.5, 7.5, -w, w, '#4c6270');
-        for (let q = 0; q <= 6; q++) b.box(PL(0.4, 0.4), 1.36, 6, -w + q * 2, 0.09, 3, 0.06, '#d9dcdd', 'yYX');
+        for (let q = 0; q <= 6; q++)
+          b.box(PL(0.4, 0.4), 1.36, 6, -w + q * 2, 0.09, 3, 0.06, '#d9dcdd', 'yYX');
         b.box(PL(0.4, 0.4), 1.36, 5.4, 0, 0.09, 0.05, BAY, '#d9dcdd', 'zZX');
-        for (const h of [0.5, 1.05]) b.bar(steel, [-1.5, 4.5 + h, -w], [-1.5, 4.5 + h, w], 0.022, '#c9cccd', 5);
-        for (let q = 0; q < 6; q++) b.bar(steel, [-1.5, 4.5, -w + q * 2], [-1.5, 5.55, -w + q * 2], 0.02, '#c9cccd', 5);
+        for (const h of [0.5, 1.05])
+          b.bar(steel, [-1.5, 4.5 + h, -w], [-1.5, 4.5 + h, w], 0.022, '#c9cccd', 5);
+        for (let q = 0; q < 6; q++)
+          b.bar(steel, [-1.5, 4.5, -w + q * 2], [-1.5, 5.55, -w + q * 2], 0.02, '#c9cccd', 5);
         // roof with a deep, thin edge
         b.box(W, deep / 2 - 1.2, 7.75, 0, deep + 3.6, 0.3, BAY, '#c9cbcc');
         b.box(PL(0.4), -3.02, 7.75, 0, 0.06, 0.34, BAY, '#c3151c');
@@ -442,10 +547,21 @@ export function furnish(G, sect, kind, { low, scene }) {
         here(s, 11.6, 0.03, (b) => {
           b.box(PL(0.5), 0, 0.5, 0, 0.7, 1, 3.4, '#1b1d21');
           b.box(PL(0.5), -0.1, 1.35, 0, 0.1, 0.62, 3.2, '#0c0d0f');
-          for (let q = 0; q < 4; q++) b.box(REAL.glowMat(1.1), -0.03, 1.38, -1.2 + q * 0.8, 0.02, 0.4, 0.66, ['#274a7a', '#1d5a46', '#3a3f47', '#5a2a2a'][q]);
+          for (let q = 0; q < 4; q++)
+            b.box(
+              REAL.glowMat(1.1),
+              -0.03,
+              1.38,
+              -1.2 + q * 0.8,
+              0.02,
+              0.4,
+              0.66,
+              ['#274a7a', '#1d5a46', '#3a3f47', '#5a2a2a'][q],
+            );
           for (const z of [-1.7, 1.7]) b.box(PL(0.4, 0.4), 0.2, 1.4, z, 0.06, 2.8, 0.06, '#c4c7c9');
           b.box(PL(0.5), 0.3, 2.82, 0, 1.9, 0.08, 3.8, team.a);
-          for (let q = 0; q < 3; q++) b.cyl(PL(0.5, 0.4), 0.8, 0.45, -1.1 + q * 1.1, 0.14, 0.14, 0.9, '#2b2d31', 8);
+          for (let q = 0; q < 3; q++)
+            b.cyl(PL(0.5, 0.4), 0.8, 0.45, -1.1 + q * 1.1, 0.14, 0.14, 0.9, '#2b2d31', 8);
         });
     }
     // race control at the end of the building
@@ -461,7 +577,8 @@ export function furnish(G, sect, kind, { low, scene }) {
         ]) {
           b.at(x, y, z, r);
           b.quad(glass(), [-w / 2, 0, 0], [w / 2, 0, 0], [w / 2, 2.1, 0], [-w / 2, 2.1, 0], '#4c6270');
-          for (let q = 0; q <= 5; q++) b.box(PL(0.4, 0.4), -w / 2 + (q * w) / 5, 1.05, 0.02, 0.08, 2.1, 0.06, '#e3e5e6', 'yYz');
+          for (let q = 0; q <= 5; q++)
+            b.box(PL(0.4, 0.4), -w / 2 + (q * w) / 5, 1.05, 0.02, 0.08, 2.1, 0.06, '#e3e5e6', 'yYz');
           b.pop();
         }
       }
@@ -475,7 +592,14 @@ export function furnish(G, sect, kind, { low, scene }) {
       const s = S0 + rn() * TEAMS.length * BAY;
       const t = TEAMS[clamp(Math.floor((s - S0) / BAY), 0, TEAMS.length - 1)];
       const wall = rn() < 0.4;
-      person(s, wall ? 12.5 : 19 + rn() * 4, worker(parseInt(t.a.slice(1), 16)), rn() < 0.3 ? 'hands' : 'idle', wall ? -PI / 2 : -PI / 2 + (rn() - 0.5) * 1.6, 0.05);
+      person(
+        s,
+        wall ? 12.5 : 19 + rn() * 4,
+        worker(parseInt(t.a.slice(1), 16)),
+        rn() < 0.3 ? 'hands' : 'idle',
+        wall ? -PI / 2 : -PI / 2 + (rn() - 0.5) * 1.6,
+        0.05,
+      );
     }
     // the way in and out is shut while the race is on
     for (const s of [a + 3, z - 3])
@@ -491,7 +615,13 @@ export function furnish(G, sect, kind, { low, scene }) {
       if (k % 2)
         here(s + 7.7, 46, 0.06, (b) => {
           const C = PL(0.7, 0, true);
-          for (const [x, z] of [[-2.4, -2.4], [2.4, -2.4], [-2.4, 2.4], [2.4, 2.4]]) b.cyl(PL(0.5, 0.5), x, 1.2, z, 0.03, 0.03, 2.4, '#c9cccd', 6);
+          for (const [x, z] of [
+            [-2.4, -2.4],
+            [2.4, -2.4],
+            [-2.4, 2.4],
+            [2.4, 2.4],
+          ])
+            b.cyl(PL(0.5, 0.5), x, 1.2, z, 0.03, 0.03, 2.4, '#c9cccd', 6);
           for (let q = 0; q < 4; q++) {
             b.at(0, 2.4, 0, (q * PI) / 2);
             b.quad(C, [-2.5, 0, 2.5], [2.5, 0, 2.5], [0, 1.2, 0], [0, 1.2, 0], q % 2 ? '#e9e8e3' : t.a);
@@ -504,7 +634,17 @@ export function furnish(G, sect, kind, { low, scene }) {
       here(S0 - 20 + k * 46, 41, 0, (b) => {
         b.cyl(steel, 0, 9, 0, 0.22, 0.12, 18, '#a4a9ac', 9);
         b.box(steel, -0.2, 18, 0, 0.5, 1.6, 3.2, '#6b7074');
-        for (let q = 0; q < 6; q++) b.box(PL(0.1, 0.5), -0.48, 17.6 + Math.floor(q / 3) * 0.8, -1 + (q % 3), 0.06, 0.55, 0.7, '#dfe6ea');
+        for (let q = 0; q < 6; q++)
+          b.box(
+            PL(0.1, 0.5),
+            -0.48,
+            17.6 + Math.floor(q / 3) * 0.8,
+            -1 + (q % 3),
+            0.06,
+            0.55,
+            0.7,
+            '#dfe6ea',
+          );
       });
   }
 
@@ -517,7 +657,13 @@ export function furnish(G, sect, kind, { low, scene }) {
       const c = '#2a2d31';
       const y = 6.4;
       for (const x of [w[0], -w[1]]) {
-        for (const [dx, dz] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) b.bar(steel, [x + dx, -0.5, dz], [x + dx, y + 0.4, dz], 0.05, c, 6);
+        for (const [dx, dz] of [
+          [-0.35, -0.35],
+          [0.35, -0.35],
+          [-0.35, 0.35],
+          [0.35, 0.35],
+        ])
+          b.bar(steel, [x + dx, -0.5, dz], [x + dx, y + 0.4, dz], 0.05, c, 6);
         for (let q = 0; q < 8; q++) {
           const [a, e] = [q * 0.8, (q + 1) * 0.8];
           const f = q % 2 ? 1 : -1;
@@ -532,7 +678,19 @@ export function furnish(G, sect, kind, { low, scene }) {
       for (const r of [0, PI]) {
         b.at(0, y + 1.05, 0, r);
         b.box(PL(0.6), 0, 0, 0.2, 15, 1.35, 0.1, '#c3151c', 'z');
-        for (const [x, k] of [[-3.75, 3], [3.75, 0]]) b.quad(boards(), [x - 3.65, -0.45, 0.26], [x + 3.65, -0.45, 0.26], [x + 3.65, 0.45, 0.26], [x - 3.65, 0.45, 0.26], '#ffffff', uvName(k));
+        for (const [x, k] of [
+          [-3.75, 3],
+          [3.75, 0],
+        ])
+          b.quad(
+            boards(),
+            [x - 3.65, -0.45, 0.26],
+            [x + 3.65, -0.45, 0.26],
+            [x + 3.65, 0.45, 0.26],
+            [x - 3.65, 0.45, 0.26],
+            '#ffffff',
+            uvName(k),
+          );
         b.pop();
       }
       // five boxes with two red lamps each, facing the grid
@@ -542,13 +700,21 @@ export function furnish(G, sect, kind, { low, scene }) {
         for (const d of [0.27, -0.27]) {
           b.cyl(PL(0.6), x, y - 0.95 + d, -0.53, 0.2, 0.2, 0.1, '#0a0a0b', 14, PI / 2);
           const p = G.spot(s, 0);
-          lamps.push(V(x, y - 0.95 + d, -0.585).applyAxisAngle(V(0, 1, 0), p.yaw).add(V(p.x, p.y, p.z)));
+          lamps.push(
+            V(x, y - 0.95 + d, -0.585)
+              .applyAxisAngle(V(0, 1, 0), p.yaw)
+              .add(V(p.x, p.y, p.z)),
+          );
         }
       }
     });
   }
   const lampYaw = G.spot(3, 0).yaw;
-  const lampIM = new THREE.InstancedMesh(new THREE.CircleGeometry(0.17, 18), new THREE.MeshBasicMaterial({ color: 0xffffff }), lamps.length);
+  const lampIM = new THREE.InstancedMesh(
+    new THREE.CircleGeometry(0.17, 18),
+    new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    lamps.length,
+  );
   const M = new THREE.Matrix4();
   lamps.forEach((p, k) => {
     lampIM.setMatrixAt(k, M.makeRotationY(lampYaw + PI).setPosition(p));
@@ -572,14 +738,42 @@ export function furnish(G, sect, kind, { low, scene }) {
         const n = Math.max(1, Math.round(w / 13));
         for (let q = 0; q < n; q++) {
           const x = -w / 2 + ((q + 0.5) * w) / n;
-          b.quad(boards(), [x - 6, -0.75, 1.56], [x + 6, -0.75, 1.56], [x + 6, 0.75, 1.56], [x - 6, 0.75, 1.56], '#ffffff', uvName(r ? (k + 1) % 8 : k));
+          b.quad(
+            boards(),
+            [x - 6, -0.75, 1.56],
+            [x + 6, -0.75, 1.56],
+            [x + 6, 0.75, 1.56],
+            [x - 6, 0.75, 1.56],
+            '#ffffff',
+            uvName(r ? (k + 1) % 8 : k),
+          );
         }
         b.pop();
       }
       for (const x of [a, -e]) {
-        b.box(REAL.vm('concrete', { tile: 2.4, foot: 0.6 }), x + Math.sign(x) * 0.6, y / 2 - 0.5, 0, 1.2, y + 1, 3.2, '#c4c1b8', 'y');
+        b.box(
+          REAL.vm('concrete', { tile: 2.4, foot: 0.6 }),
+          x + Math.sign(x) * 0.6,
+          y / 2 - 0.5,
+          0,
+          1.2,
+          y + 1,
+          3.2,
+          '#c4c1b8',
+          'y',
+        );
         // stairs down behind
-        for (let q = 0; q < 14; q++) b.box(steel, x + Math.sign(x) * (1.4 + q * 0.36), y - 0.2 - q * 0.42, 0, 0.36, 0.08, 1.6, '#8d9295');
+        for (let q = 0; q < 14; q++)
+          b.box(
+            steel,
+            x + Math.sign(x) * (1.4 + q * 0.36),
+            y - 0.2 - q * 0.42,
+            0,
+            0.36,
+            0.08,
+            1.6,
+            '#8d9295',
+          );
       }
     });
     for (const l of [a + 4, -e - 4]) {
@@ -606,7 +800,12 @@ export function furnish(G, sect, kind, { low, scene }) {
       // read from the road: on the left side the words run against the way we drive
       const [a, c] = side ? [j, i] : [i, j];
       const q = [P(a, lo), P(c, lo), P(c, hi), P(a, hi)];
-      b.quad(boards(), ...(side ? [q[1], q[0], q[3], q[2]] : [q[1], q[0], q[3], q[2]]).slice(), '#ffffff', uvName(k % 8));
+      b.quad(
+        boards(),
+        ...(side ? [q[1], q[0], q[3], q[2]] : [q[1], q[0], q[3], q[2]]).slice(),
+        '#ffffff',
+        uvName(k % 8),
+      );
     }
   };
   // (kept to stretches of plain rail)
@@ -624,7 +823,8 @@ export function furnish(G, sect, kind, { low, scene }) {
   }
   rails.forEach(([a, z, side], k) => {
     // some of each stretch, in groups
-    for (let s = a; s < z - 26; s += 70 + REAL.hash(k, Math.round(s)) * 60) row(s, Math.min(z, s + 26 + REAL.hash(k, 5) * 14), side, Math.floor(REAL.hash(Math.round(s), k) * 8));
+    for (let s = a; s < z - 26; s += 70 + REAL.hash(k, Math.round(s)) * 60)
+      row(s, Math.min(z, s + 26 + REAL.hash(k, 5) * 14), side, Math.floor(REAL.hash(Math.round(s), k) * 8));
   });
   row(-88, 160, 1, 2);
 
@@ -642,7 +842,15 @@ export function furnish(G, sect, kind, { low, scene }) {
         here(s, sg * (w - 0.3), 0, (b) => {
           b.box(steel, 0, 0.6, 0.03, 0.06, 1.2, 0.05, '#8d9295');
           b.box(PL(0.6), 0, 1.5, 0.03, 1.02, 1.02, 0.04, '#d9d8d2', 'z');
-          b.quad(boards(), [0.5, 1.0, 0], [-0.5, 1.0, 0], [-0.5, 2.0, 0], [0.5, 2.0, 0], '#ffffff', uvSign(k));
+          b.quad(
+            boards(),
+            [0.5, 1.0, 0],
+            [-0.5, 1.0, 0],
+            [-0.5, 2.0, 0],
+            [0.5, 2.0, 0],
+            '#ffffff',
+            uvSign(k),
+          );
         });
       });
     /* a marshals' post */
@@ -651,7 +859,13 @@ export function furnish(G, sect, kind, { low, scene }) {
     here(sm, sg * (w + 4.2), 0, (b) => {
       const W = PL(0.7);
       b.box(REAL.vm('planks', { macro: 0.2 }), 0, 0.55, 0, 2.4, 0.12, 3, '#b59f7d');
-      for (const [x, z] of [[-1.1, -1.4], [1.1, -1.4], [-1.1, 1.4], [1.1, 1.4]]) b.box(W, x, 1.4, z, 0.09, 3.2, 0.09, '#d9d6cc');
+      for (const [x, z] of [
+        [-1.1, -1.4],
+        [1.1, -1.4],
+        [-1.1, 1.4],
+        [1.1, 1.4],
+      ])
+        b.box(W, x, 1.4, z, 0.09, 3.2, 0.09, '#d9d6cc');
       b.box(W, 0, 3.05, 0, 2.9, 0.1, 3.5, '#d2561c');
       b.box(W, sg * 1.1, 1.1, 0, 0.05, 1, 2.8, '#d9d6cc');
       b.cyl(PL(0.5, 0.4), -sg * 1.25, 2.6, 1.5, 0.03, 0.02, 4.2, '#e6e8e8', 6);
@@ -666,7 +880,13 @@ export function furnish(G, sect, kind, { low, scene }) {
     if (!low && n % 2 === 0)
       for (let k = 0; k < 16; k++) {
         const s = sm + 14 + k * 1.3 + rnd() * 0.8;
-        person(s, sg * (T.wall[out][T.at(s)] + 3 + rnd() * 1.6), guest(rnd), rnd() < 0.35 ? 'cheer' : rnd() < 0.5 ? 'hands' : 'idle', face + (rnd() - 0.5) * 0.6);
+        person(
+          s,
+          sg * (T.wall[out][T.at(s)] + 3 + rnd() * 1.6),
+          guest(rnd),
+          rnd() < 0.35 ? 'cheer' : rnd() < 0.5 ? 'hands' : 'idle',
+          face + (rnd() - 0.5) * 0.6,
+        );
       }
   });
 
@@ -696,7 +916,11 @@ export function furnish(G, sect, kind, { low, scene }) {
     b.at(p.x, y, p.z, yaw);
     const seats = stand(b, L, o);
     b.pop();
-    const base = new THREE.Matrix4().compose(V(p.x, y, p.z), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw), V(1, 1, 1));
+    const base = new THREE.Matrix4().compose(
+      V(p.x, y, p.z),
+      new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw),
+      V(1, 1, 1),
+    );
     for (let q = -L / 2; q <= L / 2; q += 8) {
       const v = V(q, 0, 7).applyMatrix4(base);
       busy.push([v.x, v.z, 14]);
@@ -720,7 +944,7 @@ export function furnish(G, sect, kind, { low, scene }) {
     for (let r = 0; r < (low ? 2 : 4); r++)
       for (let k = 0; k < 46; k++) {
         if (rnd() < 0.14) continue;
-        const p = G.spot(-78 + k * 4.4 - (k * 1.6), -(47 + r * 8.5));
+        const p = G.spot(-78 + k * 4.4 - k * 1.6, -(47 + r * 8.5));
         list.push([p.x, p.z, p.yaw + PI / 2 + (rnd() < 0.5 ? PI : 0) + (rnd() - 0.5) * 0.06]);
         if (k % 4 === 0) busy.push([p.x, p.z, 8]);
       }
@@ -781,14 +1005,39 @@ function lorry(b, t) {
   for (const z of [1.262, -1.262]) {
     b.at(1.6, 2.4, z, z > 0 ? 0 : PI);
     b.quad(W, [-6.1, -0.5, 0.002], [6.1, -0.5, 0.002], [6.1, 0.5, 0.002], [-6.1, 0.5, 0.002], t.b);
-    b.quad(boards(), [-4.6, -0.42, 0.006], [2.2, -0.42, 0.006], [2.2, 0.42, 0.006], [-4.6, 0.42, 0.006], '#ffffff', uvName(t.num % 8));
+    b.quad(
+      boards(),
+      [-4.6, -0.42, 0.006],
+      [2.2, -0.42, 0.006],
+      [2.2, 0.42, 0.006],
+      [-4.6, 0.42, 0.006],
+      '#ffffff',
+      uvName(t.num % 8),
+    );
     b.pop();
   }
   b.box(K, 1.6, 0.78, 0, 12, 0.3, 2.2, '#1a1b1d');
   // the cab
   b.box(W, -6.0, 1.95, 0, 2.1, 2.7, 2.45, t.a);
   b.quad(glass(), [-7.06, 2.0, -1.1], [-7.06, 2.0, 1.1], [-7.06, 2.95, 1.1], [-7.06, 2.95, -1.1], '#31404a');
-  for (const s of [1, -1]) b.quad(glass(), ...(s > 0 ? [[-6.95, 1.95, 1.232], [-5.7, 1.95, 1.232], [-5.7, 2.85, 1.232], [-6.75, 2.85, 1.232]] : [[-5.7, 1.95, -1.232], [-6.95, 1.95, -1.232], [-6.75, 2.85, -1.232], [-5.7, 2.85, -1.232]]), '#31404a');
+  for (const s of [1, -1])
+    b.quad(
+      glass(),
+      ...(s > 0
+        ? [
+            [-6.95, 1.95, 1.232],
+            [-5.7, 1.95, 1.232],
+            [-5.7, 2.85, 1.232],
+            [-6.75, 2.85, 1.232],
+          ]
+        : [
+            [-5.7, 1.95, -1.232],
+            [-6.95, 1.95, -1.232],
+            [-6.75, 2.85, -1.232],
+            [-5.7, 2.85, -1.232],
+          ]),
+      '#31404a',
+    );
   b.box(K, -7.02, 0.8, 0, 0.14, 0.6, 2.4, '#26282b');
   for (const x of [-6.2, -3.6, 4.6, 5.9, 7.1])
     for (const z of [-1.08, 1.08]) {
@@ -830,11 +1079,19 @@ function parked(list, G) {
       ];
       b.quad(P, ...(s > 0 ? up : up.slice().reverse()), win ? '#0b0d10' : '#ffffff');
     }
-    b.quad(P, [a[3], a[4], a[0]], [c[3], c[4], c[0]], [-c[3], c[4], c[0]], [-a[3], a[4], a[0]], i === 2 || i === 4 ? '#0b0d10' : '#ffffff');
+    b.quad(
+      P,
+      [a[3], a[4], a[0]],
+      [c[3], c[4], c[0]],
+      [-c[3], c[4], c[0]],
+      [-a[3], a[4], a[0]],
+      i === 2 || i === 4 ? '#0b0d10' : '#ffffff',
+    );
   }
   b.quad(P, [-0.74, 0.26, 2.05], [0.74, 0.26, 2.05], [0.74, 0.62, 2.05], [-0.74, 0.62, 2.05], '#c9cccd');
   b.quad(P, [0.8, 0.26, -2.02], [-0.8, 0.26, -2.02], [-0.8, 0.86, -2.02], [0.8, 0.86, -2.02], '#b8b2b2');
-  for (const x of [0.78, -0.78]) for (const z of [1.28, -1.3]) b.cyl(P, x, 0.31, z, 0.31, 0.31, 0.22, '#0c0c0d', 10, 0, PI / 2);
+  for (const x of [0.78, -0.78])
+    for (const z of [1.28, -1.3]) b.cyl(P, x, 0.31, z, 0.31, 0.31, 0.22, '#0c0c0d', 10, 0, PI / 2);
   const src = b.build().children[0];
   const m = REAL.vm('plain', { rough: 0.32, metal: 0.25, parked: 1 });
   const im = new THREE.InstancedMesh(src.geometry, m, list.length);
@@ -842,7 +1099,14 @@ function parked(list, G) {
   const q = new THREE.Quaternion();
   const c = ['#d9dadb', '#26282b', '#8a8f94', '#1d3a66', '#7c1c20', '#e9e8e4', '#3d4a44', '#5a6068'];
   list.forEach(([x, z, ry], i) => {
-    im.setMatrixAt(i, M.compose(V(x, G.height(x, z) + 0.02, z), q.setFromAxisAngle(V(0, 1, 0), ry), V(1, 0.96 + REAL.hash(i, 1) * 0.12, 1)));
+    im.setMatrixAt(
+      i,
+      M.compose(
+        V(x, G.height(x, z) + 0.02, z),
+        q.setFromAxisAngle(V(0, 1, 0), ry),
+        V(1, 0.96 + REAL.hash(i, 1) * 0.12, 1),
+      ),
+    );
     im.setColorAt(i, REAL.C(c[Math.floor(REAL.hash(i, 2) * c.length)]));
   });
   im.castShadow = true;
@@ -861,7 +1125,10 @@ function seat(stands, scene, low) {
   const looks = [];
   for (let i = 0; i < N; i++) {
     const pose = i % 8 < 5 ? 'sit' : i % 2 ? 'cheer' : 'hands';
-    const levels = HUMAN.crowd([[guest(rnd), pose, 0, 0, 0, 0]], { near: false, cell: [0.1, low ? 0.26 : 0.22] });
+    const levels = HUMAN.crowd([[guest(rnd), pose, 0, 0, 0, 0]], {
+      near: false,
+      cell: [0.1, low ? 0.26 : 0.22],
+    });
     REAL.patch(levels[0].material);
     looks.push({ pose, near: levels[0], far: levels[1] });
   }
@@ -876,7 +1143,11 @@ function seat(stands, scene, low) {
       const up = looks[k].pose !== 'sit';
       const s = 0.94 + rnd() * 0.12;
       const m = new THREE.Matrix4()
-        .compose(V(x + (rnd() - 0.5) * 0.08, y, z + (up ? 0.12 : 0.55)), q.setFromAxisAngle(Y, PI + (rnd() - 0.5) * 0.5), V(s, s, s))
+        .compose(
+          V(x + (rnd() - 0.5) * 0.08, y, z + (up ? 0.12 : 0.55)),
+          q.setFromAxisAngle(Y, PI + (rnd() - 0.5) * 0.5),
+          V(s, s, s),
+        )
         .premultiply(st.base);
       st.who[k].push([m, up ? 0.05 + rnd() * 0.95 : rnd() < 0.25 ? 0.05 + rnd() * 0.3 : 0]);
     }
@@ -888,7 +1159,13 @@ function seat(stands, scene, low) {
       nv += l.length * g.attributes.position.count;
       ni += l.length * g.index.count;
     });
-    const [pos, nor, col, ak, hop] = [new Float32Array(nv * 3), new Float32Array(nv * 3), new Float32Array(nv * 3), new Float32Array(nv), new Float32Array(nv)];
+    const [pos, nor, col, ak, hop] = [
+      new Float32Array(nv * 3),
+      new Float32Array(nv * 3),
+      new Float32Array(nv * 3),
+      new Float32Array(nv),
+      new Float32Array(nv),
+    ];
     const idx = new Uint32Array(ni);
     let [a, b] = [0, 0];
     const p = new V3();
@@ -899,8 +1176,13 @@ function seat(stands, scene, low) {
       for (const [m, h] of l) {
         n3.setFromMatrix4(m);
         for (let i = 0; i < position.count; i++) {
-          p.fromBufferAttribute(position, i).applyMatrix4(m).toArray(pos, (a + i) * 3);
-          p.fromBufferAttribute(normal, i).applyMatrix3(n3).normalize().toArray(nor, (a + i) * 3);
+          p.fromBufferAttribute(position, i)
+            .applyMatrix4(m)
+            .toArray(pos, (a + i) * 3);
+          p.fromBufferAttribute(normal, i)
+            .applyMatrix3(n3)
+            .normalize()
+            .toArray(nor, (a + i) * 3);
           col[(a + i) * 3] = color.getX(i);
           col[(a + i) * 3 + 1] = color.getY(i);
           col[(a + i) * 3 + 2] = color.getZ(i);

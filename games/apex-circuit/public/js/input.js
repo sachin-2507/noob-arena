@@ -21,7 +21,13 @@ export class Input {
     this.was = [];
     this.idle = new Set(); // buttons that were down when the race began count only once let go
     addEventListener('keydown', (e) => {
-      if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+      if (
+        e.target &&
+        /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) &&
+        e.target.type !== 'range' &&
+        e.target.type !== 'checkbox'
+      )
+        return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (KEYS[e.code]) {
         this.held.add(e.code);
@@ -69,7 +75,9 @@ export class Input {
     /* controllers */
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     let p = null;
-    for (const q of pads) if (q && q.connected && (q.mapping === 'standard' || (q.axes.length > 1 && q.buttons.length > 7))) p = p || q;
+    for (const q of pads)
+      if (q && q.connected && (q.mapping === 'standard' || (q.axes.length > 1 && q.buttons.length > 7)))
+        p = p || q;
     if (!p) {
       if (this.kind === 'pad') this.kind = 'kb';
       this.pad = null;
@@ -113,7 +121,12 @@ export class Input {
   rumble(strong, weak, ms) {
     const p = this.kind === 'pad' && this.gamepad;
     const a = p && p.vibrationActuator;
-    if (a && a.playEffect) a.playEffect('dual-rumble', { duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1) }).catch(() => {});
+    if (a && a.playEffect)
+      a.playEffect('dual-rumble', {
+        duration: ms,
+        strongMagnitude: clamp(strong, 0, 1),
+        weakMagnitude: clamp(weak, 0, 1),
+      }).catch(() => {});
   }
 }
 

@@ -1,0 +1,13 @@
+{
+  "name": "apex-circuit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A realistic GT race on a hillside circuit, with rain, rivals and replays. Runs on Cloudflare Workers.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dry": "wrangler deploy --dry-run --outdir ../../.wrangler-dry/apex-circuit",
+    "deploy": "wrangler deploy"
+  }
+}

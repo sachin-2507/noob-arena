@@ -68,13 +68,17 @@
           <div id="tyres"><i id="tFL"></i><i id="tFR"></i><i id="tRL"></i><i id="tRR"></i></div>
           <div id="gear">N</div>
           <div id="speedBox"><b id="speed">0</b><small>km/h</small></div>
-          <div id="pedals"><i class="b"><u id="pBrk"></u></i><i class="t"><u id="pThr"></u></i></div>
+          <div id="pedals">
+            <i class="b"><u id="pBrk"></u></i><i class="t"><u id="pThr"></u></i>
+          </div>
         </div>
         <div id="tells"><span id="aid">TC</span><span id="draft">Slipstream</span></div>
       </div>
       <!-- fingers -->
       <div id="touch" hidden>
-        <div id="t-steer"><span><i></i></span></div>
+        <div id="t-steer">
+          <span><i></i></span>
+        </div>
         <button data-t="brake" id="bBrake">Brake</button>
         <button data-t="gas" id="bGas">Gas</button>
         <button data-t="down" id="bDown" class="s g" aria-label="Gear down">−</button>
@@ -82,9 +86,7 @@
         <button data-t="camera" id="bCam" class="s">View</button>
         <button data-t="reset" id="bReset" class="s">Reset</button>
       </div>
-      <div id="keysHint">
-        <kbd>C</kbd> view <kbd>V</kbd> look back <kbd>R</kbd> reset <kbd>P</kbd> pause
-      </div>
+      <div id="keysHint"><kbd>C</kbd> view <kbd>V</kbd> look back <kbd>R</kbd> reset <kbd>P</kbd> pause</div>
     </div>
 
     <!-- Watching it again -->
@@ -197,15 +199,51 @@
               </div>
             </div>
             <table class="keys">
-              <tr><th></th><th>Keys</th><th>Controller</th></tr>
-              <tr><td>Steer</td><td><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></td><td>Left stick</td></tr>
-              <tr><td>Gas</td><td><kbd>W</kbd> or <kbd>↑</kbd></td><td>Right trigger</td></tr>
-              <tr><td>Brake, reverse</td><td><kbd>S</kbd> or <kbd>↓</kbd></td><td>Left trigger</td></tr>
-              <tr><td>Handbrake</td><td><kbd>Space</kbd></td><td>B or circle</td></tr>
-              <tr><td>Gears</td><td><kbd>E</kbd> up, <kbd>Q</kbd> down</td><td>Bumpers</td></tr>
-              <tr><td>View, look back</td><td><kbd>C</kbd>, <kbd>V</kbd></td><td>Y or triangle, stick press</td></tr>
-              <tr><td>Back on the road</td><td><kbd>R</kbd></td><td>Share</td></tr>
-              <tr><td>Pause, mute</td><td><kbd>P</kbd>, <kbd>M</kbd></td><td>Options</td></tr>
+              <tr>
+                <th></th>
+                <th>Keys</th>
+                <th>Controller</th>
+              </tr>
+              <tr>
+                <td>Steer</td>
+                <td><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></td>
+                <td>Left stick</td>
+              </tr>
+              <tr>
+                <td>Gas</td>
+                <td><kbd>W</kbd> or <kbd>↑</kbd></td>
+                <td>Right trigger</td>
+              </tr>
+              <tr>
+                <td>Brake, reverse</td>
+                <td><kbd>S</kbd> or <kbd>↓</kbd></td>
+                <td>Left trigger</td>
+              </tr>
+              <tr>
+                <td>Handbrake</td>
+                <td><kbd>Space</kbd></td>
+                <td>B or circle</td>
+              </tr>
+              <tr>
+                <td>Gears</td>
+                <td><kbd>E</kbd> up, <kbd>Q</kbd> down</td>
+                <td>Bumpers</td>
+              </tr>
+              <tr>
+                <td>View, look back</td>
+                <td><kbd>C</kbd>, <kbd>V</kbd></td>
+                <td>Y or triangle, stick press</td>
+              </tr>
+              <tr>
+                <td>Back on the road</td>
+                <td><kbd>R</kbd></td>
+                <td>Share</td>
+              </tr>
+              <tr>
+                <td>Pause, mute</td>
+                <td><kbd>P</kbd>, <kbd>M</kbd></td>
+                <td>Options</td>
+              </tr>
             </table>
           </div>
         </div>
@@ -234,7 +272,12 @@
         <div class="scroll">
           <table>
             <thead>
-              <tr><th>Place</th><th>Driver</th><th class="n">Time</th><th class="n">Best lap</th></tr>
+              <tr>
+                <th>Place</th>
+                <th>Driver</th>
+                <th class="n">Time</th>
+                <th class="n">Best lap</th>
+              </tr>
             </thead>
             <tbody id="resB"></tbody>
           </table>
@@ -261,6 +304,29 @@
     </script>
     <script src="js/real.js"></script>
     <script src="js/human.js"></script>
+    <!-- module preloads: written by scripts/preload.mjs -->
+    <link rel="modulepreload" href="js/track.js" />
+    <link rel="modulepreload" href="js/world.js" />
+    <link rel="modulepreload" href="js/air.js" />
+    <link rel="modulepreload" href="js/land.js" />
+    <link rel="modulepreload" href="js/place.js" />
+    <link rel="modulepreload" href="js/livery.js" />
+    <link rel="modulepreload" href="js/car3d.js" />
+    <link rel="modulepreload" href="js/body.js" />
+    <link rel="modulepreload" href="js/race.js" />
+    <link rel="modulepreload" href="js/car.js" />
+    <link rel="modulepreload" href="js/rivals.js" />
+    <link rel="modulepreload" href="js/pedals.js" />
+    <link rel="modulepreload" href="js/rig.js" />
+    <link rel="modulepreload" href="js/fx.js" />
+    <link rel="modulepreload" href="js/post.js" />
+    <link rel="modulepreload" href="js/cams.js" />
+    <link rel="modulepreload" href="js/audio.js" />
+    <link rel="modulepreload" href="js/input.js" />
+    <link rel="modulepreload" href="js/hud.js" />
+    <link rel="modulepreload" href="js/store.js" />
+    <link rel="modulepreload" href="js/ghost.js" />
+    <!-- /module preloads -->
     <script type="module" src="js/main.js"></script>
   </body>
 </html>

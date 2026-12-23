@@ -7,7 +7,7 @@ const L = CAR.a + CAR.b;
 
 export function makeRival(car, { skill = 1, bold = 0.5, seed = 1 } = {}) {
   let r = seed * 7919;
-  const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
   car.mind = {
     skill,
     bold, // how readily they go for a gap

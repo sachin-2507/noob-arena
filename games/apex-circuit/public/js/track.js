@@ -79,8 +79,7 @@ function centreLine(pts, step) {
     const t = [0];
     for (let k = 1; k < 4; k++)
       t[k] =
-        t[k - 1] +
-        Math.sqrt(Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1], p[k][2] - p[k - 1][2]));
+        t[k - 1] + Math.sqrt(Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1], p[k][2] - p[k - 1][2]));
     const N = 160;
     for (let j = 0; j < N; j++) {
       const u = lerp(t[1], t[2], j / N);
@@ -136,7 +135,11 @@ function evenly(fine, step) {
 }
 
 export function makeTrack() {
-  const { out, total: length, N } = centreLine(
+  const {
+    out,
+    total: length,
+    N,
+  } = centreLine(
     POINTS.map(([x, y, z]) => [x, y * RISE, z]),
     1.5,
   );
@@ -183,8 +186,7 @@ export function makeTrack() {
   );
   // how fast the slope changes: + in a dip, - over a crest
   const KV = F();
-  for (let i = 0; i < N; i++)
-    KV[i] = (PY[(i + 6) % N] - 2 * PY[i] + PY[(i - 6 + N) % N]) / (36 * DS * DS);
+  for (let i = 0; i < N; i++) KV[i] = (PY[(i + 6) % N] - 2 * PY[i] + PY[(i - 6 + N) % N]) / (36 * DS * DS);
   KV.set(soft(KV, 5));
 
   /* corners: where, which way, how tight */

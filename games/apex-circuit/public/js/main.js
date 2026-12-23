@@ -29,7 +29,8 @@ if (location.pathname.startsWith('/play/')) $('lobbyLink').href = '/';
 /* ================================ the picture ================================ */
 // Low is for phones and slow computers: plain, straight to the screen. The others go through post.js.
 const LOW = REAL.LOW || S.picture === 'low' || (S.picture === 'auto' && S.weak === 2);
-const level = () => (LOW ? 'low' : S.picture === 'medium' || (S.picture === 'auto' && S.weak) ? 'medium' : 'high');
+const level = () =>
+  LOW ? 'low' : S.picture === 'medium' || (S.picture === 'auto' && S.weak) ? 'medium' : 'high';
 // At the edge of a triangle a pixel can come out as no number at all, and the blur would draw it out into a white dash:
 // such a pixel stays dark. Every material ends with this chunk.
 THREE.ShaderChunk.dithering_fragment += `
@@ -38,7 +39,8 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ antialias: LOW, powerPreference: 'high-performance' });
 } catch (e) {
-  $('ldT').textContent = 'This browser can’t draw 3D. Try another browser, or switch on hardware acceleration.';
+  $('ldT').textContent =
+    'This browser can’t draw 3D. Try another browser, or switch on hardware acceleration.';
   throw e;
 }
 renderer.debug.checkShaderErrors = DEBUG;
@@ -76,7 +78,9 @@ const soon = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))])
 
 await say(0.02);
 await soon(
-  Promise.all(['italic 800', '600', '700', '800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`))).catch(() => {}),
+  Promise.all(
+    ['italic 800', '600', '700', '800'].map((w) => document.fonts.load(`${w} 40px "Barlow Condensed"`)),
+  ).catch(() => {}),
   2500,
 );
 const T = makeTrack();
@@ -84,7 +88,8 @@ startWorld({ aniso: Math.min(8, renderer.capabilities.getMaxAnisotropy()), msaa:
 const world = await buildWorld(renderer, T, {
   low: LOW,
   look: S.look,
-  step: (k) => say(0.05 + k * 0.45, k > 0.55 ? 'Planting the woods' : k > 0.35 ? 'Filling the grandstands' : null),
+  step: (k) =>
+    say(0.05 + k * 0.45, k > 0.55 ? 'Planting the woods' : k > 0.35 ? 'Filling the grandstands' : null),
 });
 world.setQuality(level());
 const { scene, G } = world;
@@ -162,7 +167,16 @@ function mode(m) {
 
 /* ---------------- on the grid, waiting in the menu ---------------- */
 function park() {
-  const c = new Race(T, { mode: 'race', laps: 1, wet: 0, level: 'club', player: {}, rivals: [], grid: 1, seed: 1 }).player;
+  const c = new Race(T, {
+    mode: 'race',
+    laps: 1,
+    wet: 0,
+    level: 'club',
+    player: {},
+    rivals: [],
+    grid: 1,
+    seed: 1,
+  }).player;
   for (const r of rigs) r.settle();
   cur.fill(0);
   rigs[0].read(c, 0.016, 0, cur, 0);
@@ -186,7 +200,9 @@ function relight() {
 }
 function record() {
   const b = store.best[S.look === 'rain' ? 'wet' : 'dry'];
-  $('record').textContent = b ? `Your best lap ${S.look === 'rain' ? 'in the rain' : 'in the dry'}: ${clock(b.t)}` : '';
+  $('record').textContent = b
+    ? `Your best lap ${S.look === 'rain' ? 'in the rain' : 'in the dry'}: ${clock(b.t)}`
+    : '';
 }
 
 /* ---------------- a race ---------------- */
@@ -201,7 +217,13 @@ function start() {
   const seed = 1 + Math.floor(Math.random() * 1e6);
   // who stands where changes from race to race, the quick ones mostly in front
   const field = TEAMS.slice(0, RIVALS)
-    .map((t, i) => ({ name: t.name, color: t.a, num: t.num, fi: i + 1, k: i + Math.sin(seed * (i + 3)) * 2.4 }))
+    .map((t, i) => ({
+      name: t.name,
+      color: t.a,
+      num: t.num,
+      fi: i + 1,
+      k: i + Math.sin(seed * (i + 3)) * 2.4,
+    }))
     .sort((a, b) => a.k - b.k)
     .map(({ k, ...r }) => (void k, r));
   g.race = new Race(T, {
@@ -209,7 +231,14 @@ function start() {
     laps: S.laps,
     wet: S.look === 'rain' ? 1 : 0,
     level: S.level,
-    player: { name: 'You', color: colorOf(0), num: S.num, aids: S.aids === 'on', auto: S.gears === 'auto', fi: 0 },
+    player: {
+      name: 'You',
+      color: colorOf(0),
+      num: S.num,
+      aids: S.aids === 'on',
+      auto: S.gears === 'auto',
+      fi: 0,
+    },
     rivals: race ? field : [],
     grid: { front: 1, middle: Math.ceil(COUNT / 2), back: COUNT }[S.grid],
     seed,
@@ -228,7 +257,11 @@ function start() {
   const kind = S.look === 'rain' ? 'wet' : 'dry';
   laps = { kind, rows: [], old: store.best[kind], n: 0 };
   readCars(0.016);
-  hud.start({ cars: g.race.cars.map((c) => ({ fi: c.fi, name: nameOf(c.fi), color: colorOf(c.fi), player: !c.fi })), race, laps: S.laps });
+  hud.start({
+    cars: g.race.cars.map((c) => ({ fi: c.fi, name: nameOf(c.fi), color: colorOf(c.fi), player: !c.fi })),
+    race,
+    laps: S.laps,
+  });
   world.place.lights(0);
   $('touch').classList.toggle('manual', S.gears === 'manual');
   cams.view = S.view;
@@ -275,7 +308,12 @@ function simulate(dt) {
     drive(p, STEP);
     R.step();
     /* the lap as it is driven, for the ghost and the difference to the best */
-    if (R.go && !p.done && p.lap === laps.n && (laps.rows.length ? R.t - p.lapT >= laps.rows.length / HZ : true))
+    if (
+      R.go &&
+      !p.done &&
+      p.lap === laps.n &&
+      (laps.rows.length ? R.t - p.lapT >= laps.rows.length / HZ : true)
+    )
       laps.rows.push([p.x, rigs[0].y ?? p.y, p.z, p.yaw, p.dist - p.lap * T.length]);
     if (R.events.length) happen();
     // a new lap begins (also after the rolling one of a time attack, which tells nothing)
@@ -300,7 +338,12 @@ function happen() {
       world.place.lights(0);
       hud.lit(0, false);
       sound.go();
-      hud.say(solo ? 'Out lap' : 'Go!', solo ? 'The clock starts at the line' : '', solo ? 3 : 1.2, solo ? 'small' : '');
+      hud.say(
+        solo ? 'Out lap' : 'Go!',
+        solo ? 'The clock starts at the line' : '',
+        solo ? 3 : 1.2,
+        solo ? 'small' : '',
+      );
       crowd = 1;
     } else if (e.type === 'touch') {
       const mine = e.a === p || e.b === p;
@@ -328,10 +371,21 @@ function happen() {
       if (e.clean && store.lap(laps.kind, e.time, rows)) {
         laps.old = store.best[laps.kind];
         if (before < 1e6 || solo) {
-          hud.say(clock(e.time), before < 1e6 ? `Your best lap yet, ${signed(e.time - before, 3)}` : 'Your first lap on the board', 3, 'small');
+          hud.say(
+            clock(e.time),
+            before < 1e6 ? `Your best lap yet, ${signed(e.time - before, 3)}` : 'Your first lap on the board',
+            3,
+            'small',
+          );
           sound.good();
         }
-      } else if (solo) hud.say(clock(e.time), e.clean ? `${signed(e.time - before, 3)} to your best` : 'Track limits: not counted', 2.6, 'small');
+      } else if (solo)
+        hud.say(
+          clock(e.time),
+          e.clean ? `${signed(e.time - before, 3)} to your best` : 'Track limits: not counted',
+          2.6,
+          'small',
+        );
       hud.newLap();
     } else if (e.type === 'finish' && e.car === p) {
       finish(e.place);
@@ -352,7 +406,11 @@ function finish(place) {
   store.races++;
   if (place === 1) store.wins++;
   store.save();
-  hud.say(place === 1 ? 'You won!' : `P${place}`, place === 1 ? 'First across the line' : 'Across the line', 4);
+  hud.say(
+    place === 1 ? 'You won!' : `P${place}`,
+    place === 1 ? 'First across the line' : 'Across the line',
+    4,
+  );
   if (place <= 3) sound.good();
   crowd = place <= 3 ? 1.2 : 0.8;
   cams.cut();
@@ -364,7 +422,8 @@ function results() {
   const mine = rows.find((r) => !r.car.fi);
   const [a, b] = [mine.place, mine.up];
   $('resT').textContent = a === 1 ? 'You won' : `You finished P${a}`;
-  $('resS').textContent = `${b > 0 ? `${b} ${b > 1 ? 'places' : 'place'} gained. ` : b < 0 ? `${-b} ${b < -1 ? 'places' : 'place'} lost. ` : ''}Best lap ${clock(mine.best)}.`;
+  $('resS').textContent =
+    `${b > 0 ? `${b} ${b > 1 ? 'places' : 'place'} gained. ` : b < 0 ? `${-b} ${b < -1 ? 'places' : 'place'} lost. ` : ''}Best lap ${clock(mine.best)}.`;
   const fast = Math.min(...rows.map((r) => r.best));
   $('resB').textContent = '';
   for (const r of rows) {
@@ -464,7 +523,8 @@ click('pauseBtn', () => pause(true));
 
 function seg() {
   for (const box of document.querySelectorAll('.seg[data-k]'))
-    for (const b of box.children) b.setAttribute('aria-pressed', String(String(S[box.dataset.k]) === b.dataset.v));
+    for (const b of box.children)
+      b.setAttribute('aria-pressed', String(String(S[box.dataset.k]) === b.dataset.v));
   for (const e of document.querySelectorAll('.only-race')) e.hidden = S.mode !== 'race';
   for (const e of document.querySelectorAll('.only-lap')) e.hidden = S.mode !== 'lap';
   [...$('paints').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === S.paint)));
@@ -506,7 +566,8 @@ document.addEventListener('click', (e) => {
     S.weak = 0;
     store.save();
     // another kind of picture needs another world
-    if ((S.picture === 'low') !== (LOW && !REAL.LOW) && !REAL.LOW && old !== S.picture) return location.reload();
+    if ((S.picture === 'low') !== (LOW && !REAL.LOW) && !REAL.LOW && old !== S.picture)
+      return location.reload();
     pace.ratio = Math.min(most(), devicePixelRatio || 1);
     world.setQuality(level());
     size();
@@ -528,7 +589,8 @@ $('vol').oninput = () => {
   store.save();
 };
 const tab = (id) => {
-  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === id));
+  for (const b of document.querySelectorAll('.tabs button'))
+    b.setAttribute('aria-selected', String(b.dataset.tab === id));
   for (const p of document.querySelectorAll('.page')) p.hidden = p.dataset.page !== id;
   g.tab = id;
 };
@@ -544,7 +606,8 @@ if (TOUCH) input.kind = 'touch';
 document.body.classList.toggle('fingers', TOUCH);
 
 /* ---------------- menus with a controller ---------------- */
-const reachable = (root) => [...root.querySelectorAll('button, input, a')].filter((e) => e.offsetParent !== null);
+const reachable = (root) =>
+  [...root.querySelectorAll('button, input, a')].filter((e) => e.offsetParent !== null);
 function focusFirst(root) {
   const p = root.querySelector('.primary');
   if (p) p.focus();
@@ -567,7 +630,12 @@ function walk(way) {
     if (e === at) continue;
     const r = e.getBoundingClientRect();
     const [dx, dy] = [r.x + r.width / 2 - ax, r.y + r.height / 2 - ay];
-    const [f, s] = { 'menu-up': [-dy, dx], 'menu-down': [dy, dx], 'menu-left': [-dx, dy], 'menu-right': [dx, dy] }[way];
+    const [f, s] = {
+      'menu-up': [-dy, dx],
+      'menu-down': [dy, dx],
+      'menu-left': [-dx, dy],
+      'menu-right': [dx, dy],
+    }[way];
     if (f < 6) continue;
     const d = f + Math.abs(s) * (way === 'menu-up' || way === 'menu-down' ? 0.35 : 4);
     if (d < bd) [bd, best] = [d, e];
@@ -608,7 +676,8 @@ function taps() {
       }
     } else if (g.mode === 'replay' && t === 'camera') nextCam();
     else if (t.startsWith('menu-')) walk(t);
-    else if (t === 'ok' && document.activeElement && document.activeElement !== document.body) document.activeElement.click();
+    else if (t === 'ok' && document.activeElement && document.activeElement !== document.body)
+      document.activeElement.click();
     else if (t === 'cancel' && g.paused) pause(false);
     else if (t === 'cancel' && g.mode === 'replay') endReplay();
   }
@@ -691,7 +760,8 @@ function tick(dt, gap = dt) {
   } else if (g.mode === 'intro') {
     readCars(run || 1e-4);
     // (whoever cannot wait puts a foot down)
-    if (g.since > 3.4 || (g.since > 0.5 && !g.paused && (input.keys.g || input.hand || input.touched))) mode('race');
+    if (g.since > 3.4 || (g.since > 0.5 && !g.paused && (input.keys.g || input.hand || input.touched)))
+      mode('race');
     input.touched = false;
   }
   for (let i = 0; i < COUNT; i++) {
@@ -746,7 +816,11 @@ function tick(dt, gap = dt) {
     screen.delta = d === null ? '' : `${d < 0 ? '-' : '+'}${Math.abs(d).toFixed(2)}`;
     cockpit.update(st.m, me.steer, screen);
   }
-  ghost.update(g.mode === 'race' && S.mode === 'lap' && p.rolling ? laps.old : null, R ? R.t - p.lapT : 0, st.pos);
+  ghost.update(
+    g.mode === 'race' && S.mode === 'lap' && p.rolling ? laps.old : null,
+    R ? R.t - p.lapT : 0,
+    st.pos,
+  );
   fleet.update(stances, camera.position);
 
   /* ---------- the picture ---------- */
@@ -768,7 +842,11 @@ function tick(dt, gap = dt) {
     show('results');
     g.table = 0;
   }
-  if (g.mode === 'results' && (g.table = (g.table || 0) + dt) > 1 && !R.cars.every((c) => c.done && c.counted)) {
+  if (
+    g.mode === 'results' &&
+    (g.table = (g.table || 0) + dt) > 1 &&
+    !R.cars.every((c) => c.done && c.counted)
+  ) {
     g.table = 0;
     for (const c of R.cars) c.counted = c.done;
     results();
@@ -829,7 +907,8 @@ function draw(dt, extra) {
   const l = flow.dir.length();
   if (l > 1) flow.dir.divideScalar(l);
   if (cams.back) flow.dir.negate();
-  flow.k = riding && dt > 0 && !CALM ? clamp((sp - 14) / 70, 0, 1) * (cams.view === 'chase' ? 0.04 : 0.045) : 0;
+  flow.k =
+    riding && dt > 0 && !CALM ? clamp((sp - 14) / 70, 0, 1) * (cams.view === 'chase' ? 0.04 : 0.045) : 0;
   po.sun = world.shafts;
   po.time = g.t;
   po.grade = L.grade;
@@ -838,7 +917,8 @@ function draw(dt, extra) {
   po.pan = cams.pan;
   /* hot air behind the pipes of the three nearest */
   const by = [];
-  for (let i = 0; i < COUNT; i++) if (!stances[i].gone) by.push([stances[i].pos.distanceToSquared(camera.position), i]);
+  for (let i = 0; i < COUNT; i++)
+    if (!stances[i].gone) by.push([stances[i].pos.distanceToSquared(camera.position), i]);
   by.sort((a, b) => a[0] - b[0]);
   heat.forEach((h, k) => {
     h.k = 0;
@@ -914,7 +994,9 @@ function pipes() {
       q.hot = 0;
       if (Math.random() < 0.75) {
         fx.backfire(i, 1.2);
-        if (d < 60) for (let k = 0; k < 2 + Math.random() * 3; k++) sound.pop((mine ? 0.55 : 0.4) / (1 + d * 0.05), k * 0.06 + Math.random() * 0.05);
+        if (d < 60)
+          for (let k = 0; k < 2 + Math.random() * 3; k++)
+            sound.pop((mine ? 0.55 : 0.4) / (1 + d * 0.05), k * 0.06 + Math.random() * 0.05);
       }
     }
     q.gear = gear;
@@ -954,10 +1036,21 @@ function hear(dt) {
     const at = stances[i].pos;
     const d = at.distanceTo(camera.position);
     if (d > 240) continue;
-    others.push({ id: i, rpm: get(i, 'rpm') * (slow || 0.01), thr: slow ? get(i, 'thr') : 0, dist: d, pan: panOf(at), rate: rate(at, get(i, 'vx'), get(i, 'vz')) });
+    others.push({
+      id: i,
+      rpm: get(i, 'rpm') * (slow || 0.01),
+      thr: slow ? get(i, 'thr') : 0,
+      dist: d,
+      pan: panOf(at),
+      rate: rate(at, get(i, 'vx'), get(i, 'vz')),
+    });
   }
   others.sort((a, b) => a.dist - b.dist);
-  sound.frame(ear, cams.inside, others, { wet: !!world.look.wet, crowd: clamp(crowd - 0.1, 0, 1), far: cams.far });
+  sound.frame(ear, cams.inside, others, {
+    wet: !!world.look.wet,
+    crowd: clamp(crowd - 0.1, 0, 1),
+    far: cams.far,
+  });
 }
 
 /* ---------------- numbers on the screen ---------------- */
@@ -1007,7 +1100,8 @@ function overlay(dt) {
   /* a controller feels the road */
   if (input.kind === 'pad' && dt > 0 && (g.buzz = (g.buzz || 0) + dt) > 0.09) {
     g.buzz = 0;
-    if (me.rough > 0.08 || p.squeal > 0.25) input.rumble(me.rough * 0.7, Math.max(me.rough, p.squeal * 0.3), 110);
+    if (me.rough > 0.08 || p.squeal > 0.25)
+      input.rumble(me.rough * 0.7, Math.max(me.rough, p.squeal * 0.3), 110);
   }
 }
 
@@ -1041,4 +1135,35 @@ await say(1);
 toMenu();
 requestAnimationFrame(frame);
 $('load').classList.add('off');
-if (DEBUG) Object.assign(window, { g, post, draw, world, fleet, cams, S, store, sound, input, tick, start, toMenu, stances, rigs, cur, T, camera, renderer, me, hud, replay, results, fx, F, FIELDS, rep, pace, lerp });
+if (DEBUG)
+  Object.assign(window, {
+    g,
+    post,
+    draw,
+    world,
+    fleet,
+    cams,
+    S,
+    store,
+    sound,
+    input,
+    tick,
+    start,
+    toMenu,
+    stances,
+    rigs,
+    cur,
+    T,
+    camera,
+    renderer,
+    me,
+    hud,
+    replay,
+    results,
+    fx,
+    F,
+    FIELDS,
+    rep,
+    pace,
+    lerp,
+  });

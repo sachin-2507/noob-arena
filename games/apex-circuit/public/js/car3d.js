@@ -9,7 +9,8 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const { C } = REAL;
 const V = (x, y, z) => new V3(x, y, z);
-const plain = (rough = 0.7, metal = 0, side = false) => REAL.vm('plain', side ? { rough, metal, side } : { rough, metal });
+const plain = (rough = 0.7, metal = 0, side = false) =>
+  REAL.vm('plain', side ? { rough, metal, side } : { rough, metal });
 
 /* ---------------- materials ---------------- */
 /** Cars never blur with the world that rushes past: they leave a mark (alpha 0) that post.js reads. */
@@ -134,10 +135,7 @@ function paintMat(map, cabin) {
 }
 /*map*/`,
       )
-      .replace(
-        '#include <clearcoat_normal_fragment_maps>',
-        '#include <clearcoat_normal_fragment_maps>',
-      )
+      .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>')
       .replace(
         '#include <roughnessmap_fragment>',
         '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.95, gtMatt );',
@@ -159,7 +157,10 @@ const liningMat = () =>
       SKIN_VERT(sh);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>\nvarying vec3 vGP; varying vec3 vGN;\n${CUTS}`)
-        .replace('#include <map_fragment>', 'if ( gtHoles( vGP, normalize( vGN ) ) < 0.0 ) discard;\n/*map*/');
+        .replace(
+          '#include <map_fragment>',
+          'if ( gtHoles( vGP, normalize( vGN ) ) < 0.0 ) discard;\n/*map*/',
+        );
     };
     m.customProgramCacheKey = () => 'gtlining';
     return sharp(REAL.patch(m, {}));
@@ -213,7 +214,12 @@ const carbonMat = () =>
         for (let y = 0; y < 8; y++)
           for (let x = 0; x < 8; x++) {
             const over = (x + y) % 4 < 2;
-            const l = g.createLinearGradient(x * 8, y * 8, over ? x * 8 + 8 : x * 8, over ? y * 8 : y * 8 + 8);
+            const l = g.createLinearGradient(
+              x * 8,
+              y * 8,
+              over ? x * 8 + 8 : x * 8,
+              over ? y * 8 : y * 8 + 8,
+            );
             const [d, u] = over ? ['#15161a', '#2c2e33'] : ['#0b0c0e', '#17181c'];
             l.addColorStop(0, d);
             l.addColorStop(0.5, u);
@@ -325,7 +331,14 @@ function trim(hi) {
   plate(b, K, [...nose, [0.99, 1.78], [-0.99, 1.78]], 0.075, 0.092, '#ffffff');
   for (const s of [1, -1]) {
     // the ends of the splitter turn up
-    b.quad(K, [0.99 * s, 0.075, 2.07], [0.99 * s, 0.075, 1.8], [0.975 * s, 0.17, 1.8], [0.975 * s, 0.15, 1.98], '#ffffff');
+    b.quad(
+      K,
+      [0.99 * s, 0.075, 2.07],
+      [0.99 * s, 0.075, 1.8],
+      [0.975 * s, 0.17, 1.8],
+      [0.975 * s, 0.15, 1.98],
+      '#ffffff',
+    );
     // side skirts
     b.at(0, 0, 0);
     plate(
@@ -341,7 +354,14 @@ function trim(hi) {
       0.115,
       '#ffffff',
     );
-    b.quad(K, [0.985 * s, 0.1, -0.88], [0.965 * s, 0.1, 0.5], [0.965 * s, 0.12, 0.5], [0.985 * s, 0.155, -0.88], '#ffffff');
+    b.quad(
+      K,
+      [0.985 * s, 0.1, -0.88],
+      [0.965 * s, 0.1, 0.5],
+      [0.965 * s, 0.12, 0.5],
+      [0.985 * s, 0.155, -0.88],
+      '#ffffff',
+    );
     b.pop();
     // little wings on the corners of the nose
     if (hi)
@@ -360,7 +380,14 @@ function trim(hi) {
         };
         const A = [(x0(z1, y) - 0.02) * s, y - 0.02, z1 - 0.12];
         const B = [(x0(z0, y + 0.06) - 0.01) * s, y + 0.07, z0];
-        b.quad(K, A, B, [(Math.abs(B[0]) + w) * s, y + 0.075, z0], [(Math.abs(A[0]) + w * 0.6) * s, y - 0.02, z1 - 0.16], '#ffffff');
+        b.quad(
+          K,
+          A,
+          B,
+          [(Math.abs(B[0]) + w) * s, y + 0.075, z0],
+          [(Math.abs(A[0]) + w * 0.6) * s, y - 0.02, z1 - 0.16],
+          '#ffffff',
+        );
         b.quad(
           K,
           [(Math.abs(B[0]) + w) * s, y + 0.075, z0],
@@ -427,11 +454,15 @@ function trim(hi) {
     b.box(black, 0.785 * s, 0.745, 1.3, 0.2, 0.012, 0.42, '#070708');
     b.box(black, 0.76 * s, 0.48, 0.865, 0.2, 0.42, 0.19, '#050506');
     b.box(black, 0.76 * s, 0.63, -0.8, 0.2, 0.32, 0.4, '#050506');
-    if (hi) for (let i = 0; i < 4; i++) b.box(dark, 0.885 * s, 0.37 + i * 0.075, 0.865, 0.03, 0.012, 0.13, '#17181a');
+    if (hi)
+      for (let i = 0; i < 4; i++)
+        b.box(dark, 0.885 * s, 0.37 + i * 0.075, 0.865, 0.03, 0.012, 0.13, '#17181a');
   }
   // the tail behind its holes
   b.box(black, 0, 0.56, -2.13, 1.3, 0.2, 0.02, '#060607');
-  if (hi) for (let i = 0; i < 26; i++) b.box(dark, lerp(-0.58, 0.58, i / 25), 0.565, -2.165, 0.005, 0.15, 0.006, '#17181b');
+  if (hi)
+    for (let i = 0; i < 26; i++)
+      b.box(dark, lerp(-0.58, 0.58, i / 25), 0.565, -2.165, 0.005, 0.15, 0.006, '#17181b');
   if (hi) for (let i = 0; i < 4; i++) b.box(dark, 0, 0.51 + i * 0.037, -2.165, 1.18, 0.005, 0.006, '#17181b');
   for (const s of [1, -1]) {
     b.at(0.615 * s, 0.73, tailZ(0.62, 0.73) + 0.075, -s * 0.17);
@@ -501,7 +532,9 @@ function trim(hi) {
     );
     b.geo(
       plain(0.05, 1),
-      REAL.shape('mirrorGlass', () => new THREE.CircleGeometry(1, 24).scale(0.084, 0.048, 1).rotateY(PI).translate(0, 0, -0.0355)),
+      REAL.shape('mirrorGlass', () =>
+        new THREE.CircleGeometry(1, 24).scale(0.084, 0.048, 1).rotateY(PI).translate(0, 0, -0.0355),
+      ),
       '#6f7981',
     );
     b.pop();
@@ -514,7 +547,6 @@ function trim(hi) {
     b.bar(black, [-0.02, 0.96, 0.655], [-0.115, 1.12, 0.285], 0.011, '#0d0d0e', 5);
     // bonnet pins
     for (const s of [1, -1]) b.cyl(metal, 0.45 * s, 0.61, 2.0, 0.014, 0.014, 0.012, '#b9bcc0', 10);
-    
   }
   /* inside: a floor, the dash, a cage, the seat */
   b.box(black, 0, 0.32, -0.3, 1.5, 0.02, 1.9, '#0b0b0c');
@@ -563,7 +595,11 @@ function driver(b, hi) {
   }
   // the wheel
   b.at(0, 0.77, 0.27, 0, -0.42);
-  b.geo(suit, REAL.shape('rim', () => new THREE.TorusGeometry(0.15, 0.016, 6, hi ? 22 : 10)), '#0c0c0d');
+  b.geo(
+    suit,
+    REAL.shape('rim', () => new THREE.TorusGeometry(0.15, 0.016, 6, hi ? 22 : 10)),
+    '#0c0c0d',
+  );
   b.box(suit, 0, 0, 0, 0.26, 0.05, 0.02, '#131416');
   b.pop();
   b.pop();
@@ -623,7 +659,18 @@ function lampGeo(tail) {
     for (const s of [1, -1]) {
       // two projectors and a line of light along the outer edge, a little under the glass
       for (const [x, z] of EYES)
-        b.geo(m, REAL.shape('eye', () => new THREE.SphereGeometry(1, 14, 10)), '#dfe9ff', x * s, topAt(x, z) - 0.045, z, 0, 0, 0, 0.021);
+        b.geo(
+          m,
+          REAL.shape('eye', () => new THREE.SphereGeometry(1, 14, 10)),
+          '#dfe9ff',
+          x * s,
+          topAt(x, z) - 0.045,
+          z,
+          0,
+          0,
+          0,
+          0.021,
+        );
       for (let i = 0; i < 12; i++) {
         const t = i / 11;
         const [x, z] = [lerp(0.575, 0.815, t), lerp(2.03, 1.868, t)];
@@ -780,7 +827,19 @@ function wheelShapes(hi) {
     for (let i = 0; i < 36; i++) {
       const a = (i / 36) * PI * 2;
       const r = 0.125 + (i % 3) * 0.022;
-      s.cyl(plain(0.8), 0.0205, Math.cos(a) * r, Math.sin(a) * r, 0.005, 0.005, 0.001, '#17181a', 6, 0, PI / 2);
+      s.cyl(
+        plain(0.8),
+        0.0205,
+        Math.cos(a) * r,
+        Math.sin(a) * r,
+        0.005,
+        0.005,
+        0.001,
+        '#17181a',
+        6,
+        0,
+        PI / 2,
+      );
     }
   for (let i = -2; i <= 2; i++) {
     const a = PI + i * 0.17;
@@ -844,7 +903,9 @@ export function makeFleet(scene, list, { low = false, size = 1024, playerSize = 
     return m;
   };
   const LV = low ? [1] : [0, 1];
-  const tyreM = made('tyre', () => sharp(REAL.patch(new THREE.MeshStandardMaterial({ map: WALL(), roughness: 0.82 }), {})));
+  const tyreM = made('tyre', () =>
+    sharp(REAL.patch(new THREE.MeshStandardMaterial({ map: WALL(), roughness: 0.82 }), {})),
+  );
   const sets = [0, 1].map((lv) =>
     LV.includes(lv)
       ? {
@@ -889,7 +950,13 @@ export function makeFleet(scene, list, { low = false, size = 1024, playerSize = 
         g.arc(k, k, k, 0, 7);
         g.fill();
       });
-      const m = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.4, metalness: 0.45, depthWrite: false });
+      const m = new THREE.MeshStandardMaterial({
+        map: t,
+        transparent: true,
+        roughness: 0.4,
+        metalness: 0.45,
+        depthWrite: false,
+      });
       return sharp(REAL.patch(m, {}));
     }),
     n * 4,
@@ -903,7 +970,16 @@ export function makeFleet(scene, list, { low = false, size = 1024, playerSize = 
       g.translate(0.0245, 0, 0);
       return g;
     }),
-    made('glowM', () => sharp(new THREE.MeshBasicMaterial({ color: 0xffffff, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }))),
+    made('glowM', () =>
+      sharp(
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          depthWrite: false,
+        }),
+      ),
+    ),
     n * 4,
     { cast: false, tint: true, order: 1 },
   );
@@ -916,7 +992,13 @@ export function makeFleet(scene, list, { low = false, size = 1024, playerSize = 
         g.fillStyle = 'rgba(0,0,0,.78)';
         g.fillRect(w * 0.2, h * 0.11, w * 0.6, h * 0.78);
       });
-      const m = new THREE.MeshBasicMaterial({ map: t, color: 0x000000, transparent: true, depthWrite: false, fog: false });
+      const m = new THREE.MeshBasicMaterial({
+        map: t,
+        color: 0x000000,
+        transparent: true,
+        depthWrite: false,
+        fog: false,
+      });
       m.polygonOffset = true;
       m.polygonOffsetFactor = -4;
       m.polygonOffsetUnits = -4;
@@ -1105,12 +1187,27 @@ export function makeCockpit() {
       const P = (r, q) => {
         const x = lerp(0.72, -0.72, q / n);
         const hood = Math.exp(-(((x - 0.36) / 0.19) ** 2)) * 0.028;
-        return [x, rows[r][0] - 0.018 + hood * (r < 4 ? 1 : 0) - x * x * 0.035, rows[r][1] - 0.02 * Math.cos(x * 3)];
+        return [
+          x,
+          rows[r][0] - 0.018 + hood * (r < 4 ? 1 : 0) - x * x * 0.035,
+          rows[r][1] - 0.02 * Math.cos(x * 3),
+        ];
       };
       b.quad(matt, P(i, k), P(i + 1, k), P(i + 1, k + 1), P(i, k + 1), i > 2 ? '#1a1b1e' : '#202226');
     }
   for (let i = 0; i < 6; i++) {
-    b.cyl(plain(0.4, 0.5), 0.02 - (i % 3) * 0.055, 0.77 - Math.floor(i / 3) * 0.05, 0.408, 0.011, 0.011, 0.03, ['#c3151c', '#c9ccce', '#2f7d57'][i % 3], 10, PI / 2);
+    b.cyl(
+      plain(0.4, 0.5),
+      0.02 - (i % 3) * 0.055,
+      0.77 - Math.floor(i / 3) * 0.05,
+      0.408,
+      0.011,
+      0.011,
+      0.03,
+      ['#c3151c', '#c9ccce', '#2f7d57'][i % 3],
+      10,
+      PI / 2,
+    );
   }
   // the middle tunnel with the brake balance and gear lever, and the door bars
   b.box(matt, 0, 0.5, 0.1, 0.16, 0.2, 0.7, '#1b1c1f');
@@ -1156,7 +1253,19 @@ export function makeCockpit() {
   w.box(K, 0, 0.004, 0.012, 0.2, 0.108, 0.018, '#ffffff');
   for (const s of [1, -1]) {
     w.box(K, 0.115 * s, 0.012, 0.012, 0.06, 0.034, 0.012, '#ffffff');
-    for (let i = 0; i < 3; i++) w.cyl(plain(0.35), 0.083 * s, 0.035 - i * 0.028, 0.001, 0.0062, 0.0062, 0.008, ['#c3151c', '#e9b21a', '#2f7d57', '#1f5fae', '#e9e8e4', '#d97a1e'][i + (s > 0 ? 0 : 3)], 10, PI / 2);
+    for (let i = 0; i < 3; i++)
+      w.cyl(
+        plain(0.35),
+        0.083 * s,
+        0.035 - i * 0.028,
+        0.001,
+        0.0062,
+        0.0062,
+        0.008,
+        ['#c3151c', '#e9b21a', '#2f7d57', '#1f5fae', '#e9e8e4', '#d97a1e'][i + (s > 0 ? 0 : 3)],
+        10,
+        PI / 2,
+      );
     w.box(plain(0.4, 0.6), 0.1 * s, 0.004, 0.036, 0.07, 0.03, 0.004, '#8d9295');
     /* gloves: the heel of the hand outside the rim, four fingers round it, a thumb along it, a cuff */
     const red = '#4f0b0f';
@@ -1169,7 +1278,13 @@ export function makeCockpit() {
     for (let f = 0; f < 4; f++) {
       const y = 0.037 - f * 0.0205;
       const r = f === 3 ? 0.0088 : 0.0102;
-      const P = [at(X + 0.03, y, -0.004), at(X + 0.025, y, 0.022), at(X + 0.001, y + 0.001, 0.029), at(X - 0.022, y + 0.002, 0.012), at(X - 0.022, y + 0.002, -0.002)];
+      const P = [
+        at(X + 0.03, y, -0.004),
+        at(X + 0.025, y, 0.022),
+        at(X + 0.001, y + 0.001, 0.029),
+        at(X - 0.022, y + 0.002, 0.012),
+        at(X - 0.022, y + 0.002, -0.002),
+      ];
       for (let k = 0; k < 4; k++) {
         w.bar(G2, P[k], P[k + 1], r, k > 2 ? skin : red, 9);
         w.ball(G2, ...P[k + 1], r * 1.01, k > 1 ? skin : red, 9);
@@ -1205,7 +1320,9 @@ export function makeCockpit() {
   const arms = [1, -1].map((s) => {
     const m = new THREE.Mesh(
       REAL.shape('forearm', () => new THREE.CylinderGeometry(0.0335, 0.052, 1, 14)),
-      made('sleeve', () => sharp(REAL.patch(new THREE.MeshStandardMaterial({ color: REAL.C('#1b1e24'), roughness: 0.9 }), {}))),
+      made('sleeve', () =>
+        sharp(REAL.patch(new THREE.MeshStandardMaterial({ color: REAL.C('#1b1e24'), roughness: 0.9 }), {})),
+      ),
     );
     m.receiveShadow = true;
     g.add(m);
@@ -1225,7 +1342,8 @@ export function makeCockpit() {
     c.fillRect(0, 0, 256, 128);
     const k = clamp((o.rpm - 1000) / 7200, 0, 1);
     for (let i = 0; i < 24; i++) {
-      c.fillStyle = i / 24 < k ? (i > 20 ? '#4b7bff' : i > 16 ? '#ff2b1f' : i > 9 ? '#ffd21c' : '#33d06a') : '#171c22';
+      c.fillStyle =
+        i / 24 < k ? (i > 20 ? '#4b7bff' : i > 16 ? '#ff2b1f' : i > 9 ? '#ffd21c' : '#33d06a') : '#171c22';
       c.fillRect(6 + i * 10.2, 6, 8, 17);
     }
     c.textAlign = 'center';

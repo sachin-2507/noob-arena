@@ -156,7 +156,11 @@ export class Race {
     for (const c of this.cars) {
       if (!c.mind) continue;
       const d = c.dist - p.dist;
-      c.mind.pace = c.done ? 0.8 : d > 90 ? 1 - clamp((d - 90) / 6000, 0, 0.03) : 1 + clamp((-90 - d) / 9000, 0, 0.018);
+      c.mind.pace = c.done
+        ? 0.8
+        : d > 90
+          ? 1 - clamp((d - 90) / 6000, 0, 0.03)
+          : 1 + clamp((-90 - d) / 9000, 0, 0.018);
     }
   }
   track(c, dt) {
@@ -192,7 +196,8 @@ export class Race {
       } else if (s === c.sector + 1 && lap === c.lap) {
         const sec = this.t - c.secT;
         const best = c.clean && sec < c.secBest[c.sector];
-        if (this.o.mode !== 'lap' || c.rolling) this.say('sector', { car: c, n: c.sector + 1, time: sec, best });
+        if (this.o.mode !== 'lap' || c.rolling)
+          this.say('sector', { car: c, n: c.sector + 1, time: sec, best });
         if (best) c.secBest[c.sector] = sec;
         c.sector = s;
         c.secT = this.t;
@@ -200,7 +205,10 @@ export class Race {
     }
     if (c !== this.player || c.done) return;
     /* all four wheels past the white line */
-    const out = c.wheels.every((w) => w.surf === GRASS || w.surf === GRAVEL || w.surf === 4 || (w.surf === KERB && Math.abs(w.lat) > 7.4));
+    const out = c.wheels.every(
+      (w) =>
+        w.surf === GRASS || w.surf === GRAVEL || w.surf === 4 || (w.surf === KERB && Math.abs(w.lat) > 7.4),
+    );
     if (out && c.speed > 12) {
       c.offT += dt;
       if (c.offT > 0.25 && c.clean) {
@@ -225,16 +233,16 @@ export class Race {
   order() {
     return this.cars
       .slice()
-      .sort((a, b) =>
-        a.done && b.done ? a.total - b.total : a.done ? -1 : b.done ? 1 : b.dist - a.dist,
-      );
+      .sort((a, b) => (a.done && b.done ? a.total - b.total : a.done ? -1 : b.done ? 1 : b.dist - a.dist));
   }
   /** After the flag: a guess for those still out there. */
   results() {
     const o = this.order();
     const win = o[0].done ? o[0].total : this.t;
     return o.map((c, i) => {
-      const total = c.done ? c.total : this.t + ((this.laps * this.T.length - c.dist) / this.T.length) * (c.best < 1e6 ? c.best : 78);
+      const total = c.done
+        ? c.total
+        : this.t + ((this.laps * this.T.length - c.dist) / this.T.length) * (c.best < 1e6 ? c.best : 78);
       return { car: c, place: i + 1, total, gap: total - win, best: c.best, up: c.grid - (i + 1) };
     });
   }

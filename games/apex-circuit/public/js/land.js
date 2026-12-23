@@ -109,8 +109,13 @@ export function makeGround(T) {
       const q = near(x, z);
       const s = q && (q.i > N / 2 ? q.i - N : q.i) * DS;
       if (q && q.lat > 0 && s > -190 && s < 230) {
-        const k = smooth(-185, -135, s) * (1 - smooth(165, 225, s)) * smooth(20, 27, q.lat) * (1 - smooth(64, 88, q.lat));
-        if (k > 0) return lerp(h + smooth(26, 110, d) * (fbm(x / 62, z / 62, 3) - 0.5) * 5, side(q.i, 11) - 0.16, k);
+        const k =
+          smooth(-185, -135, s) *
+          (1 - smooth(165, 225, s)) *
+          smooth(20, 27, q.lat) *
+          (1 - smooth(64, 88, q.lat));
+        if (k > 0)
+          return lerp(h + smooth(26, 110, d) * (fbm(x / 62, z / 62, 3) - 0.5) * 5, side(q.i, 11) - 0.16, k);
       }
     }
     // swells near the road, hills beyond, mountains at the edge of sight
@@ -182,7 +187,8 @@ export function makeGround(T) {
   /** Where something stands: on the strip if it is near the road, on the country if not. */
   function stand(x, z) {
     const q = near(x, z);
-    if (q && Math.abs(q.lat) < rim[q.lat >= 0 ? 0 : 1][q.i] && q.d < 60) return Math.max(beside(q.i, q.lat), height(x, z) - 0.25);
+    if (q && Math.abs(q.lat) < rim[q.lat >= 0 ? 0 : 1][q.i] && q.d < 60)
+      return Math.max(beside(q.i, q.lat), height(x, z) - 0.25);
     return height(x, z);
   }
   /** A place by metres round the lap and metres to the side. */
@@ -201,7 +207,9 @@ export function landMesh(G, { low }) {
   const pos = new Float32Array(nx * nz * 3);
   const col = new Float32Array(nx * nz * 3);
   const c = new THREE.Color();
-  const tones = ['#8f9a5c', '#7d9450', '#a8a468', '#c2b27a', '#86985a', '#9aa062'].map((h) => REAL.C(h, 1.75));
+  const tones = ['#8f9a5c', '#7d9450', '#a8a468', '#c2b27a', '#86985a', '#9aa062'].map((h) =>
+    REAL.C(h, 1.75),
+  );
   const wood = REAL.C('#34452a', 1.9);
   const rock = REAL.C('#8b8a86', 1.6);
   const near0 = REAL.C('#a7ab7e', 1.62);
@@ -259,7 +267,8 @@ export function landMesh(G, { low }) {
         for (let i = i0; i < i1; i++) {
           const k = j * nx + i;
           idx.push(k, k + nx, k + 1, k + 1, k + nx, k + nx + 1);
-          for (const q of [k, k + nx + 1]) box.expandByPoint(v.set(pos[q * 3], pos[q * 3 + 1], pos[q * 3 + 2]));
+          for (const q of [k, k + nx + 1])
+            box.expandByPoint(v.set(pos[q * 3], pos[q * 3 + 1], pos[q * 3 + 2]));
         }
       const g = new THREE.BufferGeometry();
       Object.assign(g.attributes, g0.attributes);
@@ -417,7 +426,13 @@ export function layRoad(G, { low }) {
     'roughnessFactor = clamp( roughnessFactor - rdShine, 0.05, 1.0 );',
     'road',
   );
-  const kerbM = along(REAL.vm('concreteFloor', { tile: 1.7, macro: 0, ...wetO, road: 1 }), 3, KERB_MAP, 'roughnessFactor *= 0.8;', 'kerb');
+  const kerbM = along(
+    REAL.vm('concreteFloor', { tile: 1.7, macro: 0, ...wetO, road: 1 }),
+    3,
+    KERB_MAP,
+    'roughnessFactor *= 0.8;',
+    'kerb',
+  );
   const grassM = REAL.vm('grass', { macro: 0.32, matte: true, tile: 2.6 });
   const soft = (m) => {
     m.transparent = true;
@@ -481,13 +496,29 @@ export function layRoad(G, { low }) {
         /* grass to the barrier and on into the country */
         const w = T.wall[sd][i];
         const rim = G.rim[sd][i];
-        const gl = [rim, lerp(w, rim, 0.72), lerp(w, rim, 0.45), lerp(w, rim, 0.2), w, lerp(HALF, w, 0.72), lerp(HALF, w, 0.42), HALF + 0.9, HALF];
+        const gl = [
+          rim,
+          lerp(w, rim, 0.72),
+          lerp(w, rim, 0.45),
+          lerp(w, rim, 0.2),
+          w,
+          lerp(HALF, w, 0.72),
+          lerp(HALF, w, 0.42),
+          HALF + 0.9,
+          HALF,
+        ];
         const list = gl.map((lat) => {
           const v = 0.92 + 0.16 * vnoise(s / 9 + sd * 50, lat / 2.4);
           // worn and dry right beside the road
           c.copy(green).lerp(near0, smooth(w, rim, lat));
           c.lerp(dry, 0.75 * (1 - smooth(HALF + 0.5, HALF + 3, lat)) * (0.6 + 0.6 * vnoise(s / 14, sd * 9)));
-          return [...at(i, sg * lat, G.beside(i, sg * lat) - (lat === HALF ? 0.02 : 0)), c.r * v, c.g * v, c.b * v, 1];
+          return [
+            ...at(i, sg * lat, G.beside(i, sg * lat) - (lat === HALF ? 0.02 : 0)),
+            c.r * v,
+            c.g * v,
+            c.b * v,
+            1,
+          ];
         });
         put(verge[sd], list);
         /* tarmac to run on to */
@@ -602,7 +633,10 @@ export function barriers(G, sect, { low }) {
   const prof = [];
   for (let k = 0; k < 5; k++)
     for (const [r, y] of low
-      ? [[0.86, 0.02], [1, 0.5]]
+      ? [
+          [0.86, 0.02],
+          [1, 0.5],
+        ]
       : [
           [0.82, 0.01],
           [0.985, 0.27],
@@ -610,14 +644,20 @@ export function barriers(G, sect, { low }) {
         ])
       prof.push(new THREE.Vector2(R * r, (k + y) * 0.205));
   prof.push(new THREE.Vector2(R * 0.8, 1.03), new THREE.Vector2(R * 0.55, 1.0));
-  const white = (g) => g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+  const white = (g) =>
+    g.setAttribute(
+      'color',
+      new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3),
+    );
   const stackG = white(new THREE.LatheGeometry(prof, low ? 7 : 10));
   // from further off: a ring and a groove for each tyre
   const plainG = low
     ? stackG
     : white(
         new THREE.LatheGeometry(
-          [0, 1, 2, 3, 4].flatMap((k) => [new THREE.Vector2(R * 0.86, k * 0.205), new THREE.Vector2(R, (k + 0.5) * 0.205)]).concat(new THREE.Vector2(R * 0.7, 1.03)),
+          [0, 1, 2, 3, 4]
+            .flatMap((k) => [new THREE.Vector2(R * 0.86, k * 0.205), new THREE.Vector2(R, (k + 0.5) * 0.205)])
+            .concat(new THREE.Vector2(R * 0.7, 1.03)),
           6,
         ),
       );
@@ -732,7 +772,14 @@ export function barriers(G, sect, { low }) {
             if (r < to && kind[sd][j] === k0) {
               const oj = T.wall[sd][j] + (k0 === 1 ? 1.75 : 0.2);
               const yj = G.beside(j, sg * T.wall[sd][j]);
-              b.bar(REAL.vm('steel', { rough: 0.5, metal: 0.6 }), P(i, sg * o, y), P(j, sg * oj, y - y0 + yj), 0.012, '#8d9295', 4);
+              b.bar(
+                REAL.vm('steel', { rough: 0.5, metal: 0.6 }),
+                P(i, sg * o, y),
+                P(j, sg * oj, y - y0 + yj),
+                0.012,
+                '#8d9295',
+                4,
+              );
             }
           }
         } else wires[sd].row(null);

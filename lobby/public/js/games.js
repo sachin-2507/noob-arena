@@ -10,6 +10,35 @@
    and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'apex-circuit',
+    name: 'Apex Circuit',
+    url: 'https://apex-circuit.noob-arena.workers.dev/',
+    path: '/play/apex-circuit/',
+    img: '/img/apex-circuit.jpg',
+    genre: 'GT racing',
+    cat: 'racing',
+    pitch:
+      'Ten GT cars and one hillside circuit, in low sun or pouring rain. Brake late, use the kerbs and tuck in behind the car ahead to get past.',
+    tags: ['players:1', 'phone', 'pad', 'kb'],
+    added: '2026-12-23',
+    save: 'apex-circuit-save',
+    about: {
+      goal: 'Win the race, or beat your own best lap in the time attack.',
+      how: [
+        'Brake in a straight line before the bend, let go as you turn in, and squeeze the gas on the way out.',
+        'Close behind another car the air is thinner: you go faster on the straights. Use it to pass.',
+        'Tyres need some heat before they grip. Four green marks beside the gear mean they are ready.',
+        'Rain makes everything longer: brake sooner and keep off the painted kerbs.',
+        'In a time attack your best lap drives along as a ghost. Afterwards, watch the race again from the TV cameras.',
+      ],
+      controls: {
+        phone: 'Hold the phone sideways. Left thumb steers, right thumb has Gas and Brake.',
+        pad: 'Left stick steers, RT is gas, LT brakes, B is the handbrake, Y changes the view, LB and RB shift.',
+        kb: 'Arrows or WASD drive, Space is the handbrake, C changes the view, V looks back, R resets, Q and E shift, Esc pauses.',
+      },
+    },
+  },
+  {
     id: 'knee-down',
     name: 'Knee Down',
     url: 'https://knee-down.noob-arena.workers.dev/',

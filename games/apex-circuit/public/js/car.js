@@ -403,7 +403,9 @@ export class Car {
     const G = CAR.m * 9.81;
     Fx += -wind - clamp(vF * 2500, -drag, drag) - G * this.grade * up + G * this.bank * across;
     Fy +=
-      -0.9 * vL * Math.abs(vL) + G * this.bank * side - G * this.grade * (lx * T.TX[this.i0] + lz * T.TZ[this.i0]);
+      -0.9 * vL * Math.abs(vL) +
+      G * this.bank * side -
+      G * this.grade * (lx * T.TX[this.i0] + lz * T.TZ[this.i0]);
 
     /* stability control brakes a single wheel */
     let esc = 0;

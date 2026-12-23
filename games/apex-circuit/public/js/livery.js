@@ -23,7 +23,16 @@ export const PAINTS = [
   { name: 'Silver', a: '#aeb3b8', b: '#14161a', c: '#c3151c' },
 ];
 export const LOOKS = ['Slash', 'Stripes', 'Blade', 'Blocks', 'Pinline'];
-const SPONSORS = ['VELOCE', 'TORQUE OIL', 'HILLCREST', 'KESTREL', 'NORDLYS', 'MERIDIAN', 'ARGENT', 'PIKE & SONS'];
+const SPONSORS = [
+  'VELOCE',
+  'TORQUE OIL',
+  'HILLCREST',
+  'KESTREL',
+  'NORDLYS',
+  'MERIDIAN',
+  'ARGENT',
+  'PIKE & SONS',
+];
 const FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
 
 export function livery(size, { a, b, c, look = 0, num = 1, name = '', seed = 1 }) {
@@ -195,10 +204,21 @@ export function livery(size, { a, b, c, look = 0, num = 1, name = '', seed = 1 }
       };
       const S = (k) => SPONSORS[(seed * 3 + k) % SPONSORS.length];
       const low = look === 4 ? b : look === 1 ? b : a;
-      words(S(0), 0.1, look === 2 ? 0.3 : 0.31, 0.085, ink(look === 2 ? a : low === b && look === 4 ? a : a), { max: 0.95 });
-      words(S(1), -1.34, 0.825, 0.05, ink(look === 0 || look === 3 ? (look === 0 ? b : a) : a), { max: 0.55 });
+      words(
+        S(0),
+        0.1,
+        look === 2 ? 0.3 : 0.31,
+        0.085,
+        ink(look === 2 ? a : low === b && look === 4 ? a : a),
+        { max: 0.95 },
+      );
+      words(S(1), -1.34, 0.825, 0.05, ink(look === 0 || look === 3 ? (look === 0 ? b : a) : a), {
+        max: 0.55,
+      });
       words(S(2), 1.32, 0.775, 0.042, ink(look === 3 ? b : a), { max: 0.42 });
-      words(S(3), -2.0, look === 2 ? 0.45 : 0.56, 0.05, ink(look === 0 || look === 2 || look === 3 ? b : a), { max: 0.4 });
+      words(S(3), -2.0, look === 2 ? 0.45 : 0.56, 0.05, ink(look === 0 || look === 2 || look === 3 ? b : a), {
+        max: 0.4,
+      });
       words(S(4), 1.98, 0.5, 0.04, ink(look === 3 ? b : a), { max: 0.3 });
       words(name.toUpperCase(), 0.12, 0.84, 0.042, ink(a), { font: '700', max: 0.7 });
       /* the number: a white panel on each door and on the bonnet */

@@ -9,6 +9,7 @@ import { DurableObject } from 'cloudflare:workers';
 
 // game id in the URL -> service binding name in wrangler.jsonc
 const GAMES = {
+  'apex-circuit': 'G_APEX_CIRCUIT',
   'knee-down': 'G_KNEE_DOWN',
   'hill-bomb': 'G_HILL_BOMB',
   'trade-blows': 'G_TRADE_BLOWS',

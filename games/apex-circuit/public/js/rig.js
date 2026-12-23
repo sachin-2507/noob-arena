@@ -16,7 +16,21 @@ const TRACK = 0.84;
 /** Springs and dampers for the eye: call once a picture for each car. */
 export class Rig {
   constructor() {
-    Object.assign(this, { pitch: 0, vp: 0, roll: 0, vr: 0, heave: 0, vh: 0, heatF: 0, heatR: 0, dirt: 0, damage: 0, shake: 0, up: [0, 0, 0, 0], y: null });
+    Object.assign(this, {
+      pitch: 0,
+      vp: 0,
+      roll: 0,
+      vr: 0,
+      heave: 0,
+      vh: 0,
+      heatF: 0,
+      heatR: 0,
+      dirt: 0,
+      damage: 0,
+      shake: 0,
+      up: [0, 0, 0, 0],
+      y: null,
+    });
   }
   /** Reads car c, `left` seconds after its last step, into out (from o on). */
   read(c, dt, left, out, o) {
@@ -58,7 +72,8 @@ export class Rig {
     const work = c.brk * clamp(c.speed / 55, 0, 1.2);
     this.heatF = hot(this.heatF, work, 0.75, 0.3);
     this.heatR = hot(this.heatR, work * 0.7, 0.6, 0.3);
-    if (c.wheels.some((w) => w.surf > 1 && w.surf < 4)) this.dirt = Math.min(1, this.dirt + dt * c.speed * 0.006);
+    if (c.wheels.some((w) => w.surf > 1 && w.surf < 4))
+      this.dirt = Math.min(1, this.dirt + dt * c.speed * 0.006);
     this.dirt = Math.min(1, this.dirt + dt * 0.0006 * (c.wet ? 3 : 1));
     out[o + F.x] = c.x + c.vx * left;
     out[o + F.y] = this.y;
@@ -152,7 +167,11 @@ export class Stance {
       this.surf[k] = Math.floor(g('surf') / 8 ** k) % 8;
     }
     E.set(-slope, this.yaw, lean, 'YXZ');
-    this.floor.compose(P.copy(this.pos).setY((wy[0] + wy[1] + wy[2] + wy[3]) / 4 + 0.012), Q.setFromEuler(E), ONE);
+    this.floor.compose(
+      P.copy(this.pos).setY((wy[0] + wy[1] + wy[2] + wy[3]) / 4 + 0.012),
+      Q.setFromEuler(E),
+      ONE,
+    );
     this.brake = g('brk');
     this.dirt = g('dirt');
     this.speed = g('speed');
@@ -168,7 +187,15 @@ const HALF_TURN = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), Math.
 /** Keeps a race: the numbers of every car, twenty times a second. */
 export class Tape {
   constructor(cars, { hz = 20, minutes = 12 } = {}) {
-    Object.assign(this, { cars, hz, row: cars * FIELDS, max: Math.round(minutes * 60 * hz), n: 0, parts: [], due: 0 });
+    Object.assign(this, {
+      cars,
+      hz,
+      row: cars * FIELDS,
+      max: Math.round(minutes * 60 * hz),
+      n: 0,
+      parts: [],
+      due: 0,
+    });
   }
   /** t: seconds since the start. */
   add(t, now) {
@@ -187,7 +214,8 @@ export class Tape {
     const f = clamp(t * this.hz, 0, this.n - 1.001);
     const i = Math.max(0, Math.floor(f));
     const u = clamp(f - i, 0, 1);
-    const get = (k) => this.parts[Math.floor(k / 600)].subarray((k % 600) * this.row, (k % 600) * this.row + this.row);
+    const get = (k) =>
+      this.parts[Math.floor(k / 600)].subarray((k % 600) * this.row, (k % 600) * this.row + this.row);
     const a = get(i);
     const b = get(Math.min(this.n - 1, i + 1));
     for (let k = 0; k < this.row; k++) {

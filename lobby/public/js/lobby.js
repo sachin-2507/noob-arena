@@ -52,6 +52,10 @@ let last = loadLast();
 const pos = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const RECORD = {
+  'apex-circuit': [
+    'apex-circuit-save',
+    (j) => pos(j.races) && `${plural(pos(j.races), 'race')} · ${plural(pos(j.wins), 'win')}`,
+  ],
   'knee-down': [
     'knee-down-save',
     (j) =>

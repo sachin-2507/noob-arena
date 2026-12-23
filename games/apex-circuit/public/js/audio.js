@@ -236,12 +236,20 @@ export class Sound {
     // tyres that slide: a chorus of slipping rubber blocks
     this.squeal = bed(
       noiseLoop(sr, 3.1, () => {
-        const V = [610, 655, 890, 940, 1240, 1310].map((f, k) => ({ f, p: rnd() * 9, w: rnd() * 9, a: [1, 0.8, 0.7, 0.55, 0.3, 0.25][k] }));
+        const V = [610, 655, 890, 940, 1240, 1310].map((f, k) => ({
+          f,
+          p: rnd() * 9,
+          w: rnd() * 9,
+          a: [1, 0.8, 0.7, 0.55, 0.3, 0.25][k],
+        }));
         let nz = 0;
         return (i) => {
           let y = 0;
           for (const v of V) {
-            const vib = 1 + 0.016 * Math.sin((TAU * 5.3 * i) / sr + v.w) + 0.02 * Math.sin((TAU * 1.7 * i) / sr + v.w * 3);
+            const vib =
+              1 +
+              0.016 * Math.sin((TAU * 5.3 * i) / sr + v.w) +
+              0.02 * Math.sin((TAU * 1.7 * i) / sr + v.w * 3);
             v.p += (TAU * v.f * vib) / sr;
             y += v.a * (Math.sin(v.p) + 0.4 * Math.sin(v.p * 2) + 0.16 * Math.sin(v.p * 3));
           }
@@ -285,7 +293,13 @@ export class Sound {
     this.crowd = bed(
       noiseLoop(sr, 5, () => {
         // many throats: bands of noise that swell and fall on their own
-        const B = Array.from({ length: 9 }, (_, k) => ({ f: 330 + k * 170 + rnd() * 60, y1: 0, y2: 0, p: rnd() * 9, r: 0.3 + rnd() * 1.4 }));
+        const B = Array.from({ length: 9 }, (_, k) => ({
+          f: 330 + k * 170 + rnd() * 60,
+          y1: 0,
+          y2: 0,
+          p: rnd() * 9,
+          r: 0.3 + rnd() * 1.4,
+        }));
         for (const b of B) {
           b.w = 2 * Math.cos((TAU * b.f) / sr) * 0.9925;
         }
@@ -336,17 +350,32 @@ export class Sound {
         const hi = i < L.length - 1 ? Math.log2(L[i + 1].rpm) : 99;
         const x = Math.log2(rpm);
         const c = Math.log2(l.rpm);
-        const k = x < c ? (lo < 0 ? 1 : clamp((x - lo) / (c - lo), 0, 1)) : hi > 90 ? 1 : clamp((hi - x) / (hi - c), 0, 1);
+        const k =
+          x < c
+            ? lo < 0
+              ? 1
+              : clamp((x - lo) / (c - lo), 0, 1)
+            : hi > 90
+              ? 1
+              : clamp((hi - x) / (hi - c), 0, 1);
         to(l.g, Math.sin((k * Math.PI) / 2) * share, 0.02);
         to(l.s.playbackRate, rpm / l.rpm, 0.012);
       });
     }
     const fall = 1 / (1 + ((o.far || 0) / 16) ** 1.4);
     to(this.own.gain, (inside ? 0.62 : 0.5) * (0.55 + 0.45 * clamp(rpm / 7500, 0, 1)) * fall, 0.03);
-    to(this.tone.frequency, (inside ? 2300 : 3600) + load * (inside ? 3200 : 8000) - Math.min(2500, (o.far || 0) * 22), 0.04);
+    to(
+      this.tone.frequency,
+      (inside ? 2300 : 3600) + load * (inside ? 3200 : 8000) - Math.min(2500, (o.far || 0) * 22),
+      0.04,
+    );
     to(this.body.gain, inside ? 9 : 4, 0.1);
     to(this.whine.frequency, 60 + me.speed * 10.6, 0.03);
-    to(this.whineG.gain, (inside ? 0.035 : 0.006) * clamp(me.speed / 30, 0, 1) * (0.4 + 0.6 * load) * fall, 0.05);
+    to(
+      this.whineG.gain,
+      (inside ? 0.035 : 0.006) * clamp(me.speed / 30, 0, 1) * (0.4 + 0.6 * load) * fall,
+      0.05,
+    );
     /* what rushes past */
     const v = me.speed;
     to(this.wind.g, clamp((v / 75) ** 2, 0, 1) * (inside ? 0.3 : 0.42) * fall, 0.08);
@@ -396,7 +425,21 @@ export class Sound {
     }
     for (const q of this.voices) if (q.car < 0) to(q.g, 0, 0.12);
   }
-  _shot(b, { type = 'lowpass', f0 = 1000, f1 = f0, q = 0.7, gain = 1, len = 0.3, rate = 1, delay = 0, pan = 0, dest = this.world }) {
+  _shot(
+    b,
+    {
+      type = 'lowpass',
+      f0 = 1000,
+      f1 = f0,
+      q = 0.7,
+      gain = 1,
+      len = 0.3,
+      rate = 1,
+      delay = 0,
+      pan = 0,
+      dest = this.world,
+    },
+  ) {
     if (!this.on) return;
     const { ctx } = this;
     const t = ctx.currentTime + delay;
@@ -429,20 +472,45 @@ export class Sound {
     if (!this.on) return;
     this._shot(this.thud, { f0: 1500, f1: 220, gain: 0.85 * k, len: 0.1, rate: 1.3 });
     this._shot(this.white, { type: 'bandpass', f0: 2600, f1: 1500, gain: 0.14 * k, len: 0.03, q: 1.5 });
-    if (!up) for (let i = 0; i < 3; i++) if (Math.random() < 0.6) this.pop(0.5 * k, 0.05 + Math.random() * 0.25);
+    if (!up)
+      for (let i = 0; i < 3; i++) if (Math.random() < 0.6) this.pop(0.5 * k, 0.05 + Math.random() * 0.25);
   }
   /** Unburnt fuel that goes off in the pipe. */
   pop(k = 1, delay = 0) {
-    this._shot(this.thud, { f0: 2400, f1: 260, gain: 0.8 * k, len: 0.07 + Math.random() * 0.05, rate: 0.9 + Math.random() * 0.7, delay });
+    this._shot(this.thud, {
+      f0: 2400,
+      f1: 260,
+      gain: 0.8 * k,
+      len: 0.07 + Math.random() * 0.05,
+      rate: 0.9 + Math.random() * 0.7,
+      delay,
+    });
   }
   hit(v, pan = 0) {
     const k = clamp(v / 14, 0.08, 1);
     this._shot(this.thud, { f0: 700, f1: 70, gain: 1.6 * k, len: 0.34, rate: 0.7, pan });
     this._shot(this.white, { type: 'bandpass', f0: 2800, f1: 900, q: 0.8, gain: 0.5 * k, len: 0.22, pan });
-    if (k > 0.35) for (let i = 0; i < 4; i++) this._shot(this.white, { type: 'bandpass', f0: 1500 + Math.random() * 3500, q: 9, gain: 0.5 * k, len: 0.12 + Math.random() * 0.2, delay: Math.random() * 0.2, pan });
+    if (k > 0.35)
+      for (let i = 0; i < 4; i++)
+        this._shot(this.white, {
+          type: 'bandpass',
+          f0: 1500 + Math.random() * 3500,
+          q: 9,
+          gain: 0.5 * k,
+          len: 0.12 + Math.random() * 0.2,
+          delay: Math.random() * 0.2,
+          pan,
+        });
   }
   scrape(k, pan = 0) {
-    this._shot(this.white, { type: 'bandpass', f0: 1900 + Math.random() * 1600, q: 3, gain: 0.35 * k, len: 0.12, pan });
+    this._shot(this.white, {
+      type: 'bandpass',
+      f0: 1900 + Math.random() * 1600,
+      q: 3,
+      gain: 0.35 * k,
+      len: 0.12,
+      pan,
+    });
   }
   tone_(f, len, gain, type = 'sine', delay = 0) {
     if (!this.on) return;

@@ -86,7 +86,12 @@ export class Cams {
       // the neck takes out part of what the body does
       E.set(0, st.yaw, 0, 'YXZ');
       Q.setFromEuler(E).slerp(st.q, seat ? 0.72 : 0.9);
-      E.set(seat ? 0.045 : 0.035, h.yaw + (this.back ? Math.PI : 0), seat ? clamp(m.ay * 0.0011, -0.02, 0.02) * g : 0, 'YXZ');
+      E.set(
+        seat ? 0.045 : 0.035,
+        h.yaw + (this.back ? Math.PI : 0),
+        seat ? clamp(m.ay * 0.0011, -0.02, 0.02) * g : 0,
+        'YXZ',
+      );
       Q.multiply(Q2.setFromEuler(E));
       c.quaternion.copy(Q).multiply(HALF_TURN);
       this.lens((seat ? 60 : 62) + Math.min(9, sp * 0.1), seat ? 0.09 : 0.16, dt);
@@ -119,7 +124,10 @@ export class Cams {
     P.x += this.sx * 0.4;
     P.y += this.sy;
     const f = low ? 5 : 4.2;
-    this.aim.copy(st.pos).setY(this.y + (low ? 0.86 : 0.98)).addScaledVector(D, f);
+    this.aim
+      .copy(st.pos)
+      .setY(this.y + (low ? 0.86 : 0.98))
+      .addScaledVector(D, f);
     this.aim.x += this.sx;
     this.aim.y += this.sy;
     c.up.set(0, 1, 0);
@@ -227,7 +235,11 @@ export class Cams {
     const a = st.yaw;
     const f = lerp(9.5, 4.6, u);
     const l = lerp(4.1, 2.5, u);
-    P.set(st.pos.x + Math.sin(a) * f + Math.cos(a) * l, st.pos.y + lerp(0.55, 0.95, u), st.pos.z + Math.cos(a) * f - Math.sin(a) * l);
+    P.set(
+      st.pos.x + Math.sin(a) * f + Math.cos(a) * l,
+      st.pos.y + lerp(0.55, 0.95, u),
+      st.pos.z + Math.cos(a) * f - Math.sin(a) * l,
+    );
     this.keepIn(P);
     c.position.copy(P);
     c.up.set(0, 1, 0);

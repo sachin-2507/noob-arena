@@ -1,0 +1,11 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Apex Circuit: lives at https://apex-circuit.noob-arena.workers.dev and inside the lobby at /play/apex-circuit/
+  "name": "apex-circuit",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  }
+}

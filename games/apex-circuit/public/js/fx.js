@@ -11,7 +11,8 @@ export function makeFx(scene, { low = false } = {}) {
   const mPos = new Float32Array(MARKS * 4 * 3);
   const mA = new Float32Array(MARKS * 4 * 2);
   const mIdx = new Uint32Array(MARKS * 6);
-  for (let i = 0; i < MARKS; i++) mIdx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6);
+  for (let i = 0; i < MARKS; i++)
+    mIdx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6);
   mg.setAttribute('position', new THREE.BufferAttribute(mPos, 3).setUsage(THREE.DynamicDrawUsage));
   mg.setAttribute('a', new THREE.BufferAttribute(mA, 2).setUsage(THREE.DynamicDrawUsage));
   mg.setIndex(new THREE.BufferAttribute(mIdx, 1));
@@ -56,7 +57,10 @@ void main() { float e = smoothstep( 0.0, 0.22, vA.y ) * smoothstep( 1.0, 0.78, v
     const d = t.on ? t.p.distanceTo(p) : 0;
     if (t.on && d < 0.35) return;
     if (t.on && d > 5) t.on = false;
-    side.set(dir.z, 0, -dir.x).normalize().multiplyScalar(w / 2);
+    side
+      .set(dir.z, 0, -dir.x)
+      .normalize()
+      .multiplyScalar(w / 2);
     const [l, r] = [p.clone().add(side), p.clone().sub(side)];
     l.y += 0.014;
     r.y += 0.014;
@@ -79,13 +83,35 @@ void main() { float e = smoothstep( 0.0, 0.22, vA.y ) * smoothstep( 1.0, 0.78, v
   /* ---------------- puffs: smoke, dust, spray, crumbs of earth ---------------- */
   const MAX = low ? 170 : 620;
   const puff = [];
-  for (let i = 0; i < MAX; i++) puff.push({ on: false, p: new V3(), v: new V3(), t: 0, life: 1, s0: 1, s1: 2, a: 1, r: 0, w: 0, c: new THREE.Color(), kind: 0, g: 0, drag: 1 });
+  for (let i = 0; i < MAX; i++)
+    puff.push({
+      on: false,
+      p: new V3(),
+      v: new V3(),
+      t: 0,
+      life: 1,
+      s0: 1,
+      s1: 2,
+      a: 1,
+      r: 0,
+      w: 0,
+      c: new THREE.Color(),
+      kind: 0,
+      g: 0,
+      drag: 1,
+    });
   const pg = new THREE.InstancedBufferGeometry();
   pg.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   pg.setIndex([0, 1, 2, 0, 2, 3]);
-  const iPos = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage);
-  const iCol = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage);
-  const iMore = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const iPos = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(
+    THREE.DynamicDrawUsage,
+  );
+  const iCol = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(
+    THREE.DynamicDrawUsage,
+  );
+  const iMore = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3).setUsage(
+    THREE.DynamicDrawUsage,
+  );
   pg.setAttribute('iPos', iPos);
   pg.setAttribute('iCol', iCol);
   pg.setAttribute('iMore', iMore);
@@ -206,7 +232,15 @@ void main() {
   const sg = new THREE.BufferGeometry();
   sg.setAttribute('position', new THREE.BufferAttribute(sPos, 3).setUsage(THREE.DynamicDrawUsage));
   sg.setAttribute('color', new THREE.BufferAttribute(sCol, 3).setUsage(THREE.DynamicDrawUsage));
-  const sparkM = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+  const sparkM = new THREE.LineSegments(
+    sg,
+    new THREE.LineBasicMaterial({
+      vertexColors: true,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
   sparkM.frustumCulled = false;
   sparkM.renderOrder = 6;
   scene.add(sparkM);
@@ -259,7 +293,13 @@ void main() {
     g.filter = 'blur(5px)';
     g.fill();
   });
-  const flameM = new THREE.MeshBasicMaterial({ map: flameT, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const flameM = new THREE.MeshBasicMaterial({
+    map: flameT,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
   flameM.color.setScalar(4);
   const flames = new THREE.InstancedMesh(cross, flameM, FL);
   flames.frustumCulled = false;
@@ -296,7 +336,19 @@ void main() {
         const hard = surf === ROAD || surf === APRON || surf === KERB;
         const sl = st.slide[k];
         const p = st.spot[k];
-        skid(i * 4 + k, p, go, hard && !wet ? clamp((sl - 0.22) * 0.75, 0, 0.72) : surf === GRASS && sp > 4 ? 0.3 : surf === GRAVEL && sp > 3 ? 0.25 : 0, 0.27);
+        skid(
+          i * 4 + k,
+          p,
+          go,
+          hard && !wet
+            ? clamp((sl - 0.22) * 0.75, 0, 0.72)
+            : surf === GRASS && sp > 4
+              ? 0.3
+              : surf === GRAVEL && sp > 3
+                ? 0.25
+                : 0,
+          0.27,
+        );
         if (near <= 0) continue;
         if (hard && !wet && sl > 0.42 && sp > 4) {
           for (let n = due(`s${i}${k}`, dt * 34 * near * Math.min(1.5, sl)); n > 0; n--)
@@ -309,7 +361,11 @@ void main() {
         }
         if ((surf === GRAVEL || surf === GRASS) && sp > 5) {
           const g = surf === GRAVEL;
-          for (let n = due(`d${i}${k}`, dt * (g ? 30 : 13) * near * Math.min(1, sp / 20) * (wet ? 0.35 : 1)); n > 0; n--)
+          for (
+            let n = due(`d${i}${k}`, dt * (g ? 30 : 13) * near * Math.min(1, sp / 20) * (wet ? 0.35 : 1));
+            n > 0;
+            n--
+          )
             emit({
               p: w.copy(p).setY(p.y + 0.12),
               v: S.set(vx * 0.3 + (rnd() - 0.5) * 2, 0.8 + rnd() * 1.6, vz * 0.3 + (rnd() - 0.5) * 2),
@@ -319,19 +375,40 @@ void main() {
           for (let n = due(`c${i}${k}`, dt * (g ? 46 : 20) * near * Math.min(1, sp / 18)); n > 0; n--)
             emit({
               p: w.copy(p).setY(p.y + 0.05),
-              v: S.set(vx * 0.55 + (rnd() - 0.5) * 4 - dir.x * 3, 1.5 + rnd() * 3.6, vz * 0.55 + (rnd() - 0.5) * 4 - dir.z * 3),
+              v: S.set(
+                vx * 0.55 + (rnd() - 0.5) * 4 - dir.x * 3,
+                1.5 + rnd() * 3.6,
+                vz * 0.55 + (rnd() - 0.5) * 4 - dir.z * 3,
+              ),
               c: g ? col.stone : rnd() < 0.5 ? col.earth : col.grass,
-              o: { life: 0.7 + rnd() * 0.5, s0: 0.018 + rnd() * 0.03, s1: 0.03, a: 1, kind: 1, g: 9.8, drag: 0.3 },
+              o: {
+                life: 0.7 + rnd() * 0.5,
+                s0: 0.018 + rnd() * 0.03,
+                s1: 0.03,
+                a: 1,
+                kind: 1,
+                g: 9.8,
+                drag: 0.3,
+              },
             });
         }
         // rooster tails in the wet
         if (wet && hard && sp > 9 && k > 1) {
           for (let n = due(`w${i}${k}`, dt * 26 * near * Math.min(1.3, sp / 45)); n > 0; n--)
             emit({
-              p: w.copy(p).addScaledVector(dir, -0.5).setY(p.y + 0.25),
+              p: w
+                .copy(p)
+                .addScaledVector(dir, -0.5)
+                .setY(p.y + 0.25),
               v: S.set(vx * 0.62 + (rnd() - 0.5) * 2.4, 1.2 + rnd() * 2.2, vz * 0.62 + (rnd() - 0.5) * 2.4),
               c: col.spray,
-              o: { life: 0.5 + rnd() * 0.75, s0: 0.35, s1: 1.7 + rnd() * 2.1, a: 0.17 + Math.min(0.12, sp * 0.0016), drag: 1.1 },
+              o: {
+                life: 0.5 + rnd() * 0.75,
+                s0: 0.35,
+                s1: 1.7 + rnd() * 2.1,
+                a: 0.17 + Math.min(0.12, sp * 0.0016),
+                drag: 1.1,
+              },
             });
         }
       }
@@ -343,7 +420,11 @@ void main() {
         q.t = 0;
         q.life = 0.25 + rnd() * 0.5;
         q.p.copy(p);
-        q.v.set(vx * (0.3 + rnd() * 0.5) + (rnd() - 0.5) * 5, 0.6 + rnd() * 3.4, vz * (0.3 + rnd() * 0.5) + (rnd() - 0.5) * 5);
+        q.v.set(
+          vx * (0.3 + rnd() * 0.5) + (rnd() - 0.5) * 5,
+          0.6 + rnd() * 3.4,
+          vz * (0.3 + rnd() * 0.5) + (rnd() - 0.5) * 5,
+        );
       }
       live = SP;
     },

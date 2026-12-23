@@ -1,5 +1,5 @@
 // What is remembered between visits: choices, best laps and the ghost of the best one. Nothing read back is trusted.
-const KEY = 'apex-circuit';
+const KEY = 'apex-circuit-save';
 const PICK = {
   mode: ['race', 'lap'],
   look: ['golden', 'midday', 'overcast', 'rain'],
@@ -49,7 +49,9 @@ export const HZ = 20;
 const UNIT = [0.025, 0.01, 0.025, 1e-4, 0.11];
 export function pack(rows) {
   const a = new Int16Array(rows.length * 5);
-  rows.forEach((r, i) => r.forEach((v, k) => (a[i * 5 + k] = Math.max(-32768, Math.min(32767, Math.round(v / UNIT[k]))))));
+  rows.forEach((r, i) =>
+    r.forEach((v, k) => (a[i * 5 + k] = Math.max(-32768, Math.min(32767, Math.round(v / UNIT[k]))))),
+  );
   const b = new Uint8Array(a.buffer);
   let s = '';
   for (let i = 0; i < b.length; i += 4096) s += String.fromCharCode(...b.subarray(i, i + 4096));
@@ -94,7 +96,12 @@ export class Store {
     try {
       this.box.setItem(
         KEY,
-        JSON.stringify({ s: this.s, best: { dry: lap(this.best.dry), wet: lap(this.best.wet) }, wins: this.wins, races: this.races }),
+        JSON.stringify({
+          s: this.s,
+          best: { dry: lap(this.best.dry), wet: lap(this.best.wet) },
+          wins: this.wins,
+          races: this.races,
+        }),
       );
     } catch {} // private windows and full disks: play on without
   }

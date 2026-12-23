@@ -324,347 +324,15 @@ const WPN_v = new V3(),
   WPN_d = new V3(),
   WPN_aim = new V3(),
   WPN_m = new V3();
-const WPN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.55 });
-const WPN_BOX = new THREE.BoxGeometry(1, 1, 1);
-// round parts, unit size along +z: a cylinder, a taper (its wide end forward) and a cone (its point forward), and a
-// ball; scaled per part like the boxes
-const WPN_CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 12).rotateX(Math.PI / 2),
-  WPN_TAPER = new THREE.CylinderGeometry(0.5, 0.33, 1, 12).rotateX(Math.PI / 2),
-  WPN_CONE = new THREE.CylinderGeometry(0.03, 0.5, 1, 12).rotateX(Math.PI / 2),
+// plain shapes for the vests, badges and kits below, unit size: a box, a cylinder along +z, a ball
+const WPN_BOX = new THREE.BoxGeometry(1, 1, 1),
+  WPN_CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 12).rotateX(Math.PI / 2),
   WPN_SPH = new THREE.SphereGeometry(0.5, 12, 9);
-
-/* ---- the guns themselves: real proportions, merged into one mesh. Gun space: +z down the barrel, +y up,
-   origin at the middle of the grip where the hand closes ---- */
-function WPN_model(id) {
-  const parts = [],
-    q = new THREE.Quaternion(),
-    e = new THREE.Euler();
-  const B = (w, h, d, x, y, z, c, rx) => {
-    q.setFromEuler(e.set(rx || 0, 0, 0));
-    parts.push({
-      g: WPN_BOX,
-      m: new THREE.Matrix4().compose(new V3(x, y, z), q, new V3(w, h, d)),
-      c: col3(c),
-    });
-  };
-  // a round part (barrels, tubes, scopes, the rocket's nose): geo along +z, scaled w x h x d, turned rx then ry
-  const R = (geo, w, h, d, x, y, z, c, rx, ry) => {
-    q.setFromEuler(e.set(rx || 0, ry || 0, 0));
-    parts.push({ g: geo, m: new THREE.Matrix4().compose(new V3(x, y, z), q, new V3(w, h, d)), c: col3(c) });
-  };
-  const C = (w, h, d, x, y, z, c, rx) => R(WPN_CYL, w, h, d, x, y, z, c, rx);
-  const UP = Math.PI / 2; // (turns a round part to stand upright)
-  // a curved box magazine, as real ones are: segments each angled a little further forward at the bottom, from the
-  // top at (y0, z0) down; the floorplate at the end
-  const MAG = (w, dz, y0, z0, angles, len, c) => {
-    let y = y0,
-      z = z0,
-      a = 0;
-    for (const th of angles) {
-      a = th;
-      B(w, len + 0.006, dz, 0, y - (Math.cos(th) * len) / 2, z + (Math.sin(th) * len) / 2, c, -th);
-      y -= Math.cos(th) * len;
-      z += Math.sin(th) * len;
-    }
-    B(w + 0.004, 0.01, dz + 0.006, 0, y, z, 0x111214, -a);
-  };
-  if (id === 'pistol') {
-    const poly = 0x1c1d1f,
-      steel = 0x383b40,
-      dark = 0x0c0c0d;
-    B(0.03, 0.105, 0.046, 0, -0.004, -0.014, poly, 0.22); // grip, raked back like a real one
-    B(0.032, 0.01, 0.05, 0, -0.058, -0.026, dark, 0.22); // magazine base plate
-    B(0.03, 0.026, 0.158, 0, 0.058, 0.048, poly); // frame
-    B(0.031, 0.031, 0.186, 0, 0.085, 0.044, steel); // slide
-    B(0.033, 0.024, 0.03, 0, 0.084, -0.02, 0x2c2f33); // rear serrations
-    C(0.014, 0.014, 0.008, 0, 0.083, 0.138, dark); // the muzzle
-    B(0.024, 0.006, 0.052, 0, 0.03, 0.064, poly); // trigger guard
-    B(0.006, 0.026, 0.006, 0, 0.04, 0.09, poly);
-    B(0.006, 0.02, 0.008, 0, 0.038, 0.05, dark); // trigger
-    B(0.006, 0.009, 0.008, 0, 0.104, 0.128, dark); // front sight
-    B(0.026, 0.009, 0.01, 0, 0.104, -0.038, dark); // rear sight
-  } else if (id === 'smg') {
-    const poly = 0x1e1f21,
-      steel = 0x2e3135;
-    B(0.044, 0.07, 0.3, 0, 0.062, 0.07, poly); // receiver
-    B(0.024, 0.012, 0.22, 0, 0.103, 0.06, steel); // top rail
-    C(0.032, 0.032, 0.08, 0, 0.066, 0.255, steel); // barrel shroud
-    C(0.016, 0.016, 0.03, 0, 0.066, 0.306, 0x18191b); // the barrel's end
-    C(0.009, 0.009, 0.004, 0, 0.066, 0.322, 0x050505); // its bore
-    B(0.032, 0.1, 0.044, 0, -0.008, -0.01, poly, 0.25); // grip
-    MAG(0.026, 0.036, 0.036, 0.08, [0.06, 0.16, 0.27], 0.056, steel); // the curved magazine ahead of the grip
-    B(0.012, 0.035, 0.2, 0.012, 0.06, -0.17, steel); // folding wire stock
-    B(0.012, 0.035, 0.2, -0.012, 0.06, -0.17, steel);
-    B(0.036, 0.09, 0.022, 0, 0.045, -0.28, poly); // butt plate
-    B(0.006, 0.02, 0.008, 0, 0.022, 0.04, 0x0c0c0d); // trigger
-  } else if (id === 'shotgun') {
-    const black = 0x1b1c1e,
-      steel = 0x3a3d42,
-      wood = 0x6b4428;
-    B(0.046, 0.065, 0.22, 0, 0.05, 0.06, black); // receiver
-    C(0.026, 0.026, 0.52, 0, 0.078, 0.42, steel); // barrel
-    C(0.024, 0.024, 0.4, 0, 0.044, 0.37, 0x2a2c2f); // magazine tube under it
-    C(0.05, 0.054, 0.17, 0, 0.044, 0.33, wood); // the pump, round round the tube
-    for (const z of [0.27, 0.3, 0.33, 0.36, 0.39]) C(0.052, 0.056, 0.008, 0, 0.044, z, 0x5a3820); // its grip grooves
-    B(0.008, 0.01, 0.012, 0, 0.096, 0.67, 0xd8d8d0); // bead sight
-    C(0.016, 0.016, 0.006, 0, 0.078, 0.683, 0x0c0c0d);
-    B(0.038, 0.09, 0.05, 0, -0.008, -0.025, wood, 0.38); // wrist of the stock
-    B(0.042, 0.075, 0.28, 0, 0.03, -0.19, wood, -0.1); // stock
-    B(0.046, 0.13, 0.026, 0, 0.012, -0.335, 0x222222, -0.1); // recoil pad
-    B(0.006, 0.02, 0.008, 0, 0.018, 0.03, 0x0c0c0d); // trigger
-  } else if (id === 'grenade') {
-    const olive = 0x3e4a2c,
-      steel = 0x7c7f80;
-    // the egg-shaped body (stacked boxes, wider in the middle), the fuse on top, the lever down one side
-    R(WPN_SPH, 0.058, 0.076, 0.058, 0, 0.012, 0, olive); // the egg
-    R(WPN_CYL, 0.028, 0.028, 0.014, 0, 0.055, 0, steel, UP); // fuse head
-    R(WPN_CYL, 0.012, 0.012, 0.012, 0, 0.068, 0, steel, UP);
-    B(0.008, 0.074, 0.014, 0.031, 0.022, 0, steel, 0); // the lever (spoon)
-    B(0.004, 0.022, 0.022, -0.017, 0.067, 0, 0xb0b3b5); // the pull ring
-  } else if (id === 'smoke') {
-    const olive = 0x48523a,
-      steel = 0x7c7f80;
-    // a real one's size (6.4 cm across, 11.4 cm tall): the olive canister, the white band that says white smoke,
-    // the fuse on top with its lever down the side and the pull ring, the emission holes round the top
-    R(WPN_CYL, 0.064, 0.064, 0.114, 0, 0, 0, olive, UP);
-    R(WPN_CYL, 0.0655, 0.0655, 0.022, 0, 0.03, 0, 0xe6e6df, UP);
-    R(WPN_CYL, 0.05, 0.05, 0.006, 0, 0.058, 0, 0x2c3024, UP); // the top with its holes
-    R(WPN_CYL, 0.026, 0.026, 0.016, 0, 0.068, 0, steel, UP); // fuse head
-    B(0.008, 0.094, 0.014, 0.035, 0.022, 0, steel, 0); // the lever (spoon)
-    B(0.004, 0.022, 0.022, -0.017, 0.08, 0, 0xb0b3b5); // the pull ring
-  } else if (id === 'charge') {
-    const od = 0x4f5636,
-      tape = 0x8e9294;
-    // an M112 demolition block to its real size (28 x 5 x 3.8 cm) in its olive film wrapper with the yellow
-    // lettering along it; two turns of grey tape holding the receiver on top (its red light and its whip
-    // antenna); the blasting cap pushed into one end, its two leads running up to the receiver
-    B(0.051, 0.038, 0.279, 0, 0, 0, od);
-    for (const x of [-0.012, -0.004, 0.004]) B(0.0028, 0.0015, 0.12, x, 0.0192, -0.055, 0x7e7442); // its print
-    B(0.0515, 0.039, 0.004, 0, 0, 0.13, 0x3c4229); // the seam of the wrapper at the end
-    B(0.04, 0.026, 0.07, 0, 0.032, 0.065, 0x1d1f21); // the receiver
-    for (const z of [0.03, 0.1]) B(0.055, 0.069, 0.024, 0, 0.0125, z, tape);
-    B(0.008, 0.004, 0.008, 0.01, 0.0455, 0.065, 0xd21c14); // its light
-    B(0.006, 0.003, 0.006, -0.01, 0.0455, 0.065, 0x2a2c2e); // the arming switch
-    R(WPN_CYL, 0.004, 0.004, 0.13, -0.012, 0.11, 0.045, 0x16181a, UP); // the antenna
-    R(WPN_CYL, 0.0075, 0.0075, 0.05, 0, 0.004, -0.152, 0xb8bcc0); // the blasting cap
-    B(0.003, 0.003, 0.18, 0.005, 0.0205, -0.06, 0xc0281e); // its leads, along the top to the receiver
-    B(0.003, 0.003, 0.18, -0.004, 0.0205, -0.06, 0xd8c23a);
-  } else if (id === 'molotov') {
-    const glass = 0x5f7536,
-      rag = 0xd8ccae;
-    // a green glass bottle, its paper label, the rag stuffed in the neck with a corner hanging down
-    R(WPN_CYL, 0.066, 0.066, 0.13, 0, 0, 0, glass, UP);
-    R(WPN_CYL, 0.068, 0.068, 0.05, 0, -0.01, 0, 0xc8b37c, UP); // label
-    R(WPN_TAPER, 0.066, 0.066, 0.06, 0, 0.095, 0, glass, UP); // the shoulder, narrowing up to the neck
-    R(WPN_CYL, 0.026, 0.026, 0.06, 0, 0.14, 0, glass, UP); // neck
-    B(0.032, 0.034, 0.032, 0, 0.18, 0, rag);
-    B(0.01, 0.07, 0.028, 0.02, 0.15, 0, rag, 0.15); // the hanging corner
-  } else if (id === 'bat') {
-    // turned ash: the knob, a slim handle under black grip tape, swelling to the barrel and its rounded end
-    const prof = [
-      [0, -0.095],
-      [0.022, -0.093],
-      [0.024, -0.084],
-      [0.014, -0.072],
-      [0.0135, 0.1],
-      [0.015, 0.2],
-      [0.02, 0.32],
-      [0.028, 0.45],
-      [0.033, 0.58],
-      [0.0335, 0.72],
-      [0.03, 0.76],
-      [0.018, 0.775],
-      [0, 0.778],
-    ].map((p) => new THREE.Vector2(p[0], p[1]));
-    const lathe = (pts, c, r) => {
-      const g = new THREE.LatheGeometry(pts, 12).rotateX(Math.PI / 2);
-      if (r) g.scale(r, r, 1);
-      parts.push({ g, m: new THREE.Matrix4(), c: col3(c) });
-    };
-    lathe(prof, 0xc49a62);
-    lathe(prof.slice(2, 6), 0x1b1b1c, 1.08); // the tape over the handle
-  } else if (id === 'knife') {
-    // a fighting knife: the black grip with its finger grooves and pommel, the crossguard, then the satin blade,
-    // its spine straight to the clip that drops to the point, a dark edge bevel down the belly
-    const blk = 0x18191b,
-      steel = 0xb9bec4,
-      edge = 0x8d9399;
-    B(0.024, 0.03, 0.11, 0, 0, 0, blk); // the grip
-    for (const z of [-0.03, 0, 0.03]) B(0.026, 0.006, 0.012, 0, -0.016, z, 0x2b2d30); // the grooves
-    B(0.028, 0.034, 0.016, 0, 0, -0.062, 0x3a3d41); // the pommel
-    B(0.016, 0.06, 0.012, 0, 0.004, 0.061, 0x2b2d30); // the crossguard
-    B(0.005, 0.032, 0.12, 0, 0.004, 0.128, steel); // the blade
-    B(0.0052, 0.008, 0.12, 0, -0.009, 0.128, edge); // its edge
-    B(0.005, 0.022, 0.04, 0, -0.001, 0.205, steel); // narrowing
-    B(0.0048, 0.012, 0.026, 0, -0.004, 0.236, steel); // to the point
-    B(0.006, 0.004, 0.1, 0, 0.0185, 0.12, 0x9aa0a6); // the spine
-  } else if (id === 'launcher') {
-    const olive = 0x4b5233,
-      dark = 0x23251d,
-      khaki = 0x7d7652;
-    // the launch tube along the shoulder, most of it ahead of the grip, with the flared venturi behind
-    C(0.1, 0.1, 1.0, 0, 0.115, 0.1, olive);
-    R(WPN_TAPER, 0.15, 0.15, 0.09, 0, 0.115, -0.445, dark, 0, Math.PI); // the venturi, flaring out behind
-    C(0.112, 0.112, 0.04, 0, 0.115, 0.58, dark); // muzzle ring
-    // the rocket's warhead out of the front: its body, then the long ogive nose to the fuse
-    C(0.086, 0.086, 0.05, 0, 0.115, 0.625, khaki);
-    R(WPN_CONE, 0.086, 0.086, 0.18, 0, 0.115, 0.74, khaki);
-    C(0.012, 0.012, 0.03, 0, 0.115, 0.84, 0x3a3d40); // the fuse
-    // carry bands, the pistol grip and its trigger, the front grip, the shoulder rest, the sight on the left
-    C(0.106, 0.106, 0.02, 0, 0.115, 0.3, dark);
-    C(0.106, 0.106, 0.02, 0, 0.115, -0.2, dark);
-    B(0.032, 0.1, 0.045, 0, 0.02, 0, dark, 0.25);
-    B(0.006, 0.02, 0.008, 0, 0.05, 0.04, 0x0c0c0d);
-    B(0.03, 0.09, 0.04, 0, 0.03, 0.28, dark, -0.1);
-    B(0.11, 0.03, 0.16, 0, 0.055, -0.12, dark);
-    B(0.03, 0.05, 0.09, -0.07, 0.15, 0.08, 0x3a3d40);
-    B(0.03, 0.03, 0.004, -0.07, 0.155, 0.126, 0x3a5a7a); // its lens
-  } else if (id === 'sniper') {
-    const black = 0x18191b,
-      steel = 0x34373b,
-      od = 0x4a4f3a; // an olive-green synthetic stock, as the real ones often have
-    B(0.044, 0.05, 0.25, 0, 0.07, 0.06, steel); // receiver
-    C(0.02, 0.02, 0.62, 0, 0.078, 0.5, steel); // the long free-floated barrel
-    C(0.034, 0.034, 0.07, 0, 0.078, 0.83, 0x111214); // muzzle brake
-    B(0.008, 0.034, 0.05, 0, 0.078, 0.83, 0x0c0c0d); // its ports
-    B(0.052, 0.058, 0.42, 0, 0.044, 0.25, od); // fore-end
-    B(0.04, 0.1, 0.05, 0, -0.005, -0.03, od, 0.3); // pistol grip
-    B(0.046, 0.085, 0.3, 0, 0.045, -0.2, od); // stock
-    B(0.026, 0.03, 0.12, 0, 0.1, -0.2, od); // cheek rest
-    B(0.05, 0.14, 0.03, 0, 0.03, -0.36, 0x151618); // recoil pad
-    B(0.03, 0.06, 0.07, 0, 0.01, 0.06, black); // box magazine
-    B(0.006, 0.02, 0.008, 0, 0.015, 0.02, 0x0c0c0d); // trigger
-    B(0.07, 0.012, 0.012, 0.04, 0.075, -0.02, steel); // bolt handle
-    B(0.022, 0.022, 0.022, 0.078, 0.07, -0.02, black); // its knob
-    // the scope: tube, objective bell (lens at the front), eyepiece, turrets on top and the side, two rings
-    C(0.034, 0.034, 0.3, 0, 0.138, 0.06, black);
-    R(WPN_TAPER, 0.06, 0.06, 0.06, 0, 0.138, 0.215, black); // the objective bell, flaring to the front
-    C(0.06, 0.06, 0.03, 0, 0.138, 0.258, black);
-    C(0.052, 0.052, 0.004, 0, 0.138, 0.274, 0x3a5a7a); // its lens
-    R(WPN_TAPER, 0.046, 0.046, 0.05, 0, 0.138, -0.105, black, 0, Math.PI); // the eyepiece, flaring back
-    C(0.046, 0.046, 0.03, 0, 0.138, -0.145, black);
-    R(WPN_CYL, 0.026, 0.026, 0.03, 0, 0.17, 0.06, black, UP); // the elevation turret on top
-    R(WPN_CYL, 0.026, 0.026, 0.03, 0.034, 0.138, 0.06, black, 0, UP); // the windage turret on the side
-    for (const z of [-0.01, 0.13]) B(0.044, 0.036, 0.02, 0, 0.112, z, black);
-    // the bipod's legs folded up under the fore-end
-    for (const sx of [-1, 1]) B(0.012, 0.012, 0.2, sx * 0.014, 0.012, 0.36, black);
-  } else if (id === 'flamer') {
-    const black = 0x1b1c1e,
-      dark = 0x33373b,
-      steel = 0x6d7277,
-      red = 0xa3231c;
-    B(0.06, 0.08, 0.3, 0, 0.06, 0.08, dark); // the body
-    C(0.05, 0.05, 0.46, 0, 0.075, 0.45, steel); // the barrel
-    C(0.08, 0.08, 0.14, 0, 0.075, 0.74, black); // the nozzle's shroud
-    for (let k = 0; k < 4; k++) B(0.084, 0.01, 0.012, 0, 0.075, 0.7 + k * 0.025, 0x0c0c0d); // its vents
-    C(0.03, 0.03, 0.02, 0, 0.075, 0.815, 0x3a3d40); // the nozzle
-    B(0.02, 0.03, 0.06, 0, 0.125, 0.72, black); // the igniter on top
-    C(0.12, 0.12, 0.36, 0, -0.03, 0.34, red); // the fuel canister slung under the barrel
-    C(0.1, 0.1, 0.02, 0, -0.03, 0.525, 0x7a1a14); // its end caps
-    C(0.1, 0.1, 0.02, 0, -0.03, 0.155, 0x7a1a14);
-    R(WPN_CYL, 0.036, 0.036, 0.016, 0, 0.034, 0.25, 0xe9e9e4, UP); // its pressure gauge, face up
-    B(0.012, 0.03, 0.012, 0, 0.03, 0.18, black); // the valve
-    B(0.03, 0.1, 0.045, 0, -0.01, -0.012, black, 0.3); // the rear grip
-    B(0.03, 0.11, 0.04, 0, -0.03, 0.56, black, 0.15); // the front grip under the barrel
-    B(0.006, 0.02, 0.008, 0, 0.012, 0.04, 0x0c0c0d); // the trigger
-    B(0.05, 0.07, 0.05, 0, 0.06, -0.1, black); // the end cap
-  } else if (id === 'minigun') {
-    // the rear spade grips are where the right hand closes (the origin); the receiver ahead of them, the barrels
-    // turning about an axis 4 cm up: their cluster goes in a mesh of its own (userData.spin) so it can turn
-    const dark = 0x2b2d30,
-      black = 0x17181a,
-      steel = 0x3a3d41,
-      olive = 0x4a5232,
-      AY = 0.045;
-    B(0.11, 0.12, 0.2, 0, AY, 0.13, dark); // the receiver
-    B(0.112, 0.02, 0.2, 0, AY + 0.065, 0.13, black); // its top cover
-    C(0.064, 0.064, 0.13, 0.075, AY - 0.02, 0.12, steel); // the drive motor down the right side
-    C(0.05, 0.05, 0.02, 0.075, AY - 0.02, 0.195, black);
-    for (const sx of [-1, 1]) {
-      B(0.024, 0.13, 0.03, sx * 0.05, -0.02, -0.005, black, 0.12); // the two rear grips
-      B(0.014, 0.014, 0.05, sx * 0.05, AY + 0.03, 0.02, dark); // their mounts
-    }
-    B(0.012, 0.016, 0.012, 0.05, 0.035, 0.015, 0xb22222); // the firing button on the right grip
-    // the carry handle across the top, for the left hand
-    B(0.02, 0.07, 0.02, 0, AY + 0.11, 0.08, black);
-    B(0.02, 0.07, 0.02, 0, AY + 0.11, 0.2, black);
-    C(0.026, 0.026, 0.14, 0, AY + 0.15, 0.14, black);
-    // the ammunition box hung on the left, and the belt chute curving up into the receiver
-    B(0.1, 0.14, 0.17, -0.12, -0.06, 0.12, olive);
-    B(0.104, 0.02, 0.174, -0.12, 0.005, 0.12, 0x3a4027);
-    for (let k = 0; k < 4; k++)
-      B(0.03, 0.03, 0.05, -0.085 + k * 0.012, 0.02 + k * 0.012, 0.13, 0x2a2d22, -0.3 + k * 0.2);
-    const k0 = parts.length;
-    // the rotor at the front of the receiver, the six barrels round it and the clamps that hold them together
-    C(0.1, 0.1, 0.1, 0, 0, 0.28, dark);
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2;
-      C(0.022, 0.022, 0.54, Math.cos(a) * 0.033, Math.sin(a) * 0.033, 0.58, steel);
-    }
-    C(0.1, 0.1, 0.022, 0, 0, 0.5, black);
-    C(0.096, 0.096, 0.03, 0, 0, 0.84, black);
-    C(0.03, 0.03, 0.55, 0, 0, 0.58, black); // the spindle down the middle
-    W_spin = parts.splice(k0);
-    W_spinY = AY;
-  } else if (id === 'rifle') {
-    const black = 0x202124,
-      grey = 0x2a2c2f,
-      steel = 0x34373b;
-    B(0.044, 0.052, 0.27, 0, 0.078, 0.09, black); // upper receiver
-    B(0.04, 0.04, 0.2, 0, 0.036, 0.05, grey); // lower
-    C(0.052, 0.056, 0.27, 0, 0.076, 0.36, grey); // the round handguard
-    for (let k = 0; k < 6; k++) B(0.054, 0.006, 0.026, 0, 0.076, 0.25 + k * 0.045, 0x161719); // its vent slots
-    C(0.018, 0.018, 0.2, 0, 0.078, 0.58, steel); // barrel
-    C(0.026, 0.026, 0.05, 0, 0.078, 0.7, 0x111214); // flash hider
-    for (const sx of [-1, 1]) B(0.004, 0.026, 0.03, sx * 0.012, 0.078, 0.71, 0x050505); // its slots
-    B(0.01, 0.06, 0.02, 0, 0.125, 0.47, black); // front sight post
-    C(0.034, 0.036, 0.1, 0, 0.124, 0.09, 0x151618); // the optic's tube
-    B(0.024, 0.016, 0.07, 0, 0.1065, 0.09, 0x151618); // its mount
-    C(0.03, 0.032, 0.003, 0, 0.124, 0.141, 0x3a5a7a); // its lens
-    MAG(0.028, 0.054, 0.03, 0.135, [0.1, 0.22, 0.36], 0.062, black); // the magazine, curving forward at the bottom as a real one does (it was raked back, like the grip)
-    B(0.03, 0.1, 0.045, 0, -0.01, -0.012, black, 0.3); // grip
-    B(0.04, 0.072, 0.25, 0, 0.056, -0.2, black); // stock
-    B(0.045, 0.125, 0.028, 0, 0.04, -0.33, 0x151618); // butt
-    B(0.006, 0.02, 0.008, 0, 0.012, 0.04, 0x0c0c0d); // trigger
-  }
-  const m = new THREE.Mesh(mergeParts(parts, true), WPN_MAT);
-  m.castShadow = true;
-  m.userData.muzzle = new V3(0, ...WPN_MUZZLE[id]);
-  if (W_spin) {
-    const b = new THREE.Mesh(mergeParts(W_spin, true), WPN_MAT);
-    b.position.y = W_spinY;
-    b.castShadow = true;
-    m.add(b);
-    m.userData.spin = b;
-    W_spin = null;
-  }
-  return m;
-}
-let W_spin = null,
-  W_spinY = 0;
-const WPN_MUZZLE = {
-  pistol: [0.084, 0.15],
-  smg: [0.066, 0.31],
-  shotgun: [0.078, 0.7],
-  rifle: [0.078, 0.74],
-  sniper: [0.078, 0.87],
-  launcher: [0.115, 0.62],
-  minigun: [0.045, 0.87],
-  flamer: [0.075, 0.83],
-  grenade: [0, 0],
-  smoke: [0, 0],
-  molotov: [0, 0],
-  charge: [0, 0],
-  bat: [0, 0.7],
-  knife: [0, 0.22],
-};
-// the gun's mesh (placed each frame by WPN_pose)
+// the gun's mesh (guns.js), placed each frame by WPN_pose
 function WPN_hold(id) {
   if (WPN.meshId === id && WPN.mesh) return WPN.mesh;
   if (WPN.mesh) {
     WPN.mesh.parent && WPN.mesh.parent.remove(WPN.mesh);
-    WPN.mesh.geometry.dispose();
-    if (WPN.mesh.userData.spin) WPN.mesh.userData.spin.geometry.dispose(); // (a rotary gun's barrels)
   }
   WPN.mesh = id ? WPN_model(id) : null;
   WPN.meshId = id;
@@ -1312,7 +980,7 @@ const NADES = [];
 const NADE_GEO = {};
 // kind: what is thrown ('grenade' or 'molotov')
 function NADE_get(kind) {
-  const geo = NADE_GEO[kind] || (NADE_GEO[kind] = WPN_model(kind).geometry);
+  const geo = NADE_GEO[kind] || (NADE_GEO[kind] = GUN_whole(kind));
   let g = NADES.find((n) => !n.on);
   if (!g) {
     if (NADES.length >= 14) return null; // (smoke canisters lie burning for most of a minute; charges wait)
@@ -2700,18 +2368,38 @@ function COP_lethal() {
 const COP_v = new V3(),
   COP_t = new V3(),
   COP_G = { geo: null };
-// an officer's pistol, in the right hand along the forearm (it points where the arm points)
+// an officer's pistol, in the right hand (it points where the hand points)
 function COP_gun(p, on) {
   if (!p.gun) {
     if (!on) return;
-    if (!COP_G.geo) COP_G.geo = WPN_model('pistol').geometry;
+    if (!COP_G.geo) COP_G.geo = GUN_whole('pistol');
     const m = new THREE.Mesh(COP_G.geo, WPN_MAT);
-    m.position.set(0, -RIG.fo - 0.05, 0.004);
-    m.rotation.x = Math.PI / 2;
-    p.P.armR.elbow.add(m);
+    WPN_inHand(p.P.armR, m, 1.308);
     p.gun = m;
   }
   p.gun.visible = !!on;
+  p.P.armR.keep = on ? 0.95 : 0;
+}
+// put a pistol in a hand, its grip where the fingers close (HAND_hold); tilt: how the barrel lies to the forearm
+function WPN_inHand(arm, m, tilt) {
+  m.position.set(-arm.s * 0.031, -0.077, 0);
+  m.rotation.x = tilt;
+  arm.hand[0].add(m);
+}
+// anyone's two-handed pistol stance: the arms out under the eyes, the left hand round the front of the right
+function WPN_twoHands(P, up, w) {
+  const I = WPN_IK,
+    S = P.armR.g.position;
+  I.D.set(0, Math.sin(up), Math.cos(up));
+  I.G.set(S.x + 0.13, S.y - 0.02, 0.02).addScaledVector(I.D, 0.47);
+  I.Z.copy(I.D);
+  I.X.set(0, 1, 0).cross(I.Z).normalize();
+  I.Y.crossVectors(I.Z, I.X);
+  I.pole.set(-0.45, -1, -0.35);
+  WPN_gripR(P.armR, w);
+  I.L.copy(I.G).addScaledVector(I.X, 0.04).addScaledVector(I.Y, -0.025).addScaledVector(I.D, -0.015);
+  I.pole.set(0.7, -1, -0.3);
+  WPN_gripL(P.armL, false, w);
 }
 // how likely a round is to hit: worse further off, at speed, and with you on the ground
 function COP_chance(d, base) {
@@ -2799,7 +2487,7 @@ function COP_fight(p, pd, dt) {
   if (p.fireT <= 0 && Math.abs(wrapA(Math.atan2(me.x - p.x, me.z - p.z) - p.h)) < 0.35) {
     p.fireT = rand(1.1, 1.9);
     p.gun.updateWorldMatrix(true, false);
-    COP_v.set(0, 0.084, 0.16).applyMatrix4(p.gun.matrixWorld);
+    COP_v.set(0, ...WPN_MUZZLE.pistol).applyMatrix4(p.gun.matrixWorld);
     COP_shoot(COP_v.x, COP_v.y, COP_v.z, COP_chance(pd, 0.32), 5);
   }
   return true;
@@ -2809,7 +2497,7 @@ function COP_update(dt) {
   // guns go away when they are not needed (or the officer is down)
   for (const p of PEDS)
     if (p.gun && !p.gang && !p.mate)
-      p.gun.visible = lethal && (p.state === 'chase' || p.state === 'block') && !p.dead;
+      COP_gun(p, lethal && (p.state === 'chase' || p.state === 'block') && !p.dead);
   if (WANTED.level >= 3 && STATE === 'play' && !PL.indoor && (PL.state === 'foot' || PL.veh)) {
     const me = playerXYZ();
     for (const c of WANTED.cops) {
@@ -3657,6 +3345,92 @@ function WPN_spinTick(dt) {
   const b = WPN.mesh && WPN.mesh.userData.spin;
   if (b) b.rotation.z -= WPN.spin * 52 * dt; // 500 turns a minute at full speed: a barrel at each of six shots
 }
+/* What moves on a gun as it is fired and loaded, and the hand that does it. Fired: a pistol's slide is thrown back
+   and runs home (and stays back on the last round), a pump is worked by the front hand, a bolt is lifted, drawn,
+   pushed home and turned down by the firing hand. Loaded: the front hand strips the magazine, takes it to the belt,
+   brings up a full one and seats it; shells go up into a shotgun one at a time; a rocket slides down the muzzle.
+   Sets WPN_AC.L (where the front hand is, gun space; how much of it) and .R (the firing hand), .tilt and .hold */
+const WPN_AC = { L: new V3(), l: 0, bar: 0, R: new V3(), r: 0, tilt: 0 };
+const WPN_ACB = new V3(),
+  WPN_ACC = new V3();
+function WPN_action(m, id, d) {
+  const A = WPN_AC,
+    u = m.userData,
+    s = WPN.sinceShot,
+    st = (a, b, x) => BOD_st(a, b, x),
+    // there and back: up from a to b, down from c to e
+    arc = (a, b, c, e, x) => st(a, b, x) * (1 - st(c, e, x));
+  A.l = A.r = A.tilt = A.bar = 0;
+  const loading = WPN.reloadT > 0,
+    q = loading ? clamp(1 - WPN.reloadT / d.reload, 0, 1) : 1;
+  if (u.slide) {
+    const open = !WPN.mag[id] && (!loading || q < 0.88);
+    u.slide.position.z =
+      u.slide.userData.at.z - 0.04 * (open && s > 0.03 ? 0.85 : arc(0, 0.025, 0.035, 0.1, s));
+  }
+  if (u.pump) {
+    // (worked once the kick has settled, and once more to chamber the first round after loading)
+    const k = loading ? arc(0.86, 0.91, 0.92, 0.98, q) : arc(0.2, 0.36, 0.42, 0.6, s);
+    u.pump.position.z = u.pump.userData.at.z - 0.082 * k;
+    A.L.set(0, WPN_FORE[id][1], WPN_FORE[id][0] - 0.082 * k);
+    A.l = 1;
+  }
+  if (u.bolt) {
+    const t = loading ? 9 : s,
+      up = arc(0.3, 0.42, 0.9, 1.02, t),
+      back = arc(0.42, 0.6, 0.66, 0.88, t);
+    u.bolt.rotation.z = -1.05 * up;
+    u.bolt.position.z = u.bolt.userData.at.z - 0.085 * back;
+    A.r = arc(0.14, 0.3, 1.0, 1.18, t);
+    if (A.r) {
+      // the knob, as it goes round
+      const c = Math.cos(-1.05 * up),
+        e = Math.sin(-1.05 * up),
+        x = -0.062,
+        y = -0.036;
+      A.R.set(x * c - y * e, u.bolt.userData.at.y + x * e + y * c, -0.056 - 0.085 * back);
+    }
+  }
+  if (u.shell) u.shell.visible = false;
+  if (u.mag) {
+    u.mag.visible = d.launcher ? WPN.mag[id] > 0 : true;
+    u.mag.position.copy(u.mag.userData.at);
+  }
+  if (!loading) return;
+  A.tilt = arc(0, 0.12, 0.86, 1, q);
+  if (d.launcher) {
+    // the round comes up from the hip, over the muzzle and down the tube
+    const up = st(0.3, 0.56, q),
+      home = st(0.6, 0.84, q);
+    u.mag.visible = q > 0.24;
+    u.mag.position.set(0.12 * (1 - up), -0.42 * (1 - up), 0.24 * (1 - home) - 0.3 * (1 - up));
+    A.L.set(0.03, 0.085, 0.45).add(u.mag.position);
+    A.l = arc(0.02, 0.2, 0.86, 0.98, q);
+  } else if (u.shell) {
+    // four trips between the belt and the loading port
+    const t = clamp((q - 0.06) / 0.76, 0, 1) * 4,
+      f = t % 1,
+      near = t >= 4 ? 0 : arc(0.1, 0.5, 0.66, 0.98, f);
+    A.L.lerpVectors(WPN_ACB.set(0.13, -0.27, -0.06), WPN_ACC.set(0.006, 0.012, 0.085), near);
+    const to = st(0.0, 0.07, q) * (1 - st(0.8, 0.86, q));
+    A.l = 1;
+    A.L.lerp(WPN_ACB.set(0, WPN_FORE[id][1], WPN_FORE[id][0]), 1 - to);
+    A.L.z += u.pump.position.z * (1 - to);
+    u.shell.visible = to > 0.9 && t < 4 && f < 0.62;
+    u.shell.position.copy(A.L);
+    u.shell.position.y += 0.022;
+    u.shell.position.z += 0.012;
+  } else if (u.mag && WPN_SWAP[id]) {
+    const w = WPN_SWAP[id],
+      off = arc(0.15, 0.24, 0.66, 0.74, q), // clear of the well
+      belt = arc(0.24, 0.4, 0.46, 0.66, q); // and down to the belt
+    WPN_ACB.set(w.out[0] * off + 0.12 * belt, w.out[1] * off - 0.24 * belt, w.out[2] * off - 0.13 * belt);
+    u.mag.position.add(WPN_ACB);
+    A.L.set(...w.at).add(WPN_ACB);
+    A.l = arc(0.02, 0.14, 0.78, 0.94, q);
+    A.bar = 1;
+  }
+}
 function WPN_pose(P) {
   if (!WPN.cur) return MEL_pose(P);
   const m = WPN.mesh;
@@ -3732,29 +3506,52 @@ function WPN_pose(P) {
     I.D.y += k * (long ? 0.08 : 0.16);
     I.D.normalize();
   }
+  // loading, it is drawn in, its muzzle up and its side turned to the eye
+  const A = WPN_AC;
+  WPN_action(m, WPN.cur, d);
+  if (A.tilt) {
+    I.G.addScaledVector(I.D, (long || d.waist ? -0.02 : -0.14) * A.tilt);
+    I.G.y -= (long ? 0.05 : 0.02) * A.tilt;
+    I.D.y += (d.waist ? 0.08 : 0.3) * A.tilt;
+    I.D.normalize();
+  }
   // the gun: +z down the barrel, +y up
   I.Z.copy(I.D);
   I.X.set(0, 1, 0).cross(I.Z).normalize();
   I.Y.crossVectors(I.Z, I.X);
+  if (A.tilt) {
+    const c = Math.cos(0.42 * A.tilt),
+      e = Math.sin(0.42 * A.tilt);
+    I.t.copy(I.X);
+    I.X.multiplyScalar(c).addScaledVector(I.Y, e);
+    I.Y.multiplyScalar(c).addScaledVector(I.t, -e);
+  }
   I.m.makeBasis(I.X, I.Y, I.Z);
   m.quaternion.setFromRotationMatrix(I.m);
   m.position.copy(I.G);
-  // the right hand on the grip; the left on the handguard (a long gun) or cupping the right (a pistol, raised)
+  // the right hand on the grip (or working the bolt); the left on the handguard (a long gun) or cupping the right (a pistol, raised)
   I.pole.set(long ? -1 + 0.4 * (1 - r) : -0.45, -1, -0.35);
-  WPN_gripR(P.armR, 1);
+  if (A.r) {
+    I.p.copy(A.R).applyMatrix4(I.m).add(I.G);
+    I.G.lerp(I.p, A.r);
+    WPN_gripR(P.armR, 1);
+    I.G.copy(m.position);
+  } else WPN_gripR(P.armR, 1);
   if (d.waist)
     I.L.copy(I.G)
       .addScaledVector(I.D, d.lh ? d.lh[0] : 0.14)
       .addScaledVector(I.Y, d.lh ? d.lh[1] : 0.2); // on the carry handle (or the front grip)
   else if (long)
-    I.L.copy(I.G)
-      .addScaledVector(I.D, 0.3)
-      .addScaledVector(I.Y, WPN.cur === 'rifle' ? 0.068 : 0.046);
+    I.L.copy(I.G).addScaledVector(I.D, WPN_FORE[WPN.cur][0]).addScaledVector(I.Y, WPN_FORE[WPN.cur][1]);
   else I.L.copy(I.G).addScaledVector(I.X, 0.04).addScaledVector(I.Y, -0.025).addScaledVector(I.D, -0.015);
+  if (A.l) I.L.lerp(I.p.copy(A.L).applyMatrix4(I.m).add(I.G), A.l);
   I.pole.set(0.7, -1, long ? 0 : -0.3);
-  WPN_gripL(P.armL, long && !d.waist, long ? 1 : r);
+  // (a magazine is held upright, like a pistol's grip; a fore-end from below)
+  WPN_gripL(P.armL, long && !d.waist && !(A.bar && A.l > 0.5), long ? 1 : Math.max(r, A.l));
   // the head and eyes line up behind the sights
   P.head.rotation.x = r > 0.01 ? clamp(-Math.asin(clamp(I.D.y, -1, 1)), -1, 1) * 0.5 * r : 0;
+  // (loading, a glance down at what the hands are doing)
+  if (A.tilt) P.head.rotation.x += 0.42 * A.tilt;
 }
 
 /* ---- the HUD: the weapon and its rounds top right, a crosshair while aiming ---- */
@@ -4199,7 +3996,6 @@ function PICK_build(k) {
 function PICK_drop(k) {
   if (!k.mesh) return;
   scene.remove(k.mesh, k.ring);
-  if (k.kind === 'gun') k.mesh.geometry.dispose(); // the guns' own (the kit and vest geometries are shared)
   k.mesh = k.ring = null;
 }
 // walked over: what it gives, or why it is left where it is
@@ -4749,6 +4545,8 @@ function DBY_pose(P) {
   I.m.makeBasis(I.X, I.Y, I.Z);
   m.quaternion.setFromRotationMatrix(I.m);
   m.position.copy(I.G);
+  WPN_action(m, WPN.cur, WPN_DEFS[WPN.cur]);
+  if (m.userData.mag) m.userData.mag.position.copy(m.userData.mag.userData.at);
   I.pole.set(left ? 0.45 : -0.45, -1, -0.35);
   WPN_gripR(arm, r);
 }

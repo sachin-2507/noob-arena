@@ -1899,7 +1899,8 @@ function HAND_rest(arm, k, mode) {
     }
     h.updateMatrix();
   }
-  const g = HAND_AT[mode] === undefined ? 0.1 : HAND_AT[mode];
+  // (keep: something small stays in it, a pistol, whatever the body does)
+  const g = arm.keep || (HAND_AT[mode] === undefined ? 0.1 : HAND_AT[mode]);
   HAND_curl(arm, arm.grip + (g - arm.grip) * k);
 }
 const HND = {

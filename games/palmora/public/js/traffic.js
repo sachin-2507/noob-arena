@@ -915,6 +915,7 @@ function TR_uniform(o) {
   const L = Object.assign(randomLook(), o);
   L.hair = L.body === 'f' ? pick(['ponytail', 'bun', 'short']) : pick(['short', 'buzz', 'short', 'quiff']);
   if (!(L.hairCol <= 4)) L.hairCol = randi(0, 3);
+  if (!o.pat) delete L.pat; // (issued plain, whatever they would have worn off duty)
   return L;
 }
 function TR_copLook() {
@@ -1918,10 +1919,13 @@ function FTK_update(dt, fx, fz) {
       FIRE_douse(f, dt * 2.4);
       // the jet: from the nozzle at the hip, arcing onto the base of the flames. Two drops a frame, one at the
       // nozzle and one already part way along, so the stream reads as one even at a low frame rate
-      const h = m.h,
-        nx = m.x + Math.sin(h) * 0.78,
-        ny = (m.y || 0) + 1.02,
-        nz = m.z + Math.cos(h) * 0.78;
+      // (out of the branch's mouth, once it is up in their hands)
+      if (!m.nozM || !m.nozM.visible) return;
+      m.nozM.updateWorldMatrix(true, false);
+      FTK_N.set(0, 0, 0.2).applyMatrix4(m.nozM.matrixWorld);
+      const nx = FTK_N.x,
+        ny = FTK_N.y,
+        nz = FTK_N.z;
       FTK_N.set(f.x + rand(-0.5, 0.5) - nx, 0, f.z + rand(-0.5, 0.5) - nz);
       const D = FTK_N.length() || 1,
         T = D / 12,

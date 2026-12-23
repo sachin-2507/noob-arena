@@ -312,7 +312,7 @@ function DUO_think(p, dt) {
     if (p.fireT <= 0 && p.gun && Math.abs(wrapA(o.faceH - p.h)) < 0.3) {
       p.fireT = rand(0.45, 0.95);
       p.gun.updateWorldMatrix(true, false);
-      COP_v.set(0, 0.084, 0.16).applyMatrix4(p.gun.matrixWorld);
+      COP_v.set(0, ...WPN_MUZZLE.pistol).applyMatrix4(p.gun.matrixWorld);
       DUO_shot(COP_v, q, null, 0.42 * clamp(1.2 - d / 45, 0.25, 1));
     }
     return o;
@@ -448,7 +448,7 @@ function DUO_driveBy(s, dt) {
   s.burst = s.burst > 0 ? s.burst - 1 : randi(1, 3);
   s.fireT = s.burst > 0 ? 0.2 : rand(0.8, 1.5);
   P.gcGun.updateWorldMatrix(true, false);
-  COP_v.set(0, 0.084, 0.16).applyMatrix4(P.gcGun.matrixWorld);
+  COP_v.set(0, ...WPN_MUZZLE.pistol).applyMatrix4(P.gcGun.matrixWorld);
   DUO_shot(COP_v, q, c, 0.4);
 }
 
@@ -766,7 +766,7 @@ function DUO_drawFire(p, o, dt) {
   if ((p.fireT -= dt) > 0 || Math.abs(wrapA(o.faceH - p.h)) > 0.35) return true;
   p.fireT = rand(0.7, 1.5);
   p.gun.updateWorldMatrix(true, false);
-  COP_v.set(0, 0.084, 0.16).applyMatrix4(p.gun.matrixWorld);
+  COP_v.set(0, ...WPN_MUZZLE.pistol).applyMatrix4(p.gun.matrixWorld);
   const hit = Math.random() < 0.3 * clamp(1.2 - d / 40, 0.2, 1),
     j = hit ? 0.1 : 0.9;
   DUO_T.set(m.x + rand(-j, j), m.y + 1.15 + rand(-j, j) * 0.7, m.z + rand(-j, j));

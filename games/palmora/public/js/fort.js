@@ -1544,7 +1544,7 @@ function SOLD_spawn(post, li) {
     burst: 0,
     seed: n * 1.7,
   };
-  if (!SOLD_G.rifle) SOLD_G.rifle = WPN_model('rifle').geometry;
+  if (!SOLD_G.rifle) SOLD_G.rifle = GUN_whole('rifle');
   p.rifle = new THREE.Mesh(SOLD_G.rifle, WPN_MAT);
   p.rifle.castShadow = true;
   P.spine.add(p.rifle);
@@ -1667,7 +1667,7 @@ function SOLD_fire(p, pd, me, dt) {
     p.burst--;
     p.burstT = 0.1;
     p.rifle.updateWorldMatrix(true, false);
-    COP_v.set(0, 0.078, 0.74).applyMatrix4(p.rifle.matrixWorld);
+    COP_v.set(0, ...WPN_MUZZLE.rifle).applyMatrix4(p.rifle.matrixWorld);
     COP_shoot(COP_v.x, COP_v.y, COP_v.z, COP_chance(pd * 0.7, 0.24), 6, 'Shot by a soldier', 'rifle');
     p.kick = 1;
     return;
@@ -1713,7 +1713,7 @@ function SOLD_pose(p, dt) {
   m.position.copy(I.G);
   I.pole.set(-1 + 0.4 * (1 - r), -1, -0.35);
   WPN_gripR(P.armR, 1);
-  I.L.copy(I.G).addScaledVector(I.D, 0.3).addScaledVector(I.Y, 0.068);
+  I.L.copy(I.G).addScaledVector(I.D, WPN_FORE.rifle[0]).addScaledVector(I.Y, WPN_FORE.rifle[1]);
   I.pole.set(0.7, -1, 0);
   WPN_gripL(P.armL, true, 1);
   if (r > 0.01) P.head.rotation.x = clamp(-Math.asin(clamp(I.D.y, -1, 1)), -1, 1) * 0.5 * r;
@@ -2719,7 +2719,7 @@ function GANG_fire(p, pd, me, dt) {
   if (p.fireT > 0 || !p.gun || Math.abs(wrapA(Math.atan2(me.x - p.x, me.z - p.z) - p.h)) > 0.35) return;
   p.fireT = p.boss ? rand(0.16, 0.5) : rand(0.6, 1.4);
   p.gun.updateWorldMatrix(true, false);
-  COP_v.set(0, 0.084, 0.16).applyMatrix4(p.gun.matrixWorld);
+  COP_v.set(0, ...WPN_MUZZLE.pistol).applyMatrix4(p.gun.matrixWorld);
   COP_shoot(
     COP_v.x,
     COP_v.y,
@@ -3293,7 +3293,7 @@ function GC_update(dt) {
     GC.burst = GC.burst > 0 ? GC.burst - 1 : randi(2, 4);
     GC.fireT = GC.burst > 0 ? 0.17 : rand(1.1, 2);
     who.gcGun.updateWorldMatrix(true, false);
-    COP_v.set(0, 0.084, 0.16).applyMatrix4(who.gcGun.matrixWorld);
+    COP_v.set(0, ...WPN_MUZZLE.pistol).applyMatrix4(who.gcGun.matrixWorld);
     COP_shoot(COP_v.x, COP_v.y, COP_v.z, COP_chance(d * 1.25, 0.2), 6, 'Shot in a drive-by');
     WPN_alarm(null, v.pos.x, v.pos.z, true);
   }
@@ -3311,18 +3311,33 @@ function GC_arm(P, phi, left, me) {
     P.gcGun.visible = false;
     A.g.rotation.copy(P.gcRest.g);
     A.elbow.rotation.copy(P.gcRest.e);
+    A.hand[0].quaternion.copy(P.gcRest.h);
+    A.hand[0].updateMatrix();
+    HAND_curl(A, P.gcRest.c);
+    A.keep = 0;
     P.spine.rotation.y = P.spine.rotation.z = 0;
     P.root.position.y = P.gcRest.y;
     return;
   }
   if (!P.gcGun) {
-    if (!COP_G.geo) COP_G.geo = WPN_model('pistol').geometry;
+    if (!COP_G.geo) COP_G.geo = GUN_whole('pistol');
     const m = new THREE.Mesh(COP_G.geo, WPN_MAT);
-    m.position.set(0, -RIG.fo - 0.05, 0.004);
-    m.rotation.x = Math.PI / 2;
-    A.elbow.add(m);
+    WPN_inHand(A, m, Math.PI / 2);
     P.gcGun = m;
-    P.gcRest = { g: A.g.rotation.clone(), e: A.elbow.rotation.clone(), y: P.root.position.y };
+    P.gcRest = {
+      g: A.g.rotation.clone(),
+      e: A.elbow.rotation.clone(),
+      h: A.hand[0].quaternion.clone(),
+      c: A.grip,
+      y: P.root.position.y,
+    };
+  }
+  if (!P.gcAim) {
+    // off the wheel, the wrist straight and the fingers round the pistol
+    A.hand[0].quaternion.identity();
+    A.hand[0].updateMatrix();
+    A.keep = 0.95;
+    HAND_curl(A, 0.95);
   }
   P.gcAim = true;
   P.gcGun.visible = true;

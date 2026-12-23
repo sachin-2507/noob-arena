@@ -2625,34 +2625,59 @@ function removePed(i) {
 }
 
 /* ---- poses layered over the base animation ---- */
-const TR_PHONE_GEO = new THREE.BoxGeometry(0.065, 0.13, 0.016);
-const TR_PHONE_MAT = new THREE.MeshStandardMaterial({ color: 0x1c1f24, roughness: 0.35, metalness: 0.4 });
-// a hose nozzle in a firefighter's right hand, pointing on along the forearm, with the line trailing from it
-const TR_NOZ_GEO = new THREE.CylinderGeometry(0.03, 0.045, 0.32, 8).translate(0, -0.16, 0),
-  TR_NOZ_MAT = new THREE.MeshStandardMaterial({ color: 0x8c7a3c, roughness: 0.35, metalness: 0.7 }),
-  TR_LINE_GEO = new THREE.CylinderGeometry(0.035, 0.035, 0.8, 6).translate(0, -0.4, 0),
+/* What people hold, in the right hand as it closes on it: a phone at the ear or out in front, an umbrella's
+   handle, a fire crew's branch. HOLD_slab is for something flat in the palm: T its middle, N the way its face
+   looks, L its long way up, all in the spine's space */
+const HOLD = { T: new V3(), N: new V3(), L: new V3(), K: new V3(), A: new V3(), H: new V3(), pole: new V3() },
+  HOLD_TILT = 0.45; // how far a phone lies over from square across the palm
+function HOLD_slab(arm, w, g) {
+  const I = HOLD,
+    c = Math.cos(HOLD_TILT),
+    s = Math.sin(HOLD_TILT);
+  I.N.normalize();
+  I.L.addScaledVector(I.N, -I.L.dot(I.N)).normalize();
+  I.K.crossVectors(I.N, I.L);
+  I.A.copy(I.L).multiplyScalar(c).addScaledVector(I.K, -s);
+  I.H.copy(I.K).multiplyScalar(c).addScaledVector(I.L, s);
+  HAND_hold(arm, I.T, I.A, I.H, I.pole, w, g);
+}
+// the line off the back of the branch: down behind the one holding it and away along the ground
+const TR_LINE_GEO = () =>
+    geo('fireline', () => {
+      const c = new THREE.CatmullRomCurve3(
+        [
+          [0, 0, -0.12],
+          [-0.01, -0.03, -0.3],
+          [-0.05, -0.3, -0.62],
+          [-0.12, -0.72, -0.86],
+          [-0.2, -0.985, -1.25],
+          [-0.3, -1.0, -2.1],
+        ].map((a) => new V3(...a)),
+      );
+      return new THREE.TubeGeometry(c, 22, 0.031, 8);
+    }),
   TR_LINE_MAT = new THREE.MeshStandardMaterial({ color: 0xd9c48f, roughness: 0.85 });
 function TR_nozzle(p, on) {
   if (!on && !p.nozM) return;
   if (!p.nozM) {
-    p.nozM = new THREE.Mesh(TR_NOZ_GEO, TR_NOZ_MAT);
-    p.nozM.position.set(0, -RIG.fo - 0.05, 0.02);
-    p.P.armR.elbow.add(p.nozM);
-    const line = new THREE.Mesh(TR_LINE_GEO, TR_LINE_MAT);
-    line.position.set(0, 0.02, 0);
-    line.rotation.x = 2.6;
-    p.nozM.add(line);
+    p.nozM = new THREE.Mesh(GUN_parts('branch', 1).geo.body, WPN_MAT);
+    p.nozM.castShadow = true;
+    p.nozM.add(new THREE.Mesh(TR_LINE_GEO(), TR_LINE_MAT));
+    p.P.spine.add(p.nozM);
   }
   p.nozM.visible = on;
 }
-function TR_phone(p, on) {
-  if (!on && !p.phoneM) return;
+function TR_phone(p, k) {
+  if (!k && !p.phoneM) return;
   if (!p.phoneM) {
-    p.phoneM = new THREE.Mesh(TR_PHONE_GEO, TR_PHONE_MAT);
-    p.phoneM.position.set(0, -RIG.fo - 0.03, 0.035);
-    p.P.armR.elbow.add(p.phoneM);
+    const s = p.P.armR.s;
+    p.phoneM = new THREE.Mesh(GUN_parts('phone', 1).geo.body, WPN_MAT);
+    p.phoneM.position.set(-s * 0.0205, -0.088, 0.004);
+    p.phoneM.rotation.x = HOLD_TILT;
+    p.P.armR.hand[0].add(p.phoneM);
   }
-  p.phoneM.visible = on;
+  p.phoneM.visible = !!k;
+  if (k) p.phoneM.geometry = GUN_parts(k === 'text' ? 'phoneLit' : 'phone', 1).geo.body;
 }
 function TR_mix(o, x, z, w) {
   o.rotation.x += (x - o.rotation.x) * w;
@@ -2676,7 +2701,6 @@ function TR_legIK(P, hy, hz, w) {
   P.body.position.y += (hy - RIG.hipY - P.body.position.y) * w;
   P.body.position.z += (hz - P.body.position.z) * w;
 }
-const TR_HOLDS = { phone: 0.62, text: 0.6, umbrella: 1, hose: 0.9 };
 function TR_pose(p, dt, mode, spd, kind) {
   const P = p.P;
   animPerson(P, dt, mode, spd);
@@ -2701,23 +2725,32 @@ function TR_pose(p, dt, mode, spd, kind) {
     AR = P.armR;
   let hx = 0,
     hy = 0;
-  if (TR_HOLDS[k]) HAND_curl(AR, lerp(AR.grip, TR_HOLDS[k], w)); // the fingers close on what they hold
-  TR_phone(p, (k === 'phone' || k === 'text') && w > 0.6);
+  TR_phone(p, w > 0.45 && (k === 'phone' || k === 'text') ? k : null);
   TR_nozzle(p, k === 'hose' && w > 0.5);
   if (k === 'umbrella') {
     // the right hand up in front of the chest, the shaft held upright with the canopy over the head
-    TR_mix(AR.g, -0.55, 0.5, w);
-    TR_mix(AR.elbow, -2.2, null, w);
+    HOLD.T.set(-0.085, RIG.shY - 0.15, 0.24);
+    HAND_hold(AR, HOLD.T, HOLD.A.set(0.08, 1, -0.12), null, HOLD.pole.set(-0.35, -1, -0.1), w, 0.95);
   } else if (k === 'phone') {
-    TR_mix(AR.g, -0.2, -0.78, w);
-    TR_mix(AR.elbow, -2.65, null, w);
+    // at the ear, its foot by the corner of the mouth; it goes where the head goes
+    const I = HOLD,
+      H = P.head;
+    H.updateMatrix();
+    I.T.set(-0.099, RIG.headUp - 0.062, 0.022).applyMatrix4(H.matrix);
+    I.N.set(1, -0.05, -0.22).transformDirection(H.matrix);
+    I.L.set(0, 0.86, -0.5).transformDirection(H.matrix);
+    I.pole.set(-0.42, -1, 0.35);
+    HOLD_slab(AR, w, 0.5);
     hx = 0.06;
     hy = 0.12 + Math.sin(t * 0.6) * 0.12;
   } else if (k === 'text') {
-    TR_mix(AL.g, -0.55, 0.18, w);
-    TR_mix(AR.g, -0.55, -0.18, w);
-    TR_mix(AL.elbow, -1.35, null, w);
-    TR_mix(AR.elbow, -1.35, null, w);
+    // out in front at the breastbone, its face turned up to theirs; the other hand hangs
+    const I = HOLD;
+    I.T.set(-0.045, RIG.shY - 0.1, 0.3);
+    I.N.set(0.04, RIG.neckY + RIG.headUp, 0.06).sub(I.T);
+    I.L.set(0.05, 0.7, 0.7);
+    I.pole.set(-0.4, -1, -0.15);
+    HOLD_slab(AR, w, 0.45);
     hx = 0.42;
   } else if (k === 'chat') {
     const a = Math.sin(t * 2.3) * 0.5 + Math.sin(t * 3.7) * 0.25;
@@ -2780,12 +2813,22 @@ function TR_pose(p, dt, mode, spd, kind) {
   } else if (k === 'hose') {
     // a firefighter on a hose line: feet braced, leaning into the pull, the nozzle held at the hip in both
     // hands (right on the bail, left forward on the line), playing it a little side to side
-    const sw = Math.sin(t * 1.6) * 0.06;
+    const I = HOLD,
+      sw = Math.sin(t * 1.6) * 0.09;
     TR_mix(P.spine, 0.16, null, w);
-    TR_mix(AR.g, -0.62, 0.12 + sw, w);
-    TR_mix(AR.elbow, -1.25, null, w);
-    TR_mix(AL.g, -0.95, -0.42 + sw, w);
-    TR_mix(AL.elbow, -0.85, null, w);
+    I.L.set(sw, 0.02, 1).normalize();
+    I.T.set(-0.09, RIG.shY - 0.36, 0.23);
+    if (p.nozM) {
+      p.nozM.position.copy(I.T);
+      p.nozM.quaternion.setFromUnitVectors(I.N.set(0, 0, 1), I.L);
+    }
+    // (the right round the grip under it, the left over the barrel from the near side)
+    I.T.addScaledVector(I.L, -0.054);
+    I.T.y -= 0.08;
+    HAND_hold(AR, I.T, I.A.set(0, 1, 0.22), null, I.pole.set(-0.5, -1, -0.5), w, 0.95);
+    I.T.y += 0.08;
+    I.T.addScaledVector(I.L, 0.124);
+    HAND_hold(AL, I.T, I.L, I.H.set(-0.93, -0.36, 0), I.pole.set(0.8, -1, -0.1), w, 0.62);
     hx = 0.12;
   } else if (k === 'burn') {
     // on fire: arms thrown up and beating at the flames, out of step with each other, the head jerking about
@@ -2798,12 +2841,9 @@ function TR_pose(p, dt, mode, spd, kind) {
     hx = Math.sin(t * 9) * 0.18;
     hy = Math.sin(t * 6.5) * 0.45;
   } else if (k === 'aimgun') {
-    // an officer's two-handed pistol stance: both arms out at you, the left hand cupping the right
+    // an officer's two-handed pistol stance, up or down at you (weapons.js)
     const up = p.aimP || 0;
-    TR_mix(AR.g, -1.5 - up, 0.14, w);
-    TR_mix(AR.elbow, -0.06, null, w);
-    TR_mix(AL.g, -1.4 - up, -0.42, w);
-    TR_mix(AL.elbow, -0.42, null, w);
+    WPN_twoHands(P, up, w);
     hx = -up * 0.6;
   } else if (k === 'cower') {
     TR_legIK(P, 0.44 + Math.sin(t * 20) * 0.004, -0.14, w);
@@ -3589,7 +3629,7 @@ let pedPhase = 0;
 let TR_UMB = null;
 const TR_UMB_C = [0x16171a, 0x1f2a44, 0x3a3d42, 0x7a1f2b, 0x2f5a9a, 0x2f4a38, 0xc0262e, 0xe0b02a, 0xd77a9a],
   TR_UMB_W = [45, 15, 10, 8, 6, 5, 5, 3, 3],
-  TR_UMB_HAND = new V3(0, -RIG.fo - 0.03, 0.01);
+  TR_UMB_HAND = new V3(0.031, -0.077, 0); // (the middle of what the hand closes round: HAND_hold)
 function TR_umbrellas(fx, fz) {
   if (!TR_UMB) {
     const W = new THREE.Color(1, 1, 1),
@@ -3635,7 +3675,7 @@ function TR_umbrellas(fx, fz) {
   let n = 0;
   for (const p of PEDS) {
     if (p.pk !== 'umbrella' || p.pw < 0.45 || !p.umb || n >= 48 || d2(p.x, p.z, fx, fz) > 90 * 90) continue;
-    const E = p.P.armR.elbow;
+    const E = p.P.armR.hand[0];
     E.updateWorldMatrix(true, false);
     v.copy(TR_UMB_HAND).applyMatrix4(E.matrixWorld);
     // the shaft leans a little toward the head, as people hold one, so the canopy is over it

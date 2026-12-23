@@ -1748,53 +1748,11 @@ const GAS = { list: [], im: null, glow: null, cx: 0, cz: 0, chkT: 0 },
   GAS_E = new THREE.Euler(),
   GAS_S = new V3(),
   GAS_C = new THREE.Color();
-function GAS_geo() {
-  const B = VH_geo(),
-    STEEL = 0xc9cdd2,
-    SEAM = 0x8a9097,
-    WHITE = 0xf1f2f0,
-    GREEN = 0x0f6b3a,
-    YEL = 0xf2c21b,
-    BLK = 0x16171a,
-    LCD = 0x1f3a2a;
-  VH_box(B, 0x3a3d42, 0.62, 0.12, 1.28, 0, 0.06, 0); // the plinth
-  VH_box(B, STEEL, 0.56, 0.95, 1.2, 0, 0.595, 0); // the hydraulics cabinet, stainless
-  VH_box(B, GREEN, 0.57, 0.14, 1.21, 0, 0.82, 0); // the brand band round it
-  VH_box(B, WHITE, 0.5, 0.75, 1.14, 0, 1.445, 0); // the electronics head
-  VH_box(B, GREEN, 0.54, 0.28, 1.26, 0, 1.96, 0); // the lit valance on top
-  VH_box(B, YEL, 0.55, 0.04, 1.27, 0, 1.86, 0);
-  for (const sx of [-1, 1]) {
-    const fx = sx * 0.255;
-    VH_box(B, SEAM, 0.012, 0.6, 0.012, sx * 0.282, 0.45, 0); // the door seam
-    VH_box(B, 0xf7f7f5, 0.012, 0.16, 0.5, sx * 0.284, 0.45, 0.3); // the price-and-grade label
-    VH_box(B, 0x23272c, 0.02, 0.36, 0.5, fx, 1.6, -0.26); // the sale display, its bezel and the lit numbers
-    VH_box(B, LCD, 0.024, 0.26, 0.42, fx, 1.6, -0.26);
-    for (const y of [1.66, 1.54]) VH_box(B, 0x9fe0a8, 0.028, 0.05, 0.3, fx, y, -0.26);
-    VH_box(B, 0x2a2d31, 0.02, 0.26, 0.22, fx, 1.6, 0.27); // the card reader and keypad
-    VH_box(B, 0x8fa3b5, 0.026, 0.07, 0.15, fx, 1.68, 0.27);
-    for (let r = 0; r < 3; r++) VH_box(B, 0xbfc3c7, 0.026, 0.035, 0.16, fx, 1.58 - r * 0.05, 0.27);
-    // the grade buttons, and the three nozzles in their boots with the hoses looping down from the head
-    const grades = [0x1f9d55, YEL, BLK];
-    for (let k = 0; k < 3; k++) {
-      const z = (k - 1) * 0.36;
-      VH_box(B, grades[k], 0.026, 0.07, 0.12, fx, 1.27, z);
-      VH_box(B, 0x2a2d31, 0.1, 0.24, 0.12, sx * 0.31, 0.92, z); // the boot
-      VH_box(B, grades[k], 0.07, 0.2, 0.07, sx * 0.35, 0.98, z); // the handle in it
-      VH_box(B, 0x9aa0a6, 0.03, 0.03, 0.14, sx * 0.37, 0.88, z + 0.04); // the spout
-      const top = [sx * 0.27, 1.8, z * 1.05],
-        low = [sx * (0.4 + k * 0.03), 0.38 + k * 0.06, z * 1.15],
-        up = [sx * 0.36, 1.07, z];
-      VH_tube(B, BLK, 0.017, top, low);
-      VH_tube(B, BLK, 0.017, low, up);
-    }
-  }
-  return VH_build(B);
-}
 function GAS_build(pumps) {
   if (!pumps.length) return;
   const im = new THREE.InstancedMesh(
-    GAS_geo(),
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 }),
+    PUMP_geo(), // (pumps.js)
+    PUMP_mat(),
     pumps.length,
   );
   GAS.list.length = 0;
@@ -1913,6 +1871,7 @@ function GAS_update(dt) {
     far = Math.hypot(me.x - GAS.cx, me.z - GAS.cz);
   // the forecourt's light on the concrete at night
   if (GAS.glow) GAS.glow.material.opacity = far < 400 ? clamp((NIGHTF - 0.12) / 0.45, 0, 1) * 0.5 : 0;
+  if (GAS.glow) PUMP.can.value = GAS.glow.material.opacity;
   if (GAS.walk) GAS.walk.material.opacity = GAS.glow.material.opacity * 1.9; // (the shop's, brighter: mart.js)
   const chk = (GAS.chkT -= dt) <= 0;
   if (chk) GAS.chkT = 0.25;

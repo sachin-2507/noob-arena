@@ -1541,43 +1541,11 @@ function W_gasStation() {
   for (let k = 0; k < 4; k++)
     for (const rz of rows) {
       const ix = cX0 + 3.5 + k * 7;
-      tr.box(ix - 0.65, G + 0.03, rz - 2.4, ix + 0.65, G + 0.2, rz + 2.4, col3(0xcfcac0));
-      for (const e of [-1, 1]) {
-        tr.box(ix - 0.65, G + 0.03, rz + e * 2.4 - 0.25, ix + 0.65, G + 0.21, rz + e * 2.4 + 0.25, yellow);
-        for (const sx of [-0.38, 0.38]) {
-          tr.box(
-            ix + sx - 0.1,
-            G + 0.2,
-            rz + e * 2.15 - 0.1,
-            ix + sx + 0.1,
-            G + 1.15,
-            rz + e * 2.15 + 0.1,
-            yellow,
-          );
-          tr.box(
-            ix + sx - 0.105,
-            G + 0.8,
-            rz + e * 2.15 - 0.105,
-            ix + sx + 0.105,
-            G + 0.9,
-            rz + e * 2.15 + 0.105,
-            dark,
-          );
-        }
-      }
-      // a squeegee bucket and paper-towel stand at one end
-      tr.box(ix - 0.2, G + 0.2, rz - 1.75, ix + 0.2, G + 1.0, rz - 1.45, col3(0x1f5c3a));
       pumps.push({ x: ix, z: rz });
     }
   GAS_build(pumps);
-  // the canopy: columns at the islands' ends, a deep fascia in the brand's colours, LED panels beneath
-  for (let k = 0; k < 4; k++)
-    for (const cz2 of [rows[0] - 1.6, rows[1] + 1.6]) {
-      const ix = cX0 + 3.5 + k * 7;
-      tr.box(ix - 0.25, G + 0.2, cz2 - 0.25, ix + 0.25, G + 5.0, cz2 + 0.25, white);
-      tr.box(ix - 0.27, G + 0.2, cz2 - 0.27, ix + 0.27, G + 1.3, cz2 + 0.27, green);
-      addCol({ cx: ix, cz: cz2, r: 0.3, y1: G + 5.0, noCam: true });
-    }
+  PUMP_forecourt(pumps, rows, { x0: cX0, x1: cX1, z0: cZ0, z1: cZ1 }, G, tr); // islands, hoops, columns (pumps.js)
+  // the canopy: a deep fascia in the brand's colours, LED panels beneath
   tr.box(cX0, G + 5.0, cZ0, cX1, G + 5.95, cZ1, white, 4, 4, { bottom: true });
   for (const [a0, b0, a1, b1] of [
     [cX0 - 0.03, cZ1, cX1 + 0.03, cZ1 + 0.03],
@@ -1591,8 +1559,10 @@ function W_gasStation() {
   addCol({ x0: cX0, x1: cX1, z0: cZ0, z1: cZ1, y0: G + 5.0, y1: G + 5.95 });
   // the soffit: white panels, always lit by the panels set in it (shaded, the ground's bounce turned it tan)
   const SOF = new GB();
-  SOF.face([cX0, G + 4.985, cZ0], [cX1 - cX0, 0, 0], [0, 0, cZ1 - cZ0], 0, 0, 1, 1, WHITE);
-  WORLD.add(new THREE.Mesh(SOF.geometry(), new THREE.MeshBasicMaterial({ color: 0xd3d6da })));
+  SOF.face([cX0, G + 4.985, cZ0], [cX1 - cX0, 0, 0], [0, 0, cZ1 - cZ0], 0, 0, (cX1 - cX0) / 0.8, 1, WHITE);
+  WORLD.add(
+    new THREE.Mesh(SOF.geometry(), new THREE.MeshBasicMaterial({ map: PUMP_soffit(), color: 0xdde0e4 })),
+  );
   const LED = new GB();
   for (let x = cX0 + 2; x < cX1 - 1; x += 3.5)
     for (let z = cZ0 + 2; z < cZ1 - 1; z += 3.5)
@@ -1600,13 +1570,7 @@ function W_gasStation() {
         bottom: true,
         top: false,
       });
-  const ledM = new THREE.MeshStandardMaterial({
-    color: 0xf2f4f6,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.06,
-    roughness: 0.4,
-  });
-  NIGHT.signs.push(ledM);
+  const ledM = new THREE.MeshBasicMaterial({ color: 0xffffff });
   WORLD.add(new THREE.Mesh(LED.geometry(), ledM));
   // the light it throws on the forecourt at night (GAS_update sets how strong)
   const pool = new THREE.Mesh(

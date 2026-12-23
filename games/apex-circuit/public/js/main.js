@@ -56,6 +56,7 @@ function size() {
 }
 addEventListener('resize', size);
 size();
+renderer.domElement.addEventListener('pointerdown', () => (input.touched = true));
 renderer.domElement.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
   $('ldT').textContent = 'The graphics card dropped the picture. Reload the page to go on.';
@@ -160,7 +161,6 @@ function park() {
   const c = new Race(T, { mode: 'race', laps: 1, wet: 0, level: 'club', player: {}, rivals: [], grid: 1, seed: 1 }).player;
   for (const r of rigs) r.settle();
   cur.fill(0);
-  c.x -= 0;
   rigs[0].read(c, 0.016, 0, cur, 0);
   stances.forEach((s, i) => (s.gone = i > 0));
   g.follow = 0;
@@ -685,7 +685,9 @@ function tick(dt, gap = dt) {
     $('rTime').textContent = clock(rep.t, 0);
   } else if (g.mode === 'intro') {
     readCars(run || 1e-4);
-    if (g.since > 3.4) mode('race');
+    // (whoever cannot wait puts a foot down)
+    if (g.since > 3.4 || (g.since > 0.5 && !g.paused && (input.keys.g || input.hand || input.touched))) mode('race');
+    input.touched = false;
   }
   for (let i = 0; i < COUNT; i++) {
     const s = stances[i];
@@ -950,7 +952,6 @@ function hear(dt) {
   }
   others.sort((a, b) => a.dist - b.dist);
   sound.frame(ear, cams.inside, others, { wet: !!world.look.wet, crowd: clamp(crowd - 0.1, 0, 1), far: cams.far });
-  void dt;
 }
 
 /* ---------------- numbers on the screen ---------------- */

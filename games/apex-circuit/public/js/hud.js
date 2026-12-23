@@ -121,7 +121,6 @@ export class Hud {
     put(el.best, clock(v.best));
     put(el.lapN, this.race ? `Lap ${Math.min(v.lap + 1, this.laps)}/${this.laps}` : v.out ? 'Out lap' : `Lap ${v.lap}`);
     put(el.posN, String(v.place));
-    const step = 1 / Math.max(1, v.order.length);
     v.order.forEach((o, i) => {
       const r = this.rows.get(o.fi);
       if (!r) return;
@@ -129,7 +128,6 @@ export class Hud {
       put(r.n, String(i + 1));
       put(r.gap, i ? (o.gap ? `+${o.gap.toFixed(1)}` : '') : '');
     });
-    void step;
     TYRES.forEach((id, i) => {
       const t = v.temps[i];
       // blue when cold, green when they grip, red when they are done

@@ -127,7 +127,7 @@ export class Race {
         if (v > 1.2) this.say('touch', { a: cars[i], b: cars[j], v });
       }
     for (const c of cars) this.track(c, dt);
-    if (this.turn % 12 === 0) this.gaps(T);
+    if (this.turn % 12 === 0) this.gaps();
   }
   /** Behind another car the air is thinner: less drag, less grip from the wings. */
   drafts() {
@@ -212,7 +212,7 @@ export class Race {
     c.wrong = way < -0.3 && c.speed > 4 ? c.wrong + dt : 0;
   }
   /** Seconds behind the leader, from when each passed the same place. */
-  gaps(T) {
+  gaps() {
     for (const c of this.cars) {
       const n = Math.floor(c.dist / 40);
       while (c.mark < n) {
@@ -221,7 +221,6 @@ export class Race {
         c.gap = this.t - this.marks[c.mark];
       }
     }
-    void T;
   }
   order() {
     return this.cars

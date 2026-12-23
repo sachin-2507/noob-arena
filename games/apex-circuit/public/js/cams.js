@@ -146,7 +146,7 @@ export class Cams {
   }
   /** As on television: from posts round the circuit, now and then from the air or from the car. */
   tv(st, m, dt, dist) {
-    const { G, T, camera: c } = this;
+    const { T, camera: c } = this;
     this.inside = false;
     const s = ((dist % T.length) + T.length) % T.length;
     let post = this.post;
@@ -195,7 +195,6 @@ export class Cams {
       this.pan.set(clamp(D.x * k, -0.05, 0.05), clamp(D.y * k, -0.03, 0.03));
     }
     this.fresh = false;
-    void G;
   }
   /** Slowly round a car that stands still. free: [x, y] how far the middle of the free part of the screen lies from the middle (-1..1). */
   round(st, t, free = [0, 0], { from = 0, wide = 1 } = {}) {
@@ -221,7 +220,7 @@ export class Cams {
   }
   /** Along the grid before the lights come on; k 0..1. */
   grid(st, k) {
-    const { G, camera: c } = this;
+    const c = this.camera;
     this.inside = false;
     this.pan.set(0, 0);
     const u = k * k * (3 - 2 * k);
@@ -237,7 +236,6 @@ export class Cams {
     c.lookAt(this.aim);
     this.lens(lerp(44, 38, u), 0.3, 0);
     this.far = 6;
-    void G;
   }
 }
 

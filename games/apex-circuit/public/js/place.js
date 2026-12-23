@@ -516,10 +516,7 @@ export function furnish(G, sect, kind, { low, scene }) {
     here(s, 0, 0, (b) => {
       const c = '#2a2d31';
       const y = 6.4;
-      for (const [x, k] of [
-        [w[0], 0],
-        [-w[1], 1],
-      ]) {
+      for (const x of [w[0], -w[1]]) {
         for (const [dx, dz] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) b.bar(steel, [x + dx, -0.5, dz], [x + dx, y + 0.4, dz], 0.05, c, 6);
         for (let q = 0; q < 8; q++) {
           const [a, e] = [q * 0.8, (q + 1) * 0.8];
@@ -529,7 +526,6 @@ export function furnish(G, sect, kind, { low, scene }) {
             b.bar(steel, [x + d, a, -0.35 * f], [x + d, e, 0.35 * f], 0.025, c, 4);
           }
         }
-        void k;
       }
       truss(b, steel, [-w[1], y, 0], [w[0], y, 0], 0.7, c, 0.9);
       // the board over it, readable from both sides

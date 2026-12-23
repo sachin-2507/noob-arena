@@ -5,7 +5,7 @@ const KEYS = {
   ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', Space: 'h',
 }; // prettier-ignore
 const TAPS = {
-  KeyC: 'camera', KeyV: 'back', KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyE: 'up', ShiftLeft: 'up', ShiftRight: 'up', KeyQ: 'down', ControlLeft: 'down', KeyM: 'mute', KeyH: 'hud',
+  KeyC: 'camera', KeyV: 'back', KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyE: 'up', ShiftLeft: 'up', ShiftRight: 'up', KeyQ: 'down', KeyM: 'mute', KeyH: 'hud',
 }; // prettier-ignore
 
 export class Input {
@@ -22,8 +22,7 @@ export class Input {
     this.idle = new Set(); // buttons that were down when the race began count only once let go
     addEventListener('keydown', (e) => {
       if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
-      if (e.ctrlKey && e.code !== 'ControlLeft') return;
-      if (e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (KEYS[e.code]) {
         this.held.add(e.code);
         this.kind = 'kb';

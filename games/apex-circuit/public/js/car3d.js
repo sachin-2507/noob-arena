@@ -40,6 +40,20 @@ export function sharp(m) {
   }
   return m;
 }
+/** Black stays black in a low sun: dark plastic gives back less of the light than its shine says. */
+function deep(m) {
+  const was = m.onBeforeCompile;
+  const key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
+  m.onBeforeCompile = function (sh, r) {
+    was.call(this, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <lights_physical_fragment>',
+      '#include <lights_physical_fragment>\nmaterial.specularColor *= mix( 0.38, 1.0, max( metalnessFactor, smoothstep( 0.01, 0.12, dot( diffuseColor.rgb, vec3( 0.3333 ) ) ) ) );',
+    );
+  };
+  m.customProgramCacheKey = () => `${key}deep`;
+  return m;
+}
 /** The plain paints of a car: like those of real.js, but kept apart so that they can carry the mark. */
 const ours = new Map();
 function carPlain(src) {
@@ -48,7 +62,7 @@ function carPlain(src) {
     m.onBeforeCompile = src.onBeforeCompile;
     m.customProgramCacheKey = src.customProgramCacheKey;
     m.userData = { ...src.userData };
-    ours.set(src, sharp(m));
+    ours.set(src, sharp(deep(m)));
   }
   return ours.get(src);
 }
@@ -214,9 +228,10 @@ const carbonMat = () =>
       map,
       roughness: 0.55,
       metalness: 0.1,
-      clearcoat: 0.35,
-      clearcoatRoughness: 0.3,
-      envMapIntensity: 0.7,
+      specularIntensity: 0.55,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.25,
+      envMapIntensity: 0.55,
       side: THREE.DoubleSide,
     });
     m.name = 'carbon';
@@ -269,11 +284,7 @@ function wing(b, m, half, y, z, c, tilt, color, camber = 0.09, thick = 0.1) {
     const zz = (0.5 - t) * c;
     return [y + h * Math.cos(tilt) - zz * Math.sin(tilt), z + zz * Math.cos(tilt) + h * Math.sin(tilt)];
   };
-  for (const [s, k] of [
-    [1, 1],
-    [1, 2],
-  ]) {
-    void s;
+  for (const k of [1, 2]) {
     for (let i = 0; i < n; i++) {
       const a = at(P[i][0], P[i][k]);
       const d = at(P[i + 1][0], P[i + 1][k]);
@@ -781,7 +792,6 @@ function wheelShapes(hi) {
   return { tyre, rim, hub };
 }
 
-const IDENT = new THREE.Matrix4();
 /**
  * All the cars. list: [{ paint: { a, b, c, look, num, name }, helmet }]. The first is the player's.
  * update(states, eye): states[i] = { m: body matrix, wheels: [matrix (hub), turn][4], heat [4], brake, lights, glow, hide }.
@@ -1067,7 +1077,6 @@ export function makeFleet(scene, list, { low = false, size = 1024, playerSize = 
       scene.remove(group);
     },
   };
-  void IDENT;
   return fleet;
 }
 
@@ -1150,7 +1159,7 @@ export function makeCockpit() {
     for (let i = 0; i < 3; i++) w.cyl(plain(0.35), 0.083 * s, 0.035 - i * 0.028, 0.001, 0.0062, 0.0062, 0.008, ['#c3151c', '#e9b21a', '#2f7d57', '#1f5fae', '#e9e8e4', '#d97a1e'][i + (s > 0 ? 0 : 3)], 10, PI / 2);
     w.box(plain(0.4, 0.6), 0.1 * s, 0.004, 0.036, 0.07, 0.03, 0.004, '#8d9295');
     /* gloves: the heel of the hand outside the rim, four fingers round it, a thumb along it, a cuff */
-    const red = '#6d0d12';
+    const red = '#4f0b0f';
     const skin = '#17181b';
     const G2 = plain(0.88);
     const X = 0.151;

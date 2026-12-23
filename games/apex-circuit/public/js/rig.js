@@ -20,9 +20,6 @@ export class Rig {
   }
   /** Reads car c, `left` seconds after its last step, into out (from o on). */
   read(c, dt, left, out, o) {
-    const T = c.T;
-    const sn = Math.sin(c.dYaw);
-    const cs = Math.cos(c.dYaw);
     // how the ground lies under it
     const front = (c.wheels[0].y + c.wheels[1].y) / 2;
     const rear = (c.wheels[2].y + c.wheels[3].y) / 2;
@@ -56,7 +53,7 @@ export class Rig {
     const ground = (front + rear) / 2;
     // over kerbs the body follows softly, the wheels at once
     if (this.y === null || Math.abs(this.y - ground) > 0.8) this.y = ground;
-    this.y += (ground - this.y) * Math.min(1, dt * 26) + c.grade * c.vF * Math.cos(c.dYaw) * left * 0;
+    this.y += (ground - this.y) * Math.min(1, dt * 26);
     const hot = (x, want, up, down) => x + (want - x) * Math.min(1, dt * (want > x ? up : down));
     const work = c.brk * clamp(c.speed / 55, 0, 1.2);
     this.heatF = hot(this.heatF, work, 0.75, 0.3);
@@ -80,7 +77,7 @@ export class Rig {
     for (let q = 0; q < 4; q++) {
       const w = c.wheels[q];
       this.up[q] += (w.y - this.up[q]) * Math.min(1, dt * 45);
-      if (Math.abs(this.up[q] - w.y) > 0.5) this.up[q] = w.y;
+      if (!(Math.abs(this.up[q] - w.y) < 0.5)) this.up[q] = w.y; // (also from nowhere, after settle())
       out[o + F.up0 + q] = this.up[q];
       out[o + F.rate0 + q] = w.rate / AXLE.R;
       out[o + F.slide0 + q] = w.slide;
@@ -95,13 +92,11 @@ export class Rig {
     out[o + F.squeal] = c.squeal;
     out[o + F.damage] = this.damage;
     out[o + F.s] = c.dist;
-    void sn;
-    void cs;
-    void T;
   }
   /** Straight to rest, for a car that has been put somewhere else. */
   settle() {
     this.y = null;
+    this.up.fill(NaN);
     this.pitch = this.vp = this.roll = this.vr = this.heave = this.vh = 0;
   }
 }

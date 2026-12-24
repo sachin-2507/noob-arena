@@ -2000,10 +2000,10 @@ function VH_frame() {
         L.glowR.material = brk ? VH_MAT.glowR : VH_MAT.glowRdim;
       }
     }
-    if (v.ghost) v.ghost.visible = v.driver === 'ai' && !v.dead && !!v.satWho;
+    if (v.ghost) v.ghost.visible = v.driver === 'ai' && !v.dead && !!v.satWho && !v.drvOut;
     if (v.navGlow) v.navGlow.visible = night > 0.25 && !v.dead;
     if (v.strobe) v.strobe.visible = blink && !v.dead && (!!v.driver || !v.ground);
-    if (v.kind === 'bike' || (v.kind === 'boat' && v.def.police) || v.def.fireTruck) VH_rider(v);
+    if (v.kind === 'bike' || (v.kind === 'boat' && v.def.police)) VH_rider(v);
     if (v.ownGeo && v.health >= 100) VH_undent(v);
     if (v.holes && v.health >= 100) VH_holesFree(v); // (a respray or a repair)
     // neon under the body: on with the engine, faint by day and bright at night
@@ -3259,11 +3259,7 @@ function updateParked(fx, fz) {
   // then the ones built their own way (in tank.js): the fire engine and its wheels, the army's truck, tank and
   // jet; and every helicopter (the police one arrives in a chase, and its first build was a hitch)
   const more = [
-    () => (
-      FT_build(),
-      TRUCK_wheelGeo(FT_R, 0.34, false, FT_WHEEL),
-      TRUCK_wheelGeo(FT_R, 0.48, false, FT_WHEEL)
-    ),
+    () => FE_build(),
     () => ARM_truck(),
     () => ARM_tank(),
     () => JET_build(),

@@ -264,7 +264,7 @@ function PLR_enterWalk(dt, ml) {
     v.driver === 'player' ||
     (E.t > 0.25 && ml > 0.4) ||
     IN.pressed.jump ||
-    E.t > 4 ||
+    E.t > 5 ||
     d2(v.pos.x, v.pos.z, PL.x, PL.z) > 11 * 11
   ) {
     PL.enter = null;
@@ -272,17 +272,6 @@ function PLR_enterWalk(dt, ml) {
   }
   PLR_doorPoint(v, PLR_dp, E.side);
   const dd = Math.hypot(PLR_dp.x - PL.x, PLR_dp.z - PL.z);
-  // hung up on something for a moment: just get in rather than leave you pushing against it
-  const moved = E.px === undefined ? 1 : Math.hypot(PL.x - E.px, PL.z - E.pz) / Math.max(dt, 1e-3);
-  E.px = PL.x;
-  E.pz = PL.z;
-  E.stuck = E.t > 0.4 && moved < 0.8 ? E.stuck + dt : 0;
-  if (dd < (v.speed > 1 ? 1.5 : DOOR_ok(v) ? 0.35 : 0.6) || E.stuck > 0.35) {
-    PL.enter = null;
-    if (E.stuck > 0.35 && nearestVehicle(3.2) !== v) return false;
-    enterVehicle(v);
-    return false;
-  }
   // in the vehicle's own frame: which side and which end are we at?
   const c = Math.cos(v.h),
     s = Math.sin(v.h);
@@ -293,13 +282,48 @@ function PLR_enterWalk(dt, ml) {
   const sx = (v.seat && v.seat.x < 0 ? -1 : 1) * E.side;
   const endZ = v.half + v.radius + 0.55,
     sideX = v.radius + 0.6;
+  // getting nowhere: held still, or shuffling about on one spot
+  const moved = E.px === undefined ? 1 : Math.hypot(PL.x - E.px, PL.z - E.pz) / Math.max(dt, 1e-3);
+  E.px = PL.x;
+  E.pz = PL.z;
+  E.stuck = E.t > 0.4 && moved < 0.8 ? E.stuck + dt : 0;
+  if (E.ct === undefined || (E.ct += dt) > 0.45) {
+    if (E.ct !== undefined && Math.hypot(PL.x - E.cx, PL.z - E.cz) < 0.3) E.stuck = 1;
+    E.ct = 0;
+    E.cx = PL.x;
+    E.cz = PL.z;
+  }
+  const hung = E.stuck > 0.35;
+  if (dd < (v.speed > 1 ? 1.5 : DOOR_ok(v) ? 0.35 : 0.6)) {
+    PL.enter = null;
+    enterVehicle(v);
+    return false;
+  }
+  if (hung) {
+    // the way round is blocked (another car's bumper up against it): the door on the other side, if that is free
+    const o = PLR_doorPoint(v, { x: 0, z: 0 }, -E.side);
+    if (!E.alt && dd > 1.6 && CLB_clear(v, o.x, o.z)) {
+      E.alt = true;
+      E.side = -E.side;
+      E.end = E.stuck = E.t = 0;
+      E.ct = undefined;
+      return PLR_enterWalk(0, ml);
+    }
+    // no way to either: up against it, just get in rather than be left pushing at it
+    PL.enter = null;
+    if (Math.abs(lx) < v.radius + 1.3 && Math.abs(lz) < v.half + v.radius + 1.3) enterVehicle(v);
+    return false;
+  }
   let tx = PLR_dp.x,
     tz = PLR_dp.z;
   if (lx * sx < v.radius * 0.5) {
-    // not on the door side yet: go round the nearer end of the vehicle instead of through it
-    const ez = lz >= 0 ? endZ : -endZ;
+    // not on the door side yet: go round it, by whichever end is the shorter way to the door
+    const dz0 = v.kind === 'bike' ? 0 : v.seat.z,
+      way = (z) => Math.abs(z - lz) + Math.abs(z - dz0);
+    if (!E.end) E.end = way(endZ) <= way(-endZ) ? 1 : -1;
+    const ez = E.end * endZ;
     let cx;
-    if (Math.abs(lz) < endZ - 0.25)
+    if (lz * E.end < endZ - 0.25)
       cx = (lx >= 0 ? 1 : -1) * sideX; // first to our own corner
     else cx = sx * sideX; // then across the end to the door-side corner
     tx = v.pos.x + cx * c + ez * s;
@@ -313,6 +337,9 @@ function PLR_enterWalk(dt, ml) {
 function enterVehicle(v) {
   PL.enter = PL.clb = null;
   let jack = null;
+  // (whoever drives it is out on foot already: nobody to haul out of the seat)
+  const empty = v.drvOut;
+  v.drvOut = false;
   if (v.driver === 'ai') {
     // carjacking: the driver gets out and runs
     const side = new V3(Math.cos(v.h), 0, -Math.sin(v.h)).multiplyScalar(v.def.wid / 2 + 0.7);
@@ -345,12 +372,13 @@ function enterVehicle(v) {
       vz: 0,
       hp: 100,
     };
-    PEDS.push(p);
+    if (empty) PED_GROUP.remove(P2.root);
+    else PEDS.push(p);
     // pulled out by the arm and thrown down in the road, if their door is the one you are at (doors.js)
     const ds = v.seat && v.seat.x < 0 ? -1 : 1,
       a = Math.sin(v.h),
       b = Math.cos(v.h);
-    if (!PL.swim && ds * ((PL.x - v.pos.x) * b - (PL.z - v.pos.z) * a) > 0) {
+    if (!empty && !PL.swim && ds * ((PL.x - v.pos.x) * b - (PL.z - v.pos.z) * a) > 0) {
       const got = CLB_out(p, v, ds, {
         wait: 0.2,
         T: 0.5,
@@ -381,7 +409,9 @@ function enterVehicle(v) {
     dx = PL.x - v.pos.x,
     dz = PL.z - v.pos.z;
   PLR_seatFrom.set(dx * c - dz * s, PL.y - v.pos.y, dx * s + dz * c);
-  if (PLR_seatFrom.lengthSq() > 25) PLR_seatFrom.set(v.seat.x, v.seat.y, v.seat.z);
+  // (measured to the seat: on something long, that is a good way from its middle)
+  const off = d2(PLR_seatFrom.x, PLR_seatFrom.z, v.seat.x, v.seat.z);
+  if (PLR_seatFrom.lengthSq() > 25 && off > 9) PLR_seatFrom.set(v.seat.x, v.seat.y, v.seat.z);
   PLR_seatRot = wrapA(PL.h - v.h);
   PL.seatT = PL.swim ? 1 : 0;
   // by the door, where it opens: climbing in (doors.js), once whoever was in there is out
@@ -390,7 +420,7 @@ function enterVehicle(v) {
     v.kind === 'car' &&
     v.speed < 3 &&
     DOOR_ok(v) &&
-    PLR_seatFrom.lengthSq() < 9 &&
+    off < 9 &&
     Math.abs(PLR_seatFrom.x) > v.def.wid * 0.4
   )
     PL.clb = CLB_start(PL.P, v, PLR_seatFrom.x > 0 ? 1 : -1, {

@@ -1097,7 +1097,7 @@ function BK_leg(L, d) {
    low), and in a low one the back leaning with the seat, so the hips are above the floor and the head still under
    the roof, where it was. The driver's right foot goes to the pedal it is pressing */
 function CAR_seat(P, v, driver) {
-  const G = v.carG;
+  const G = v.carG || v.cab;
   if (!G || G.floor === undefined) return;
   const sc = P.root.scale.y,
     at = P.root.position,

@@ -309,7 +309,36 @@ function DOOR_fit(D, s, N, frame) {
 }
 // everything for a model with the doors on these sides cut: made the first time it is wanted
 const DOOR_PARTS = ['body', 'trim', 'glass', 'decal', 'on'];
+// the outline of a vehicle's front door, if it has one: a car's, or one of the big ones made with its doors apart
+const DOOR_of = (v) => (v.carG || v.armG ? ((v.carG || v.armG).near || {}).door : null) || null;
+// a shape whose doors were put in last (D.at: which points are whose), told apart
+function DOOR_split(g, at, sides) {
+  const n = g.attributes.position.count,
+    pick_ = (ok) => {
+      const I = [];
+      for (let i = 0; i < n; i++) if (ok(i)) I.push(i);
+      const o = new THREE.BufferGeometry();
+      for (const k in g.attributes) o.setAttribute(k, g.attributes[k]);
+      o.setIndex(I);
+      o.boundingSphere = g.boundingSphere;
+      return o;
+    },
+    of = (s) => (i) => (at[s] || []).some(([a, b]) => i >= a && i < b),
+    door = {};
+  for (const s of sides) door[s] = pick_(of(s));
+  return { rest: pick_((i) => !sides.some((s) => of(s)(i))), bits: null, door };
+}
 function DOOR_kit(v, sides, one) {
+  if (!v.carG) {
+    const N = v.armG.near,
+      all = (N.doors = N.doors || {}),
+      key = sides.join();
+    if (!all[key]) {
+      all[key] = {};
+      for (const k in N.door.at) all[key][k] = DOOR_split(N[k], N.door.at[k], sides);
+    }
+    return one ? null : all[key];
+  }
   const N = v.carG.near,
     D = N.door,
     all = (v.carG.doors = v.carG.doors || {}),
@@ -341,12 +370,13 @@ function DOOR_kit(v, sides, one) {
 const DOORS = [],
   DOOR_MAX = 1.08; // how far it opens (radians)
 // can this one's doors be opened where it is now?
-const DOOR_ok = (v) => !!(v && v.carG && v.carG.near.door && v.lodCar && !v.dead && !v.sink && v.vis);
+const DOOR_ok = (v) => !!(v && v.lodCar && !v.dead && !v.sink && v.vis && DOOR_of(v));
 function DOOR_hang(v, sides) {
   const old = v.doors;
   if (old) DOOR_off(v);
   const K = DOOR_kit(v, sides),
-    D = v.carG.near.door,
+    D = DOOR_of(v),
+    M = v.carG ? null : v.armM,
     O = { K, side: {}, extra: [], was: [], own: K.own ? [K.body] : [], quiet: 0 };
   const swap = (m, g) => {
       if (!m || !g) return;
@@ -354,13 +384,16 @@ function DOOR_hang(v, sides) {
       m.geometry = g.rest;
       if (g.bits) O.extra.push(VH_mesh(v.vis, g.bits, m.material, false));
     },
-    paint = v.bodyMesh.material;
-  swap(v.bodyMesh, K.body);
-  swap(v.trimMesh, K.trim);
-  swap(v.glassMesh, K.glass);
-  if (v.decalMesh && K.decal) swap(v.decalMesh, K.decal);
+    paint = M ? null : v.bodyMesh.material;
+  if (M) for (const k in K) swap(M[k], K[k]);
+  else {
+    swap(v.bodyMesh, K.body);
+    swap(v.trimMesh, K.trim);
+    swap(v.glassMesh, K.glass);
+    if (v.decalMesh && K.decal) swap(v.decalMesh, K.decal);
+  }
   // (bullet holes in the door go with it)
-  const holes = v.holes ? DOOR_cut(v.holes.g, D, sides, true) : null;
+  const holes = v.holes && !M ? DOOR_cut(v.holes.g, D, sides, true) : null;
   if (holes) {
     O.own.push(holes);
     swap(v.holes.m, holes);
@@ -379,21 +412,32 @@ function DOOR_hang(v, sides) {
       m.position.set(-px, 0, -pz);
       return m;
     };
-    add(K.body.door[s], paint, true);
-    add(K.on[s].edge, v.paint, false);
-    add(K.trim.door[s], CAR_TRIM, false);
-    // (stove in: its lining is pushed in with it, or it would show through the paint)
-    add(K.on[s].fit, CAR_TRIM, false).position.x -= s * DOOR_dent(v, D, s);
-    add(K.glass.door[s], v.glassMesh.material, false);
-    if (K.decal) add(K.decal.door[s], VH_MAT.decal, false);
-    if (holes) add(holes.door[s], VH_HOLE_MAT, false);
-    O.extra.push(
-      VH_mesh(v.vis, K.on[s].frame, v.paint, false),
-      VH_mesh(v.vis, K.on[s].jamb, CAR_TRIM, false),
-      h,
-    );
+    if (M) {
+      for (const k in K) add(K[k].door[s], M[k].material, k === 'body');
+      O.extra.push(h);
+    } else {
+      add(K.body.door[s], paint, true);
+      add(K.on[s].edge, v.paint, false);
+      add(K.trim.door[s], CAR_TRIM, false);
+      // (stove in: its lining is pushed in with it, or it would show through the paint)
+      add(K.on[s].fit, CAR_TRIM, false).position.x -= s * DOOR_dent(v, D, s);
+      add(K.glass.door[s], v.glassMesh.material, false);
+      if (K.decal) add(K.decal.door[s], VH_MAT.decal, false);
+      if (holes) add(holes.door[s], VH_HOLE_MAT, false);
+      O.extra.push(
+        VH_mesh(v.vis, K.on[s].frame, v.paint, false),
+        VH_mesh(v.vis, K.on[s].jamb, CAR_TRIM, false),
+        h,
+      );
+    }
     const w = old && old.side[s];
-    O.side[s] = { h, a: w ? w.a : 0, v: w ? w.v : 0, hold: w ? w.hold : 0, max: w ? w.max : DOOR_MAX };
+    O.side[s] = {
+      h,
+      a: w ? w.a : 0,
+      v: w ? w.v : 0,
+      hold: w ? w.hold : 0,
+      max: w ? w.max : D.max || DOOR_MAX,
+    };
     h.rotation.y = -s * O.side[s].a;
   }
   v.doors = O;
@@ -433,12 +477,11 @@ function DOOR_open(v, side, hold = 0.9) {
   const d = v.doors.side[side];
   d.hold = Math.max(d.hold, hold);
   // room for it: something close alongside stops it short
-  const D = v.carG.near.door,
+  const D = DOOR_of(v),
     c = Math.cos(v.h),
     s = Math.sin(v.h);
-  d.max = DOOR_MAX;
   for (const a of [1, 0.66, 0.4]) {
-    d.max = DOOR_MAX * a;
+    d.max = (D.max || DOOR_MAX) * a;
     const l = D.f[0][2] - D.r[0][2],
       x = side * (D.f[4][0] + Math.sin(d.max) * l),
       z = D.f[4][2] - Math.cos(d.max) * l;
@@ -528,14 +571,17 @@ function CLB_key(k, u) {
 /* begin. side: which door (1 the left); o: { out, driver, at: {x, z, h} where they stand (or end up) in the world,
    wait: before they move (the door opening), T: how long it takes } */
 function CLB_start(P, v, side, o) {
+  // (up into a high cab, or down from one: it takes longer, and you come down facing it)
+  const tall = DOOR_of(v).tall;
+  if (tall && o.out) o.at.h = v.h - side * 1.4;
   const C = {
     v,
     side,
     out: !!o.out,
     driver: !!o.driver,
     t: 0,
-    wait: o.wait,
-    T: o.T,
+    wait: o.wait + (tall && o.grab ? 0.34 : 0), // (it is further down for whoever is hauled out)
+    T: o.T * (tall ? 1.45 : 1),
     at: { x: o.at.x, z: o.at.z, h: o.at.h },
     q0: o.out ? null : CLB_joints(P).map((j) => j.quaternion.clone()),
     end: o.end,
@@ -561,10 +607,10 @@ function CLB_clear(v, x, z, r = 0.27) {
 }
 // where to stand to get in or out by a front door: beside the shut line behind it, clear of the door as it swings
 function CLB_spot(v, side, out, more = 0, on = 0) {
-  const D = v.carG.near.door,
+  const D = DOOR_of(v),
     r = D.r[Math.floor(D.r.length / 2)],
     lx = side * (r[0] + 0.5 + more),
-    lz = r[2] - 0.05 + on,
+    lz = r[2] - 0.05 + on + (D.tall ? 0.2 : 0),
     c = Math.cos(v.h),
     s = Math.sin(v.h);
   out.x = v.pos.x + lx * c + lz * s;
@@ -580,9 +626,10 @@ function CLB_tick(P, C, dt) {
     d = v.doors && v.doors.side[C.side];
   C.u = u;
   if (d) {
-    if (C.out ? u > 0.1 : u < 0.74) d.hold = Math.max(d.hold, 0.08);
+    const late = DOOR_of(v).tall ? 0.14 : 0;
+    if (C.out ? u > 0.1 : u < 0.74 + late) d.hold = Math.max(d.hold, 0.08);
     // (pulled in after them as they sit, to where they can reach it)
-    d.pull = C.out ? 1 : 1 - 0.68 * sstep(0.36, 0.72, u);
+    d.pull = C.out ? 1 : 1 - 0.68 * sstep(0.36 + late * 2.2, 0.72 + late, u);
   }
   CLB_pose(P, v, C, u);
   return e >= 1;
@@ -591,7 +638,7 @@ function CLB_pose(P, v, C, u) {
   const R = P.root,
     was = R.parent,
     sc = R.scale.y,
-    D = v.carG.near.door,
+    D = DOOR_of(v),
     s = C.side,
     in_ = C.driver ? v.seat.x : -v.seat.x,
     near = Math.abs(v.seat.x),
@@ -607,7 +654,8 @@ function CLB_pose(P, v, C, u) {
   if (C.driver) VH_hands(P, v);
   const hy1 = v.seat.y + (P.body.position.y + RIG.hipY) * sc,
     hz1 = v.seat.z + P.body.position.z * sc;
-  if (u < 1) {
+  if (u < 1 && D.tall) CLB_up(P, v, C, u, D, J, hy1, hz1);
+  else if (u < 1) {
     J.forEach((j, i) => CLB_Q[i].copy(j.quaternion));
     R.updateMatrixWorld(true);
     CLB_M.copy(v.vis.matrixWorld).invert();
@@ -761,13 +809,158 @@ function CLB_pose(P, v, C, u) {
   }
 }
 const CLB_E = new THREE.Euler();
+/* up into a cab whose floor is at chest height, as drivers do it: the outside foot on the step and a hand on the
+   rail behind the door, a pull up facing the cab, the inside foot across on to the floor, and round into the seat
+   with the other foot after it. Down again the same way backwards, facing it all the way to the ground
+   (hy1, hz1: where the hips end up; J: the joints, as they are when sat) */
+function CLB_up(P, v, C, u, D, J, hy1, hz1) {
+  const R = P.root,
+    sc = R.scale.y,
+    s = C.side,
+    K = D.tall,
+    in_ = C.driver ? v.seat.x : -v.seat.x,
+    near = Math.abs(v.seat.x);
+  J.forEach((j, i) => CLB_Q[i].copy(j.quaternion));
+  R.updateMatrixWorld(true);
+  CLB_M.copy(v.vis.matrixWorld).invert();
+  const sit = [P.legL, P.legR].map((L) =>
+    CLB_T.set(0, -RIG.shin, 0).applyMatrix4(L.knee.matrixWorld).applyMatrix4(CLB_M).toArray(),
+  );
+  CLB_T.set(C.at.x, v.pos.y, C.at.z).applyMatrix4(CLB_M);
+  const g = groundAt(C.at.x, C.at.z, v.pos.y + 0.6) - v.pos.y,
+    w0 = C.out ? 1 : sstep(0, 1, C.t / Math.max(0.15, C.wait)),
+    [stx, sty, stz] = K.step,
+    skin = D.r[0][0],
+    st = RIG.hipY * sc,
+    ank = (RIG.hipY - RIG.thigh - RIG.shin) * sc,
+    // (hauling somebody out first: back a step to let them by)
+    by = C.grab ? sstep(0.02, 0.2, C.t) * (1 - sstep(C.wait - 0.1, C.wait + 0.12, C.t)) : 0,
+    px = (C.out ? s * CLB_T.x : lerp(s * CLB_T.x, skin + 0.5, w0)) + by * 0.42,
+    pz = (C.out ? CLB_T.z : lerp(CLB_T.z, stz - 0.1, w0)) - by * 0.62,
+    hx1 = s * in_,
+    far = hx1 < 0,
+    face = -s * 1.45,
+    yaw0 = wrapA(C.at.h - v.h),
+    on = sty + st - 0.05, // the hips' height, stood on the step
+    X = CLB_key([[0, px], [0.13, skin + 0.36], [0.36, skin + 0.2], [0.5, skin + 0.02], [0.72, near + 0.1], [0.88, far ? 0 : near + 0.02], [1, hx1]], u), // prettier-ignore
+    Y = CLB_key([[0, g + st], [0.13, g + st - 0.05], [0.36, on], [0.5, on + 0.03], [0.72, Math.max(hy1 + 0.09, on - 0.04)], [0.88, hy1 + (far ? 0.12 : 0.02)], [1, hy1]], u), // prettier-ignore
+    Z = CLB_key([[0, pz], [0.13, stz - 0.06], [0.36, stz - 0.04], [0.5, stz - 0.1], [0.72, hz1 + 0.08], [0.88, hz1 + 0.01], [1, hz1]], u), // prettier-ignore
+    top = D.ur[1][1],
+    duck = clamp((Y + 0.86 * sc - top) * 1.6, 0, 0.5) * sstep(0.3, 0.45, u) * (1 - sstep(0.8, 0.92, u)),
+    lean = duck + CLB_key([[0, 0.03], [0.16, 0.2], [0.36, 0.13], [0.52, 0.2], [0.74, 0.16], [0.92, 0.02], [1, 0]], u), // prettier-ignore
+    turn = yaw0 + wrapA(face - yaw0),
+    yaw = CLB_key([[0, lerp(yaw0, turn, w0)], [0.12, turn], [0.44, turn], [0.62, turn * 0.62], [0.84, turn * 0.1], [1, 0]], u); // prettier-ignore
+  R.position.set(s * X, g, Z);
+  R.rotation.set(0, yaw, 0);
+  P.body.position.set(0, (Y - g) / sc - RIG.hipY, 0);
+  P.spine.rotation.set(lean, 0, 0);
+  P.head.rotation.set(-lean * 0.5 + (C.out ? 0.3 * (1 - sstep(0.1, 0.5, u)) : 0), 0, 0);
+  R.updateMatrixWorld(true);
+  CLB_M.copy(P.hips.matrixWorld).invert().multiply(v.vis.matrixWorld);
+  const cy = Math.cos(turn),
+    sy = Math.sin(turn),
+    stand = (k) => [s * px + k * 0.1 * cy, g + ank, pz - k * 0.1 * sy],
+    go = (a, b, f, h) => {
+      const e = sstep(0, 1, f),
+        m = Math.sin(Math.PI * clamp(f, 0, 1));
+      return [lerp(a[0], b[0], e), lerp(a[1], b[1], e) + m * h, lerp(a[2], b[2], e)];
+    };
+  for (const [L, k] of [
+    [P.legL, 1],
+    [P.legR, -1],
+  ]) {
+    const S1 = sit[k > 0 ? 0 : 1],
+      S0 = stand(k);
+    let f, toe;
+    if (k === s) {
+      // the outside foot: on to the step, where it stays till they are nearly sat
+      const a = [s * (stx + 0.02), sty + ank + 0.02, stz + 0.12];
+      f = u < 0.6 ? go(S0, a, (u - 0.02) / 0.16, 0.16) : go(a, S1, (u - 0.6) / 0.3, 0.24);
+      toe = u > 0.12 && u < 0.62 ? 0.12 : 0;
+    } else {
+      // the inside one: off the ground, up over the sill and across on to the floor
+      const a = [s * (near + 0.16), K.floor + ank + 0.02, stz + 0.02];
+      f = u < 0.56 ? go(S0, a, (u - 0.2) / 0.3, 0.22) : go(a, S1, (u - 0.58) / 0.3, 0.07);
+      toe = u > 0.14 && u < 0.3 ? 0.4 * Math.sin(((u - 0.14) / 0.16) * Math.PI) : 0;
+    }
+    BK_leg(L, CLB_T.set(f[0], f[1], f[2]).applyMatrix4(CLB_M).sub(L.g.position));
+    if (L.foot) {
+      L.foot.x = clamp(-L.g.rotation.x - L.knee.rotation.x + toe, -0.6, 0.9);
+      L.foot.y = L.foot.z = L.foot.toe = 0;
+    }
+  }
+  /* the hands. Behind (away from the door): on the rail till they are in, then the wheel. By the door: its handle
+     from the ground, the wheel or the frame to pull up by, then the pull, to shut it */
+  P.spine.updateMatrixWorld(true);
+  if (C.driver && u > 0.2) VH_hands(P, v);
+  CLB_M.copy(P.spine.matrixWorld).invert().multiply(v.vis.matrixWorld);
+  const d = v.doors && v.doors.side[s];
+  for (const arm of [P.armL, P.armR]) {
+    const mine = arm.s === s,
+      k = !C.driver ? 0 : mine ? sstep(0.24, 0.38, u) * (1 - sstep(0.66, 0.76, u)) : sstep(0.56, 0.7, u);
+    CLB_Q[14].setFromEuler(CLB_E.set(-0.2 - lean, 0, arm.s * 0.14));
+    CLB_Q[15].setFromEuler(CLB_E.set(-0.4, 0, 0));
+    if (k < 1) {
+      arm.g.quaternion.slerpQuaternions(CLB_Q[14], arm.g.quaternion, k);
+      arm.elbow.quaternion.slerpQuaternions(CLB_Q[15], arm.elbow.quaternion, k);
+      arm.hand[0].quaternion.slerpQuaternions(HAND_ID, arm.hand[0].quaternion, k);
+      arm.held = true;
+    }
+    const take = (x, y, z, ax, ay, az, w) => {
+      if (w <= 0) return;
+      CLB_T.set(x, y, z).applyMatrix4(CLB_M);
+      CLB_A.set(ax, ay, az).transformDirection(CLB_M);
+      HAND_hold(arm, CLB_T, CLB_A, null, CLB_P.set(arm.s * 0.6, -1, -0.3), w, 0.95);
+    };
+    if (!mine) {
+      const w = C.grab ? sstep(0.05, 0.18, C.t) * (1 - sstep(C.wait - 0.2, C.wait - 0.04, C.t)) : 0;
+      if (w > 0) {
+        const M = CLB_P.set(arm.s * -0.16, 0.34, 0).applyMatrix4(C.grab.spine.matrixWorld);
+        CLB_T.copy(M).applyMatrix4(CLB_M.copy(P.spine.matrixWorld).invert());
+        CLB_A.set(0, 1, 0).transformDirection(CLB_M);
+        HAND_hold(arm, CLB_T, CLB_A, null, CLB_P.set(arm.s * 0.6, -1, -0.3), w, 0.9);
+        CLB_M.copy(P.spine.matrixWorld).invert().multiply(v.vis.matrixWorld);
+        continue;
+      }
+      // (up the rail as they rise, down it as they come down)
+      const h = K.grab[1] + clamp((Y - on) * 0.3, -0.2, 0.12);
+      take(s * K.grab[0], h, K.grab[2], 0, 1, 0, sstep(0.05, 0.16, u) * (1 - sstep(0.52, 0.64, u)));
+      continue;
+    }
+    if (!d) continue;
+    const c = Math.cos(d.h.rotation.y),
+      n = Math.sin(d.h.rotation.y),
+      swing = (q) => {
+        const x = s * q[0] - d.h.position.x,
+          z = q[2] - d.h.position.z;
+        return [d.h.position.x + x * c + z * n, q[1], d.h.position.z - x * n + z * c];
+      },
+      a = swing(K.handle),
+      b = swing(K.pull),
+      first = C.out ? 0 : (1 - sstep(0.1, 0.2, u)) * sstep(0, 0.12, C.t);
+    take(a[0], a[1], a[2], n, 0, c, first);
+    if (!C.driver) take(s * (skin - 0.12), D.uf[0][1] + 0.22, D.uf[0][2] - 0.02, 0, 1, 0, sstep(0.2, 0.32, u) * (1 - sstep(0.62, 0.72, u))); // prettier-ignore
+    const shut = C.out ? 0 : sstep(0.68, 0.78, u) * (1 - sstep(0.93, 0.99, u));
+    take(b[0], b[1], b[2], 0, 1, 0, shut);
+  }
+  // and into the way they sit; out of the way they stood
+  const w = sstep(0.86, 1, u),
+    q0 = C.q0 && C.t < 0.2 ? 1 - sstep(0, 0.2, C.t) : 0;
+  J.forEach((j, i) => {
+    if (w > 0) j.quaternion.slerp(CLB_Q[i], w);
+    if (q0 > 0) j.quaternion.slerp(C.q0[i], q0);
+  });
+  for (const a of [P.armL, P.armR]) a.hand[0].updateMatrix();
+}
 /* somebody on the pavement getting out of a car (from updatePeds): true while they are at it */
 function CLB_ped(p, dt) {
   const C = p.climb;
   if (p.state === 'knocked' || p.dead || C.v.dead || !VEHICLES.includes(C.v) || C.v.speed > 4) {
     p.climb = null;
+    p.P.root.visible = true;
     return false;
   }
+  if (C.hop) return CLB_hopTick(p, C, dt);
   const over = CLB_tick(p.P, C, dt),
     R = p.P.root;
   p.x = R.position.x;
@@ -777,10 +970,184 @@ function CLB_ped(p, dt) {
   setPersonNear(p.P, true);
   if (over) {
     p.climb = null;
-    p.x = C.at.x;
-    p.z = C.at.z;
+    if (C.out) {
+      p.x = C.at.x;
+      p.z = C.at.z;
+    } else {
+      // (sat down in there: whoever draws the ones inside has them now)
+      p.inCar = true;
+      R.visible = false;
+      if (C.driver) C.v.drvOut = false;
+    }
     if (C.end) C.end(p);
   }
+  return true;
+}
+/* and somebody walking up to it getting in (side 1: the driver's); p.inCar once they are. False if they can't, and
+   the caller does without */
+function CLB_in(p, v, side) {
+  if (!DOOR_ok(v) || v.kind !== 'car' || v.speed > 1.5) return false;
+  p.climb = CLB_start(p.P, v, side, {
+    driver: (v.seat.x < 0 ? -1 : 1) === side,
+    at: { x: p.x, z: p.z, h: p.h },
+    wait: 0.26,
+    T: 0.85,
+  });
+  return true;
+}
+/* somebody on foot (p) on their way to (gx, gz) with vehicle v about: where to make for now, in p.gx and p.gz: there,
+   or the corner of it to go round first. True while it is a corner */
+function CLB_round(p, v, gx, gz) {
+  p.gx = gx;
+  p.gz = gz;
+  p.via = false;
+  const c = Math.cos(v.h),
+    s = Math.sin(v.h),
+    loc = (x, z) => [(x - v.pos.x) * c - (z - v.pos.z) * s, (x - v.pos.x) * s + (z - v.pos.z) * c],
+    W = (v.def.wid || 1.8) / 2 + 0.42,
+    L = (v.def.len || 4) / 2 + 0.42,
+    // does the way from a to b cross it?
+    hit = (a, b) => {
+      let t0 = 0,
+        t1 = 1;
+      for (const [k, h] of [
+        [0, W - 0.14],
+        [1, L - 0.14],
+      ]) {
+        const d = b[k] - a[k];
+        if (Math.abs(d) < 1e-6) {
+          if (Math.abs(a[k]) > h) return false;
+          continue;
+        }
+        const u = (-h - a[k]) / d,
+          w = (h - a[k]) / d;
+        t0 = Math.max(t0, Math.min(u, w));
+        t1 = Math.min(t1, Math.max(u, w));
+      }
+      return t0 < t1 - 0.02;
+    },
+    A = loc(p.x, p.z),
+    B = loc(gx, gz);
+  if (!hit(A, B)) return false;
+  let best = 1e9,
+    to = null;
+  for (const x of [-W, W])
+    for (const z of [-L, L]) {
+      const a = Math.hypot(x - A[0], z - A[1]),
+        b = Math.hypot(x - B[0], z - B[1]) + (hit([x, z], B) ? 4 : 0);
+      if (a < 0.5 || (hit(A, [x, z]) && a > 0.9) || a + b >= best) continue;
+      best = a + b;
+      to = [x, z];
+    }
+  if (!to) return false;
+  p.gx = v.pos.x + to[0] * c + to[1] * s;
+  p.gz = v.pos.z - to[0] * s + to[1] * c;
+  p.via = true;
+  return true;
+}
+/* back to the front door they got out by (p.side) and in: true once they are in, false on the way, null if it can't
+   be done (moved off, in the way, taking too long: t, the time they have been about it) */
+function CLB_board(p, v, t) {
+  if (p.inCar) return true;
+  if (p.climb) return false;
+  if (!p.side || t > 18 || v.speed > 1.5 || !DOOR_ok(v)) return null;
+  const q = CLB_spot(v, p.side, CLB_BD);
+  if (CLB_round(p, v, q.x, q.z)) return false;
+  if (d2(p.x, p.z, q.x, q.z) > 0.36 * 0.36) return false;
+  return CLB_in(p, v, p.side) ? false : null;
+}
+const CLB_BD = { x: 0, z: 0 };
+/* ---- down from the back of a truck: over the tailgate and a jump, landing with bent knees ---- */
+function CLB_hop(p, v, lx, wait) {
+  p.climb = { v, hop: true, lx, wait, t: 0 };
+  p.P.root.visible = false;
+}
+function CLB_hopTick(p, C, dt) {
+  const v = C.v,
+    P = p.P,
+    R = P.root,
+    u = clamp(((C.t += dt) - C.wait) / 1.05, 0, 1),
+    c = Math.cos(v.h),
+    s = Math.sin(v.h),
+    at = (x, y, z) => CLB_T.set(v.pos.x + x * c + z * s, y, v.pos.z - x * s + z * c),
+    lz = CLB_key([[0, -3.18], [0.3, -3.46], [0.5, -3.86], [0.66, -4.2], [1, -4.28]], u), // prettier-ignore
+    g = groundAt(v.pos.x + C.lx * c - 4.2 * s, v.pos.z - C.lx * s - 4.2 * c, v.pos.y + 0.6),
+    b = v.pos.y;
+  at(C.lx, g, lz);
+  p.x = CLB_T.x;
+  p.z = CLB_T.z;
+  p.y = g;
+  p.h = v.h + Math.PI;
+  if (u <= 0) return true;
+  if (!R.visible) R.visible = true;
+  setPersonNear(P, true);
+  R.position.set(p.x, g, p.z);
+  R.rotation.set(0, p.h, 0);
+  animPerson(P, dt, 'idle', 0);
+  const sc = R.scale.y,
+    st = RIG.hipY * sc,
+    ank = (RIG.hipY - RIG.thigh - RIG.shin) * sc,
+    hip = CLB_key([[0, b + 1.96], [0.16, b + 2.12], [0.32, b + 2.52], [0.48, b + 2.0], [0.66, g + 0.72 * st], [0.76, g + 0.62 * st], [1, g + st]], u), // prettier-ignore
+    fy = CLB_key(
+      [
+        [0, b + 1.3],
+        [0.1, b + 1.3],
+        [0.3, b + 1.99],
+        [0.42, b + 1.7],
+        [0.64, g],
+        [1, g],
+      ],
+      u,
+    ),
+    fz = CLB_key(
+      [
+        [0, -3.22],
+        [0.1, -3.22],
+        [0.31, -3.62],
+        [0.46, -3.98],
+        [0.64, -4.24],
+        [1, -4.28],
+      ],
+      u,
+    ),
+    lean = CLB_key(
+      [
+        [0, 0.55],
+        [0.3, 0.75],
+        [0.5, 0.25],
+        [0.74, 0.62],
+        [1, 0.03],
+      ],
+      u,
+    ),
+    air = sstep(0.24, 0.42, u) * (1 - sstep(0.62, 0.95, u));
+  P.body.position.set(0, (hip - g) / sc - RIG.hipY, 0);
+  P.spine.rotation.set(lean, 0, 0);
+  P.head.rotation.set(-lean * 0.35, 0, 0);
+  R.updateMatrixWorld(true);
+  CLB_M.copy(P.hips.matrixWorld).invert();
+  for (const [L, k] of [
+    [P.legL, 1],
+    [P.legR, -1],
+  ]) {
+    // (facing out of the back: their left is the truck's right; the feet not quite together)
+    at(C.lx - k * 0.11, Math.max(g, fy + k * 0.04 * air) + ank, fz + k * 0.07 * (0.4 + air));
+    BK_leg(L, CLB_T.applyMatrix4(CLB_M).sub(L.g.position));
+    if (L.foot) {
+      L.foot.x = clamp(-L.g.rotation.x - L.knee.rotation.x + 0.45 * air, -0.6, 0.9);
+      L.foot.y = L.foot.z = L.foot.toe = 0;
+    }
+  }
+  for (const arm of [P.armL, P.armR]) {
+    arm.g.quaternion.setFromEuler(CLB_E.set(-0.35 - lean * 0.6 + 0.3 * air, 0, arm.s * (0.2 + 0.55 * air)));
+    arm.elbow.quaternion.setFromEuler(CLB_E.set(-0.9 + 0.3 * air, 0, 0));
+    arm.held = true;
+  }
+  if (!C.down && u > 0.63) {
+    C.down = true;
+    sfx('land', Math.hypot(p.x - camera.position.x, p.z - camera.position.z));
+  }
+  if (u >= 1) p.climb = null;
   return true;
 }
 // out of a front door and on to their feet (side 1: the driver's), if anybody is close enough to see it
@@ -788,9 +1155,11 @@ function CLB_out(p, v, side, o = {}) {
   if (!DOOR_ok(v) || v.kind !== 'car' || v.speed > 3) return false;
   const q = CLB_spot(v, side, { x: 0, z: 0 }, o.more || 0, o.on || 0);
   if (!CLB_clear(v, q.x, q.z, 0.2)) return false;
+  const driver = (v.seat.x < 0 ? -1 : 1) === side;
+  if (driver) v.drvOut = true; // (nobody in the seat they get out of)
   p.climb = CLB_start(p.P, v, side, {
     out: true,
-    driver: (v.seat.x < 0 ? -1 : 1) === side,
+    driver,
     at: { x: q.x, z: q.z, h: v.h + side * 0.75 },
     wait: o.wait === undefined ? 0.22 : o.wait,
     T: o.T || 0.8,

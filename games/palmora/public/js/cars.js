@@ -2879,9 +2879,11 @@ function CAR_driver(v, dd, near) {
       v.driverLook ||
       (v.driverLook = v.def.police
         ? CAR_look('cop', TR_copLook, 3)
-        : v.cab
-          ? CAR_look('sold', () => SOLD_look(0), 2)
-          : CAR_look()),
+        : v.def.fireTruck
+          ? CAR_look('fire', FTK_look, 2)
+          : v.cab
+            ? CAR_look('sold', () => SOLD_look(0), 2)
+            : CAR_look()),
     G = v.carG || v.cab,
     up = G.hold[1] - G.seat.y,
     on = dd < (v.satNear ? near * near * 1.3 : near * near);

@@ -1941,8 +1941,10 @@ function ARMY_dismount(v) {
     const side = (k % 2 ? 1 : -1) * (0.55 + (k >> 1) * 0.5),
       back = 4.2 + (k >> 1) * 0.9;
     let x = v.pos.x - s * back + c * side,
-      z = v.pos.z - c * back - s * side;
+      z = v.pos.z - c * back - s * side,
+      hop = true;
     if (segBlock(v.pos.x, v.pos.y + 1, v.pos.z, x, v.pos.y + 1, z) < 1) {
+      hop = false;
       // backed up to a wall: down on the kerb side instead
       x = v.pos.x + c * (1.9 + k * 0.6) * (k % 2 ? 1 : -1);
       z = v.pos.z - s * (1.9 + k * 0.6) * (k % 2 ? 1 : -1);
@@ -1955,6 +1957,7 @@ function ARMY_dismount(v) {
     p.hit = true; // a squad member hurt does not put the whole base on alert
     p.car = v;
     p.aboard = true; // counted in the truck's crew out
+    if (hop) CLB_hop(p, v, k % 2 ? 0.48 : -0.48, 0.1 + (k >> 1) * 1.0 + (k % 2) * 0.35); // over the tailgate, one after another
     // each makes for their own point round you on the truck's side, fanned out across it
     const me = playerXYZ(),
       a = Math.atan2(v.pos.x - me.x, v.pos.z - me.z) + (k - 1.5) * 0.75;

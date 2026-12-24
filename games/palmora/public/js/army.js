@@ -1051,7 +1051,7 @@ function ARM_tank() {
 const TRUCK_R = 0.56,
   TRUCK_AX = [2.3, -1.3, -2.7], // axles: the front one, then the rear pair
   TRUCK_TRACK = 1.0,
-  TRUCK_CAB = { seat: { x: 0.5, y: 1.17, z: 1.05 }, hold: [1.56, 1.94, 1.35], wheelAt: [0.5, 1.94, 1.35], drv: new Map() }; // prettier-ignore
+  TRUCK_CAB = { seat: { x: 0.5, y: 1.17, z: 1.05 }, hold: [1.56, 1.94, 1.35], wheelAt: [0.5, 1.94, 1.35], drv: new Map(), floor: 1.2, fire: 1.72 }; // prettier-ignore
 const ARM_WHEEL = ARM_mat([1.2, -2.2]);
 // a finished shape set into another where m says
 function ARM_into(B, g, m) {
@@ -1136,6 +1136,12 @@ function ARM_truckWheel(q) {
       }
   }
   return CAR_bake(B);
+}
+// a steering wheel's rim, round enough to sit behind
+function ARM_helm(B, hex, x, y, z) {
+  const g = VH_place(new THREE.TorusGeometry(0.205, 0.0145, BK_LV > 1 ? 8 : 5, BK_LV > 1 ? 36 : 18), x, y, z, VH_WHEEL_TILT); // prettier-ignore
+  VH_add(B, g, hex);
+  g.dispose();
 }
 function ARM_truckBody(q) {
   const B = CAR_kit(),
@@ -1318,45 +1324,11 @@ function ARM_truckBody(q) {
       0.01,
     );
     ARM_box(B, C.od2, 0.06, 0.66, 0.07, 1.105, 2.36, 1.75, 0, 0, 0, 0.01);
-    // the door: its panel in the frame, the window's rails, hinges and handle
-    ARM_plate(
-      B,
-      C.od,
-      [
-        [0.57, 1.2],
-        [1.67, 1.2],
-        [1.67, 2.04],
-        [0.57, 2.04],
-      ],
-      1.1,
-      1.15,
-      0.012,
-    );
-    ARM_box(B, C.od, 0.05, 0.64, 0.07, 1.125, 2.36, 0.55, 0, 0, 0, 0.01);
-    ARM_box(B, C.od, 0.045, 0.05, 1.2, 1.125, 2.655, 1.15, 0, 0, 0, 0.008);
-    ARM_box(B, C.od, 0.035, 0.6, 0.026, 1.125, 2.35, 1.44, 0, 0, 0, 0.006);
     if (q) {
-      ARM_plate(
-        B,
-        C.od3,
-        [
-          [0.7, 1.32],
-          [1.54, 1.32],
-          [1.54, 1.9],
-          [0.7, 1.9],
-        ],
-        1.15,
-        1.158,
-        0.006,
-      );
-      as('black');
-      for (const z of [0.555, 1.685]) VH_box(B, C.black, 0.012, 0.86, 0.012, 1.147, 1.61, z);
-      as('steel');
-      for (const y of [1.36, 1.88]) BK_boss(B, C.steel, 0.018, 1.14, 1.185, y, 1.67, 8, 0.003);
-      as('worn');
-      BK_pipe(B, 0x54564f, [[1.15, 1.95, 0.68], [1.185, 1.95, 0.7], [1.185, 1.95, 0.8], [1.15, 1.95, 0.82]], 0.0095, { n: 6, sub: 3 }); // prettier-ignore
-      // the mirror on its hoop
+      // a rail behind the door to pull up by
       as('paint');
+      BK_pipe(B, C.od2, [[1.13, 1.5, 0.49], [1.195, 1.52, 0.49], [1.195, 2.04, 0.49], [1.13, 2.06, 0.49]], 0.013, { n: 7, sub: 4 }); // prettier-ignore
+      // the mirror on its hoop
       BK_pipe(B, C.od2, [[1.13, 2.6, 1.74], [1.38, 2.6, 1.84], [1.46, 2.55, 1.86], [1.46, 2.02, 1.86], [1.38, 1.97, 1.84], [1.13, 1.97, 1.76]], 0.012, { n: 7, sub: 3 }); // prettier-ignore
       // the wiper, hung from above
       as('black');
@@ -1391,11 +1363,9 @@ function ARM_truckBody(q) {
     ARM_box(B, F, 0.36, 0.04, 0.42, 1.0, 0.72, 1.14, 0, 0, 0, 0.008);
     for (const z of [0.95, 1.33]) VH_box(B, F, 0.05, 0.44, 0.025, 0.92, 0.94, z);
     // glass
-    VH_box(GL, 0xffffff, 0.02, 0.58, 0.84, 1.125, 2.34, 1.0);
-    VH_box(GL, 0xffffff, 0.02, 0.58, 0.26, 1.125, 2.34, 1.59);
     VH_box(GL, 0xffffff, 1.04, 0.56, 0.02, 0.55, 2.35, 1.755);
   });
-  for (const [x, y, z, sx, sy, sz] of [[-1.125, 2.34, 1.0, 0.02, 0.58, 0.84], [-1.125, 2.34, 1.59, 0.02, 0.58, 0.26], [-0.55, 2.35, 1.755, 1.04, 0.56, 0.02], [0, 2.31, 0.505, 1.04, 0.38, 0.015]]) VH_box(GL, 0xffffff, sx, sy, sz, x, y, z); // prettier-ignore
+  for (const [x, y, z, sx, sy, sz] of [[-0.55, 2.35, 1.755, 1.04, 0.56, 0.02], [0, 2.31, 0.505, 1.04, 0.38, 0.015]]) VH_box(GL, 0xffffff, sx, sy, sz, x, y, z); // prettier-ignore
   // inside: the dash and its dials, the wheel on its column, two canvas seats, the levers
   as('paint');
   ARM_box(B, 0x2f3427, 2.16, 0.2, 0.2, 0, 1.92, 1.6, 0, 0, 0, 0.02);
@@ -1407,7 +1377,7 @@ function ARM_truckBody(q) {
   if (q) {
     as('black');
     const [wx, wy, wz] = TRUCK_CAB.wheelAt;
-    VH_tor(B, 0x141515, 0.205, 0.014, wx, wy, wz, VH_WHEEL_TILT, 0);
+    ARM_helm(B, 0x141515, wx, wy, wz);
     for (const a of [0.52, 2.62, 4.71]) BK_pipe(B, 0x1c1d1d, [[wx, wy - 0.012, wz + 0.035], [wx + Math.cos(a) * 0.2, wy + Math.sin(a) * 0.2 * Math.cos(VH_WHEEL_TILT), wz + Math.sin(a) * 0.2 * Math.sin(VH_WHEEL_TILT)]], 0.009, { n: 5, sub: 1 }); // prettier-ignore
     BK_pipe(
       B,
@@ -1596,8 +1566,82 @@ function ARM_truckBody(q) {
   ARM_num(B, C.white, '214', 0.12, ARM_m(0.86, 0.995, 3.523));
   ARM_num(B, C.white, '38-5', 0.12, ARM_m(-0.82, 0.995, 3.523));
   ARM_num(B, C.white, '38-5', 0.13, ARM_m(0, 1.62, -3.5265, 0, PI, 0));
-  for (const s of [-1, 1]) ARM_num(B, C.white, '214', 0.17, ARM_m(s * 1.16, 1.62, 1.12, 0, (s * PI) / 2, 0));
-  return { body: CAR_bake(B), glass: VH_build(GL) };
+  // the doors last, so that they can be told from the rest (DOOR_split)
+  const n = (K) => K.pos.length / 3,
+    b = n(B),
+    g = n(GL);
+  as('camo');
+  CAR_both(B, () => {
+    // the door: its panel in the frame, the window's rails, hinges and handle
+    ARM_plate(
+      B,
+      C.od,
+      [
+        [0.57, 1.2],
+        [1.67, 1.2],
+        [1.67, 2.04],
+        [0.57, 2.04],
+      ],
+      1.1,
+      1.15,
+      0.012,
+    );
+    ARM_box(B, C.od, 0.05, 0.64, 0.07, 1.125, 2.36, 0.55, 0, 0, 0, 0.01);
+    ARM_box(B, C.od, 0.045, 0.05, 1.2, 1.125, 2.655, 1.15, 0, 0, 0, 0.008);
+    ARM_box(B, C.od, 0.035, 0.6, 0.026, 1.125, 2.35, 1.44, 0, 0, 0, 0.006);
+    if (q) {
+      ARM_plate(
+        B,
+        C.od3,
+        [
+          [0.7, 1.32],
+          [1.54, 1.32],
+          [1.54, 1.9],
+          [0.7, 1.9],
+        ],
+        1.15,
+        1.158,
+        0.006,
+      );
+      as('black');
+      for (const z of [0.555, 1.685]) VH_box(B, C.black, 0.012, 0.86, 0.012, 1.147, 1.61, z);
+      as('steel');
+      for (const y of [1.36, 1.88]) BK_boss(B, C.steel, 0.018, 1.14, 1.185, y, 1.67, 8, 0.003);
+      as('worn');
+      BK_pipe(B, 0x54564f, [[1.15, 1.95, 0.68], [1.185, 1.95, 0.7], [1.185, 1.95, 0.8], [1.15, 1.95, 0.82]], 0.0095, { n: 6, sub: 3 }); // prettier-ignore
+      // the back of it: a plain lining, the pull and the strap that stops it
+      as('paint');
+      ARM_box(B, C.od2, 0.012, 0.74, 0.98, 1.094, 1.61, 1.12, 0, 0, 0, 0.004);
+      as('worn');
+      BK_pipe(B, 0x54564f, [[1.09, 1.72, 0.7], [1.06, 1.72, 0.7], [1.06, 1.72, 0.92], [1.09, 1.72, 0.92]], 0.011, { n: 6, sub: 3 }); // prettier-ignore
+    }
+  });
+  const bm = (b + n(B)) / 2,
+    at = { body: { 1: [[b, bm]], [-1]: [[bm, n(B)]] }, glass: {} };
+  as('paint');
+  for (const s of [1, -1]) {
+    const c = n(B),
+      e = n(GL);
+    ARM_num(B, C.white, '214', 0.17, ARM_m(s * 1.16, 1.62, 1.12, 0, (s * PI) / 2, 0));
+    VH_box(GL, 0xffffff, 0.02, 0.58, 0.84, s * 1.125, 2.34, 1.0);
+    VH_box(GL, 0xffffff, 0.02, 0.58, 0.26, s * 1.125, 2.34, 1.59);
+    at.body[s].push([c, n(B)]);
+    at.glass[s] = [[e, n(GL)]];
+  }
+  const line = (z) => Array.from({ length: 9 }, (_, i) => [1.15, lerp(1.2, 2.04, i / 8), z]);
+  return {
+    body: CAR_bake(B),
+    glass: VH_build(GL),
+    door: {
+      f: line(1.685),
+      r: line(0.555),
+      uf: [[1.14, 2.04, 1.64], [1.14, 2.65, 1.64]], // prettier-ignore
+      ur: [[1.14, 2.04, 0.6], [1.14, 2.65, 0.6]], // prettier-ignore
+      at,
+      max: 1.25,
+      tall: { step: [1.06, 0.74, 1.14], floor: 1.2, grab: [1.2, 1.78, 0.49], handle: [1.19, 1.95, 0.75], pull: [1.06, 1.72, 0.8] }, // prettier-ignore
+    },
+  };
 }
 function ARM_truck() {
   const q = Math.max(1, BOD_Q()),
@@ -1638,11 +1682,12 @@ function ARM_truck() {
 function ARM_lod(v, near) {
   if (v.lodCar === near) return;
   v.lodCar = near;
+  DOOR_off(v);
   const G = v.armG[near ? 'near' : 'far'],
     M = v.armM;
   for (const k in M)
     if (k === 'run') M.run.forEach((m, i) => (m.geometry = G.run[i]));
-    else if (k === 'wheels') for (const m of M.wheels) m.geometry = G.wheel;
+    else if (k === 'wheels') for (const m of M.wheels) m.geometry = G[m.userData.g || 'wheel'];
     else M[k].geometry = G[k];
   if (v.heliIn) v.heliIn.geometry = v.heliGlass.geometry = G.skin;
 }

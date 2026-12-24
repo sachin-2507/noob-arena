@@ -1005,7 +1005,11 @@ function TR_officerOut(v, k) {
   const ped = TR_officer(ox, v.pos.y, oz, v.h + s * 1.3, v);
   PEDS.push(ped);
   WANTED.officers.push(ped);
-  if (k < 2) CLB_out(ped, v, s);
+  if (k < 2) {
+    ped.side = s;
+    if (s > 0) v.drvOut = true;
+    CLB_out(ped, v, s);
+  }
   v.ai.out = (v.ai.out || 0) + 1;
   v.ai.outT = 0;
   v.officerOut = true;
@@ -1088,7 +1092,7 @@ function driveCop(v, dt, t, P) {
     if (ai.outT > 45) ai.out = 0; // they wandered off: carry on without them
     return;
   }
-  v.officerOut = false;
+  v.officerOut = v.drvOut = false;
   // (a Dock Vipers crew car drives the same way, on what its own crew has seen of you: fort.js GC)
   const crew = !!ai.crew,
     seenNow = crew ? ai.seen : WANTED.seen || WANTED.lose < 1.2;
@@ -1825,12 +1829,12 @@ function EMS_fit(m) {
 function EMS_onJob(p) {
   return !!p.medic && (AMB.crew.includes(p) || FTK.crew.includes(p));
 }
-// one of the crew gets out: a paramedic at the back doors, a firefighter at a crew door
+// one of the crew gets out by their own front door (or, too far off to see, is there beside it)
 function AMB_crewOut(v, k, fire) {
   const fx = Math.sin(v.h),
     fz = Math.cos(v.h),
-    s = fire ? (k ? 1.75 : -1.75) : k ? 0.55 : -0.55,
-    back = fire ? -2.4 : v.def.len / 2 + 0.55;
+    s = (k ? 1 : -1) * (v.def.wid / 2 + 0.6),
+    back = fire ? -3.4 : -0.6;
   const x = v.pos.x - fx * back + fz * s,
     z = v.pos.z - fz * back - fx * s;
   const P2 = makePerson(fire ? FTK_look() : AMB_look());
@@ -1866,8 +1870,11 @@ function AMB_crewOut(v, k, fire) {
     gx: x,
     gz: z,
     fh: 0,
+    side: k ? 1 : -1,
   };
   PEDS.push(m);
+  if (k) v.drvOut = true;
+  CLB_out(m, v, m.side, { wait: k ? 0.24 : 0.5 });
   return m;
 }
 // where each kneels: either side of the patient's chest (two thirds of the way from the hips to the head, as
@@ -1907,6 +1914,7 @@ function AMB_end() {
     v.ai.plan = null;
     v.ai.cruise = rand(10, 13);
   }
+  if (v) v.drvOut = false;
   Object.assign(AMB, { v: null, ph: '', p: null, crew: [], cool: rand(25, 45) });
 }
 function AMB_update(dt, fx, fz) {
@@ -1942,7 +1950,7 @@ function AMB_update(dt, fx, fz) {
       let at = 0;
       AMB.crew.forEach((m, k) => {
         AMB_kneel(m, p, k);
-        m.work = d2(m.x, m.z, m.gx, m.gz) < 0.1;
+        m.work = !m.climb && !CLB_round(m, v, m.gx, m.gz) && d2(m.x, m.z, m.gx, m.gz) < 0.1;
         at += m.work;
       });
       if (at) AMB.treat += dt;
@@ -1963,16 +1971,19 @@ function AMB_update(dt, fx, fz) {
     }
     if (AMB.ph !== 'back') return;
   }
-  // back to the van and in at the back
+  // back to the van and in by their doors (or, where that can't be, in at the back)
   const bx = Math.sin(v.h),
     bz = Math.cos(v.h),
     back = v.def.len / 2 + 0.5;
   for (let k = AMB.crew.length - 1; k >= 0; k--) {
     const m = AMB.crew[k];
     m.work = false;
-    m.gx = v.pos.x - bx * back + bz * (m.medicK ? 0.5 : -0.5);
-    m.gz = v.pos.z - bz * back - bx * (m.medicK ? 0.5 : -0.5);
-    if (d2(m.x, m.z, m.gx, m.gz) < 0.36 || AMB.t > 25) {
+    let done = CLB_board(m, v, AMB.t);
+    if (done === null) {
+      CLB_round(m, v, v.pos.x - bx * back + bz * (m.medicK ? 0.5 : -0.5), v.pos.z - bz * back - bx * (m.medicK ? 0.5 : -0.5)); // prettier-ignore
+      done = (!m.via && d2(m.x, m.z, m.gx, m.gz) < 0.36) || AMB.t > 28;
+    }
+    if (done) {
       const i = PEDS.indexOf(m);
       if (i >= 0) removePed(i);
       AMB.crew.splice(k, 1);
@@ -2060,6 +2071,7 @@ function FTK_end() {
     v.ai.plan = null;
     v.ai.cruise = rand(9, 12);
   }
+  if (v) v.drvOut = false;
   Object.assign(FTK, { v: null, ph: '', f: null, crew: [], cool: rand(30, 50), out: null });
 }
 const FTK_N = new THREE.Vector3();
@@ -2110,7 +2122,7 @@ function FTK_update(dt, fx, fz) {
       m.gx = f.x + ux * 5.2 - uz * s;
       m.gz = f.z + uz * 5.2 + ux * s;
       m.fh = Math.atan2(f.x - m.gx, f.z - m.gz);
-      m.work = d2(m.x, m.z, m.gx, m.gz) < 0.1;
+      m.work = !m.climb && !CLB_round(m, v, m.gx, m.gz) && d2(m.x, m.z, m.gx, m.gz) < 0.1;
       if (!m.work) return;
       FIRE_douse(f, dt * 2.4);
       // the jet: from the nozzle at the hip, arcing onto the base of the flames. Two drops a frame, one at the
@@ -2140,16 +2152,19 @@ function FTK_update(dt, fx, fz) {
       emit('mist', f.x + rand(-1.2, 1.2), f.y + 0.6, f.z + rand(-1.2, 1.2), 0, rand(1, 2), 0, 1);
     if (FTK.ph !== 'back') return;
   }
-  // back to the crew doors and up into the cab
+  // back to their doors and up into the cab
   const bx = Math.sin(v.h),
     bz = Math.cos(v.h);
   for (let k = FTK.crew.length - 1; k >= 0; k--) {
     const m = FTK.crew[k],
-      s = m.medicK ? 1.75 : -1.75;
+      s = m.medicK ? 1.85 : -1.85;
     m.work = false;
-    m.gx = v.pos.x + bx * 2.4 + bz * s;
-    m.gz = v.pos.z + bz * 2.4 - bx * s;
-    if (d2(m.x, m.z, m.gx, m.gz) < 0.36 || FTK.t > 25) {
+    let done = CLB_board(m, v, FTK.t);
+    if (done === null) {
+      CLB_round(m, v, v.pos.x + bx * 3.4 + bz * s, v.pos.z + bz * 3.4 - bx * s);
+      done = (!m.via && d2(m.x, m.z, m.gx, m.gz) < 0.36) || FTK.t > 28;
+    }
+    if (done) {
       const i = PEDS.indexOf(m);
       if (i >= 0) removePed(i);
       FTK.crew.splice(k, 1);
@@ -2220,6 +2235,7 @@ function updateTraffic(dt, t, fx, fz, P) {
         if (ai.outT > 40) ai.out = 0;
         continue;
       }
+      v.drvOut = false;
       driveAI(v, dt, t);
     }
   }

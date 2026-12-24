@@ -3532,7 +3532,7 @@ function updatePeds(dt, fx, fz, threats) {
         if (dg > 0.04) {
           tx = p.gx;
           tz = p.gz;
-          spd = dg > 9 ? 3.6 : 1.4;
+          spd = dg > 9 || p.via ? 3.6 : 1.4;
           mode = spd > 3 ? 'run' : 'walk';
         } else {
           faceH = p.fh;
@@ -3561,6 +3561,7 @@ function updatePeds(dt, fx, fz, threats) {
         const wanted = typeof WANTED !== 'undefined' && WANTED.level > 0;
         const pd = Math.hypot(fx - p.x, fz - p.z);
         if (st === 'chase') {
+          p.backT = 0;
           if (!wanted) p.state = 'return';
           else if (typeof COP_fight === 'function' && COP_fight(p, pd, dt)) {
             // armed police stand their ground and shoot
@@ -3594,17 +3595,21 @@ function updatePeds(dt, fx, fz, threats) {
             p.b = nearestPedBlock(p.x, p.z);
             p.corners = TR_cornersOf(p.b);
           } else {
+            // in by the door they got out of (doors.js); where that can't be, gone once they are beside it
+            p.backT = (p.backT || 0) + dt;
+            const in_ = CLB_board(p, car, p.backT);
+            if (p.climb) continue;
             const side = (car.def.wid || 1.8) / 2 + 0.7;
-            const dx = car.pos.x - Math.cos(car.h) * side,
-              dz = car.pos.z + Math.sin(car.h) * side;
-            if (d2(p.x, p.z, dx, dz) < 1.6 * 1.6 || p.t > 40) {
+            const dx = in_ === null ? car.pos.x - Math.cos(car.h) * side : p.gx,
+              dz = in_ === null ? car.pos.z + Math.sin(car.h) * side : p.gz;
+            if (in_ || (in_ === null && (d2(p.x, p.z, dx, dz) < 1.6 * 1.6 || p.t > 40))) {
               if (car.ai) car.ai.out = Math.max(0, (car.ai.out || 1) - 1);
               removePed(i);
               continue;
             }
             tx = dx;
             tz = dz;
-            spd = d2(p.x, p.z, dx, dz) > 4 * 4 ? 3.8 : 1.5;
+            spd = p.via || d2(p.x, p.z, dx, dz) > 4 * 4 ? 3.8 : 1.5;
             mode = spd > 3 ? 'run' : 'walk';
           }
         }

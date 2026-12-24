@@ -3011,8 +3011,9 @@ function TR_scare(p, v, tca) {
     p.vx = -uz * side * 5.5;
     p.vz = ux * side * 5.5;
     p.state = 'dodge';
-  } else if (p.soldier || p.gang || p.mate) return;
-  // (a soldier or a Viper only jumps out of the way at the last moment, and never cowers)
+  } else if (p.soldier || p.gang || p.mate || (v && EMS_onJob(p))) return;
+  // (a soldier, a Viper or an ambulance or fire crew at work only jumps out of the way at the last moment, and
+  // never cowers)
   else p.state = Math.random() < 0.55 ? 'flee' : 'cower';
   if (Math.random() < (p.state === 'dodge' ? 0.5 : 0.25))
     PED_voice(p, p.state === 'dodge' ? 'gasp' : 'scream');
@@ -3228,9 +3229,11 @@ function updatePeds(dt, fx, fz, threats) {
             ? 'alert'
             : p.gang
               ? 'gang'
-              : Math.random() < 0.5
-                ? 'cower'
-                : 'flee';
+              : EMS_onJob(p)
+                ? 'medic'
+                : Math.random() < 0.5
+                  ? 'cower'
+                  : 'flee';
         p.t = 0;
       }
     } else {

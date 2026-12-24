@@ -335,6 +335,17 @@ function TR_steerTo(v, tx, tz) {
   return TR_PS;
 }
 /* nearest thing on our path (vehicles, people on the road, the player on foot): free distance in metres */
+// does o wait for v, by way of up to four others? and is it v's turn to go
+function TR_ring(v, o) {
+  let first = true;
+  for (let k = 0, q = o; k < 5; k++) {
+    if (q === v) return first || v.ai.waitT > 5;
+    if (!q || !q.ai || q.speed > 0.5 || (q.ai.goT > 0 && q !== o)) return false;
+    if (q.uid < v.uid) first = false;
+    q = q.ai.obv;
+  }
+  return false;
+}
 function TR_pathBlock(v, n) {
   TR_OB.v = null;
   TR_OB.spd = 0;
@@ -351,8 +362,15 @@ function TR_pathBlock(v, n) {
     if (Math.abs(dx) > range || Math.abs(dz) > range || Math.abs(o.pos.y - v.pos.y) > 3) continue;
     if (dx * f + dz * c < -1) continue; // behind us
     if (o.kind === 'plane' && !o.ground) continue;
-    // break deadlocks: when two cars wait for each other, the older one goes first
-    if (o.ai && o.ai.obv === v && (v.ai.waitT || 0) > 1.5 && v.uid < o.uid && o.speed < 1) continue;
+    // break deadlocks: cars waiting for each other (two, or a ring of them) go one at a time, the oldest first; if
+    // that one can't get by, another tries. Whoever goes keeps its turn a moment, or it stopped again as soon as it
+    // moved, and they stood there for good
+    if (v.ai.goT > 0 && v.ai.goOb === o) continue;
+    if (o.speed < 1 && (v.ai.waitT || 0) > 1.5 && TR_ring(v, o)) {
+      v.ai.goT = 2.5;
+      v.ai.goOb = o;
+      continue;
+    }
     const rr = (o.radius || 1) + hw + 0.2;
     const oh = o.half || 0,
       of = Math.sin(o.h) * oh,
@@ -391,6 +409,8 @@ function TR_pedOnPath(v, n, px, pz, pr, range, best) {
       TR_OB.v = null;
       TR_OB.spd = 0;
       TR_OB.ped = true;
+      TR_OB.x = px;
+      TR_OB.z = pz;
       return TR_SD[k];
     }
   }
@@ -498,6 +518,21 @@ function spawnTrafficCar(fx, fz, opts) {
   }
   return null;
 }
+// is something with its siren on about to cross this junction from the side? (one that has stopped holds nobody up)
+function TR_sirenAcross(v, stop) {
+  for (const c of TR_SIRENS) {
+    if (!c.siren || c === v || c.spd < 3) continue;
+    const ax = stop.n.x - c.pos.x,
+      az = stop.n.z - c.pos.z,
+      d = Math.hypot(ax, az);
+    if (d > 48) continue;
+    const s = Math.sin(c.h),
+      k = Math.cos(c.h);
+    if (Math.abs(s * stop.dx + k * stop.dz) < 0.5 && ax * s + az * k > -6 && Math.abs(ax * k - az * s) < 9)
+      return true;
+  }
+  return false;
+}
 function driveAI(v, dt, t) {
   const ai = v.ai,
     C = v.ctl;
@@ -567,27 +602,48 @@ function driveAI(v, dt, t) {
       }
     }
   }
+  // a siren coming across: wait at the line for it, whatever the light says
+  if (!hold && stop && ds < 30 && ds > Math.max(1, (sp * sp) / 11) && !ai.flee && !ai.emerg)
+    hold = TR_sirenAcross(v, stop);
   // a suspect on the run goes straight through
   if (hold && ai.flee) hold = false;
   // an ambulance on a call edges through a red light instead of waiting at it
   if (hold && ai.emerg) {
     hold = false;
-    target = Math.min(target, 7);
+    target = Math.min(target, Math.sqrt(49 + 2 * 2.6 * Math.max(0, ds - 4)));
   }
   // what is on our path
   const n = clamp(Math.ceil((sp * 2.4 + 12) / 2.4), 6, TR_NS);
+  if (ai.goT > 0) {
+    ai.goT -= dt;
+    target = Math.min(target, 3); // (edging by)
+  }
   let gap = TR_pathBlock(v, n);
   const ob = TR_OB.v;
   ai.obv = ob;
+  // someone standing in the road: wait, honk, and after a while go round them as round a stalled car
+  ai.pedT = TR_OB.ped && gap < 8 && sp < 0.5 ? (ai.pedT || 0) + dt : 0;
+  const inWay = ai.pedT > 4.5,
+    wx = ob ? ob.pos.x : TR_OB.x,
+    wz = ob ? ob.pos.z : TR_OB.z;
   ai.waitT = sp < 0.3 && ob && gap < 6 ? (ai.waitT || 0) + dt : 0;
   // about to change lanes: let whoever is alongside in that lane go first
+  if (ai.lcGo > 0) ai.lcGo -= dt;
   const P = ai.pts;
   const lc =
     P[ai.pi].lc ||
     (P[ai.pi + 1] && P[ai.pi + 1].lc && d2(v.pos.x, v.pos.z, P[ai.pi + 1].x, P[ai.pi + 1].z) < 100);
   if (lc) {
     const os = TR_alongside(v, lc);
-    if (os >= 0) target = Math.min(target, os * 0.6);
+    // (but not for good: whoever it is may be stopped there, a wreck or a parked car)
+    if (os >= 0 && !(ai.lcGo > 0)) {
+      target = Math.min(target, os * 0.6);
+      ai.lcW = sp < 0.3 ? (ai.lcW || 0) + dt : 0;
+      if (ai.lcW > 4) {
+        ai.lcW = 0;
+        ai.lcGo = 3;
+      }
+    }
   }
   // don't block the box: a queue right after the junction keeps us at the line
   if (stop && !hold && ob && ob.speed < 2 && ds > -1 && ds < 25 && gap > ds + 2 && gap < ds + 30) hold = true;
@@ -614,17 +670,20 @@ function driveAI(v, dt, t) {
   }
   // stalled car or the player's car in our lane: wait, honk, then drive around it
   const stalled =
-    ob &&
-    ob.speed < 0.5 &&
-    (!ob.ai || ob.driver !== 'ai' || ob.dead || ob.ai.mode === 'chase' || ob.ai.onScene || ai.emerg);
+    inWay ||
+    (ob &&
+      ob.speed < 0.5 &&
+      (!ob.ai || ob.driver !== 'ai' || ob.dead || ob.ai.mode === 'chase' || ob.ai.onScene || ai.emerg));
   if (stalled && gap < 14 && !hold) {
     ai.blockT += dt;
-    if (ai.blockT > (ai.emerg ? 1 : 2.2) && ai.offT === 0 && (!stop || ds > 22 || ai.emerg)) {
-      const sx = ob.pos.x - v.pos.x,
-        sz = ob.pos.z - v.pos.z;
+    if (ai.blockT > (ai.emerg ? 1 : 2.2) && ai.offT === 0 && (!stop || ds > 22 || ai.emerg || inWay)) {
+      const sx = wx - v.pos.x,
+        sz = wz - v.pos.z;
       const side = -sx * TR_T.dz + sz * TR_T.dx; // > 0: the obstacle sits right of our line
       let o = side > 0 ? -3.4 : 3.4;
       if (ai.laneEnd + o > 6.2) o = -3.4;
+      // (right before a junction, only by the other lane on our own side)
+      if (inWay && stop && ds <= 22) o = ai.laneEnd > 3.5 ? -3.4 : 3.4;
       // only pull into the oncoming lanes when they are clear
       if (ai.laneEnd + o < 0.5 && TR_oncoming(v, 55)) o = 0;
       if (o) {
@@ -635,7 +694,7 @@ function driveAI(v, dt, t) {
         ai.sigT = 2;
       }
     }
-  } else if (gap > 20 || !ob) ai.blockT = Math.max(0, ai.blockT - dt);
+  } else if (gap > 20 || (!ob && !TR_OB.ped)) ai.blockT = Math.max(0, ai.blockT - dt);
   if (ai.offHold > 0) {
     ai.offHold -= dt;
     const o = ai.offOb;
@@ -659,6 +718,8 @@ function driveAI(v, dt, t) {
   if (stop && ds < 25 && Math.abs(ai.offT) > 0 && ai.offHold <= 0) ai.offT = 0;
   // pulling out around something: creep until we are clear of it
   if (Math.abs(ai.offT) > 2 && Math.abs(ai.offT - ai.off) > 0.8) target = Math.min(target, 3);
+  // an engine coming out of the fire station: stop short of it
+  if (FTK.out) target = Math.min(target, FTK_yield(v));
   // speed control: never hold the brake at a standstill (that means reverse)
   if (sp < target - 0.3) {
     C.thr = clamp((target - sp) * 0.35 + 0.08, 0.1, 1);
@@ -702,7 +763,8 @@ function TR_alongside(v, side) {
     c = Math.cos(v.h);
   let best = -1;
   for (const o of VEHICLES) {
-    if (o === v) continue;
+    // (not one that is waiting for us: they stood there for ever, each letting the other go first)
+    if (o === v || (o.ai && o.ai.obv === v)) continue;
     const dx = o.pos.x - v.pos.x,
       dz = o.pos.z - v.pos.z;
     if (Math.abs(dx) > 12 || Math.abs(dz) > 12) continue;
@@ -1564,6 +1626,109 @@ function AMB_find(fx, fz) {
   }
   return null;
 }
+/* a call Fire Station 1 can take: one of the two engines standing in its bays goes, out over the apron, siren on, and
+   into the street the way that is shorter. null if neither is there to go (they stand there only while you are within
+   170 m or so) or it is too far; then one comes from out of sight as before */
+const FTK_LEN = 30; // how far along the street it is in its lane
+/* while it comes out, the street before the station is kept clear, as the signal outside a real one does: traffic
+   both ways stops short of it, what is already there drives on, and the engine waits in its bay, siren going, until
+   it can (it and the cars used to stop for each other, for good). FTK.out: 'bay' waiting, 'way' on its way out */
+const FTK_ZONE = [-16, 13]; // the stretch kept clear, from the station's door
+function FTK_yield(v) {
+  const D = PLACE.fire.door,
+    rz = PLACE.fire.rz;
+  if (v === FTK.v || Math.abs(v.pos.z - rz) > 8.5) return 99;
+  const s = Math.sin(v.h) > 0.7 ? 1 : Math.sin(v.h) < -0.7 ? -1 : 0;
+  if (!s) return 99;
+  const ds = (D.x + FTK_ZONE[s > 0 ? 0 : 1] - v.pos.x) * s - (v.def.len || 4) / 2;
+  return ds < 0 || ds > 70 ? 99 : ds < 0.4 ? 0 : Math.sqrt(2 * 3.6 * ds) * 0.95;
+}
+function FTK_clear() {
+  const x = PLACE.fire.door.x,
+    rz = PLACE.fire.rz;
+  return !VEHICLES.some((o) => {
+    if (o.parked || o === FTK.v || o.kind === 'heli' || o.kind === 'plane') return false;
+    const h = (o.def.len || 4) / 2,
+      dx = o.pos.x - x;
+    return Math.abs(o.pos.z - rz) < 9 && dx > FTK_ZONE[0] - h && dx < FTK_ZONE[1] + h && o.pos.y < 3;
+  });
+}
+function FTK_rollout(U, mode) {
+  const F = PLACE.fire;
+  if (!F || !F.road) return null;
+  const v = VEHICLES.find((o) => {
+    const s = o.id === 'firetruck' && o.parked && !o.dead && !o.driver && PARKED[o.parkSpot];
+    if (!s || s.model !== 'firetruck' || o.burn || o.flats || o.health < 60 || (PL.enter && PL.enter.v === o))
+      return false;
+    return d2(o.pos.x, o.pos.z, s.x, s.z) < 1 && d2(s.x, s.z, F.door.x, F.door.z) < 20 * 20;
+  });
+  const rp = v && TR_roadPoint(F.door.x, F.door.z + 9);
+  if (!rp) return null;
+  const j = RZ.indexOf(rp.z);
+  let i = 0;
+  while (i < NX - 2 && RX[i + 1] <= rp.x) i++;
+  const w = NODES[nodeId(i, j)],
+    e = NODES[nodeId(i + 1, j)];
+  if (j < 0 || !w || !e || !w.nb.includes(e.id)) return null;
+  F.rz = rp.z;
+  // the way there: from either end of the station's street, and to either side of the call's (its own side unless
+  // the other saves two blocks or more). No way round at all if it is further along this same street
+  let best = null;
+  for (const C of [U, U.alt]) {
+    AMB_bfs(C.e1, C.e2);
+    for (const [from, to] of [
+      [e, w],
+      [w, e],
+    ]) {
+      let p = null;
+      if (from.id === C.e1 && to.id === C.e2) {
+        if ((C.rx - v.pos.x) * C.dx > 24) p = [to.id];
+      } else if (from.id !== C.e2 || to.id !== C.e1) p = AMB_path(to.id, C); // (not up its own street the wrong way)
+      if (!p || p[1] === from.id || p.length > 8) continue;
+      const n = p.length + (C === U ? 0 : 1.5);
+      if (!best || n < best.n) best = { from, to, p, n, C };
+    }
+  }
+  if (!best) return null;
+  if (best.C !== U) Object.assign(U, U.alt);
+  const ux = Math.sign(best.to.x - best.from.x),
+    ai = TR_newAI({ ai: { mode } }, best.from.id, best.to.id, mode, best.p.slice(1)),
+    x = v.pos.x,
+    z = v.pos.z,
+    lane = rp.z + ux * ai.laneEnd;
+  // straight out until its tail is clear of the bay, then round, wide, as so long a thing has to
+  ai.pts.unshift(
+    ...(ux < 0
+      ? [
+          [0, -4],
+          [0, F.door.z + 3.4 - z],
+          [-2.6, rp.z - 5.2 - z],
+          [-8.5, rp.z - 2.4 - z],
+          [-FTK_LEN, lane - z],
+        ]
+      : [
+          [0, -4],
+          [0, F.door.z + 5 - z],
+          [2, rp.z - 3 - z],
+          [6.5, rp.z + 1.2 - z],
+          [14, lane - z],
+        ]
+    ).map(([a, b]) => ({ x: x + a, z: z + b })),
+  );
+  ai.turnV = 4;
+  ai.turnLeft = 26;
+  ai.cruise = 16;
+  ai.emerg = true;
+  ai.replan = (to2) => (AMB_bfs(U.e1, U.e2), (AMB_path(to2, U) || []).slice(1));
+  v.ai = ai;
+  v.parked = false;
+  PARKED[v.parkSpot].taken = true;
+  v.driver = 'ai';
+  U.out = 'bay';
+  U.outT = 0;
+  v.siren = true;
+  return v;
+}
 /* send an emergency vehicle (U: AMB or FTK) to the street beside (x, z), stopping `back` metres short of it:
    works out the street and which way to come down it (on the side the call is), then sets off from the nearest
    junction it can come from unseen. null if there is no way; 0 if the spot it would start from is taken */
@@ -1596,8 +1761,18 @@ function EMS_send(U, id, mode, x, z, fx, fz, back) {
   if (-dz * (x - rp.x) + dx * (z - rp.z) < 0) [a, b] = [b, a];
   const ux0 = Math.sign(b.x - a.x),
     uz0 = Math.sign(b.z - a.z),
-    off = Math.min(back || 0, Math.hypot(rp.x - a.x, rp.z - a.z) - 5);
-  Object.assign(U, { e1: a.id, e2: b.id, rx: rp.x - ux0 * off, rz: rp.z - uz0 * off, dx: ux0, dz: uz0 });
+    // (at least 17 m from the corner it comes round, a little past the call if need be: any nearer and it was past
+    // the spot before it had straightened up, and drove on for good; or it stood in the junction)
+    stopAt = (p, sx, sz) => {
+      const off = Math.min(back || 0, Math.hypot(rp.x - p.x, rp.z - p.z) - 17);
+      return { rx: rp.x - sx * off, rz: rp.z - sz * off, dx: sx, dz: sz };
+    };
+  Object.assign(U, { e1: a.id, e2: b.id }, stopAt(a, ux0, uz0));
+  // the same call from the other side of the street
+  U.alt = { e1: b.id, e2: a.id, ...stopAt(b, -ux0, -uz0) };
+  U.out = null;
+  const own = id === 'firetruck' && FTK_rollout(U, mode);
+  if (own) return own;
   let start = null;
   for (const nid of AMB_bfs(a.id, b.id)) {
     if (AMB_HOP[nid] < 2 || nid === b.id) continue;
@@ -1641,6 +1816,13 @@ function AMB_send(p, fx, fz) {
   v.driverLook = CAR_look('medic', AMB_look, 2);
   Object.assign(AMB, { v, ph: 'go', p, crew: [], t: 0, treat: 0 });
   return true;
+}
+// still able to work? (jumping clear of a passing car is not leaving the job: it used to end the whole call)
+function EMS_fit(m) {
+  return !m.gone && !m.dead && (m.state === 'medic' || m.state === 'dodge');
+}
+function EMS_onJob(p) {
+  return !!p.medic && (AMB.crew.includes(p) || FTK.crew.includes(p));
 }
 // one of the crew gets out: a paramedic at the back doors, a firefighter at a crew door
 function AMB_crewOut(v, k, fire) {
@@ -1750,7 +1932,7 @@ function AMB_update(dt, fx, fz) {
     AMB.ph = 'work';
     AMB.t = 0;
   }
-  for (const m of AMB.crew) if (m.gone || m.dead || m.state !== 'medic') return AMB_end();
+  for (const m of AMB.crew) if (!EMS_fit(m)) return AMB_end();
   if (AMB.ph === 'work') {
     if (p.gone || !p.dead) {
       AMB.ph = 'back';
@@ -1813,12 +1995,23 @@ function EMS_drive(v, dt, t, U) {
     v.ctl.hb = v.spd < 0.4 ? 1 : 0;
     return;
   }
+  if (U.out) {
+    U.outT += dt;
+    if (U.out === 'bay') {
+      if (U.outT < 10 && (U.outT < 2 || !FTK_clear())) {
+        Object.assign(v.ctl, { thr: 0, brk: 0, steer: 0, hb: 1 });
+        return;
+      }
+      U.out = 'way';
+      U.outT = 0;
+    } else if (U.outT > 16 || Math.abs(v.pos.x - PARKED[v.parkSpot].x) > 22) U.out = null;
+  }
   const ox = v.pos.x - U.rx,
     oz = v.pos.z - U.rz;
   const along = -(ox * U.dx + oz * U.dz),
     side = Math.abs(ox * U.dz - oz * U.dx),
     fwd = Math.sin(v.h) * U.dx + Math.cos(v.h) * U.dz;
-  if (side < 8 && fwd > 0.6 && along > -6 && along < 50) {
+  if (side < 8 && fwd > 0.6 && along > -30 && along < 50) {
     ai.cruise = clamp(Math.sqrt(2 * 3.4 * Math.max(0, along - 1)), 0, 16);
     // held up just short of it (a wreck or a stopped car in the way): close enough, pull up here
     U.slowT = v.spd < 0.6 && along < 25 ? (U.slowT || 0) + dt : 0;
@@ -1866,7 +2059,7 @@ function FTK_end() {
     v.ai.plan = null;
     v.ai.cruise = rand(9, 12);
   }
-  Object.assign(FTK, { v: null, ph: '', f: null, crew: [], cool: rand(30, 50) });
+  Object.assign(FTK, { v: null, ph: '', f: null, crew: [], cool: rand(30, 50), out: null });
 }
 const FTK_N = new THREE.Vector3();
 function FTK_update(dt, fx, fz) {
@@ -1903,7 +2096,7 @@ function FTK_update(dt, fx, fz) {
     FTK.ph = 'work';
     FTK.t = 0;
   }
-  for (const m of FTK.crew) if (m.gone || m.dead || m.state !== 'medic') return FTK_end();
+  for (const m of FTK.crew) if (!EMS_fit(m)) return FTK_end();
   if (FTK.ph === 'work') {
     // stand off five metres from it, on the engine's side, a couple of metres apart, and play the hoses on it
     let ux = v.pos.x - f.x,

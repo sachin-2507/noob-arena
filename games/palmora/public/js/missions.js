@@ -2572,6 +2572,7 @@ function VIG_fire(p, me, dt) {
   if (pd > 24 || segBlock(p.x, (p.y || 0) + 1.4, p.z, me.x, me.y + 1.2, me.z) < 1) return;
   p.gun.updateWorldMatrix(true, false);
   COP_v.set(0, ...WPN_MUZZLE.pistol).applyMatrix4(p.gun.matrixWorld);
+  RCL_other(p, p.gun, p.y);
   COP_shoot(COP_v.x, COP_v.y, COP_v.z, COP_chance(pd, 0.15), 6, 'Shot by a suspect');
 }
 function updateVIG(dt, t) {

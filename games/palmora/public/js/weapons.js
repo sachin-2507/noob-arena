@@ -412,7 +412,10 @@ function WPN_reload() {
   const d = WPN_DEFS[id];
   if (WPN.mag[id] >= d.mag || WPN_ammo(id) <= WPN.mag[id]) return;
   WPN.reloadT = d.reload;
-  sfx('reload');
+  RLD.q = 0;
+  RLD.out = false;
+  RLD.empty = !WPN.mag[id];
+  if (PL.veh) sfx('reload'); // (on foot each sound comes as the hand does it: gunmove.js)
 }
 
 /* ---- keyboard, mouse and controller (touch uses the FIRE button, see input.js) ---- */
@@ -721,6 +724,7 @@ function WPN_fire() {
   WPN.cool = d.rate;
   WPN.sinceShot = 0;
   WPN.kick = 1;
+  RCL_shot(id);
   const mz = WPN_muzzle(WPN_m);
   if (d.launcher) return WPN_launch(d, mz);
   if (d.flamer) return FLM_shoot(mz);
@@ -2350,6 +2354,8 @@ function COP_gun(p, on) {
     WPN_inHand(p.P.armR, m, 1.308);
     p.gun = m;
   }
+  if (on) p.fell = null;
+  else if (p.dead && p.gun.visible && !p.fell) GMV_let(p, p.gun);
   p.gun.visible = !!on;
   p.P.armR.keep = on ? 0.95 : 0;
 }
@@ -2365,6 +2371,13 @@ function WPN_twoHands(P, up, w) {
     S = P.armR.g.position;
   I.D.set(0, Math.sin(up), Math.cos(up));
   I.G.set(S.x + 0.13, S.y - 0.02, 0.02).addScaledVector(I.D, 0.47);
+  const k = RCL_pulse(P);
+  if (k > 0.01) {
+    I.G.addScaledVector(I.D, -0.036 * k);
+    I.D.y += 0.2 * k;
+    I.D.normalize();
+    P.rk = -0.022 * k;
+  }
   I.Z.copy(I.D);
   I.X.set(0, 1, 0).cross(I.Z).normalize();
   I.Y.crossVectors(I.Z, I.X);
@@ -2461,6 +2474,7 @@ function COP_fight(p, pd, dt) {
     p.fireT = rand(1.1, 1.9);
     p.gun.updateWorldMatrix(true, false);
     COP_v.set(0, ...WPN_MUZZLE.pistol).applyMatrix4(p.gun.matrixWorld);
+    RCL_other(p, p.gun, p.y);
     COP_shoot(COP_v.x, COP_v.y, COP_v.z, COP_chance(pd, 0.32), 5);
   }
   return true;
@@ -3370,6 +3384,7 @@ function WPN_action(m, id, d) {
     u.mag.position.copy(u.mag.userData.at);
   }
   if (!loading) return;
+  RLD_step(id, u, q);
   A.tilt = arc(0, 0.12, 0.86, 1, q);
   if (d.launcher) {
     // the round comes up from the hip, over the muzzle and down the tube
@@ -3472,13 +3487,8 @@ function WPN_pose(P) {
   }
   I.D.lerp(I.Dl, 1 - r).normalize();
   I.G.lerp(I.Gl, 1 - r);
-  // recoil: the gun jumps back and the muzzle up, then settles
-  const k = WPN.kick;
-  if (k > 0) {
-    I.G.addScaledVector(I.D, -k * (long ? 0.035 : 0.05));
-    I.D.y += k * (long ? 0.08 : 0.16);
-    I.D.normalize();
-  }
+  // recoil, and its weight (gunmove.js)
+  const over = RCL_apply(P, long);
   // loading, it is drawn in, its muzzle up and its side turned to the eye
   const A = WPN_AC;
   WPN_action(m, WPN.cur, d);
@@ -3492,9 +3502,10 @@ function WPN_pose(P) {
   I.Z.copy(I.D);
   I.X.set(0, 1, 0).cross(I.Z).normalize();
   I.Y.crossVectors(I.Z, I.X);
-  if (A.tilt) {
-    const c = Math.cos(0.42 * A.tilt),
-      e = Math.sin(0.42 * A.tilt);
+  const roll = 0.42 * A.tilt + over;
+  if (Math.abs(roll) > 0.001) {
+    const c = Math.cos(roll),
+      e = Math.sin(roll);
     I.t.copy(I.X);
     I.X.multiplyScalar(c).addScaledVector(I.Y, e);
     I.Y.multiplyScalar(c).addScaledVector(I.t, -e);
@@ -3600,6 +3611,7 @@ function WPN_crosshair(dt) {
 
 /* ---- every frame ---- */
 function updateWeapons(dt) {
+  GMV_tick(dt);
   WPN_spinTick(dt);
   WPN_smokeTick(dt);
   FLM_tick(dt);
@@ -3645,7 +3657,14 @@ function updateWeapons(dt) {
     if (WPN.throwT > 0.62 || !show) WPN.throwT = -1;
   }
   if (m) {
-    if (m.parent !== PL.P.spine) PL.P.spine.add(m);
+    if (PL.P.rag || PL.rise) {
+      // thrown off your feet: it stays in the hand that had it, not across the chest
+      if (m.parent !== PL.P.armR.hand[0]) WPN_inHand(PL.P.armR, m, 1.308);
+      PL.P.armR.keep = 0.95;
+    } else if (m.parent !== PL.P.spine) {
+      PL.P.spine.add(m);
+      PL.P.armR.keep = 0;
+    }
     m.visible =
       !!show &&
       (!thrown ||
@@ -3943,7 +3962,8 @@ function PICK_init() {
 }
 function PICK_build(k) {
   let mesh;
-  if (k.kind === 'gun') {
+  if (k.lie) mesh = k.lie.m;
+  else if (k.kind === 'gun') {
     mesh = WPN_model(k.id);
     mesh.scale.setScalar(k.id === 'grenade' ? 3 : k.id === 'molotov' ? 2.2 : k.id === 'launcher' ? 1.1 : 1.6);
   } else if (k.kind === 'health') {
@@ -3959,7 +3979,7 @@ function PICK_build(k) {
     mesh = new THREE.Mesh(VEST_geo('m', 0x3d4a5c), VEST.mat);
     mesh.scale.setScalar(0.9);
   }
-  mesh.castShadow = false;
+  if (!k.lie) mesh.castShadow = false;
   k.mesh = mesh;
   k.ring = new THREE.Mesh(PICK_RING, PICK_glow(PICK_COL[k.kind]));
   k.ring.position.set(k.x, k.y + 0.04, k.z);
@@ -4050,7 +4070,7 @@ function PICK_drops(dt) {
         };
       c.y = groundAt(c.x, c.z, (p.y || 0) + 1);
       PICK.list.push(c);
-      if (Math.random() > 0.35) continue;
+      if (!p.fell && Math.random() > 0.35) continue;
     }
     const a = Math.random() * 6.283,
       k = {
@@ -4066,6 +4086,14 @@ function PICK_drops(dt) {
         temp: true,
         life: PICK_DROP_LIFE,
       };
+    if (p.fell && p.fell.sunk) continue; // (gone in the water)
+    if (p.fell && !p.fell.gone) {
+      // the one that fell from their hand, where it lies
+      k.lie = p.fell;
+      k.lie.own = true;
+      k.x = k.lie.x.x;
+      k.z = k.lie.x.z;
+    }
     k.y = groundAt(k.x, k.z, (p.y || 0) + 1);
     PICK.list.push(k);
   }
@@ -4090,8 +4118,14 @@ function PICK_update(dt) {
     if (show && !k.mesh) PICK_build(k);
     else if (!show && k.mesh) PICK_drop(k);
     if (!k.mesh) continue;
-    k.mesh.position.set(k.x, k.y + 0.85 + Math.sin(t * 2 + k.x) * 0.08, k.z);
-    k.mesh.rotation.set(0, t * 1.6, 0);
+    if (k.lie) {
+      // (it may still be sliding)
+      k.x = k.ring.position.x = k.lie.x.x;
+      k.z = k.ring.position.z = k.lie.x.z;
+    } else {
+      k.mesh.position.set(k.x, k.y + 0.85 + Math.sin(t * 2 + k.x) * 0.08, k.z);
+      k.mesh.rotation.set(0, t * 1.6, 0);
+    }
     k.ring.material.opacity = 0.6 + Math.sin(t * 3) * 0.15;
     // a dropped gun about to go blinks
     if (k.temp) k.mesh.visible = k.ring.visible = k.life > 6 || Math.floor(t * 5) % 2 === 0;
@@ -4101,7 +4135,11 @@ function PICK_update(dt) {
       if (k.temp) gone = k.dead = true;
     }
   }
-  if (gone) PICK.list = PICK.list.filter((k) => !k.dead);
+  if (gone)
+    PICK.list = PICK.list.filter((k) => {
+      if (k.dead && k.lie) ((k.lie.own = false), (k.lie.life = 0));
+      return !k.dead;
+    });
 }
 
 /* ---------------- frenzies ----------------
@@ -4515,12 +4553,10 @@ function DBY_pose(P) {
   }
   I.D.lerp(I.Dl, 1 - r).normalize();
   I.G.lerp(I.Gl, 1 - r);
-  const k = WPN.kick;
-  if (k > 0) {
-    I.G.addScaledVector(I.D, -k * 0.05);
-    I.D.y += k * 0.16;
-    I.D.normalize();
-  }
+  I.G.addScaledVector(I.D, -RCL.z);
+  I.D.y += RCL.u;
+  I.D.x += RCL.s;
+  I.D.normalize();
   I.Z.copy(I.D);
   I.X.set(0, 1, 0).cross(I.Z).normalize();
   I.Y.crossVectors(I.Z, I.X);

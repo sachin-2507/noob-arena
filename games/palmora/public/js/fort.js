@@ -1669,6 +1669,7 @@ function SOLD_fire(p, pd, me, dt) {
     p.burstT = 0.1;
     p.rifle.updateWorldMatrix(true, false);
     COP_v.set(0, ...WPN_MUZZLE.rifle).applyMatrix4(p.rifle.matrixWorld);
+    RCL_other(p, p.rifle, p.y);
     COP_shoot(COP_v.x, COP_v.y, COP_v.z, COP_chance(pd * 0.7, 0.24), 6, 'Shot by a soldier', 'rifle');
     p.kick = 1;
     return;
@@ -1701,10 +1702,12 @@ function SOLD_pose(p, dt) {
   I.G.set(sx + 0.07, sy + 0.05, 0.04).addScaledVector(I.D, 0.33);
   I.D.lerp(I.Dl, 1 - r).normalize();
   I.G.lerp(I.Gl, 1 - r);
-  if (p.kick > 0) {
-    I.G.addScaledVector(I.D, -p.kick * 0.035);
-    I.D.y += p.kick * 0.08;
+  const k = RCL_pulse(P);
+  if (k > 0.01) {
+    I.G.addScaledVector(I.D, -k * 0.022);
+    I.D.y += k * 0.05;
     I.D.normalize();
+    P.rk = -0.022 * k;
   }
   I.Z.copy(I.D);
   I.X.set(0, 1, 0).cross(I.Z).normalize();
@@ -1809,11 +1812,9 @@ function FORT_update(dt) {
       if (!(FT.sneak && p.dead && p.hush)) FT.alert = Math.max(FT.alert, 25);
     }
     if (p.dead && p.rifle.parent === p.P.spine) {
-      // the rifle falls beside them
+      // the rifle falls out of their hands
+      GMV_let(p, p.rifle);
       p.P.spine.remove(p.rifle);
-      p.rifle.position.set(p.x + Math.cos(p.h) * 0.75, (p.y || 0) + 0.05, p.z - Math.sin(p.h) * 0.75);
-      p.rifle.rotation.set(0, p.h + 1.3, Math.PI / 2);
-      PED_GROUP.add(p.rifle);
     }
     if (p.dead || p.state === 'knocked' || p.state === 'getup') continue;
     const d = d2(p.x, p.z, camera.position.x, camera.position.z);
@@ -2721,6 +2722,7 @@ function GANG_fire(p, pd, me, dt) {
   p.fireT = p.boss ? rand(0.16, 0.5) : rand(0.6, 1.4);
   p.gun.updateWorldMatrix(true, false);
   COP_v.set(0, ...WPN_MUZZLE.pistol).applyMatrix4(p.gun.matrixWorld);
+  RCL_other(p, p.gun, p.y);
   COP_shoot(
     COP_v.x,
     COP_v.y,

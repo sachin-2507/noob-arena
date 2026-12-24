@@ -299,6 +299,7 @@ function onWanted(level, why) {
 }
 function onDeath(why) {
   if (STATE !== 'play') return;
+  GMV_mine(); // (what you were holding falls)
   goDown('KNOCKED OUT', why || '');
 }
 function goDown(kind, why) {

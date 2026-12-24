@@ -2369,6 +2369,8 @@ function animPerson(P, dt, mode, spd) {
   // (a shooter's turned stance, weapons.js WPN_stance, sits on top of whatever the body does: taken off here and put
   // back, a little less of it, at the end)
   P.spine.rotation.y -= P.tw;
+  P.spine.rotation.x -= P.rk || 0; // (a shot's shove, on top of the pose: gunmove.js)
+  P.head.rotation.x += (P.rk || 0) * 0.7;
   P.head.rotation.y += P.tw;
   let bodyTilt = 0,
     bodyY = 0;
@@ -2618,6 +2620,11 @@ function animPerson(P, dt, mode, spd) {
   } else P.eyes.scale.y = 1;
   P.tw = Math.abs(P.tw) < 0.002 ? 0 : P.tw * (1 - 0.6 * k);
   P.spine.rotation.y += P.tw;
+  if (P.rk) {
+    P.rk = Math.abs(P.rk) < 0.0005 ? 0 : P.rk * (1 - 0.5 * k);
+    P.spine.rotation.x += P.rk;
+    P.head.rotation.x -= P.rk * 0.7;
+  }
   P.head.rotation.y -= P.tw;
   P.body.rotation.x += (bodyTilt - P.body.rotation.x) * k;
   P.body.position.y += (bodyY - P.body.position.y) * ky;

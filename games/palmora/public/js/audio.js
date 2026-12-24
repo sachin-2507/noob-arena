@@ -609,6 +609,33 @@ function sfx(name, dist) {
       tone('square', 1900, 0, 0.018, 0.05);
       burst('highpass', 3500, 0.02, 0.12);
       break;
+    // loading, a piece at a time (gunmove.js)
+    case 'magout':
+      burst('bandpass', 2600, 0.035, 0.22, 0, 0, 2);
+      tone('square', 1500, 0, 0.012, 0.03);
+      break;
+    case 'magin':
+      burst('bandpass', 1700, 0.05, 0.3, 0, 0, 2);
+      tone('triangle', 420, 240, 0.05, 0.1);
+      break;
+    case 'rack':
+      burst('highpass', 3000, 0.03, 0.22);
+      burst('highpass', 2400, 0.03, 0.26, t + 0.09);
+      tone('square', 1100, 0, 0.025, 0.05, t + 0.1);
+      break;
+    case 'shellin':
+      burst('bandpass', 2100, 0.03, 0.2, 0, 0, 2);
+      tone('triangle', 700, 480, 0.03, 0.07);
+      break;
+    // and what lands on the ground
+    case 'magdrop':
+      tone('triangle', rand(900, 1200), rand(500, 700), 0.05, 0.12 * fall);
+      burst('bandpass', rand(1500, 2200), 0.04, 0.24 * fall, 0, 0, 1.6);
+      break;
+    case 'gundrop':
+      tone('triangle', rand(420, 560), rand(240, 320), 0.08, 0.16 * fall);
+      burst('bandpass', rand(1100, 1600), 0.06, 0.36 * fall, 0, 0, 1.3);
+      break;
     case 'reload':
       burst('bandpass', 2600, 0.035, 0.22, t + 0.05, 0, 2); // magazine out
       burst('bandpass', 1700, 0.05, 0.3, t + 0.6, 0, 2); // the new one in

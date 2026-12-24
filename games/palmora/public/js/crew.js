@@ -313,6 +313,7 @@ function DUO_think(p, dt) {
       p.fireT = rand(0.45, 0.95);
       p.gun.updateWorldMatrix(true, false);
       COP_v.set(0, ...WPN_MUZZLE.pistol).applyMatrix4(p.gun.matrixWorld);
+      RCL_other(p, p.gun, p.y);
       DUO_shot(COP_v, q, null, 0.42 * clamp(1.2 - d / 45, 0.25, 1));
     }
     return o;
@@ -769,6 +770,7 @@ function DUO_drawFire(p, o, dt) {
   p.fireT = rand(0.7, 1.5);
   p.gun.updateWorldMatrix(true, false);
   COP_v.set(0, ...WPN_MUZZLE.pistol).applyMatrix4(p.gun.matrixWorld);
+  RCL_other(p, p.gun, p.y);
   const hit = Math.random() < 0.3 * clamp(1.2 - d / 40, 0.2, 1),
     j = hit ? 0.1 : 0.9;
   DUO_T.set(m.x + rand(-j, j), m.y + 1.15 + rand(-j, j) * 0.7, m.z + rand(-j, j));

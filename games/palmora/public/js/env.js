@@ -232,6 +232,8 @@ FXC.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 FXC_s.setUsage(THREE.DynamicDrawUsage);
 FXC.count = 0;
 scene.add(FXC);
+const FXC_lie = new THREE.Quaternion(),
+  FXC_up = new THREE.Vector3(0, 1, 0);
 const FXC_m = new THREE.Matrix4(),
   FXC_v = new V3(),
   FXC_k = new V3(),
@@ -253,18 +255,20 @@ function FX_contacts(focus) {
       if (up > 0.9 || up < -0.4) return;
       const P = r.userData.feet;
       if (P.rag) {
-        // fallen (ragdoll.js): under the hips, along the body once it is down
-        const lie = Math.abs(P.rag.py - gy) < 0.45;
-        put(
-          p.x,
-          gy + 0.012,
-          p.z,
-          r.quaternion,
-          lie ? 0.42 : 0.36,
-          lie ? 0.95 : 0.36,
-          0.6 * (1 - Math.max(0, up) / 0.9),
-          0,
-        );
+        // fallen (ragdoll.js): under the hips; once it is down, from the head to wherever the feet are
+        const q = P.rag,
+          k = 0.6 * (1 - Math.max(0, up) / 0.9);
+        if (Math.abs(q.py - gy) >= 0.45) return put(p.x, gy + 0.012, p.z, r.quaternion, 0.36, 0.36, k, 0);
+        const x = q.x,
+          fx = (x[24] + x[30]) / 2,
+          fz = (x[26] + x[32]) / 2,
+          dx = x[18] - fx,
+          dz = x[20] - fz,
+          // (pulled towards the hips, for someone curled up)
+          mx = (x[18] + fx) * 0.35 + q.px * 0.3,
+          mz = (x[20] + fz) * 0.35 + q.pz * 0.3;
+        FXC_lie.setFromAxisAngle(FXC_up, Math.atan2(dx, dz));
+        put(mx, gy + 0.012, mz, FXC_lie, 0.4, Math.max(0.42, Math.hypot(dx, dz) * 0.5 + 0.06), k, 0);
         return;
       }
       if (P.body.rotation.x < -0.8) {

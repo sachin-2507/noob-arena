@@ -851,32 +851,67 @@ const BOD_J = {
 };
 // after them, each hand's own: the hand, the row of knuckles, the fingers' middle joints, the thumb
 const BOD_HJ = { L: 11, R: 15 };
+// and each foot's: the ankle and the row of toe joints. They have no objects of their own: worked out below
+const BOD_FJ = { L: 19, R: 21 },
+  BOD_TOES = [-0.062, 0.1]; // the toe joints, down and ahead of the ankle
 const _bodV = new V3();
 const _bodA = new THREE.Matrix4(),
-  _bodB = new THREE.Matrix4();
+  _bodB = new THREE.Matrix4(),
+  _bodC = new THREE.Matrix4(),
+  _bodE = new THREE.Euler();
 // the bones' places against the hips, worked out here in full precision: out at the edge of the map, single
 // precision world positions would make the skin shiver
 class BOD_Skeleton extends THREE.Skeleton {
-  constructor(hips, bones) {
+  constructor(hips, bones, P) {
+    bones = [...bones, P.legL.knee, P.legL.knee, P.legR.knee, P.legR.knee];
     super(
       bones,
       bones.map(() => new THREE.Matrix4()),
     );
     this.hips = hips;
+    this.P = P;
   }
   update() {
     const M = this.boneMatrices;
     _bodA.copy(this.hips.matrixWorld).invert();
-    for (let i = 0; i < this.bones.length; i++)
+    for (let i = 0; i < BOD_FJ.L; i++)
       _bodB
         .multiplyMatrices(_bodA, this.bones[i].matrixWorld)
         .multiply(this.boneInverses[i])
         .toArray(M, i * 16);
+    // the feet: as the stride has them, and otherwise level on the ground whatever the legs are doing, as far as an
+    // ankle goes (so a crouch, a seat or a landing needs nothing said about them)
+    const P = this.P,
+      w = P.fw,
+      px = P.body.rotation.x + P.hips.rotation.x,
+      pz = P.body.rotation.z + P.hips.rotation.z;
+    for (const [L, i] of [
+      [P.legL, BOD_FJ.L],
+      [P.legR, BOD_FJ.R],
+    ]) {
+      const F = L.foot,
+        x = Math.min(0.75, Math.max(-0.6, -px - L.g.rotation.x - L.knee.rotation.x)),
+        z = Math.min(0.35, Math.max(-0.35, -pz - L.g.rotation.z));
+      _bodE.set(
+        (x + (0.75 - x) * P.point) * (1 - w) + F.x * w,
+        F.y * w,
+        z * (1 - P.point) * (1 - w) + F.z * w,
+      );
+      _bodB
+        .multiplyMatrices(_bodA, L.knee.matrixWorld)
+        .multiply(_bodC.makeRotationFromEuler(_bodE).setPosition(0, -RIG.shin, 0));
+      _bodC.multiplyMatrices(_bodB, this.boneInverses[i]).toArray(M, i * 16);
+      _bodB
+        .multiply(_bodC.makeRotationX(-F.toe * w).setPosition(0, BOD_TOES[0], BOD_TOES[1] * P.fk))
+        .multiply(this.boneInverses[i + 1])
+        .toArray(M, (i + 1) * 16);
+    }
     if (this.boneTexture !== null) this.boneTexture.needsUpdate = true;
   }
 }
 // where each joint stands in the hips' frame when the skin is laid on (the pose the shapes are drawn in)
 function BOD_bind(D) {
+  const fk = D === BUILD.f ? 0.92 : 1;
   const T = (x, y, r = 0) => new THREE.Matrix4().makeRotationZ(r).setPosition(x, y, 0),
     up = (s) => T(s * D.shX, RIG.shY, s * 0.1),
     dn = new THREE.Matrix4().makeTranslation(0, -RIG.up, 0);
@@ -901,6 +936,10 @@ function BOD_bind(D) {
     T(0, RIG.neckY),
     ...hand(1),
     ...hand(-1),
+    ...[1, -1].flatMap((s) => {
+      const a = T(s * D.legX, -RIG.thigh - RIG.shin);
+      return [a, a.clone().multiply(new THREE.Matrix4().makeTranslation(0, BOD_TOES[0], BOD_TOES[1] * fk))];
+    }),
   ];
 }
 // how much a point at this height of the trunk goes with the spine (the rest with the hips)
@@ -1260,11 +1299,14 @@ function BOD_merge(bags, D) {
     si = new Uint8Array(nv * 4),
     sw = new Uint8Array(nv * 4),
     idx = nv > 65000 ? new Uint32Array(ni) : new Uint16Array(ni);
+  const FY = -RIG.thigh - RIG.shin, // the ankle
+    fk = D === BUILD.f ? 0.92 : 1;
   let ov = 0,
     oi = 0;
   for (const k in bags) {
     const J = BOD_J[k] || 0,
-      trunk = J < 2;
+      trunk = J < 2,
+      shin = J === BOD_J.shinL || J === BOD_J.shinR;
     for (const p of bags[k]) {
       const P = p.g.attributes.position.array,
         Nn = p.g.attributes.normal.array,
@@ -1322,6 +1364,25 @@ function BOD_merge(bags, D) {
           si[w] = J;
           sw[w] = 255;
         }
+        // round the ankle it goes over from the shin to the foot, and past the ball of the foot to the toes; the hem of
+        // a trouser leg stays with the shin, only lying on the shoe in front
+        if (Y < FY + 0.085 && (gi || shin)) {
+          const Z = pos[o + 2],
+            f =
+              (1 - BOD_st(FY + 0.03, FY + 0.085, Y)) *
+              (gi && p.k !== BOD_KIND.skin ? (Z > 0 ? 0.3 : 0.1) : 1),
+            t = f * BOD_st(0.078 * fk, 0.112 * fk, Z),
+            left = shin ? J === BOD_J.shinL : pos[o] > 0,
+            a = Math.round(255 * (f - t)),
+            c2 = Math.round(255 * t);
+          si[w] = left ? BOD_J.shinL : BOD_J.shinR;
+          si[w + 1] = left ? BOD_FJ.L : BOD_FJ.R;
+          si[w + 2] = si[w + 1] + 1;
+          sw[w] = 255 - a - c2;
+          sw[w + 1] = a;
+          sw[w + 2] = c2;
+          sw[w + 3] = 0;
+        }
       }
       const I = p.g.index;
       if (I) {
@@ -1366,7 +1427,7 @@ function BOD_body(P, bags, D) {
       P.head,
       ...P.armL.hand,
       ...P.armR.hand,
-    ]);
+    ], P); // prettier-ignore
   BOD_bind(D).forEach((m, i) => P.skel.boneInverses[i].copy(m).invert());
   const me = new THREE.SkinnedMesh(BOD_merge(bags, D), BOD_MATS);
   me.bindMode = 'detached';
@@ -2014,6 +2075,7 @@ const BOD_SHOE = {
     [-0.012, 0.039, 0.084],
     [0.025, 0.041, 0.07],
     [0.062, 0.045, 0.053],
+    [0.081, 0.0465, 0.046],
     [0.1, 0.047, 0.041],
     [0.13, 0.042, 0.034],
     [0.152, 0.029, 0.026],
@@ -2026,6 +2088,7 @@ const BOD_SHOE = {
     [-0.01, 0.042, 0.1],
     [0.028, 0.043, 0.082],
     [0.062, 0.046, 0.062],
+    [0.081, 0.0475, 0.056],
     [0.1, 0.048, 0.052],
     [0.132, 0.044, 0.047],
     [0.154, 0.031, 0.036],
@@ -2038,6 +2101,7 @@ const BOD_SHOE = {
     [-0.01, 0.036, 0.055],
     [0.03, 0.038, 0.05],
     [0.066, 0.042, 0.043],
+    [0.084, 0.0425, 0.038],
     [0.104, 0.042, 0.033],
     [0.138, 0.034, 0.025],
     [0.164, 0.02, 0.018],
@@ -2049,6 +2113,7 @@ const BOD_SHOE = {
     [-0.03, 0.031, 0.075],
     [0.005, 0.032, 0.072],
     [0.045, 0.037, 0.048],
+    [0.065, 0.0405, 0.04],
     [0.085, 0.043, 0.032],
     [0.115, 0.042, 0.022],
     [0.138, 0.034, 0.016],

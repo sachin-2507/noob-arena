@@ -1071,7 +1071,9 @@ function footUpdate(dt, t) {
   if (!PL.ground) PL.fallStart = Math.max(PL.fallStart, PL.y);
   PL.visY = clamp(damp(PL.visY, 0, 15, dt), -0.6, 0.6);
   // pose: lean into turns and with acceleration; free fall flat out; hanging under the canopy
-  const spd = Math.hypot(PL.vx, PL.vz);
+  // (on the ground, as fast as they have really gone: up against a wall they stand, they do not run on the spot)
+  let spd = Math.hypot(PL.vx, PL.vz);
+  if (PL.ground && !water && dt > 0) spd = Math.min(spd, Math.hypot(PL.x - ox, PL.z - oz) / dt + 0.05);
   const acc = (spd - PL.lastSpd) / Math.max(dt, 1e-3);
   PL.lastSpd = spd;
   const turnRate = turn / Math.max(dt, 1e-3);

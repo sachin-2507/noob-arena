@@ -1869,10 +1869,28 @@ function GAS_update(dt) {
   if (!GAS.list.length) return;
   const me = playerXYZ(),
     far = Math.hypot(me.x - GAS.cx, me.z - GAS.cz);
-  // the forecourt's light on the concrete at night
-  if (GAS.glow) GAS.glow.material.opacity = far < 400 ? clamp((NIGHTF - 0.12) / 0.45, 0, 1) * 0.5 : 0;
-  if (GAS.glow) PUMP.can.value = GAS.glow.material.opacity;
-  if (GAS.walk) GAS.walk.material.opacity = GAS.glow.material.opacity * 1.9; // (the shop's, brighter: mart.js)
+  const lit = far < 400 ? clamp((NIGHTF - 0.12) / 0.45, 0, 1) : 0; // how far on the station's lights are
+  // a glow on the concrete, there from any distance, and the shop's on its walk (mart.js)
+  if (GAS.glow) GAS.glow.material.opacity = lit * 0.24;
+  if (GAS.walk) GAS.walk.material.opacity = lit * 0.95;
+  // the lamps under the canopy light who and what is there: the rooms' one lamp, not in use out of doors. It hangs
+  // over whoever is playing, more or less, so that what they see is lit from their side
+  PUMP.can.value = lit * 0.25;
+  PUMP.lit.value = lit * 0.8;
+  if (!PL.indoor && lit > 0 && far < 75) {
+    ROOM_LIGHT.position.set(
+      GAS.cx + clamp(me.x - GAS.cx, -13, 13),
+      CURB + 4.6,
+      GAS.cz + clamp(me.z - GAS.cz, -9.5, 9.5),
+    );
+    ROOM_LIGHT.intensity = 1.3 * lit * clamp((75 - far) / 25, 0, 1);
+    ROOM_LIGHT.distance = 30;
+    ROOM_LIGHT.decay = 1;
+    GAS.lamp = true;
+  } else if (GAS.lamp) {
+    if (!PL.indoor) ROOM_LIGHT.intensity = 0; // (indoors it is the room's by now: enterPlace)
+    GAS.lamp = false;
+  }
   const chk = (GAS.chkT -= dt) <= 0;
   if (chk) GAS.chkT = 0.25;
   for (const p of GAS.list) {

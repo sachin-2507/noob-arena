@@ -494,7 +494,7 @@ function FX_wetPatch(m, puddles) {
 function FX_patchStreets() {
   for (const k in WMAT) W_groundMat(k, WMAT[k]); // (close up: ground.js)
   for (const k of ['asphalt', 'lot', 'drive']) FX_wetPatch(WMAT[k], true);
-  for (const k of ['sidewalk', 'plaza', 'path', 'tiles', 'marks']) FX_wetPatch(WMAT[k], false);
+  for (const k of ['sidewalk', 'plaza', 'path', 'pour', 'tiles', 'marks']) FX_wetPatch(WMAT[k], false);
 }
 FX_patchStreets();
 

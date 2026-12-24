@@ -4,7 +4,7 @@
    What they do when shot at, rammed or burnt is in weapons.js (GAS_*) */
 'use strict';
 
-const PUMP = { W: 1.2, H: 2.1, mat: null, map: null, can: { value: 0 } }, // can: the canopy's light on them
+const PUMP = { W: 1.2, H: 2.1, mat: null, map: null, can: { value: 0 }, lit: { value: 0 } }, // can: the canopy's light on them; lit: its own band and numbers
   PUMP_AT = {
     face: [0, 0, 576, 1008],
     end: [580, 0, 260, 1008],
@@ -352,6 +352,44 @@ function PUMP_forecourt(at, rows, cv, G, tr) {
     foot = new THREE.CylinderGeometry(0.085, 0.085, 0.02, lo ? 5 : 9),
     put = (geo, x, y, z, c) => W_bake(geo, 'trim', x, z, M.makeTranslation(x, y, z), c),
     EX = new GB(),
+    [wx, wy, ww] = PUMP_AT.white,
+    // two spots of the sheet's white: what is painted with the first glows of itself after dark, with the second it is
+    // only lit by the lamps (told apart by height in the shader below)
+    U = PUMP_uv([wx + ww / 2, wy + 50, 0, 0]),
+    UC = PUMP_uv([wx + ww / 2, wy + 6, 0, 0]),
+    ebox = (x0, y0, z0, x1, y1, z1, c) => {
+      const w = x1 - x0,
+        h = y1 - y0,
+        d = z1 - z0;
+      for (const [o, a, b] of [
+        [
+          [x0, y0, z1],
+          [w, 0, 0],
+          [0, h, 0],
+        ],
+        [
+          [x1, y0, z0],
+          [-w, 0, 0],
+          [0, h, 0],
+        ],
+        [
+          [x1, y0, z1],
+          [0, 0, -d],
+          [0, h, 0],
+        ],
+        [
+          [x0, y0, z0],
+          [0, 0, d],
+          [0, h, 0],
+        ],
+        [
+          [x0, y1, z1],
+          [w, 0, 0],
+          [0, 0, -d],
+        ],
+      ])
+        EX.face(o, a, b, UC[0], UC[1], UC[2], UC[3], col3(c));
+    },
     bk = lo ? tr : gbAt('bricks', (cv.x0 + cv.x1) / 2, (cv.z0 + cv.z1) / 2),
     bc = col3(lo ? 0x9a4936 : 0xffffff);
   at.forEach((p, i) => {
@@ -367,29 +405,20 @@ function PUMP_forecourt(at, rows, cv, G, tr) {
       addCol({
         x0: x - 0.52,
         x1: x + 0.52,
-        z0: z + e * 2.36 - 0.07,
-        z1: z + e * 2.36 + 0.07,
+        // (as far in as the column or the bin behind it: no gap to be squeezed into)
+        z0: z + (e < 0 ? -2.43 : 1.6),
+        z1: z + (e < 0 ? -1.6 : 2.43),
         y1: G + 1.2,
         noCam: true,
       });
     }
     // the column: steel, square, on a brick base with a stone cap; a downpipe; the pump's number, seen from both lanes
     bk.box(x - 0.31, G + 0.2, cz - 0.31, x + 0.31, G + 1.16, cz + 0.31, bc, W_BRK, W_BRK);
-    tr.box(x - 0.36, G + 1.16, cz - 0.36, x + 0.36, G + 1.25, cz + 0.36, col3(0xd9d2c4), 4, 4, {
-      bottom: true,
-    });
-    tr.box(x - 0.2, G + 1.25, cz - 0.2, x + 0.2, G + 5.0, cz + 0.2, white);
-    tr.box(x - 0.23, G + 4.86, cz - 0.23, x + 0.23, G + 5.0, cz + 0.23, white, 4, 4, { bottom: true });
-    tr.box(x - 0.202, G + 3.1, cz - 0.202, x + 0.202, G + 3.115, cz + 0.202, col3(0x9ca1a4));
-    tr.box(
-      x - 0.045,
-      G + 1.25,
-      cz + o * 0.245 - 0.045,
-      x + 0.045,
-      G + 5.0,
-      cz + o * 0.245 + 0.045,
-      col3(0xd5d8d8),
-    );
+    ebox(x - 0.36, G + 1.16, cz - 0.36, x + 0.36, G + 1.25, cz + 0.36, 0xd9d2c4);
+    ebox(x - 0.2, G + 1.25, cz - 0.2, x + 0.2, G + 4.86, cz + 0.2, 0xf1f2f0);
+    ebox(x - 0.23, G + 4.86, cz - 0.23, x + 0.23, G + 5.0, cz + 0.23, 0xf1f2f0);
+    ebox(x - 0.202, G + 3.1, cz - 0.202, x + 0.202, G + 3.115, cz + 0.202, 0x9ca1a4);
+    ebox(x - 0.045, G + 1.25, cz + o * 0.245 - 0.045, x + 0.045, G + 5.0, cz + o * 0.245 + 0.045, 0xd5d8d8);
     addCol({ cx: x, cz, r: 0.36, y1: G + 5.0, noCam: true });
     const [nx, ny, nw, nh] = PUMP_AT.num,
       uv = PUMP_uv([nx + (i % 2) * 86, ny + (i >> 1) * 86, nw, nh]);
@@ -422,19 +451,61 @@ function PUMP_forecourt(at, rows, cv, G, tr) {
         bz + 0.13,
         col3(0x4a4f52),
       );
-    addCol({ x0: x - 0.24, x1: x + 0.24, z0: bz - 0.24, z1: bz + 0.24, y1: G + 1.3, noCam: true });
+    // (the bin and the bucket as one: you could stand in the bucket)
+    addCol({
+      x0: x - 0.24,
+      x1: x + 0.24,
+      z0: z - o * 1.32 - 0.47,
+      z1: z - o * 1.32 + 0.47,
+      y1: G + 1.3,
+      noCam: true,
+    });
     const uz = z - o * 0.98;
     tr.box(x - 0.12, G + 0.2, uz - 0.1, x + 0.12, G + 0.78, uz + 0.1, col3(0x2456a8));
     tr.box(x - 0.13, G + 0.78, uz - 0.11, x + 0.13, G + 0.8, uz + 0.11, blk);
     tr.box(x - 0.055, G + 0.8, uz - 0.012, x - 0.031, G + 1.22, uz + 0.012, col3(0xe0862a));
     tr.box(x - 0.043 - 0.011, G + 1.2, uz - 0.11, x - 0.043 + 0.011, G + 1.24, uz + 0.11, blk);
   });
-  WORLD.add(
-    new THREE.Mesh(
-      EX.geometry(),
-      new THREE.MeshStandardMaterial({ map: PUMP.map, vertexColors: true, roughness: 0.5 }),
-    ),
-  );
+  // round the canopy, the brand's band: lit from within after dark, as the numbers are
+  const e = 0.015,
+    w = cv.x1 - cv.x0 + e * 2,
+    d = cv.z1 - cv.z0 + e * 2;
+  for (const [y, h, c] of [
+    [5.32, 0.38, 0x0f6b3a],
+    [5.2, 0.08, 0xf2c21b],
+  ])
+    for (const [o, v] of [
+      [
+        [cv.x0 - e, G + y, cv.z1 + e],
+        [w, 0, 0],
+      ],
+      [
+        [cv.x1 + e, G + y, cv.z0 - e],
+        [-w, 0, 0],
+      ],
+      [
+        [cv.x1 + e, G + y, cv.z1 + e],
+        [0, 0, -d],
+      ],
+      [
+        [cv.x0 - e, G + y, cv.z0 - e],
+        [0, 0, d],
+      ],
+    ])
+      EX.face(o, v, [0, h, 0], U[0], U[1], U[2], U[3], col3(c));
+  const bm = new THREE.MeshStandardMaterial({ map: PUMP.map, vertexColors: true, roughness: 0.5 });
+  bm.onBeforeCompile = (sh) => {
+    sh.uniforms.uLit = PUMP.lit;
+    sh.fragmentShader =
+      'uniform float uLit;\n' +
+      sh.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uLit * (vUv.y > 0.955 ? 0.3 : 1.0);',
+      );
+  };
+  const em = new THREE.Mesh(EX.geometry(), bm);
+  em.receiveShadow = true;
+  WORLD.add(em);
   // the lids of the tanks under the concrete, in the colours of what is in them
   const ring = new THREE.CylinderGeometry(0.42, 0.42, 0.012, lo ? 10 : 20),
     lid = new THREE.CylinderGeometry(0.3, 0.3, 0.02, lo ? 10 : 20);

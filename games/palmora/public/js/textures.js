@@ -646,6 +646,20 @@ TX.plaza = canvasTex(256, 256, (g, w, h) => {
     }
   noise(g, w, h, 3000, 0.08);
 });
+// poured concrete, two bays by two to the 8 m tile, black sealant in the joints (close up: ground.js)
+TX.pour = canvasTex(256, 256, (g, w, h) => {
+  for (let k = 0; k < 4; k++) {
+    const v = [0, 7, 4, -5][k];
+    g.fillStyle = `rgb(${172 + v},${168 + v},${158 + v})`;
+    g.fillRect((k % 2) * 128, (k >> 1) * 128, 128, 128);
+  }
+  noise(g, w, h, 3000, 0.06);
+  g.fillStyle = '#3a3835';
+  for (const k of [0, 128]) {
+    g.fillRect(k, 0, 1, h);
+    g.fillRect(0, k, w, 1);
+  }
+});
 TX.grass = canvasTex(256, 256, (g, w, h) => {
   g.fillStyle = '#4f7a30';
   g.fillRect(0, 0, w, h);

@@ -110,6 +110,23 @@ const GRD_KIND = {
   vec2 gm = floor(p * 2.6), gq = fract(p * 2.6) - 0.5 - (vec2(gdH(gm), gdH(gm + 40.0)) - 0.5) * 0.7;
   if (gdH(gm + 80.0) < 0.16) cc *= 1.0 - 0.4 * clamp((0.045 - length(gq)) / (f * 2.6) + 0.5, 0.0, 1.0);
   c = mix(c, cc, up);`,
+  /* a filling station's forecourt: concrete poured in bays of 3.5 m, black sealant in the joints, clouded, worn dark
+     where tyres run up to the pumps (the lanes between the islands lie on every seventh metre) */
+  pour: `
+  vec2 sq = p / 3.5, si = floor(sq), sf = (sq - si) * 3.5;
+  float sh = gdH(si + 21.0), ed = min(min(sf.x, 3.5 - sf.x), min(sf.y, 3.5 - sf.y));
+  vec3 cc = mix(vec3(0.262, 0.249, 0.22), vec3(0.325, 0.311, 0.279), sh) * (0.84 + 0.28 * gdN(p * 0.55 + 7.0));
+  cc *= 1.0 + (gdN(p * 95.0) - 0.5) * 0.24 * near;
+  cc *= 1.0 - 0.12 * smoothstep(0.5, 0.78, gdN(p * 2.1 + sh * 30.0));
+  float br = gdN(vec2(p.x * 170.0, p.y * 3.0)) - 0.5;
+  n.x += br * 0.22 * near; cc *= 1.0 + br * 0.08 * near;
+  float lx = abs(mod(p.x + 3.5, 7.0) - 3.5), ty = max(smoothstep(0.34, 0.05, abs(lx - 0.75)), smoothstep(0.34, 0.05, abs(lx - 2.25)));
+  cc *= 1.0 - 0.2 * ty * (0.35 + 0.65 * gdN(vec2(p.x * 5.0, p.y * 0.5)));
+  float hl = abs(gdN(p * 0.8 + sh * 90.0) + (gdN(p * 5.0) - 0.5) * 0.14 + (gdN(p * 19.0) - 0.5) * 0.05 - 0.5);
+  if (sh > 0.66) cc *= 1.0 - 0.45 * clamp((0.004 - hl) / (f * 1.1) + 0.5, 0.0, 1.0) * min(1.0, 0.012 / f);
+  float jt = gdL(ed, 0.011 + 0.004 * gdN(p * 9.0), f);
+  cc = mix(cc, vec3(0.045, 0.043, 0.04), jt * 0.9); r -= 0.25 * jt;
+  c = mix(c, cc, up);`,
   // pavers, a metre by a half, laid in running bond: rounded edges, sand in the joints, no two alike
   plaza: `
   vec2 pr = vec2(p.x, p.y / 0.5); float row = floor(pr.y); pr.x += mod(row, 2.0) * 0.5;

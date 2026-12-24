@@ -497,6 +497,13 @@ const WMAT = {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -2,
   }),
+  pour: new THREE.MeshStandardMaterial({
+    map: TX.pour,
+    roughness: 0.8,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
+  }),
   wetsand: new THREE.MeshStandardMaterial({
     map: TX.sand,
     vertexColors: true,
@@ -1510,7 +1517,7 @@ function W_gasStation() {
     grey = col3(0x8d9196),
     dark = col3(0x24272b),
     blue = col3(0x2b6fd0);
-  // the lot, and the concrete forecourt (pale slabs, as a real one is, so spilt fuel does not eat it)
+  // the lot, and the concrete forecourt (pale, as a real one is, so spilt fuel does not eat it)
   gbAt('lot', cx, cz).face(
     [X0, G + 0.02, Z1],
     [X1 - X0, 0, 0],
@@ -1525,7 +1532,7 @@ function W_gasStation() {
     cX1 = X1 - 7,
     cZ0 = Z1 - 29,
     cZ1 = Z1 - 9;
-  gbAt('path', cx, cz).face(
+  gbAt('pour', cx, cz).face(
     [cX0 - 3, G + 0.035, cZ1 + 4],
     [cX1 - cX0 + 6, 0, 0],
     [0, 0, cZ0 - cZ1 - 8],
@@ -1547,15 +1554,6 @@ function W_gasStation() {
   PUMP_forecourt(pumps, rows, { x0: cX0, x1: cX1, z0: cZ0, z1: cZ1 }, G, tr); // islands, hoops, columns (pumps.js)
   // the canopy: a deep fascia in the brand's colours, LED panels beneath
   tr.box(cX0, G + 5.0, cZ0, cX1, G + 5.95, cZ1, white, 4, 4, { bottom: true });
-  for (const [a0, b0, a1, b1] of [
-    [cX0 - 0.03, cZ1, cX1 + 0.03, cZ1 + 0.03],
-    [cX0 - 0.03, cZ0 - 0.03, cX1 + 0.03, cZ0],
-    [cX0 - 0.03, cZ0, cX0, cZ1],
-    [cX1, cZ0, cX1 + 0.03, cZ1],
-  ]) {
-    tr.box(a0, G + 5.32, b0, a1, G + 5.7, b1, green);
-    tr.box(a0, G + 5.2, b0, a1, G + 5.28, b1, yellow);
-  }
   addCol({ x0: cX0, x1: cX1, z0: cZ0, z1: cZ1, y0: G + 5.0, y1: G + 5.95 });
   // the soffit: white panels, always lit by the panels set in it (shaded, the ground's bounce turned it tan)
   const SOF = new GB();

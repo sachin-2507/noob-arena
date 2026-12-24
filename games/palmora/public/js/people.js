@@ -3087,35 +3087,7 @@ function TR_pose(p, dt, mode, spd, kind) {
     TR_mix(P.spine, 0.55, null, w);
     hx = 0.4;
   } else if (k === 'getup') {
-    // sit up from lying flat (hips stay put), then pull the feet in and push up to standing
-    const u = clamp(p.t / 1.3, 0, 1);
-    if (u < 0.45) {
-      const a = sstep(0, 1, u / 0.45),
-        tilt = (-Math.PI / 2) * (1 - a);
-      P.body.rotation.x = tilt;
-      P.body.position.y = 0.12 - RIG.hipY * Math.cos(tilt);
-      P.body.position.z = -RIG.hipY - RIG.hipY * Math.sin(tilt);
-      P.legL.g.rotation.x = P.legR.g.rotation.x = -Math.PI / 2 - tilt;
-      P.legL.knee.rotation.x = P.legR.knee.rotation.x = 0.12;
-      TR_mix(AL.g, 0.55 * a, 0.35, 1);
-      TR_mix(AR.g, 0.55 * a, -0.35, 1);
-      TR_mix(AL.elbow, -0.15, null, 1);
-      TR_mix(AR.elbow, -0.15, null, 1);
-      TR_mix(P.spine, 0.15 * a, null, 1);
-      hx = 0.25 * (1 - a);
-    } else {
-      const b = sstep(0, 1, (u - 0.45) / 0.55);
-      P.body.rotation.x = 0;
-      // hips swing forward over the feet first, then rise
-      const hz = -RIG.hipY * (1 - sstep(0, 0.55, b)),
-        hy = 0.12 + (RIG.hipY - 0.12) * sstep(0.25, 1, b);
-      TR_legIK(P, hy, hz, 1);
-      const m = Math.sin(Math.PI * b);
-      TR_mix(AL.g, 0.55 * (1 - b) - 0.7 * m, 0.25, 1);
-      TR_mix(AR.g, 0.55 * (1 - b) - 0.7 * m, -0.25, 1);
-      TR_mix(P.spine, 0.15 + 0.45 * m - 0.15 * b, null, 1);
-      hx = 0.2 * m;
-    }
+    hx = RAG_getup(P, clamp(p.t / RAG_upT(p.prone), 0, 1), p.prone);
   }
   P.head.rotation.x = hx * w;
   P.head.rotation.y = hy * w;
@@ -3319,6 +3291,8 @@ function updatePeds(dt, fx, fz, threats) {
     TR_pedHazards();
   }
   const plFoot = typeof PL !== 'undefined' && PL.state === 'foot' && !PL.indoor;
+  RAG_many.was = RAG_many.n;
+  RAG_many.n = 0;
   for (let i = PEDS.length - 1; i >= 0; i--) {
     const p = PEDS[i];
     if (p.pw === undefined) TR_pedInit(p);
@@ -3366,45 +3340,52 @@ function updatePeds(dt, fx, fz, threats) {
       tz;
     const st = p.state;
     if (st === 'knocked') {
-      p.x += p.vx * dt;
-      p.z += p.vz * dt;
-      p.vy -= GRAV * dt;
-      p.y += p.vy * dt;
-      p.h += (p.spin || 0) * dt;
-      if (collideCircle(p, 0.3, p.y, 0.6)) {
-        p.vx *= 0.3;
-        p.vz *= 0.3;
+      // let go of: a falling body (ragdoll.js) until they are down, and then until they come round
+      const P = p.P;
+      if (!P.rag || p.kick) {
+        const o = {
+          vx: p.vx,
+          vy: p.vy,
+          vz: p.vz,
+          how: p.kick || 'fall',
+          at: p.at,
+          spin: p.spin,
+          limp: p.dead,
+        };
+        p.kick = p.at = null;
+        if (P.rag) RAG_shove(P, o);
+        else {
+          P.root.position.set(p.x, p.y, p.z);
+          P.root.rotation.y = p.h;
+          RAG_start(P, o);
+        }
       }
-      let g = groundAt(p.x, p.z);
-      const inSea = isWater(p.x, p.z);
-      if (inSea) g = WATER_Y - 0.75;
-      if (p.y <= g) {
-        p.y = g;
-        if (p.vy < -4) p.vy = -p.vy * 0.22;
-        else p.vy = 0;
-        const fr = Math.exp(-7 * dt);
-        p.vx *= fr;
-        p.vz *= fr;
-        p.spin = (p.spin || 0) * fr;
-      }
-      mode = 'lie';
-      if (p.t > (p.down || 3.5)) {
-        if (inSea) {
+      const R = RAG_step(P, dt);
+      p.x = R.px;
+      p.y = R.py - 0.11 * R.s;
+      p.z = R.pz;
+      p.h = R.h;
+      if (R.hit > 2.2 && dd < 40 * 40 && typeof sfx === 'function') sfx('thud', Math.sqrt(dd));
+      mode = 'rag';
+      if (p.t > (p.down || 3.5) && (R.fast < 1.5 || p.t > (p.down || 3.5) + 4)) {
+        if (R.sea) {
           if (dd > 30 * 30 || !TR_inView(p.x, p.z, 0.2)) {
             removePed(i);
             continue;
           }
         } else {
+          Object.assign(p, RAG_rise(P));
           p.state = p.ls = 'getup';
           p.t = 0;
           p.pw = 1;
-          p.pk = 'getup';
+          p.pk = pose = 'getup';
+          mode = 'idle';
         }
       }
     } else if (st === 'getup') {
       pose = 'getup';
       p.y += (groundAt(p.x, p.z) - p.y) * Math.min(1, dt * 10);
-      if (p.t > 1.3) {
+      if (p.t > RAG_upT(p.prone)) {
         p.P.body.rotation.x = 0;
         p.pk = null;
         p.pw = 0;
@@ -3849,8 +3830,12 @@ function updatePeds(dt, fx, fz, threats) {
     if (dd < 70 * 70 || (i + pedPhase) % 2 === 0) {
       const adt = dd < 70 * 70 ? dt : dt * 2;
       if (p.burnT > 0 && !p.dead && mode === 'run') pose = 'burn';
-      if (pose || p.pw > 0) TR_pose(p, adt, mode, spd, pose);
-      else animPerson(p.P, adt, mode, spd);
+      if (mode !== 'rag') {
+        if (p.P.rb) RAG_ease(p.P, 0);
+        if (pose || p.pw > 0) TR_pose(p, adt, mode, spd, pose);
+        else animPerson(p.P, adt, mode, spd);
+        if (p.P.rb) RAG_ease(p.P, adt);
+      }
       // close by in the wet, their steps splash too
       if (splash && p.P.stepHit && dd < 22 * 22 && mode !== 'sit') FX_footSplash(p.P, p.h, spd > 4);
     }
@@ -3987,16 +3972,19 @@ function PED_voice(p, kind) {
   const me = PL.veh ? PL.veh.pos : PL;
   sfxVoice(kind, !!(p.P.look && p.P.look.body === 'f'), Math.hypot(p.x - me.x, p.z - me.z), p.pm);
 }
-function knockPed(p, vx, vz, power) {
+// how: what did it, for the way they go down (ragdoll.js RAG_shove); at: where a bullet struck and how hard
+function knockPed(p, vx, vz, power, how, at) {
   if (p.state === 'knocked') return false;
   if (Math.random() < 0.75) PED_voice(p, 'yelp');
   if (p.pw === undefined) TR_pedInit(p);
   p.state = p.ls = 'knocked';
   p.t = 0;
+  p.kick = how || 'hit';
+  p.at = at || null;
   p.vx = vx * 0.7;
   p.vz = vz * 0.7;
-  p.vy = 3 + power * 0.25;
-  p.spin = rand(-1, 1) * Math.min(8, power * 0.4);
+  p.vy = how === 'car' ? 1 : how === 'blast' ? 3 + power * 0.25 : 0.5;
+  p.spin = how === 'blast' ? rand(1, 4) : 0;
   p.down = clamp(2.2 + power * 0.12, 2.5, 6.5);
   p.hp -= power * 5;
   p.lead = null;

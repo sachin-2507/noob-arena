@@ -165,6 +165,8 @@ function placePlayer(x, z, h, y) {
   PL.enter = PL.climb = null;
   PL.visY = PL.lean = PL.pitchLean = PL.tumble = PL.tumbleV = 0;
   PL.getUp = PL.landT = PL.foldT = 0;
+  PL.rise = PL.kick = null;
+  RAG_clear(PL.P);
   PL.exitT = PL.seatT = 1;
   if (canopy) canopy.visible = false;
   PL.P.root.rotation.set(0, PL.h, 0);
@@ -195,13 +197,16 @@ function hurt(n, why, arm) {
   if (S.health <= 0 && typeof onDeath === 'function') onDeath(why);
 }
 /* knock the player off their feet: thrown with this velocity, spinning, for dur seconds */
-function PLR_knock(vx, vz, vy, dur, spin) {
+function PLR_knock(vx, vz, vy, dur, spin, how) {
   PL.knock = Math.max(PL.knock, dur);
   PL.vx = vx;
   PL.vz = vz;
   PL.vy = vy;
   PL.ground = false;
   PL.tumbleV = spin || 0;
+  PL.kick = how || 'blast';
+  PL.rise = null;
+  PL.getUp = 0;
   PL.para = PL.freefall = false;
   PL.enter = PL.climb = null;
   if (canopy) canopy.visible = false;
@@ -374,6 +379,8 @@ function enterVehicle(v) {
   PL.para = PL.freefall = false;
   PL.climb = null;
   PL.knock = PL.getUp = 0;
+  PL.rise = PL.kick = null;
+  RAG_clear(PL.P);
   PL.exitT = 1;
   canopy.visible = false;
   scene.remove(PL.P.root);
@@ -675,57 +682,87 @@ function PLR_arms(P, x, z) {
   P.armR.g.rotation.z = -z;
 }
 
-/* knocked down: thrown, tumbling, bouncing and sliding to a stop, then lying there */
+/* off your feet: a falling body (ragdoll.js), thrown, sliding and coming to rest, then up again from however you
+   landed. Also how you go down for good (main.js playTick) */
+function PLR_fall(dt, P) {
+  if (!P.rag || PL.kick) {
+    const o = {
+      vx: PL.vx,
+      vy: PL.vy,
+      vz: PL.vz,
+      how: PL.kick || 'fall',
+      spin: clamp(PL.tumbleV, -6, 6),
+      limp: S.health <= 0,
+    };
+    PL.kick = null;
+    if (P.rag) RAG_shove(P, o);
+    else {
+      P.root.position.set(PL.x, PL.y + PL.visY, PL.z);
+      P.root.rotation.y = PL.h;
+      RAG_start(P, o);
+    }
+  }
+  const R = RAG_step(P, dt);
+  PL.x = R.px;
+  PL.y = R.py - 0.11 * R.s;
+  PL.z = R.pz;
+  PL.h = R.h;
+  PL.vx = R.vx;
+  PL.vy = R.vy;
+  PL.vz = R.vz;
+  PL.ground = R.ground;
+  PL.visY = 0;
+  PL.fallStart = PL.y;
+  PL.tumble = PL.tumbleV = 0;
+  if (R.hit > 2.5) {
+    sfx('thud');
+    if (R.hit > 5 && Q().env) emit('dust', PL.x, PL.y + 0.2, PL.z, 0, 0.6, 0, 4);
+  }
+  return R;
+}
 function PLR_knockUpdate(dt, P) {
   PL.knock -= dt;
-  PL.vy -= GRAV * dt;
-  PL.x += PL.vx * dt;
-  PL.z += PL.vz * dt;
-  PL.y += PL.vy * dt;
-  collideCircle(PL, 0.35, PL.y, 1.0);
-  const g = groundAt(PL.x, PL.z, PL.y + 0.3);
-  const inWater = isWater(PL.x, PL.z) && PL.y < WATER_Y;
-  if (inWater) {
+  const R = PLR_fall(dt, P);
+  if (R.sea && R.py < WATER_Y) {
     // landed in the sea: come up and swim
     PL.knock = 0;
-    PL.tumble = PL.tumbleV = 0;
     PL.vy *= 0.3;
     PL.swim = false;
+    PL.y = R.py - 0.6;
+    RAG_clear(P);
     return;
   }
-  if (PL.y <= g) {
-    PL.y = g;
-    if (PL.vy < -5) {
-      PL.vy = -PL.vy * 0.25; // a small bounce
-      sfx('thud');
-      if (Q().env) emit('dust', PL.x, PL.y + 0.2, PL.z, 0, 0.6, 0, 4);
-    } else PL.vy = 0;
-    // scraping along the ground
-    const sp = Math.hypot(PL.vx, PL.vz);
-    if (sp > 0) {
-      const f = Math.max(0, sp - 11 * dt) / sp;
-      PL.vx *= f;
-      PL.vz *= f;
-    }
-    PL.tumbleV *= Math.exp(-7 * dt);
-    // settle flat: the nearest whole turn
-    const flat = Math.round(PL.tumble / (Math.PI * 2)) * Math.PI * 2;
-    PL.tumble = damp(PL.tumble, flat, 6, dt);
-    PL.ground = true;
-  } else {
-    PL.ground = false;
-    if (PL.knock < 0.3) PL.knock = 0.3; // still flying: stay down until we land
-  }
-  PL.tumble += PL.tumbleV * dt;
-  PL.fallStart = PL.y;
-  PL.visY = 0;
-  animPerson(P, dt, 'lie', 0);
-  PLR_pose(P, PL.tumble, 0, 0.35);
+  // still flying or rolling: stay down until it is over
+  if (PL.knock <= 0 && (!R.ground || R.fast > 2.5) && R.t < 7) PL.knock = 0.05;
   if (PL.knock <= 0) {
     PL.knock = 0;
-    PL.tumble = PL.tumbleV = 0;
-    PL.getUp = 0.75;
-    PL.vx = PL.vz = 0;
+    const o = RAG_rise(P);
+    PL.x = o.x;
+    PL.y = o.y;
+    PL.z = o.z;
+    PL.h = o.h;
+    PL.vx = PL.vy = PL.vz = 0;
+    PL.rise = o;
+    PL.getUp = PL.upT = o.prone ? 1.15 : 0.95;
+    PLR_riseUpdate(1e-3, P);
+  }
+}
+function PLR_riseUpdate(dt, P) {
+  PL.getUp -= dt;
+  PL.y = groundAt(PL.x, PL.z, PL.y + 0.5);
+  PL.fallStart = PL.y;
+  PL.ground = true;
+  RAG_ease(P, 0);
+  animPerson(P, dt, 'idle', 0);
+  P.head.rotation.x = RAG_getup(P, clamp(1 - PL.getUp / PL.upT, 0, 1), PL.rise.prone);
+  P.head.rotation.y = 0;
+  RAG_ease(P, dt);
+  P.root.rotation.set(0, PL.h, 0);
+  P.root.position.set(PL.x, PL.y, PL.z);
+  if (PL.getUp <= 0) {
+    PL.getUp = 0;
+    PL.rise = null;
+    P.head.rotation.x = 0;
   }
 }
 
@@ -808,6 +845,7 @@ function PLR_crouch(on) {
 function footUpdate(dt, t) {
   const P = PL.P;
   if (PL.knock > 0) return PLR_knockUpdate(dt, P);
+  if (PL.rise) return PLR_riseUpdate(dt, P);
   if (PL.climb) return PLR_climbUpdate(dt, P);
   if (PL.getUp > 0) PL.getUp -= dt;
   if (PL.exitT < 1) PL.exitT = Math.min(1, PL.exitT + dt / 0.34);
@@ -1000,7 +1038,7 @@ function footUpdate(dt, t) {
         const sp = v.speed;
         if (sp > 4.5 && (v.vel.x * -dx + v.vel.z * -dz) / (sp * d) > 0.3) {
           // run over: thrown along with the car, spinning
-          PLR_knock(v.vel.x * 0.7, v.vel.z * 0.7, 4 + sp * 0.15, 2.4, 3 + sp * 0.35);
+          PLR_knock(v.vel.x, v.vel.z, 1.5, 2.4, 0, 'car');
           hurt(sp * 2.4, 'Hit by a car');
           sfx('thud');
           CAM.shake = Math.min(1, CAM.shake + sp / 25);
@@ -1255,7 +1293,14 @@ function updateCamera(dt) {
   }
   // the sniper's scope: through it, from the eye
   const scope = !dead && typeof WPN_scoped === 'function' && WPN_scoped();
-  const fp = (CAM.mode === 3 || scope) && !dead && !PL.indoor && PL.exitT >= 1 && PL.seatT >= 1 && !PL.knock;
+  const fp =
+    (CAM.mode === 3 || scope) &&
+    !dead &&
+    !PL.indoor &&
+    PL.exitT >= 1 &&
+    PL.seatT >= 1 &&
+    !PL.knock &&
+    !PL.rise;
   PLR_setHead(!fp);
   CAR_cockpit(fp && v && v.carG && !v.dead ? v : null, dt);
   BK_cockpit(fp && v && v.bikeG && !v.dead ? v : null, dt);

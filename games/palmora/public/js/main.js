@@ -611,7 +611,8 @@ function playTick(rdt) {
     if (STATE === 'play') updatePlayer(dt, T);
     else if (STATE === 'dead') {
       deadT += rdt;
-      animPerson(PL.P, dt, 'lie', 0);
+      if (PL.indoor || PL.veh) animPerson(PL.P, dt, 'lie', 0);
+      else PLR_fall(dt, PL.P);
       if (deadT > 4) respawn();
     }
     const q = playerXYZ();

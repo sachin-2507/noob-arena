@@ -870,12 +870,22 @@ function WPN_impact(H, d) {
     WPN_flashHit();
     FX_burst('hit', H.x, H.y, H.z, 1.2, 5);
     if (p.hp <= 0) {
-      const f = d.pellets ? 5.5 : 2.6; // a shotgun blast throws them back
-      knockPed(p, WPN_d.x * f, WPN_d.z * f, d.pellets ? 6 : 3);
-      p.vy = d.pellets ? 1.6 : 0.6;
+      // a bullet does not throw anyone: they carry on the way they were going, struck where it hit, and drop. A
+      // shotgun up close does
+      const f = d.pellets ? 4 : 0.5,
+        go = p.state === 'flee' || p.state === 'chase' ? 3 : p.state === 'walk' ? 1 : 0;
+      knockPed(p, WPN_d.x * f + Math.sin(p.h) * go, WPN_d.z * f + Math.cos(p.h) * go, 3, 'shot', {
+        x: H.x,
+        y: H.y,
+        z: H.z,
+        dx: WPN_d.x,
+        dy: WPN_d.y,
+        dz: WPN_d.z,
+        f: d.pellets ? 6 : 4.5,
+      });
+      p.vy = d.pellets ? 0.8 : 0;
       p.down = 1e9; // they stay down
       p.dead = true;
-      p.spin = 0;
     } else {
       // hit but standing: a cry, a stagger, then running for it (an officer keeps coming)
       PED_voice(p, 'yelp');
@@ -1436,13 +1446,13 @@ function NADE_blast(x, y, z, R, k, why, ai) {
       ux = d > 0.01 ? dx / Math.hypot(dx, dz) || 0 : 1,
       uz = d > 0.01 ? dz / Math.hypot(dx, dz) || 0 : 0;
     if (p.mate) {
-      knockPed(p, ux * (4 + 11 * f), uz * (4 + 11 * f), 2); // (thrown, never killed)
+      knockPed(p, ux * (4 + 11 * f), uz * (4 + 11 * f), 2, 'blast'); // (thrown, never killed)
       continue;
     }
     const was = p.dead;
     p.hp = (p.hp === undefined ? 100 : p.hp) - (200 * f * f + 20);
     if (p.state === 'knocked') p.state = 'walk'; // already down: thrown again
-    knockPed(p, ux * (4 + 11 * f), uz * (4 + 11 * f), 3 + 8 * f);
+    knockPed(p, ux * (4 + 11 * f), uz * (4 + 11 * f), 3 + 8 * f, 'blast');
     p.vy = 2 + 5 * f;
     if (p.hp <= 0 || was) {
       p.dead = true;
@@ -1707,7 +1717,7 @@ function FIRE_update(dt) {
       if (p.hp <= 0) {
         p.dead = true;
         p.down = 1e9;
-        knockPed(p, 0, 0, 0.5);
+        knockPed(p, 0, 0, 0.5, 'shot');
         p.vy = 0;
         if (!p.ai) WPN_crime(p.cop ? 4 : 3, p.cop ? 'Killed an officer' : 'Burned someone to death');
       }

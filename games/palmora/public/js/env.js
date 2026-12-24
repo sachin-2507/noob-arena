@@ -252,6 +252,21 @@ function FX_contacts(focus) {
       const up = p.y - gy;
       if (up > 0.9 || up < -0.4) return;
       const P = r.userData.feet;
+      if (P.rag) {
+        // fallen (ragdoll.js): under the hips, along the body once it is down
+        const lie = Math.abs(P.rag.py - gy) < 0.45;
+        put(
+          p.x,
+          gy + 0.012,
+          p.z,
+          r.quaternion,
+          lie ? 0.42 : 0.36,
+          lie ? 0.95 : 0.36,
+          0.6 * (1 - Math.max(0, up) / 0.9),
+          0,
+        );
+        return;
+      }
       if (P.body.rotation.x < -0.8) {
         // flat on their back: the feet stay put and the body lies behind them
         const h = r.rotation.y;

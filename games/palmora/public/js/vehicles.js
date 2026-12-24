@@ -3125,7 +3125,7 @@ function vehiclePeds(v) {
         p.z += f * s * w;
         continue;
       }
-      if (knockPed(p, v.vel.x, v.vel.z, sp)) {
+      if (knockPed(p, v.vel.x, v.vel.z, sp, 'car')) {
         v.vel.multiplyScalar(0.92);
         if (typeof onPedHit === 'function') onPedHit(v, p, sp);
       }

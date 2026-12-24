@@ -1429,9 +1429,7 @@ function setLook(P, L) {
       const yb = -0.36,
         rt = tp(0.1) + 0.02,
         rb = 0.25;
-      add(
-        'skirt',
-        lathe(
+      const sk = lathe(
           (y) => rt + (rb - rt) * Math.pow(Math.max(0, (0.1 - y) / (0.1 - yb)), 1.2),
           yb,
           0.1,
@@ -1439,9 +1437,19 @@ function setLook(P, L) {
           zs + 0.1,
           false,
         ),
-        BOT,
-        TM(),
-      );
+        sp = sk.attributes.position;
+      // the waistband goes round whatever is tucked into it, wherever the body is fuller than a plain cone
+      for (let k = 0; k < sp.count; k++) {
+        const y = sp.getY(k);
+        if (y < -0.2) continue;
+        const x = sp.getX(k),
+          z = sp.getZ(k),
+          [bx, bz] = BOD_at(D, fem, Math.max(y, -0.04), Math.atan2(x, z / (zs + 0.1)), loose + 0.02),
+          m = Math.max(1, Math.hypot(bx, bz) / (Math.hypot(x, z) || 1)),
+          f = 1 + (m - 1) * sstep(-0.2, -0.06, y);
+        sp.setXYZ(k, x * f, y, z * f);
+      }
+      add('skirt', sk, BOT, TM());
       add('skirt', TOR(rb, 0.006), shadeHex(BOT, 0.75), TM(0, yb, 0, Math.PI / 2, 0, 0, [1, zs + 0.1, 1]));
     }
   } else {
@@ -1814,8 +1822,10 @@ function setLook(P, L) {
   for (const me of P.meshes) {
     me.parent.remove(me);
     me.geometry.dispose();
+    if (me.userData.stand) me.userData.stand.dispose();
   }
   P.meshes.length = 0;
+  P.skirtM = null;
   const host = {
     hips: P.hips,
     skirt: P.skirtG,
@@ -1845,6 +1855,7 @@ function setLook(P, L) {
     if (b.solid.length && !skin[k]) {
       const me = new THREE.Mesh(mergeParts(b.solid, true), k === 'skirt' ? BOD_MAT2 : BOD_MAT);
       me.castShadow = k !== 'eyes' && P.near;
+      if (k === 'skirt') ((P.skirtM = me), (me.userData.zs = RIG.zs + 0.1));
       if (k === 'eyes') me.visible = P.near;
       h.add(me);
       P.meshes.push(me);
@@ -2482,7 +2493,11 @@ function animPerson(P, dt, mode, spd) {
   if (P.nod && mode !== 'ride') ((P.nod = false), (P.head.rotation.x = P.head.rotation.z = 0));
   // skirts flare with the legs, eyes blink now and then (and stay shut when knocked out)
   const swing = Math.max(Math.abs(L.g.rotation.x), Math.abs(R.g.rotation.x));
-  P.skirtG.scale.z = 1 + Math.min(0.8, swing * 0.9);
+  const lap = (L.g.rotation.x + R.g.rotation.x) / 2,
+    seated =
+      P.skirtM && Math.abs(lap) > 0.75 && mode !== 'lie' && Math.abs(L.g.rotation.x - R.g.rotation.x) < 0.7;
+  if (P.skirtM) SKT_drape(P, seated ? lap : 0);
+  P.skirtG.scale.z = seated ? 1 : 1 + Math.min(0.8, swing * 0.9);
   P.blinkT -= dt;
   if (mode === 'lie') P.eyes.scale.y = 0.12;
   else if (P.blinkT < 0) {
@@ -2499,6 +2514,82 @@ function animPerson(P, dt, mode, spd) {
   // off from the camera)
   if (bodyTilt > 0.6) P.body.position.z = -0.85;
   else P.body.position.z += (0 - P.body.position.z) * k;
+}
+
+/* a skirt on somebody sitting down: the cloth turns at the hips, lies along the tops of the thighs and, if it is a long
+   one, drops from the knees. lap is how far the thighs are raised (0: standing, the skirt as it was made) */
+function SKT_drape(P, lap) {
+  const me = P.skirtM,
+    U = me.userData;
+  if (!lap) {
+    if (U.stand && me.geometry !== U.stand) {
+      me.geometry.dispose();
+      me.geometry = U.stand;
+      U.stand = null;
+    }
+    return;
+  }
+  const splay = Math.abs(P.legL.g.rotation.z - P.legR.g.rotation.z) / 2,
+    shin = (P.legL.knee.rotation.x + P.legR.knee.rotation.x) / 2;
+  if (U.stand && Math.abs(U.lap - lap) + Math.abs(U.splay - splay) + Math.abs(U.shin - shin) < 0.12) return;
+  if (!U.stand) {
+    U.stand = me.geometry;
+    me.geometry = U.stand.clone();
+  }
+  Object.assign(U, { lap, splay, shin });
+  const from = U.stand.attributes,
+    to = me.geometry.attributes,
+    hip = P.legL.g.position.y,
+    knee = -P.legL.knee.position.y,
+    legX = Math.abs(P.legL.g.position.x),
+    N = 48,
+    S0 = -0.08,
+    DS = 1.2 / N,
+    path = [];
+  // the line down the middle of it: straight, round the hip, along the thigh, round the knee
+  for (let i = 0, y = -S0, z = 0; i <= N; i++) {
+    const s = S0 + DS * i,
+      t = lap * sstep(-0.07, 0.15, s) + shin * sstep(knee - 0.03, knee + 0.12, s);
+    path.push([y, z, t]);
+    y -= Math.cos(t) * DS;
+    z -= Math.sin(t) * DS;
+  }
+  // (rounding the hip cuts the corner: this puts it back on the line of the thighs)
+  const past = path[Math.round((0.18 - S0) / DS)],
+    on = -past[0] * Math.cos(lap) - past[1] * Math.sin(lap),
+    offY = -Math.cos(lap) * on - past[0],
+    offZ = -Math.sin(lap) * on - past[1];
+  for (let i = 0; i < from.position.count; i++) {
+    const x = from.position.getX(i),
+      y = from.position.getY(i),
+      z = from.position.getZ(i),
+      s = hip - y;
+    if (s <= S0) continue; // (the waist stays where it is)
+    const f = clamp((s - S0) / DS, 0, N - 0.001),
+      a = path[f | 0],
+      b = path[(f | 0) + 1],
+      k = f % 1,
+      cy = a[0] + (b[0] - a[0]) * k,
+      cz = a[1] + (b[1] - a[1]) * k,
+      t = a[2] + (b[2] - a[2]) * k,
+      r = Math.hypot(x, z / U.zs) || 1e-4,
+      cx = x / r,
+      sz = z / U.zs / r,
+      w = sstep(-0.06, 0.12, s),
+      wide = legX + 0.095 + Math.tan(Math.min(0.7, splay)) * clamp(s, 0, knee),
+      high = z > 0 ? 0.124 - 0.02 * sstep(0.05, knee, s) : 0.092,
+      px = x + (Math.sign(cx) * Math.pow(Math.abs(cx), 0.7) * wide - x) * w,
+      pz = z + (Math.sign(sz) * Math.pow(Math.abs(sz), 0.7) * high - z) * w,
+      ct = Math.cos(t),
+      st = Math.sin(t);
+    to.position.setXYZ(i, px, hip + cy + offY * w - pz * st, cz + offZ * w + pz * ct);
+    const nx = cx / (r + (wide - r) * w),
+      nz = sz / (r * U.zs + (high - r * U.zs) * w),
+      nl = Math.hypot(nx, nz) || 1;
+    to.normal.setXYZ(i, nx / nl, (-nz / nl) * st, (nz / nl) * ct);
+  }
+  to.position.needsUpdate = to.normal.needsUpdate = true;
+  me.geometry.computeBoundingSphere();
 }
 
 /* ---------------- pedestrians ---------------- */

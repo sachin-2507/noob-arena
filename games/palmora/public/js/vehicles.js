@@ -1315,210 +1315,6 @@ function buildBike(v) {
   v.half = d.len / 2 - 0.45;
 }
 
-/* ---- boats: a V hull that sweeps up at the bow ---- */
-function VH_hullShape(L, W) {
-  const s = new THREE.Shape();
-  s.moveTo(-W / 2, -L / 2);
-  s.lineTo(W / 2, -L / 2);
-  s.lineTo(W / 2, L * 0.15);
-  s.quadraticCurveTo(W * 0.45, L * 0.42, 0, L / 2);
-  s.quadraticCurveTo(-W * 0.45, L * 0.42, -W / 2, L * 0.15);
-  s.lineTo(-W / 2, -L / 2);
-  return s;
-}
-function VH_hullGeo(L, W, hullH) {
-  const key = 'hull' + L + '|' + W + '|' + hullH;
-  if (GEO_CACHE[key]) return GEO_CACHE[key];
-  const hull = new THREE.ExtrudeGeometry(VH_hullShape(L, W), {
-    depth: hullH,
-    bevelEnabled: true,
-    bevelThickness: 0.1,
-    bevelSize: 0.1,
-    bevelSegments: 2,
-    curveSegments: 10,
-  });
-  hull.rotateX(Math.PI / 2);
-  hull.translate(0, hullH, 0);
-  const p = hull.attributes.position.array;
-  for (let i = 0; i < p.length; i += 3) {
-    const y = p[i + 1],
-      z = p[i + 2];
-    const t = clamp(1 - y / (hullH * 0.8), 0, 1);
-    p[i] *= 1 - 0.72 * t * t;
-    const zf = clamp((z - L * 0.05) / (L * 0.45), 0, 1);
-    p[i + 1] += zf * zf * hullH * 0.75 * clamp(1 - y / hullH, 0, 1);
-  }
-  VH_smooth(hull, 0.6);
-  // the painted band along the gunwale
-  const band = new THREE.ExtrudeGeometry(VH_hullShape(L + 0.24, W + 0.24), {
-    depth: 0.2,
-    bevelEnabled: false,
-    curveSegments: 10,
-  });
-  band.rotateX(Math.PI / 2);
-  band.translate(0, hullH + 0.02, 0);
-  band.computeVertexNormals();
-  return (GEO_CACHE[key] = { hull, band });
-}
-// a boat's fittings (its hull is cached on its own), built once per model and shared: they were rebuilt, and
-// never freed, on every spawn
-function BOAT_geo(v) {
-  const key = 'boat|' + v.id;
-  if (GEO_CACHE[key]) return GEO_CACHE[key];
-  const d = v.def,
-    L = d.len,
-    W = d.wid,
-    ski = d.body === 'jetski',
-    hullH = ski ? 0.55 : 0.9,
-    G = { ws: null, decal: null };
-  const B = VH_geo(),
-    PB = VH_geo(),
-    GB = VH_geo();
-  const top = hullH - 0.1;
-  if (ski) {
-    VH_ell(PB, 0, 0.42, 0.24, 1.15, 0, top + 0.05, 0);
-    VH_ell(PB, 0, 0.36, 0.22, 0.42, 0, top + 0.2, 0.62, -0.25, 0, 0);
-    VH_ell(B, 0x1b1b1d, 0.2, 0.1, 0.55, 0, top + 0.3, -0.3);
-    VH_box(B, 0x1b1b1d, 0.06, 0.4, 0.06, 0, top + 0.4, 0.5, -0.4, 0, 0);
-    VH_box(B, 0x2a2c30, 0.72, 0.04, 0.04, 0, top + 0.58, 0.42);
-    for (const sx of [-1, 1]) VH_box(B, 0x1b1b1d, 0.15, 0.04, 1.0, sx * 0.38, top + 0.0, -0.4);
-  } else {
-    VH_box(B, 0xc9c3b6, W * 0.82, 0.03, L * 0.6, 0, top + 0.12, -L * 0.12);
-    VH_box(B, 0xf2f2f2, 0.8, 0.62, 0.55, 0.45, top + 0.42, L * 0.1);
-    VH_box(B, 0x1d1f22, 0.76, 0.06, 0.4, 0.45, top + 0.76, L * 0.09, -0.3, 0, 0);
-    VH_tor(B, 0x111214, 0.17, 0.02, 0.45, top + 0.9, L * 0.05, -0.6, 0);
-    VH_box(B, 0xf2f2f2, 0.8, 0.62, 0.55, -0.45, top + 0.42, L * 0.1);
-    for (const sx of [-1, 1]) {
-      VH_box(B, 0xe9e0cc, 0.6, 0.22, 0.55, sx * 0.45, top + 0.3, -L * 0.06);
-      VH_box(B, 0xe9e0cc, 0.6, 0.55, 0.14, sx * 0.45, top + 0.55, -L * 0.06 - 0.3, -0.15, 0, 0);
-      // bow rails
-      VH_tube(
-        B,
-        0xd7dbe0,
-        0.025,
-        [sx * W * 0.42, top + 0.45, L * 0.14],
-        [sx * W * 0.18, top + 0.45, L * 0.42],
-      );
-      VH_tube(
-        B,
-        0xd7dbe0,
-        0.02,
-        [sx * W * 0.38, top + 0.12, L * 0.24],
-        [sx * W * 0.38, top + 0.45, L * 0.24],
-      );
-    }
-    VH_box(B, 0xe9e0cc, W * 0.82, 0.3, 0.75, 0, top + 0.28, -L * 0.34);
-    VH_box(B, 0xe9e0cc, W * 0.82, 0.5, 0.14, 0, top + 0.5, -L * 0.42, -0.12, 0, 0);
-    // outboard engine on the transom (a pair on the police boat)
-    for (const ox of d.police ? [-0.48, 0.48] : [0]) {
-      VH_box(B, 0x1d1f22, 0.5, 0.7, 0.5, ox, top + 0.2, -L / 2 - 0.25);
-      VH_box(B, 0x2a2c30, 0.14, 1.0, 0.18, ox, top - 0.45, -L / 2 - 0.32);
-      VH_box(B, 0x2a2c30, 0.4, 0.03, 0.3, ox, top - 0.75, -L / 2 - 0.32);
-    }
-    // navigation lights: red to port (left, +x), green to starboard
-    VH_box(B, 0xff2020, 0.06, 0.06, 0.1, W * 0.44, top + 0.18, L * 0.3);
-    VH_box(B, 0x20ff60, 0.06, 0.06, 0.1, -W * 0.44, top + 0.18, L * 0.3);
-    VH_quad(GB, { r: 1, g: 0.08, b: 0.05 }, 0.7, 0.7, W * 0.47, top + 0.18, L * 0.3, 's');
-    VH_quad(GB, { r: 0.05, g: 1, b: 0.25 }, 0.7, 0.7, -W * 0.47, top + 0.18, L * 0.3, 's');
-    const ws = VH_geo();
-    VH_box(ws, 0xffffff, W * 0.82, 0.42, 0.03, 0, top + 0.86, L * 0.15, -0.55, 0, 0);
-    G.ws = VH_build(ws);
-    if (d.police) G.decal = VH_policeBoat(B, L, W, top, hullH);
-  }
-  G.trim = VH_build(B);
-  G.paint = PB.pos.length ? VH_build(PB) : null;
-  G.nav = GB.pos.length ? VH_build(GB) : null;
-  return (GEO_CACHE[key] = G);
-}
-function buildBoat(v) {
-  const d = v.def,
-    L = d.len,
-    W = d.wid,
-    ski = d.body === 'jetski';
-  const paint = new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.3, metalness: 0.2 });
-  v.paint = paint;
-  const hullH = ski ? 0.55 : 0.9,
-    top = hullH - 0.1;
-  const H = VH_hullGeo(L, W, hullH);
-  const hm = VH_mesh(v.vis, H.hull, VMAT.white, true);
-  hm.position.y = -0.2;
-  const band = VH_mesh(v.vis, H.band, paint, true);
-  band.position.y = -0.2;
-  const G = BOAT_geo(v);
-  if (G.ws) VH_mesh(v.vis, G.ws, VH_MAT.side);
-  VH_mesh(v.vis, G.trim, VH_MAT.trim, true);
-  if (G.paint) VH_mesh(v.vis, G.paint, paint, true);
-  if (G.nav) {
-    v.navGlow = VH_mesh(v.vis, G.nav, VH_MAT.glowNav);
-    v.navGlow.visible = false;
-  }
-  if (G.decal) VH_mesh(v.vis, G.decal, VH_MAT.decal);
-  if (d.police) {
-    // the light bar's lit halves, parts of their own that flash with the siren
-    const yR = top + 2.05,
-      z1 = L * 0.17;
-    v.lightbar = [
-      part(v.vis, BOX, VMAT.red, 0.33, yR + 0.16, z1 - 0.1, 0.6, 0.12, 0.26),
-      part(v.vis, BOX, VMAT.blue, -0.33, yR + 0.16, z1 - 0.1, 0.6, 0.12, 0.26),
-    ];
-  }
-  v.seat = ski ? { x: 0, y: hullH - 0.3, z: -0.25 } : { x: 0.45, y: hullH - 0.25, z: -L * 0.05 };
-  v.radius = W / 2;
-  v.half = L / 2 - W / 2;
-}
-
-/* the police boat, after the marine patrol boats of US harbour units: a white hull with a navy sheer band and
-   POLICE in big letters down each side, a T-top over the helm (a hard roof on four steel posts) carrying the
-   red and blue light bar, a radar dome and a whip aerial, and rails all round the deck */
-function VH_policeBoat(B, L, W, top, hullH) {
-  const STEEL = 0xc9ced4,
-    z0 = -L * 0.16,
-    z1 = L * 0.17,
-    xp = 0.88,
-    yR = top + 2.05;
-  for (const x of [-xp, xp])
-    for (const z of [z0, z1]) VH_tube(B, STEEL, 0.035, [x, top + 0.12, z], [x, yR - 0.04, z]);
-  // braces between the posts, at hand height
-  for (const x of [-xp, xp]) VH_tube(B, STEEL, 0.025, [x, top + 1.05, z0], [x, top + 1.05, z1]);
-  VH_box(B, 0xf1f3f5, xp * 2 + 0.5, 0.09, z1 - z0 + 0.7, 0, yR, (z0 + z1) / 2);
-  VH_box(B, 0x1d2f6f, xp * 2 + 0.52, 0.05, z1 - z0 + 0.72, 0, yR - 0.06, (z0 + z1) / 2);
-  // the radar dome and a whip aerial at the back of the roof
-  VH_cyl(B, 0xf1f3f5, 0.26, 0.26, 0.16, 0, yR + 0.14, z0 + 0.05, 0, 0, 0, 12);
-  VH_cyl(B, 0xe2e5e8, 0.26, 0.2, 0.05, 0, yR + 0.24, z0 + 0.05, 0, 0, 0, 12);
-  VH_tube(B, 0x1d1f22, 0.012, [-0.62, yR + 0.04, z0 + 0.1], [-0.7, yR + 1.5, z0 + 0.02]);
-  // the light bar's base (the lit halves are parts of their own that flash with the siren: see buildBoat)
-  VH_box(B, 0x1d1f22, 1.3, 0.06, 0.28, 0, yR + 0.08, z1 - 0.1);
-  // rails along the sides aft of the bow rails, on stanchions
-  for (const sx of [-1, 1]) {
-    const x = sx * W * 0.44;
-    VH_tube(B, 0xd7dbe0, 0.022, [x, top + 0.5, L * 0.14], [x, top + 0.5, -L * 0.44]);
-    for (const z of [-L * 0.44, -L * 0.2, L * 0.02])
-      VH_tube(B, 0xd7dbe0, 0.018, [x, top + 0.12, z], [x, top + 0.5, z]);
-  }
-  /* POLICE down each side on the white topsides just under the band (which sits 0.52-0.72 up, the hull being
-     dropped 0.2 into the water); the side flares out there, so the lettering leans out with it */
-  const DC = VH_geo(),
-    yd = hullH * 0.41,
-    xd = W / 2 + 0.07;
-  for (const sx of [-1, 1])
-    VH_box(
-      DC,
-      0xffffff,
-      0.004,
-      0.26,
-      2.3,
-      sx * xd,
-      yd,
-      -L * 0.14,
-      0,
-      0,
-      -sx * 0.54,
-      VH_UV.police,
-      sx > 0 ? 0 : 1,
-    );
-  return VH_build(DC);
-}
-
 /* ---- the plane: high-wing single prop with moving control surfaces ---- */
 const VH_FUS = [
   [0, -4.3],
@@ -2064,7 +1860,7 @@ function VH_hitDent(v, px, pz, nx, nz, imp) {
   VH_dent(v, px * c - pz * s, px * s + pz * c, nx * c - nz * s, nx * s + nz * c, (imp - 6) * 0.012);
 }
 
-/* ---- boat wakes: foam patches on the water, one mesh for every boat ---- */
+/* ---- foam patches on the water, one mesh for all of them ---- */
 const VH_WK_N = MOBILE ? 150 : 260;
 const VH_wk = [];
 for (let i = 0; i < VH_WK_N; i++) VH_wk.push({ life: 0, drawn: false });
@@ -2116,6 +1912,7 @@ function VH_wakeAdd(x, z, dx, dz, vx, vz, w, l, grow, life, a) {
   VH_wkLive = Math.max(VH_wkLive, 1);
 }
 function VH_wakeUpdate(dt) {
+  VH_WAKE.visible = !!VH_wkLive; // (only the dolphins leave these now: a boat's wake is in boats.js)
   if (!VH_wkLive) return;
   let live = 0;
   const y = WATER_Y + 0.04;
@@ -2213,6 +2010,7 @@ function VH_frame() {
     }
   }
   VH_wakeUpdate(dt);
+  WKE_update(dt);
 }
 // the garage's work on a car (places.js MOD): its own copy of the specs, tuned, and the neon
 function VH_applyMods(v, m) {
@@ -2686,6 +2484,7 @@ function updateBoat(v, dt, t) {
   const d = v.def,
     C = v.ctl,
     ski = d.body === 'jetski';
+  BTS_steer(v);
   const sh = Math.sin(v.h),
     ch = Math.cos(v.h);
   let vF = v.vel.x * sh + v.vel.z * ch,
@@ -2737,7 +2536,24 @@ function updateBoat(v, dt, t) {
     wR = VH_wave(x - ch * hw, z + sh * hw, t);
   const surf = WATER_Y + (wF + wB + wL + wR) * 0.25;
   v.waterY = surf;
-  const target = surf - 0.15 + plane * 0.28;
+  // a burnt-out boat fills through the stern: it burns afloat a while, then goes down with its bow in the air
+  if (v.dead) {
+    v.fillT = (v.fillT || 0) + dt;
+    v.under = clamp((v.fillT - 7) * 0.2, 0, d.len * 0.7);
+    if (v.under > 0.15 && v.under < 2.4 && Math.random() < dt * 9)
+      emit(
+        'spume',
+        x - sh * rand(0, hb),
+        WATER_Y + 0.1,
+        z - ch * rand(0, hb),
+        rand(-0.5, 0.5),
+        0.9,
+        rand(-0.5, 0.5),
+        1,
+      );
+  }
+  const under = v.under || 0,
+    target = surf - 0.15 + plane * 0.28 - under;
   let acc = (target - v.pos.y) * 55 - v.vy * 8;
   if (acc < -GRAV) acc = -GRAV;
   const fall = v.vy;
@@ -2755,59 +2571,12 @@ function updateBoat(v, dt, t) {
     -Math.atan2(wF - wB, 2 * hb) -
     plane * 0.1 -
     C.thr * 0.05 * (1 - plane) -
-    clamp(v.vy * 0.025, -0.12, 0.12);
-  const tr = Math.atan2(wL - wR, 2 * hw) - v.steer * plane * (ski ? 0.4 : 0.25);
+    clamp(v.vy * 0.025, -0.12, 0.12) -
+    Math.min(0.85, under * 0.5);
+  const tr = Math.atan2(wL - wR, 2 * hw) - v.steer * plane * (ski ? 0.4 : 0.25) + Math.min(0.3, under * 0.2);
   v.pitchV += (tp - v.pitchV) * Math.min(1, dt * 4);
   v.rollV += (tr - v.rollV) * Math.min(1, dt * 3.5);
-  if (Math.abs(vF) > 3 && inW && Math.random() < 0.7) {
-    emit(
-      'spray',
-      x - sh * d.len * 0.5,
-      WATER_Y + 0.2,
-      z - ch * d.len * 0.5,
-      -sh * 2 + rand(-1, 1),
-      2 + plane * 3,
-      -ch * 2 + rand(-1, 1),
-      1,
-    );
-    if (plane > 0.4) {
-      const s = Math.random() < 0.5 ? 1 : -1;
-      emit(
-        'spray',
-        x - s * ch * d.wid * 0.5,
-        WATER_Y + 0.1,
-        z + s * sh * d.wid * 0.5,
-        -s * ch * 3,
-        2,
-        s * sh * 3,
-        1,
-      );
-    }
-  }
-  // the wake: churned water straight behind and two arms spreading out in a V
-  v.wakeT -= dt;
-  if (v.wakeT <= 0 && v.speed > 1.5 && inW) {
-    v.wakeT = 0.07;
-    const sp = v.speed,
-      sx = x - sh * d.len * 0.5,
-      sz = z - ch * d.len * 0.5,
-      out = Math.min(7, sp * 0.33);
-    VH_wakeAdd(sx, sz, sh, ch, 0, 0, d.wid * 0.8, 1.4 + sp * 0.06, 0.5, 2.2 + plane * 2, 0.85);
-    for (let s = -1; s <= 1; s += 2)
-      VH_wakeAdd(
-        sx + s * ch * d.wid * 0.45,
-        sz - s * sh * d.wid * 0.45,
-        sh,
-        ch,
-        s * ch * out,
-        -s * sh * out,
-        0.7,
-        1.2 + sp * 0.05,
-        0.35,
-        3 + plane * 2,
-        0.6,
-      );
-  }
+  BTS_wake(v, dt, sh, ch, plane, inW);
   v.rpm = clamp(Math.abs(vF) / d.top, 0, 1);
   v.ground = true;
 }

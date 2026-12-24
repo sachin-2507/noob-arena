@@ -171,6 +171,10 @@ const FX_KIND = {
   dust: { c: [0.78, 0.7, 0.57], s0: 0.6, s1: 3.2, a: 0.3, g: -0.2, drag: 2.2, life: 1.6, cell: 0, lit: 1 },
   tire: { c: [0.9, 0.9, 0.92], s0: 0.7, s1: 3.8, a: 0.36, g: -0.4, drag: 2.2, life: 1.9, cell: 0, lit: 1 },
   spray: { c: [0.92, 0.96, 1], s0: 0.3, s1: 0.85, a: 0.8, g: 9.8, drag: 0.6, life: 0.95, cell: 2, lit: 1 },
+  // off a boat: fine drops, the haze over its churn, and the plume from a jet ski's nozzle
+  fleck: { c: [0.95, 0.98, 1], s0: 0.1, s1: 0.2, a: 0.8, g: 9.8, drag: 0.7, life: 0.7, cell: 2, lit: 1 },
+  spume: { c: [0.94, 0.97, 1], s0: 0.5, s1: 1.9, a: 0.32, g: 3, drag: 1.8, life: 0.8, cell: 0, lit: 1 },
+  plume: { c: [0.94, 0.97, 1], s0: 0.2, s1: 0.75, a: 0.6, g: 9.8, drag: 0.5, life: 1.0, cell: 0, lit: 1 },
   mist: { c: [0.93, 0.96, 1], s0: 0.8, s1: 3.4, a: 0.3, g: -0.1, drag: 2.5, life: 1.3, cell: 0, lit: 1 },
   // a fire hose's jet: a solid white stream breaking up into spray as it falls
   jet: { c: [0.92, 0.96, 1], s0: 0.3, s1: 1.0, a: 0.9, g: 9.8, drag: 0.04, life: 0.75, cell: 2, lit: 1 },

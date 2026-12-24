@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0b1116" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Stowaway" />
+    <meta
+      name="description"
+      content="A ship at night, up to thirty aboard, and some of them are not crew. Talk to whoever is near you, keep the ship running, and find the stowaways before they find you."
+    />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <title>Stowaway</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Limelight&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+
+    <div id="hud" hidden>
+      <div id="jobs">
+        <div id="bar" title="The whole crew's work"><i></i><span>Ship's work</span></div>
+        <div id="badge"></div>
+        <ul id="list"></ul>
+      </div>
+      <div id="tools">
+        <button id="b-map" aria-label="Map"><b>Map</b><kbd>M</kbd></button>
+        <button id="b-say" aria-label="Chat"><b>Chat</b><kbd>T</kbd></button>
+        <button id="b-mic" aria-label="Microphone"><b>Mic</b><kbd>N</kbd><i></i></button>
+        <button id="b-menu" aria-label="Menu"><b>Menu</b><kbd>Esc</kbd></button>
+      </div>
+      <div id="alarm" hidden><b></b><span></span></div>
+      <div id="talkers"></div>
+      <div id="dot"></div>
+      <div id="tip" hidden></div>
+      <div id="acts">
+        <button data-a="up" hidden><b>Up</b></button>
+        <button data-a="down" hidden><b>Down</b></button>
+        <button data-a="sab" hidden><b>Sabotage</b><kbd>X</kbd></button>
+        <button data-a="duct" hidden><b>Duct</b><kbd>F</kbd></button>
+        <button data-a="report" class="big"><b>Report</b><kbd>R</kbd></button>
+        <button data-a="kill" class="big red" hidden><b>Kill</b><kbd>Q</kbd><i></i></button>
+        <button data-a="use" class="big main"><b>Use</b><kbd>E</kbd></button>
+      </div>
+      <div id="stick" hidden><i></i></div>
+      <div id="scan" hidden><i></i><span>Stand still</span></div>
+    </div>
+
+    <div id="eyes" hidden>
+      <div class="grille"></div>
+      <div class="lines"></div>
+      <b id="eyes-name"></b>
+      <div class="row">
+        <button data-e="-1">◀</button>
+        <button data-e="0">Leave</button>
+        <button data-e="1">▶</button>
+      </div>
+    </div>
+
+    <div id="port" class="panel" hidden>
+      <div class="head">
+        <b id="port-title">In port</b>
+        <button id="port-fold" aria-label="Fold away">Walk about</button>
+      </div>
+      <div id="port-body"></div>
+    </div>
+
+    <div id="work" hidden>
+      <div class="frame">
+        <div class="head">
+          <b id="work-title"></b><button id="work-x" aria-label="Close">Leave it</button>
+        </div>
+        <canvas id="desk"></canvas>
+        <p id="work-hint"></p>
+      </div>
+    </div>
+
+    <div id="map" class="over" hidden>
+      <div class="sheet">
+        <div class="head"><b>The ship</b><button data-x>Close</button></div>
+        <canvas id="plan"></canvas>
+        <div id="sabs" hidden></div>
+        <p id="map-hint"></p>
+      </div>
+    </div>
+
+    <div id="meet" hidden>
+      <div class="sheet">
+        <div class="head"><b id="meet-title"></b><span id="meet-time"></span></div>
+        <div id="cards"></div>
+        <div id="meet-foot"><button id="skip">Skip the vote</button><span id="meet-note"></span></div>
+      </div>
+    </div>
+
+    <div id="chat" hidden>
+      <div id="log" aria-live="polite"></div>
+      <div id="quick"></div>
+      <form id="type">
+        <input id="typed" maxlength="120" autocomplete="off" placeholder="Say something" /><button>
+          Send
+        </button>
+      </form>
+    </div>
+
+    <div id="card" hidden>
+      <b></b>
+      <p></p>
+    </div>
+    <div id="end" class="over" hidden></div>
+    <div id="toast"></div>
+
+    <div id="home" hidden>
+      <div class="col">
+        <h1>Stowaway</h1>
+        <p class="lead">A ship at night. Up to thirty aboard. Some of them are not crew.</p>
+        <div class="go">
+          <button id="h-solo" class="main"><b>Play with bots</b><span>Starts at once</span></button>
+          <button id="h-open">
+            <b>Board a public ship</b><span id="h-count">Sails with whoever is there</span>
+          </button>
+          <button id="h-new"><b>Your own ship</b><span>Invite friends, talk by voice</span></button>
+          <form id="h-join">
+            <input
+              id="h-code"
+              maxlength="8"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              placeholder="Ship code"
+              aria-label="Ship code"
+            />
+            <button>Join</button>
+          </form>
+        </div>
+        <label class="who"
+          ><span>Your name</span
+          ><input id="h-name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Sailor"
+        /></label>
+        <div class="row">
+          <button id="h-look">Your sailor</button>
+          <button id="h-how">How to play</button>
+          <button id="h-set">Settings</button>
+          <a class="back" href="https://lobby.noob-arena.workers.dev/">All games</a>
+        </div>
+      </div>
+    </div>
+
+    <div id="sheet" class="over" hidden><div class="sheet"></div></div>
+
+    <div id="load">
+      <h1>Stowaway</h1>
+      <div class="line"><i></i></div>
+      <p id="load-note">Casting off</p>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script>
+      if (window.THREE) THREE.ColorManagement.legacyMode = false;
+    </script>
+    <script src="js/real.js"></script>
+    <script src="js/human.js"></script>
+    <!-- module preloads: written by scripts/preload.mjs -->
+    <link rel="modulepreload" href="js/stage.js" />
+    <link rel="modulepreload" href="js/shipview.js" />
+    <link rel="modulepreload" href="js/ship.js" />
+    <link rel="modulepreload" href="js/world.js" />
+    <link rel="modulepreload" href="js/pvs.js" />
+    <link rel="modulepreload" href="js/props.js" />
+    <link rel="modulepreload" href="js/light.js" />
+    <link rel="modulepreload" href="js/lightgrid.js" />
+    <link rel="modulepreload" href="js/post.js" />
+    <link rel="modulepreload" href="js/people.js" />
+    <link rel="modulepreload" href="js/sim.js" />
+    <link rel="modulepreload" href="js/nav.js" />
+    <link rel="modulepreload" href="js/bots.js" />
+    <link rel="modulepreload" href="js/net.js" />
+    <link rel="modulepreload" href="js/voice.js" />
+    <link rel="modulepreload" href="js/adpcm.js" />
+    <link rel="modulepreload" href="js/input.js" />
+    <link rel="modulepreload" href="js/tasks.js" />
+    <link rel="modulepreload" href="js/sound.js" />
+    <link rel="modulepreload" href="js/ui.js" />
+    <link rel="modulepreload" href="js/store.js" />
+    <!-- /module preloads -->
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

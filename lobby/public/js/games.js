@@ -10,6 +10,35 @@
    and the controls on each kind of device. */
 const GAMES = [
   {
+    id: 'stowaway',
+    name: 'Stowaway',
+    url: 'https://stowaway.noob-arena.workers.dev/',
+    path: '/play/stowaway/',
+    img: '/img/stowaway.jpg',
+    genre: 'Hidden roles on a night ship',
+    cat: 'action',
+    pitch:
+      'Up to thirty people on a ship in a storm, and some of them are not crew. Do your jobs, talk to whoever is near you, and vote the stowaways overboard.',
+    tags: ['online', 'players:1–30', 'phone', 'pad', 'kb'],
+    added: '2026-12-24',
+    save: 'stowaway-save',
+    about: {
+      goal: 'Crew: finish the work or find the stowaways. Stowaway: get rid of the crew without being caught.',
+      how: [
+        'Everybody gets a secret role. The arrows on the floor lead to your next job, on three decks from the engine room to the bridge.',
+        'Found a body? Report it. Everybody meets in the mess hall, talks and votes, and whoever gets the most votes goes over the rail.',
+        'Stowaways slip through the ducts, put out the lights, shut doors, flood the ship and lie at the table.',
+        'On a ship of your own you can talk by voice: people hear you only when they are near, and walls muffle you. The dead talk among themselves.',
+        'Play at once with bots, board a public ship, or send friends a link to yours.',
+      ],
+      controls: {
+        phone: 'Left thumb walks, right thumb looks round. Buttons for everything else.',
+        pad: 'Left stick walks, right stick looks. A does a job, Y reports, X kills.',
+        kb: 'WASD walks, the mouse looks, Shift is quiet. E does a job, R reports, Q kills, F for ducts, M is the map, N the microphone, C the camera.',
+      },
+    },
+  },
+  {
     id: 'powder-hound',
     name: 'Powder Hound',
     url: 'https://powder-hound.noob-arena.workers.dev/',

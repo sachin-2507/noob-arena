@@ -7,6 +7,7 @@ tablet, laptop or with a controller.
 
 | Game                                      | What it is                                                                                           | Live                                             |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| [Stowaway](games/stowaway/)               | Hidden roles on a ship at night in 3D: up to 30 aboard, voice you only hear up close, bots.          | <https://stowaway.noob-arena.workers.dev>        |
 | [Powder Hound](games/powder-hound/)       | Downhill snowboarding: three mountains of deep powder, tricks, rivals and an avalanche behind you.   | <https://powder-hound.noob-arena.workers.dev>    |
 | [Apex Circuit](games/apex-circuit/)       | A realistic GT race: ten cars, one hillside circuit, sun or rain, a cockpit view and TV replays.     | <https://apex-circuit.noob-arena.workers.dev>    |
 | [Knee Down](games/knee-down/)             | Grand prix motorcycles: five circuits, 12 on the grid, a championship, up to 8 friends online.       | <https://knee-down.noob-arena.workers.dev>       |
@@ -50,6 +51,7 @@ noob-arena/
 │   ├── palmora/               open-world city (three.js, single player, no Durable Objects)
 │   ├── saddle-smash/          3D horse race (three.js, bots), with test/ for the race physics
 │   ├── squad-surge/           3D superhero co-op (three.js, bots, online rooms), test/ plays whole missions
+│   ├── stowaway/              3D hidden-role game (three.js, bots, rooms for 30, voice), test/ plays whole rounds
 │   ├── powder-hound/          3D downhill snowboarding (three.js, single player), test/ rides every mountain
 │   ├── apex-circuit/          3D GT race (three.js, single player), with test/ for the cars and whole races
 │   ├── knee-down/             3D motorcycle grand prix (three.js, bots, online rooms), test/ rides every circuit

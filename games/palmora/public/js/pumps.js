@@ -11,6 +11,31 @@ const PUMP = { W: 1.2, H: 2.1, mat: null, map: null, can: { value: 0 }, lit: { v
     white: [900, 20, 60, 60],
     num: [848, 100, 84, 84],
   };
+/* the lamps of places lit up at night (the canopy here, the fire station's front): each { x, z the middle, hx, hz how
+   far from it the lamp may hang, y, i, dist, decay, far: from how far off it is lit }. One real light does for them all,
+   the rooms' (places.js), which is out of use out of doors: it goes to the place nearest whoever is playing and hangs
+   over them there, more or less, so that what they see is lit from their side */
+const OUT_LAMPS = [];
+let OUT_on = false;
+function OUT_lamp(me, lit) {
+  let L = null,
+    best = 1e9;
+  if (!PL.indoor && lit > 0)
+    for (const l of OUT_LAMPS) {
+      const d = Math.hypot(me.x - l.x, me.z - l.z);
+      if (d < l.far && d < best) {
+        best = d;
+        L = l;
+      }
+    }
+  if (L) {
+    ROOM_LIGHT.position.set(L.x + clamp(me.x - L.x, -L.hx, L.hx), L.y, L.z + clamp(me.z - L.z, -L.hz, L.hz));
+    ROOM_LIGHT.intensity = L.i * lit * clamp((L.far - best) / 25, 0, 1);
+    ROOM_LIGHT.distance = L.dist;
+    ROOM_LIGHT.decay = L.decay;
+  } else if (OUT_on && !PL.indoor) ROOM_LIGHT.intensity = 0; // (indoors it is the room's by now: enterPlace)
+  OUT_on = !!L;
+}
 /* the sheet: a pump's front (480 pixels to the metre, valance to plinth), its end, and the numbers 1 to 8.
    lit: only what glows at night, on black */
 function PUMP_tex(lit) {
@@ -514,6 +539,17 @@ function PUMP_forecourt(at, rows, cv, G, tr) {
       z = (cv.z0 + cv.z1) / 2 - 1.6 + k * 1.6;
     put(ring, x, G + 0.04, z, col3(0x77787a));
     put(lid, x, G + 0.04, z, col3(c));
+  });
+  OUT_LAMPS.push({
+    x: (cv.x0 + cv.x1) / 2,
+    z: (cv.z0 + cv.z1) / 2,
+    hx: 13,
+    hz: 9.5,
+    y: G + 4.6,
+    i: 1.3,
+    dist: 30,
+    decay: 1,
+    far: 75,
   });
   if (lo) return;
   // what a forecourt gets on it: oil where engines stand, spilt fuel by the nozzles, tyre marks through the lanes

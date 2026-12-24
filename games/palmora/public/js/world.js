@@ -1763,7 +1763,6 @@ function W_fireStation(x1, z1) {
   tr.box(W0 + 1.1, G, F + 0.08, W0 + 2.3, G + 2.5, F + 0.1, col3(0x7a1a1e));
   tr.box(W0 + 1.25, G + 1.5, F + 0.1, W0 + 2.15, G + 2.3, F + 0.11, glass);
   for (const x of [W0 + 3.4, W0 + 5.3]) {
-    tr.box(x, G + 1.1, F, x + 1.3, G + 3.4, F + 0.03, glass);
     tr.box(x - 0.12, G + 0.98, F, x + 1.42, G + 1.1, F + 0.14, stone);
     tr.box(x - 0.12, G + 3.4, F, x + 1.42, G + 3.6, F + 0.06, stone);
   }
@@ -1771,16 +1770,6 @@ function W_fireStation(x1, z1) {
   tr.box(wx, G, B, E, G + HB, B + 0.4, hall);
   bk.box(E - 0.4, G, B, E, G + HB, F - 0.6, brick, W_BRK, W_BRK);
   tr.box(wx, G + HB - 0.3, B, E, G + HB, F - 0.6, col3(0x9ea3a8), 4, 4, { bottom: true, top: false });
-  ap.face(
-    [wx, G + 0.012, F - 0.6],
-    [E - wx, 0, 0],
-    [0, 0, B - F + 0.6],
-    wx / 8,
-    -F / 8,
-    E / 8,
-    -B / 8,
-    WHITE,
-  );
   addCol({ x0: wx, x1: E, z0: B, z1: B + 0.4, y1: G + HB });
   addCol({ x0: E - 0.4, x1: E, z0: B, z1: F, y1: G + HB });
   // the front: four brick piers on stone plinths, the limestone header over the openings
@@ -1806,10 +1795,9 @@ function W_fireStation(x1, z1) {
     tr.box(x, G, F - 0.66, x + bw, G + OPEN, F - 0.6, door);
     for (let r = 1; r < 6; r++)
       tr.box(x, G + r * 0.72, F - 0.6, x + bw, G + r * 0.72 + 0.035, F - 0.59, dark);
-    for (let c = 0; c < 4; c++)
-      tr.box(x + 0.2 + c * 1.02, G + 2.95, F - 0.6, x + 1.04 + c * 1.02, G + 3.45, F - 0.585, glass);
     addCol({ x0: x, x1: x + bw, z0: F - 0.66, z1: F - 0.6, y1: G + OPEN });
   }
+  FIRE_hall(wx, E, W0, B, F, G, HB, OPEN, bays, bw, piers, pw, tr); // what is to be seen inside (firehouse.js)
   // the apron, out to the pavement
   ap.face([wx, G + 0.012, z1], [E - wx, 0, 0], [0, 0, F - z1], wx / 8, -z1 / 8, E / 8, -F / 8, WHITE);
   SIGNS.push({
@@ -5064,6 +5052,7 @@ function buildWorld() {
   buildFort(); // last: its buildings take random draws, which would reshuffle anything built after them
   GDN_plant();
   PORCH_plant();
+  FIRE_glow();
   finishBuckets();
   for (const p of PLACES) if (!p.door) console.warn('place without door', p.id);
   WORLD.traverse((o) => {

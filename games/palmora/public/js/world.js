@@ -3043,7 +3043,7 @@ function ferrisWheel(x, y, z) {
   WORLD.add(g);
   // (out over the footings: they stand at ±5.2 m, 2.2 m square, and stuck 0.8 m out of a box of ±5.5)
   addCol({ x0: x - 6.4, x1: x + 6.4, z0: z - 13.2, z1: z + 13.2, y0: y - 1, y1: y + R * 2 + 6, noTop: true });
-  return { wheel, R, spin };
+  return { wheel, R, spin, frame: gondolas[1] };
 }
 
 /* ---------------- props: palms, trees, lamps, traffic lights, signs ---------------- */
@@ -5053,6 +5053,7 @@ function buildWorld() {
   GDN_plant();
   PORCH_plant();
   FIRE_glow();
+  NLT_build();
   finishBuckets();
   for (const p of PLACES) if (!p.door) console.warn('place without door', p.id);
   WORLD.traverse((o) => {

@@ -437,6 +437,15 @@ function W_facadeMat(name, m) {
     v = (a) => `vec${a.length}(${a.map(FAC_f).join(', ')})`,
     home = K.room > 0.5;
   m.onBeforeCompile = (sh) => {
+    // a lit window carries further through the haze than the wall round it: a skyline at night is its windows
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <fog_fragment>',
+      `#ifdef USE_FOG
+        float facHz = smoothstep(fogNear, fogFar, vFogDepth);
+        facHz *= 1.0 - 0.8 * clamp(dot(totalEmissiveRadiance, vec3(0.5)), 0.0, 1.0) * (1.0 - facHz * facHz * facHz);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, facHz);
+      #endif`,
+    );
     if (!full()) return;
     Object.assign(sh.uniforms, FAC_U);
     sh.vertexShader = sh.vertexShader

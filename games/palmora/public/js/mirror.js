@@ -4,13 +4,17 @@
    ground's shader (FX_wetPatch in env.js) lays that picture over the wet. The second drawing is cheap: a scene of
    twins (MIR.scene) sharing the city's shapes, each in the plainest material there is, with no lights or shadows; walls
    are black and only hide what is behind them. It is done only at night, in the wet, out of doors */
-const MIR = { scene: null, cam: null, rt: null, twins: [], mats: new Map(), cars: null };
+const MIR = { scene: null, cam: null, rt: null, twins: [], mats: new Map(), cars: null, out: true };
 const MIR_U = { fxMir: { value: null }, fxMirK: { value: 0 }, fxMirR: { value: new THREE.Vector2(1, 1) } };
 const MIR_CARS = 40, // vehicles whose lamps show, at most, four lamps each
   MIR_M = new THREE.Matrix4(),
   MIR_FLIP = new THREE.Matrix4().makeScale(1, -1, 1),
   MIR_S = new THREE.Vector2();
 const MIR_can = () => !!Q().mir && renderer.capabilities.isWebGL2;
+
+// how many looks at the picture each bit of ground or sea takes, by quality
+const MIR_taps = () => `\n#define MIR_TAPS ${Q().aa ? 9 : 6}\n`,
+  MIR_key = () => (MIR_can() ? 'm' + (Q().aa ? 9 : 6) : '');
 
 // the plain stand-in for one of the city's materials, or null if it neither glows nor hides anything
 function MIR_mat(src) {
@@ -46,7 +50,7 @@ function MIR_build() {
   WORLD.updateMatrixWorld();
   WORLD.traverse((s) => {
     if (!s.isMesh || Array.isArray(s.material)) return;
-    const e = MIR_mat(s.material);
+    const e = s.userData.mir ? { m: s.userData.mir } : MIR_mat(s.material);
     if (!e) return;
     let t;
     if (s.isInstancedMesh) {
@@ -61,7 +65,10 @@ function MIR_build() {
     // where it is and how far off it still counts: a lone sign or a lamp not as far as a street of windows
     let at = null,
       far = 1e9;
-    if (s.frustumCulled) {
+    if (s.userData.mirFar) {
+      at = s.geometry.boundingSphere.clone().applyMatrix4(s.matrixWorld);
+      far = s.userData.mirFar;
+    } else if (s.frustumCulled) {
       if (!s.geometry.boundingSphere) s.geometry.computeBoundingSphere();
       at = s.geometry.boundingSphere.clone().applyMatrix4(s.matrixWorld);
       far = at.radius + (s.material.map && !s.isInstancedMesh && at.radius > 30 ? 420 : 190);
@@ -154,13 +161,17 @@ function MIR_lamps(eye) {
   p.needsUpdate = c.needsUpdate = true;
   MIR.cars.geometry.setDrawRange(0, n);
 }
+// is the sea near enough, from here, to show the city in it?
+function MIR_seaNear(p) {
+  if (!MIR.out || p.y > 260 || p.y < WATER_Y) return false;
+  const inland = Math.min(p.x - LAND.x0, LAND.x1 - p.x, p.z - LAND.z0, LAND.z1 - p.z);
+  return inland < (p.y > 14 ? 520 : 170);
+}
 /* called before every frame is drawn (main.js) */
 function MIR_render(eye = camera, force = false) {
-  const k = force
-    ? 1
-    : MIR_can() && FX_WET_U.value > 0.02 && eye.position.y < 70
-      ? clamp((NIGHTF - 0.1) / 0.4, 0, 1)
-      : 0;
+  const wet = FX_WET_U.value > 0.02 && eye.position.y < 70,
+    sea = MIR_seaNear(eye.position),
+    k = force ? 1 : MIR_can() && (wet || sea) ? clamp((NIGHTF - 0.1) / 0.4, 0, 1) : 0;
   MIR_U.fxMirK.value = k;
   if (!k || !MIR_can()) return;
   if (!MIR.scene) MIR_build();
@@ -179,22 +190,25 @@ function MIR_render(eye = camera, force = false) {
     MIR_U.fxMir.value = MIR.rt.texture;
   } else if (MIR.rt.width !== w || MIR.rt.height !== h) MIR.rt.setSize(w, h);
   for (const e of MIR.mats.values())
-    if (e && e.src) e.m.color.copy(e.src.emissive).multiplyScalar(e.src.emissiveIntensity);
+    if (e && e.src) e.m.color.copy(e.src.emissive).multiplyScalar(e.src.emissiveIntensity * (sea ? 1.7 : 1));
   for (const [t, s, at, far] of MIR.twins) {
-    let on = !at || at.center.distanceToSquared(eye.position) < far * far;
+    let on = !at || at.center.distanceToSquared(eye.position) < far * far * (sea ? 9 : 1); // (a skyline shows from far out)
     for (let q = s; q && q !== WORLD; q = q.parent) if (!q.visible) on = false;
     t.visible = on;
     if (s.isInstancedMesh) t.count = s.count;
+    if (s.userData.mirMove) t.matrixWorld.copy(s.matrixWorld);
   }
   MIR_lamps(eye);
   MIR.cars.material.size = 0.5 * sc;
   if (scene.fog) {
-    MIR.scene.fog.near = scene.fog.near * 0.5;
-    MIR.scene.fog.far = scene.fog.far;
+    MIR.scene.fog.near = scene.fog.near * (sea ? 2 : 0.5);
+    MIR.scene.fog.far = scene.fog.far * (sea ? 1.6 : 1);
   }
-  // the same eye, as far below the road as it is above it
+  // the same eye, as far below the road (or the sea) as it is above it
   eye.updateMatrixWorld();
   const C = MIR.cam;
+  // (about the sea's level by the shore, which is near enough the road's as well)
+  MIR_FLIP.elements[13] = sea ? 2 * WATER_Y : 0;
   C.matrixWorld.copy(MIR_FLIP).multiply(eye.matrixWorld);
   C.matrixWorldInverse.copy(C.matrixWorld).invert();
   C.projectionMatrix.copy(eye.projectionMatrix);
@@ -226,4 +240,21 @@ const MIR_CODE = `
             mT += q;
           }
           totalEmissiveRadiance += mA / mT * (0.02 + 0.98 * pow(1.0 - mC, 5.0)) * mW * fxWet * fxMirK;
+        }`;
+/* and the sea's: every wave tips the picture its own way, and further out, where the waves are smaller than a pixel,
+   a long smear stands in for them. That is what draws each light out into a path across the bay */
+const MIR_SEA = `
+        if (fxMirK > 0.001) {
+          vec3 sU = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, sN = normal - sU * dot(normal, sU);
+          float sD = length(vViewPosition), sS = mix(0.2, 0.27, smoothstep(10.0, 260.0, sD)), sT = 0.0;
+          vec2 sP = gl_FragCoord.xy * fxMirR + clamp(sN.xy * vec2(0.22, 0.9), -0.24, 0.24);
+          float sJ = texture2D(fxNoise, vFxW.xz * 0.21 + vec2(fxTime * 0.03, -fxTime * 0.02)).g - 0.5;
+          vec3 sA = vec3(0.0);
+          // (the slopes that lean this way are the ones we see, so it reaches towards the horizon more than away)
+          for (int i = 0; i < MIR_TAPS; i++) {
+            float t = (float(i) + 0.5 + sJ) / float(MIR_TAPS) * 2.0 - 1.0, q = exp(-t * t * 2.0);
+            sA += texture2DLodEXT(fxMir, sP + vec2(sJ * 0.012, (t + 0.45) * sS), 2.6).rgb * q;
+            sT += q;
+          }
+          totalEmissiveRadiance += sA / sT * (0.02 + 0.98 * fxF) * (1.0 - fxFoam) * fxMirK * 6.5;
         }`;

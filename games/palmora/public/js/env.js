@@ -325,6 +325,8 @@ const WATER_MAT = new THREE.MeshStandardMaterial({
 });
 WATER_MAT.onBeforeCompile = (sh) => {
   Object.assign(sh.uniforms, FX_WATER_U);
+  const mir = MIR_can();
+  if (mir) Object.assign(sh.uniforms, MIR_U);
   sh.vertexShader = sh.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vFxW;')
     .replace(
@@ -335,6 +337,7 @@ WATER_MAT.onBeforeCompile = (sh) => {
     .replace(
       '#include <common>',
       `#include <common>
+      ${mir ? MIR_taps() + MIR_HEAD : ''}
       varying vec3 vFxW;
       uniform float fxTime; uniform sampler2D fxNoise; uniform sampler2D fxWaveN;
       uniform vec3 fxDeep; uniform vec3 fxShallow; uniform vec3 fxSky; uniform float fxFres; uniform float fxChop;
@@ -409,10 +412,11 @@ WATER_MAT.onBeforeCompile = (sh) => {
         float fxGl = pow(max(dot(fxR, fxLDir), 0.0), 420.0);
         float fxSp = texture2D(fxNoise, vFxW.xz * 0.012 + vec2(fxTime * 0.0013, -fxTime * 0.001)).b;
         totalEmissiveRadiance += fxLCol * fxGl * smoothstep(0.35, 0.95, fxSp) * 2.6 * (1.0 - fxFoam);
+        ${mir ? MIR_SEA : ''}
       }`,
     );
 };
-WATER_MAT.customProgramCacheKey = () => 'fx-sea-1';
+WATER_MAT.customProgramCacheKey = () => 'fx-sea-1' + MIR_key();
 const SEA = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), WATER_MAT);
 SEA.rotation.x = -Math.PI / 2;
 SEA.position.y = WATER_Y;
@@ -449,7 +453,7 @@ function FX_wetPatch(m, puddles) {
       .replace(
         '#include <common>',
         '#include <common>\nvarying vec2 vFxP; uniform float fxWet; uniform sampler2D fxNoise; uniform float fxRainI; uniform float fxRTime;' +
-          (mir ? '\n#define MIR_TAPS ' + (Q().aa ? 9 : 6) + '\n' + MIR_HEAD : ''),
+          (mir ? MIR_taps() + MIR_HEAD : ''),
       )
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + (mir ? MIR_CODE : ''))
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + (mir ? MIR_LAMP : ''))
@@ -493,8 +497,7 @@ function FX_wetPatch(m, puddles) {
       );
   };
   const key = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
-  m.customProgramCacheKey = () =>
-    (key ? key() : '') + '|fx-wet' + (puddles ? 'p' : '') + (MIR_can() ? 'm' + (Q().aa ? 9 : 6) : '');
+  m.customProgramCacheKey = () => (key ? key() : '') + '|fx-wet' + (puddles ? 'p' : '') + MIR_key();
   m.needsUpdate = true;
 }
 function FX_patchStreets() {
@@ -920,6 +923,7 @@ function updateEnv(dt, gameHours, focus) {
   }
   for (const m of NIGHT.signs) m.emissiveIntensity = 0.06 + glow * 0.9;
   if (BEACH.lighthouse) BEACH.lighthouse.material.emissiveIntensity = 0.3 + glow * 3;
+  NLT_update(dt, glow, focus.indoor);
   if (FX_BEAM) {
     const b = glow * (focus.indoor ? 0 : 1) * (1 + rainy * 0.6);
     FX_BEAM.visible = b > 0.02;
@@ -951,6 +955,7 @@ function updateEnv(dt, gameHours, focus) {
   FOUNTAIN_N.offset.x += dt * 0.05;
   // wet streets (shader patch reads FX_WET_U); fall back to plain roughness too
   FX_WET_U.value = focus.indoor ? 0 : rainy;
+  MIR.out = !focus.indoor;
   FX_RAININ_U.value = focus.indoor ? 0 : WEATHER.rain;
   FX_RTIME_U.value = (FX_RTIME_U.value + dt) % 1000;
   if (Math.abs(FX_wetShown - rainy) > 0.01) {

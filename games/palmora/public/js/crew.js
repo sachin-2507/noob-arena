@@ -388,6 +388,7 @@ function DUO_board(v) {
     if (!bike) GC_sit(P);
     v.vis.add(P.root);
     if (bike) BK_sit(P, v, true);
+    else CAR_seat(P, v);
     v.pass = P;
   }
   DUO.seat = { v, P, fireT: 1, burst: 0, seeT: 0, foe: null, car: null };

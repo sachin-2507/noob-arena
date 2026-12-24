@@ -1285,9 +1285,16 @@ function CAR_make(d, q) {
     rsf = CAR_surf((a, b) => RF.at(a, b), 0.02, 0.02);
 
   /* and all that goes on it */
-  const seat = { x: W * (S.seatX || 0.2), y: H * 0.93 - 1.33 + (S.seatY || 0), z: zA - S.reach },
+  const seatZ = zA - S.reach,
+    belt = A.sh(seatZ),
+    // (the head under the roof, but sat well down below the window line: a van's driver was perched up at the
+    // top of the cab with the wheel in their lap)
+    seat = {
+      x: W * (S.seatX || 0.2),
+      y: Math.min(H * 0.93 - 1.33 + (S.seatY || 0), belt - 0.66),
+      z: seatZ,
+    },
     hip = seat.y + 0.39,
-    belt = A.sh(seat.z),
     swY = Math.min(belt + 0.03, hip + 0.6),
     swZ = seat.z + 0.3;
   const c = {
@@ -1312,6 +1319,9 @@ function CAR_make(d, q) {
     decal: DC.pos.length ? CAR_bake(DC) : null,
     seat,
     wheelAt: [seat.x, swY, swZ],
+    floor: Math.max(A.rock(0) + 0.07, hip - 0.42), // (as CAR_cabin lays it, and its front wall)
+    fire: zA - 0.06,
+    belt,
     swY,
     swZ,
     hip,
@@ -2702,6 +2712,8 @@ function CAR_geo(d) {
     ax: N.ax,
     seat: N.seat,
     wheelAt: N.wheelAt,
+    floor: N.floor,
+    fire: N.fire,
     roof: N.roof,
     glowF: VH_build(GF),
     glowR: VH_build(GR),

@@ -2430,7 +2430,9 @@ function updateCar(v, dt) {
       gb = groundAt(v.pos.x - sh * d.len * 0.4, v.pos.z - ch * d.len * 0.4);
     tp = -Math.atan2(gf - gb, d.len * 0.8);
   }
+  let quick = 8;
   if (bike) {
+    if (SPR_bike(v, dt)) ((tp = v.spr.p), (quick = 22));
     tp += clamp(-v.axS * 0.004, -0.05, 0.05);
     // a little wheelie when the big bike launches hard
     if (live && v.ground && C.thr > 0.9 && d.accel > 12 && vF > 1 && vF < 13) tp -= 0.1 * (1 - vF / 13);
@@ -2444,6 +2446,13 @@ function updateCar(v, dt) {
     v.foot = damp(v.foot || 0, v.driver && v.ground && v.speed < 0.9 ? 1 : 0, 7, dt);
     const tr = lying ? -1.28 : parked ? -0.14 : v.ground ? lean - 0.07 * v.foot : v.rollV;
     v.rollV += (tr - v.rollV) * Math.min(1, dt * 5);
+  } else if (v.wg && SPR_tick(v, dt, ay, tp)) {
+    // close by: every wheel on its own spring (springs.js). The rest of the ride as it would be further off, for
+    // when it is
+    v.susP = v.spr.p - v.pitchV;
+    v.susR = v.spr.r;
+    v.heave = clamp(v.spr.y - v.pos.y, -0.14, 0.12);
+    v.susPV = v.susRV = v.heaveV = 0;
   } else {
     // body on its springs: squat and dive, roll in corners, settle after bumps
     const tP = clamp(-v.axS * 0.0045, -0.065, 0.065),
@@ -2456,7 +2465,7 @@ function updateCar(v, dt) {
     v.heave = clamp(v.heave + v.heaveV * dt, -0.14, 0.12);
     if (v.wg) v.wg.position.y += ((v.ground ? 0 : -0.07) - v.wg.position.y) * Math.min(1, dt * 10);
   }
-  v.pitchV += (tp - v.pitchV) * Math.min(1, dt * 8);
+  v.pitchV += (tp - v.pitchV) * Math.min(1, dt * quick);
   const roll = (vF * dt) / (d.wr || 0.3);
   for (let k = 0; k < v.wheels.length; k++) {
     // the handbrake locks the rear wheels, launches spin them up
@@ -2815,8 +2824,11 @@ function updateVehicle(v, dt, t) {
     if (v.def.tank) TANK_tick(v, dt);
     v.root.position.copy(v.pos);
     v.root.rotation.set(0, v.h, 0);
-    if (v.wg) {
+    if (v.wg && SPR_show(v)) {
+      // (done)
+    } else if (v.wg) {
       v.vis.rotation.set(v.pitchV + v.susP, 0, v.rollV + v.susR);
+      v.wg.position.y = v.ground ? 0 : v.wg.position.y;
       v.vis.position.y = v.heave - v.sag; // (a burnt-out car sits down on its rims)
       v.wg.rotation.x = v.pitchV;
     } else if (v.def.tank) {
@@ -2825,7 +2837,10 @@ function updateVehicle(v, dt, t) {
       v.vis.position.y = v.heave * 0.5 + v.tk.lift;
     } else {
       v.vis.rotation.set(v.pitchV, 0, v.rollV);
-      if (v.bikeG) v.vis.position.y = 0.18 * sstep(-0.85, -1.28, v.rollV); // (down on its bar and peg)
+      // (down on its bar and peg; or up as its two wheels have it)
+      if (v.bikeG)
+        v.vis.position.y =
+          0.18 * sstep(-0.85, -1.28, v.rollV) + (v.spr && v.spr.on ? (v.spr.f + v.spr.b) / 2 - v.pos.y : 0);
     }
   }
   // damage: steam, then smoke, then fire and an explosion

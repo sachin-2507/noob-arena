@@ -375,6 +375,7 @@ function enterVehicle(v) {
   PLR_breakIn = null;
   if (v.kind === 'car' && !v.dead) VH_puff(v, 5); // the engine catches
   PL.state = 'vehicle';
+  SPR_dip(v, 1, 0.42);
   PL.swim = false;
   PL.para = PL.freefall = false;
   PL.climb = null;
@@ -450,6 +451,7 @@ function exitVehicle(eject) {
     }
   }
   const airborne = (v.kind === 'plane' || v.kind === 'heli') && !v.ground;
+  SPR_dip(v, -1, -0.3); // (up on that side as your weight comes off)
   PL.veh = null;
   PL.state = 'foot';
   PL.enter = PL.climb = null;
@@ -628,6 +630,7 @@ function driveControls(dt, t) {
   );
   if (PL.seatT >= 1) {
     BK_sit(PL.P, v);
+    CAR_seat(PL.P, v, true);
     VH_hands(PL.P, v);
   }
   if (typeof DBY_pose === 'function') DBY_pose(PL.P); // a drive-by: the gun out of the window
@@ -1343,7 +1346,7 @@ function updateCamera(dt) {
               ? v.def.hgt + 1.9
               : v.def.hgt + 0.4;
       tx = v.pos.x;
-      ty = v.pos.y + hgt;
+      ty = (v.kind === 'car' && v.spr && v.spr.on ? v.spr.y : v.pos.y) + hgt; // (not jolted by a kerb)
       tz = v.pos.z;
       if (!looking && !dead) {
         // swing in behind the vehicle (or behind its motion when sliding)

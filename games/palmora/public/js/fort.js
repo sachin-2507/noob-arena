@@ -3387,6 +3387,7 @@ function GC_spawn(s, me) {
   for (let k = 0; k < 4; k++) animPerson(P, 0.5, 'drive', 0);
   GC_sit(P);
   c.vis.add(P.root);
+  CAR_seat(P, c);
   c.pass = P;
   GC.v = c;
   GC.s = s;

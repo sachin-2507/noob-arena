@@ -1079,6 +1079,68 @@ const BK_T = new V3(),
   BK_P = new V3(),
   BK_I = new THREE.Matrix4();
 // after the riding pose: onto this bike's own saddle, the feet on its pegs (or its floor), the eyes on the road
+// a leg bent at the knee to put its ankle d away from its hip (in the pelvis's frame), the knee up and forward
+function BK_leg(L, d) {
+  const A = RIG.thigh,
+    B = RIG.shin,
+    m = Math.min(d.length(), (A + B) * 0.998),
+    kn = Math.acos(clamp((m * m - A * A - B * B) / (2 * A * B), -1, 1)),
+    ay = -A - B * Math.cos(kn),
+    az = -B * Math.sin(kn),
+    z = Math.asin(clamp(d.x / -ay, -0.9, 0.9)),
+    x = Math.atan2(d.z, d.y) - Math.atan2(az, Math.cos(z) * ay);
+  L.g.rotation.z = z;
+  L.g.rotation.x = Math.atan2(Math.sin(x), Math.cos(x));
+  L.knee.rotation.x = kn;
+}
+/* sat in a car: the legs out along the floor to the pedals (they hung straight down, through the floor of anything
+   low), and in a low one the back leaning with the seat, so the hips are above the floor and the head still under
+   the roof, where it was. The driver's right foot goes to the pedal it is pressing */
+function CAR_seat(P, v, driver) {
+  const G = v.carG;
+  if (!G || G.floor === undefined) return;
+  const sc = P.root.scale.y,
+    at = P.root.position,
+    N = RIG.shY * sc,
+    h0 = at.y + 0.42 * sc,
+    a = Math.acos(clamp(1 - Math.max(0, G.floor + 0.1 - h0) / N, 0.77, 1)),
+    hy = h0 + N * (1 - Math.cos(a)),
+    hz = N * Math.sin(a);
+  P.body.position.set(0, (hy - at.y) / sc - RIG.hipY, hz / sc);
+  P.spine.rotation.x = -0.05 - a;
+  P.head.rotation.x = a * 0.9;
+  P.nod = true; // (people.js lifts it again once they are out)
+  P.root.updateMatrixWorld(true);
+  v.vis.updateWorldMatrix(true, false);
+  BK_I.copy(P.hips.matrixWorld).invert().multiply(v.vis.matrixWorld);
+  const C = v.ctl,
+    push = driver ? Math.max(C.thr || 0, C.brk || 0) : 0,
+    reach = (RIG.thigh + RIG.shin) * sc;
+  for (const [L, s] of [
+    [P.legL, 1],
+    [P.legR, -1],
+  ]) {
+    const y = G.floor + 0.09 + (driver ? 0.03 : 0),
+      far = reach * (0.86 + (s < 0 ? push * 0.05 : 0)),
+      z = Math.min(Math.sqrt(Math.max(0.04, far * far - (hy - y) ** 2)), G.fire - 0.17 - at.z - hz),
+      // (the brake is left of the throttle)
+      x = driver && s < 0 ? (C.brk > 0 ? -0.05 : -0.13) : s * 0.11;
+    BK_leg(
+      L,
+      BK_T.set(at.x + x, y, at.z + hz + z)
+        .applyMatrix4(BK_I)
+        .sub(L.g.position),
+    );
+    if (L.foot) {
+      L.foot.x = clamp(
+        (driver ? -0.75 + (s < 0 ? push * 0.25 : 0) : -0.35) - L.g.rotation.x - L.knee.rotation.x,
+        -0.5,
+        0.8,
+      );
+      L.foot.y = L.foot.z = L.foot.toe = 0;
+    }
+  }
+}
 function BK_sit(P, v, behind) {
   if (!v.bikeG) return;
   const S = BK_SIT[v.bikeG.near.kind][behind ? 1 : 0],
@@ -1103,8 +1165,6 @@ function BK_sit(P, v, behind) {
   v.vis.updateWorldMatrix(true, false);
   P.root.updateMatrixWorld(true);
   BK_I.copy(P.hips.matrixWorld).invert().multiply(v.vis.matrixWorld);
-  const A = RIG.thigh,
-    B = RIG.shin;
   for (const [L, s] of [
     [P.legL, 1],
     [P.legR, -1],
@@ -1117,17 +1177,8 @@ function BK_sit(P, v, behind) {
         lerp(S.foot[2], S.hip[1] + 0.09, f),
       )
         .applyMatrix4(BK_I)
-        .sub(L.g.position),
-      m = Math.min(d.length(), (A + B) * 0.998),
-      kn = Math.acos(clamp((m * m - A * A - B * B) / (2 * A * B), -1, 1)),
-      ay = -A - B * Math.cos(kn),
-      az = -B * Math.sin(kn),
-      z = Math.asin(clamp(d.x / -ay, -0.9, 0.9)),
-      y1 = Math.cos(z) * ay;
-    L.g.rotation.z = z;
-    L.g.rotation.x = Math.atan2(d.z, d.y) - Math.atan2(az, y1);
-    L.g.rotation.x = Math.atan2(Math.sin(L.g.rotation.x), Math.cos(L.g.rotation.x));
-    L.knee.rotation.x = kn;
+        .sub(L.g.position);
+    BK_leg(L, d);
   }
   if (!behind) return;
   // (whoever is behind holds on round the rider's waist)

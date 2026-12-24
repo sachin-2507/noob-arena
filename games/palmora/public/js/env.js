@@ -437,6 +437,8 @@ function FX_wetPatch(m, puddles) {
     sh.uniforms.fxNoise = { value: FX_NOISE };
     sh.uniforms.fxRainI = FX_RAININ_U;
     sh.uniforms.fxRTime = FX_RTIME_U;
+    const mir = MIR_can();
+    if (mir) Object.assign(sh.uniforms, MIR_U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vFxP;')
       .replace(
@@ -446,14 +448,17 @@ function FX_wetPatch(m, puddles) {
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec2 vFxP; uniform float fxWet; uniform sampler2D fxNoise; uniform float fxRainI; uniform float fxRTime;',
+        '#include <common>\nvarying vec2 vFxP; uniform float fxWet; uniform sampler2D fxNoise; uniform float fxRainI; uniform float fxRTime;' +
+          (mir ? '\n#define MIR_TAPS ' + (Q().aa ? 9 : 6) + '\n' + MIR_HEAD : ''),
       )
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + (mir ? MIR_CODE : ''))
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + (mir ? MIR_LAMP : ''))
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         float fxPud = 0.0;
         if (fxWet > 0.001) {
-          ${puddles ? 'fxPud = smoothstep(0.6, 0.66, texture2D(fxNoise, vFxP * 0.021).r + texture2D(fxNoise, vFxP * 0.09).g * 0.12 - (1.0 - fxWet) * 0.5) * fxWet;' : ''}
+          ${puddles ? 'fxPud = smoothstep(0.67, 0.72, texture2D(fxNoise, vFxP * 0.021).r * 0.55 + texture2D(fxNoise, vFxP * 0.083).g * 0.42 + texture2D(fxNoise, vFxP * 0.31).r * 0.12 - (1.0 - fxWet) * 0.4) * fxWet;' : ''}
           diffuseColor.rgb *= 1.0 - fxWet * 0.45 - fxPud * 0.25;
           roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.32, fxWet);
           roughnessFactor = mix(roughnessFactor, 0.02, fxPud);
@@ -488,7 +493,8 @@ function FX_wetPatch(m, puddles) {
       );
   };
   const key = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
-  m.customProgramCacheKey = () => (key ? key() : '') + '|fx-wet' + (puddles ? 'p' : '');
+  m.customProgramCacheKey = () =>
+    (key ? key() : '') + '|fx-wet' + (puddles ? 'p' : '') + (MIR_can() ? 'm' + (Q().aa ? 9 : 6) : '');
   m.needsUpdate = true;
 }
 function FX_patchStreets() {

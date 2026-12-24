@@ -106,8 +106,19 @@ const QUAL = {
     far: 1000,
     env: true,
     aa: false,
+    mir: 0.35, // the mirrored lights in wet streets (mirror.js): their picture's size against the screen's
   },
-  high: { pr: 1.75, shadows: true, shadowSize: 2048, peds: 28, traffic: 30, far: 1400, env: true, aa: true },
+  high: {
+    pr: 1.75,
+    shadows: true,
+    shadowSize: 2048,
+    peds: 28,
+    traffic: 30,
+    far: 1400,
+    env: true,
+    aa: true,
+    mir: 0.5,
+  },
 };
 const Q = () => QUAL[SET.quality] || QUAL.medium;
 

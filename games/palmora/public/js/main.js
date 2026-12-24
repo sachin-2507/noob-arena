@@ -32,6 +32,7 @@ function boot() {
    and shader is on the GPU before the title. Without this the first frames of play sent ~700 shapes
    (11 MB) and compiled 6 shaders: a ~90 ms freeze just as the player arrived. */
 function warmUp() {
+  if (MIR_can()) MIR_build(); // (before culling goes off below: it takes that from the shapes it copies)
   const culled = [],
     shown = [];
   scene.traverse((o) => {
@@ -47,6 +48,10 @@ function warmUp() {
     }
   try {
     renderer.compile(scene, camera);
+    if (MIR_can()) {
+      renderer.compile(MIR.scene, camera);
+      MIR_render(camera, true);
+    }
     renderer.render(scene, camera);
   } catch (e) {
     console.warn('warm-up skipped', e);
@@ -540,6 +545,7 @@ function frame(now) {
       if (left > 0.003) endInputFrame(); // a press or a look around counts once, not in every step
     } while (left > 0.003 && (STATE === 'play' || STATE === 'dead'));
   } else menuTick(Math.min(0.05, rdt));
+  MIR_render();
   renderer.render(scene, camera);
   endInputFrame();
 }

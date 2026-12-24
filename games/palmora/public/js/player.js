@@ -40,6 +40,7 @@ const PL = {
   paraT: 0,
   foldT: 0,
   exitT: 1, // 0..1 while stepping out of a vehicle
+  clb: null, // climbing in or out by a car's door (doors.js)
   seatT: 1, // 0..1 while getting into the seat
   swimT: 0,
 };
@@ -167,6 +168,7 @@ function placePlayer(x, z, h, y) {
   PL.getUp = PL.landT = PL.foldT = 0;
   PL.rise = PL.kick = null;
   RAG_clear(PL.P);
+  PL.clb = null;
   PL.exitT = PL.seatT = 1;
   if (canopy) canopy.visible = false;
   PL.P.root.rotation.set(0, PL.h, 0);
@@ -231,6 +233,7 @@ function PLR_doorPoint(v, out, side) {
   const c = Math.cos(v.h),
     s = Math.sin(v.h);
   const sx = (v.seat && v.seat.x < 0 ? -1 : 1) * (side || 1);
+  if (DOOR_ok(v)) return CLB_spot(v, sx, out);
   const lx = sx * (v.kind === 'bike' ? 0.75 : v.def.wid / 2 + 0.55),
     lz = v.kind === 'bike' ? 0 : v.seat.z;
   out.x = v.pos.x + lx * c + lz * s;
@@ -243,12 +246,10 @@ function PLR_startEnter(v) {
   // a wall or another car against the driver's door: use the passenger door and slide across
   let side = 1;
   PLR_doorPoint(v, PLR_dp, 1);
-  PLR_probe.x = PLR_dp.x;
-  PLR_probe.z = PLR_dp.z;
-  collideCircle(PLR_probe, 0.3, v.pos.y, 1.7);
-  if (d2(PLR_probe.x, PLR_probe.z, PLR_dp.x, PLR_dp.z) > 0.04) {
+  if (!CLB_clear(v, PLR_dp.x, PLR_dp.z)) {
     side = -1;
     PLR_doorPoint(v, PLR_dp, -1);
+    if (!CLB_clear(v, PLR_dp.x, PLR_dp.z)) PLR_doorPoint(v, PLR_dp, (side = 1)); // (no room at either)
   }
   if (d2(PL.x, PL.z, PLR_dp.x, PLR_dp.z) < 0.7 * 0.7) return enterVehicle(v);
   PL.enter = { v, t: 0, side, stuck: 0 };
@@ -276,7 +277,7 @@ function PLR_enterWalk(dt, ml) {
   E.px = PL.x;
   E.pz = PL.z;
   E.stuck = E.t > 0.4 && moved < 0.8 ? E.stuck + dt : 0;
-  if (dd < (v.speed > 1 ? 1.5 : 0.6) || E.stuck > 0.35) {
+  if (dd < (v.speed > 1 ? 1.5 : DOOR_ok(v) ? 0.35 : 0.6) || E.stuck > 0.35) {
     PL.enter = null;
     if (E.stuck > 0.35 && nearestVehicle(3.2) !== v) return false;
     enterVehicle(v);
@@ -310,7 +311,8 @@ function PLR_enterWalk(dt, ml) {
   return true;
 }
 function enterVehicle(v) {
-  PL.enter = null;
+  PL.enter = PL.clb = null;
+  let jack = null;
   if (v.driver === 'ai') {
     // carjacking: the driver gets out and runs
     const side = new V3(Math.cos(v.h), 0, -Math.sin(v.h)).multiplyScalar(v.def.wid / 2 + 0.7);
@@ -320,7 +322,7 @@ function enterVehicle(v) {
     P2.root.position.set(x, v.pos.y, z);
     PED_GROUP.add(P2.root);
     const pb = nearestPedBlock(x, z);
-    PEDS.push({
+    const p = {
       P: P2,
       x,
       z,
@@ -342,7 +344,22 @@ function enterVehicle(v) {
       vx: 0,
       vz: 0,
       hp: 100,
-    });
+    };
+    PEDS.push(p);
+    // pulled out by the arm and thrown down in the road, if their door is the one you are at (doors.js)
+    const ds = v.seat && v.seat.x < 0 ? -1 : 1,
+      a = Math.sin(v.h),
+      b = Math.cos(v.h);
+    if (!PL.swim && ds * ((PL.x - v.pos.x) * b - (PL.z - v.pos.z) * a) > 0) {
+      const got = CLB_out(p, v, ds, {
+        wait: 0.2,
+        T: 0.5,
+        more: 0.35,
+        on: 0.34,
+        end: (q) => knockPed(q, (ds * b - a * 0.5) * 2.4, (-ds * a - b * 0.5) * 2.4, 1.6),
+      });
+      if (got) jack = P2;
+    }
     const wasCop = v.def.police;
     if (wasCop) {
       addWanted(2, 'Stole a police car');
@@ -367,6 +384,22 @@ function enterVehicle(v) {
   if (PLR_seatFrom.lengthSq() > 25) PLR_seatFrom.set(v.seat.x, v.seat.y, v.seat.z);
   PLR_seatRot = wrapA(PL.h - v.h);
   PL.seatT = PL.swim ? 1 : 0;
+  // by the door, where it opens: climbing in (doors.js), once whoever was in there is out
+  if (
+    !PL.swim &&
+    v.kind === 'car' &&
+    v.speed < 3 &&
+    DOOR_ok(v) &&
+    PLR_seatFrom.lengthSq() < 9 &&
+    Math.abs(PLR_seatFrom.x) > v.def.wid * 0.4
+  )
+    PL.clb = CLB_start(PL.P, v, PLR_seatFrom.x > 0 ? 1 : -1, {
+      driver: true,
+      at: { x: PL.x, z: PL.z, h: PL.h },
+      grab: jack,
+      wait: jack ? 0.68 : 0.24,
+      T: 0.85,
+    });
   v.driver = 'player';
   v.parked = false;
   if (v.parkSpot !== undefined) PARKED[v.parkSpot].taken = true;
@@ -401,6 +434,8 @@ function exitVehicle(eject) {
   const v = PL.veh;
   if (!v) return;
   v.driver = null;
+  PL.clb = null;
+  PL.seatT = 1;
   PL.lastVeh = v;
   // an owned car keeps its dirt in the garage
   if (v.garageUid && v.dirt !== undefined) {
@@ -422,10 +457,34 @@ function exitVehicle(eject) {
   }
   // try the other side if the door side is blocked
   const tp = { x, z };
-  if (collideCircle(tp, 0.35, v.pos.y, 1.8)) {
+  const road = v.kind === 'car' || v.kind === 'bike';
+  if (road ? !CLB_clear(v, x, z, 0.35) : collideCircle(tp, 0.35, v.pos.y, 1.8)) {
     x = v.pos.x - side.x;
     z = v.pos.z - side.z;
+    // hemmed in on both sides: out over the back of it, or the front
+    if (road && !CLB_clear(v, x, z, 0.35))
+      for (const e of [-1, 1]) {
+        const l = e * ((v.def.len || 3) / 2 + 0.6),
+          ex = v.pos.x + Math.sin(v.h) * l,
+          ez = v.pos.z + Math.cos(v.h) * l;
+        if (!CLB_clear(v, ex, ez, 0.35)) continue;
+        x = ex;
+        z = ez;
+        break;
+      }
   }
+  // out by the door, stopped and with room to: it opens, and you climb out (doors.js)
+  let door = 0;
+  if (!eject && v.kind === 'car' && v.speed < 2.5 && v.sink <= 0 && DOOR_ok(v))
+    for (const sd of [v.seat.x < 0 ? -1 : 1, v.seat.x < 0 ? 1 : -1]) {
+      const q = CLB_spot(v, sd, { x: 0, z: 0 });
+      if (!CLB_clear(v, q.x, q.z) || isWater(q.x, q.z)) continue;
+      if (Math.abs(groundAt(q.x, q.z, v.pos.y + 0.6) - v.pos.y) > 0.5) continue;
+      door = sd;
+      x = q.x;
+      z = q.z;
+      break;
+    }
   // off a boat, step onto whatever is dry within reach: the pier or jetty it lies along on either side, or the
   // beach off the bow. Only into the water when there is nothing there (it always used the driver's side, so a
   // boat moored with the jetty on the other side, or nosed up to the sand, left you swimming)
@@ -470,11 +529,21 @@ function exitVehicle(eject) {
   // a short step out of the door unless we were thrown or jumped from the sky
   PL.exitT = eject || airborne || v.speed > 4 || v.sink > 2 ? 1 : 0;
   if (PLR_exitFrom.distanceToSquared(PLR_v.set(x, PL.y, z)) > 36) PL.exitT = 1;
+  if (door && PL.exitT < 1) {
+    PL.h = v.h + door * 0.75;
+    PL.clb = CLB_start(PL.P, v, door, {
+      out: true,
+      driver: true,
+      at: { x, z, h: PL.h },
+      wait: 0.2,
+      T: WANTED.level > 0 ? 0.6 : 0.78,
+    });
+  }
   if (eject) {
     PLR_knock(PL.vx, PL.vz, 5, 2.2, 4 + v.speed * 0.2);
     hurt(clamp(v.speed * 1.5, 5, 60), 'Thrown off');
   }
-  sfx('door');
+  if (!PL.clb) sfx('door');
   setTouchMode('foot');
   if (typeof onExitVehicle === 'function') onExitVehicle(v);
 }
@@ -615,6 +684,11 @@ function driveControls(dt, t) {
     C.steer = -IN.mx;
     C.hb = H.hb ? 1 : 0;
   }
+  if (PL.clb && PL.seatT < 0.72) {
+    // (one foot still in the road)
+    C.thr = C.brk = C.steer = 0;
+    C.hb = 1;
+  }
   if (H.horn && t > hornT) {
     hornT = t + 0.4;
     sfx('horn');
@@ -636,7 +710,12 @@ function driveControls(dt, t) {
   if (typeof DBY_pose === 'function') DBY_pose(PL.P); // a drive-by: the gun out of the window
   JET_gear(PL.P);
   // sliding in from the door: an arc from where we stood into the seat
-  if (PL.seatT < 1) {
+  if (PL.seatT < 1 && PL.clb) {
+    if (CLB_tick(PL.P, PL.clb, dt)) {
+      PL.seatT = 1;
+      PL.clb = null;
+    } else PL.seatT = Math.min(0.99, PL.clb.u);
+  } else if (PL.seatT < 1) {
     PL.seatT = Math.min(1, PL.seatT + dt / 0.38);
     const k = sstep(0, 1, PL.seatT),
       R = PL.P.root;
@@ -847,11 +926,15 @@ function PLR_crouch(on) {
 }
 function footUpdate(dt, t) {
   const P = PL.P;
+  if (PL.clb && (PL.exitT >= 1 || PL.knock > 0 || PL.swim || PL.clb.v.dead)) {
+    PL.clb = null;
+    PL.exitT = 1;
+  }
   if (PL.knock > 0) return PLR_knockUpdate(dt, P);
   if (PL.rise) return PLR_riseUpdate(dt, P);
   if (PL.climb) return PLR_climbUpdate(dt, P);
   if (PL.getUp > 0) PL.getUp -= dt;
-  if (PL.exitT < 1) PL.exitT = Math.min(1, PL.exitT + dt / 0.34);
+  if (PL.exitT < 1 && !PL.clb) PL.exitT = Math.min(1, PL.exitT + dt / 0.34);
   const locked = PL.getUp > 0 || PL.exitT < 1;
   // camera-relative stick
   const fx = Math.sin(CAM.yaw),
@@ -1151,7 +1234,17 @@ function footUpdate(dt, t) {
   WPN_pose(P);
   JET_gear(P);
   // stepping out of a vehicle: glide from the seat to the kerb
-  if (PL.exitT < 1) {
+  if (PL.clb) {
+    const C = PL.clb;
+    C.at.x = PL.x;
+    C.at.z = PL.z;
+    // (out on both feet and off already: no need to see the door shut)
+    if (CLB_tick(P, C, dt) || (C.u < 0.14 && Math.hypot(IN.mx, IN.my) > 0.4)) {
+      PL.exitT = 1;
+      PL.clb = null;
+      PL.h = P.root.rotation.y;
+    }
+  } else if (PL.exitT < 1) {
     const k = sstep(0, 1, PL.exitT),
       R = P.root;
     R.position.set(

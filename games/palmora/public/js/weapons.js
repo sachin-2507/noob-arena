@@ -3612,6 +3612,7 @@ function WPN_crosshair(dt) {
 /* ---- every frame ---- */
 function updateWeapons(dt) {
   GMV_tick(dt);
+  DOOR_tick(dt);
   WPN_spinTick(dt);
   WPN_smokeTick(dt);
   FLM_tick(dt);

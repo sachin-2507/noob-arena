@@ -3340,6 +3340,7 @@ function updatePeds(dt, fx, fz, threats) {
       } else if (p.state === 'cower') p.cowerT = rand(2.5, 5);
       p.ls = p.state;
     }
+    if (p.climb && CLB_ped(p, dt)) continue; // (getting out of a car: doors.js)
     let mode = 'idle',
       spd = 0,
       pose = null,

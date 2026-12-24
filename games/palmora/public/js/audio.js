@@ -855,10 +855,16 @@ function sfx(name, dist) {
     case 'error':
       tone('square', 220, 180, 0.16, 0.03);
       break;
+    case 'dooropen':
+      // the latch, then the check strap
+      burst('bandpass', 2300, 0.025, 0.24 * fall, 0, 0, 2);
+      tone('square', 900, 500, 0.02, 0.04 * fall);
+      burst('lowpass', 520, 0.09, 0.16 * fall, t + 0.16, 0, 1.2);
+      break;
     case 'door':
-      burst('lowpass', 600, 0.1, 0.3);
-      tone('sine', 180, 90, 0.12, 0.18, t + 0.04);
-      burst('bandpass', 2500, 0.03, 0.08, t + 0.06, 0, 2);
+      burst('lowpass', 600, 0.1, 0.3 * fall);
+      tone('sine', 180, 90, 0.12, 0.18 * fall, t + 0.04);
+      burst('bandpass', 2500, 0.03, 0.08 * fall, t + 0.06, 0, 2);
       break;
     case 'check':
       tone('sine', 988, 0, 0.12, 0.1);

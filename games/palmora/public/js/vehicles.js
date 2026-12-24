@@ -1613,6 +1613,7 @@ class Vehicle {
     if (this.neon) this.neon.material.dispose();
     VH_dropRider(this);
     if (this.pass) GC_pass(this); // (a crew car's passenger: fort.js)
+    DOOR_off(this);
     VH_undent(this);
     VH_holesFree(this);
   }
@@ -1701,6 +1702,7 @@ function VH_dent(v, lx, lz, nx, nz, amt) {
   v.dentT = now;
   amt = Math.min(amt, 0.15);
   v.dentSum += amt;
+  DOOR_off(v); // (whole again first: doors.js)
   if (!v.ownGeo) {
     m.geometry = m.geometry.clone();
     v.ownGeo = true;
@@ -1846,6 +1848,7 @@ function VH_holesFree(v) {
 }
 function VH_undent(v) {
   if (!v.ownGeo) return;
+  DOOR_off(v);
   v.bodyMesh.geometry.dispose();
   v.bodyMesh.geometry = v.bodyGeo;
   v.ownGeo = false;
@@ -2983,6 +2986,7 @@ function VH_puff(v, n) {
 }
 // quiet: a car already burnt out where it stands (a fire call's), with no blast round it
 function blowUp(v, quiet) {
+  DOOR_off(v);
   v.dead = true;
   v.health = 0;
   if (!quiet) explode(v.pos.x, v.pos.y, v.pos.z);

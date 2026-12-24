@@ -220,7 +220,8 @@ function DUO_foe(x, y, z, R) {
   return best;
 }
 // one round at somebody (or at a vehicle: v), from the pistol's muzzle
-const DUO_T = new V3();
+const DUO_T = new V3(),
+  DUO_door = { x: 0, z: 0 };
 function DUO_shot(o, q, v, k) {
   const tx = v ? v.pos.x : q.x,
     ty = v ? v.pos.y + 0.8 : q.y + 1.15,
@@ -293,6 +294,25 @@ function DUO_think(p, dt) {
       w = (v.def.wid > 3 ? 2 : (v.def.wid || 1.8) / 2) + 0.5;
     o.tx = v.pos.x + Math.cos(v.h) * s * w;
     o.tz = v.pos.z - Math.sin(v.h) * s * w;
+    if (v.kind === 'car' && DOOR_ok(v)) {
+      // (to the door itself; from the other side of the car, round the nearer end of it first)
+      const c = Math.cos(v.h),
+        n = Math.sin(v.h),
+        dx = p.x - v.pos.x,
+        dz = p.z - v.pos.z,
+        lx = (dx * c - dz * n) * s,
+        lz = dx * n + dz * c,
+        e = (v.def.len || 4) / 2 + 0.7;
+      CLB_spot(v, s, DUO_door);
+      o.tx = DUO_door.x;
+      o.tz = DUO_door.z;
+      if (lx < w - 0.45) {
+        const ex = Math.abs(lz) < e - 0.25 ? (lx < 0 ? -w - 0.1 : w + 0.1) : w + 0.2,
+          ez = lz >= 0 ? e : -e;
+        o.tx = v.pos.x + ex * s * c + ez * n;
+        o.tz = v.pos.z - ex * s * n + ez * c;
+      }
+    }
     o.spd = 6.4;
     o.mode = 'run';
     return o;
@@ -376,6 +396,7 @@ function DUO_rideOk(v) {
   return !v.dead && v.sink < 1 && !v.pass && !(v.kind === 'plane' && !v.ground) && !v.noBoard;
 }
 function DUO_board(v) {
+  const from = DUO.p && { x: DUO.p.x, z: DUO.p.z, h: DUO.p.h };
   DUO_gone();
   const st = v.seat || { x: 0, y: 0.5, z: 0 },
     bike = v.kind === 'bike',
@@ -394,7 +415,14 @@ function DUO_board(v) {
   }
   DUO.seat = { v, P, fireT: 1, burst: 0, seeT: 0, foe: null, car: null };
   DUO.boardT = 0;
-  if (PL.veh === v) sfx('door');
+  // from beside their door: climbing in (doors.js)
+  const ds = v.seat && v.seat.x < 0 ? 1 : -1;
+  if (P && from && v.kind === 'car' && v.speed < 3 && DOOR_ok(v)) {
+    const q = CLB_spot(v, ds, { x: 0, z: 0 });
+    if (d2(q.x, q.z, from.x, from.z) < 1.5)
+      DUO.seat.clb = CLB_start(P, v, ds, { driver: false, at: from, wait: 0.24, T: 0.85 });
+  }
+  if (PL.veh === v && !DUO.seat.clb) sfx('door');
 }
 function DUO_alight() {
   const s = DUO.seat,
@@ -408,6 +436,7 @@ function DUO_alight() {
   if (isWater(q.x, q.z)) return; // (they turn up beside you once you are ashore: DUO_update)
   collideCircle(q, 0.4, v.pos.y, 1.8);
   DUO_spawn(q.x, q.z, v.h, v.pos.y + 0.5);
+  if (DUO.p) CLB_out(DUO.p, v, v.seat && v.seat.x < 0 ? 1 : -1);
 }
 // out of the window with the pistol at whoever is after you: the crew cars, the police once it has come to that
 function DUO_driveBy(s, dt) {
@@ -492,7 +521,9 @@ function DUO_update(dt) {
     D.pos = { x: s.v.pos.x, z: s.v.pos.z, h: s.v.h };
     if (!D.follow || v !== s.v || s.v.dead || !VEHICLES.includes(s.v) || (s.P && s.v.pass !== s.P))
       DUO_alight();
-    else DUO_driveBy(s, dt);
+    else if (s.clb) {
+      if (CLB_tick(s.P, s.clb, dt)) s.clb = null;
+    } else DUO_driveBy(s, dt);
     return;
   }
   if (p) {
@@ -502,8 +533,15 @@ function DUO_update(dt) {
       if (v && DUO_rideOk(v) && p.state === 'mate') {
         // in through the door, or a running jump at it if you will not wait
         DUO.boardT += dt;
-        const near = (v.def.len || 4) / 2 + 1.3;
-        if (d < near || DUO.boardT > 5 || (v.speed > 7 && d < 60)) return DUO_board(v);
+        const near = (v.def.len || 4) / 2 + 1.3,
+          at = v.kind === 'car' && v.speed < 3 && DUO.boardT < 3.5 && DOOR_ok(v); // (their own door, then)
+        if (at) CLB_spot(v, v.seat.x < 0 ? 1 : -1, DUO_door);
+        if (
+          at
+            ? d2(p.x, p.z, DUO_door.x, DUO_door.z) < 0.3
+            : d < near || DUO.boardT > 5 || (v.speed > 7 && d < 60)
+        )
+          return DUO_board(v);
       } else DUO.boardT = 0;
       // left behind (a wall, a jump, a long sprint): catch up where you are not looking
       if (d > 38 && !v && !PL.indoor && PL.state === 'foot' && (d > 70 || !TR_inView(p.x, p.z, 0.3))) {

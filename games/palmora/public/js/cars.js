@@ -1322,6 +1322,7 @@ function CAR_make(d, q) {
     floor: Math.max(A.rock(0) + 0.07, hip - 0.42), // (as CAR_cabin lays it, and its front wall)
     fire: zA - 0.06,
     belt,
+    door: DOOR_lines(c, foot, eave), // (the front door's outline: doors.js)
     swY,
     swZ,
     hip,
@@ -2726,6 +2727,7 @@ function CAR_lod(v, near) {
   const G = v.carG,
     K = near ? G.near : G.far;
   if (v.lodCar === near) return;
+  DOOR_off(v);
   v.lodCar = near;
   v.bodyGeo = K.body;
   if (!v.ownGeo) v.bodyMesh.geometry = K.body;

@@ -1005,6 +1005,7 @@ function TR_officerOut(v, k) {
   const ped = TR_officer(ox, v.pos.y, oz, v.h + s * 1.3, v);
   PEDS.push(ped);
   WANTED.officers.push(ped);
+  if (k < 2) CLB_out(ped, v, s);
   v.ai.out = (v.ai.out || 0) + 1;
   v.ai.outT = 0;
   v.officerOut = true;
